@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TM7 Menüführung Simulator</title>
+<meta name="claude:search" content="Klickbarer Nachbau der Touchscreen-Menüs eines Thermomix TM7 für die telefonische Kundenbetreuung. Man tippt sich durch Hauptmenü, Einstellungen, WLAN, Modi und manuelles Kochen und sieht daneben den Menüpfad und fertige Sätze für den Kunden. Geführte Leitfäden markieren den nächsten Tipp auf dem dunklen Gerätebildschirm. Auch als Geräte-Simulator, Menü-Trainer oder Support-Leitfaden zu finden.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: links das Gerät mit Bildschirm (eigene dunkle Welt), rechts die Leitspalte für den Agenten. */
+:root{
+  --bg:#eef1f0; --surface:#ffffff; --ink:#16211d; --muted:#5b6964; --line:#d5dcd9;
+  --accent:#1f7a55; --accent-ink:#ffffff; --hint:#e8930c; --warn-bg:#fff4dc; --warn-ink:#7a4d00;
+  --font:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
+  /* Gerätebildschirm, in beiden Themen gleich */
+  --d-bg:#12171a; --d-panel:#1c2327; --d-panel2:#273036; --d-ink:#f1f4f2; --d-muted:#9aa8a6; --d-accent:#63c795; --d-line:#323d43;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1413; --surface:#182019; --ink:#e9efec; --muted:#9aa8a2; --line:#2b3632;
+    --accent:#58c08c; --accent-ink:#06130d; --hint:#f5a623; --warn-bg:#3a2c0c; --warn-ink:#ffd98a;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1413; --surface:#182019; --ink:#e9efec; --muted:#9aa8a2; --line:#2b3632;
+  --accent:#58c08c; --accent-ink:#06130d; --hint:#f5a623; --warn-bg:#3a2c0c; --warn-ink:#ffd98a;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--hint);outline-offset:2px}
+.page{max-width:1320px;margin:0 auto;padding:18px 16px 28px;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px}
+.top h1{font-size:20px;margin:0;font-weight:700;text-wrap:balance}
+.top p{margin:0;color:var(--muted);font-size:13.5px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start}
+@media (max-width:940px){.cols{grid-template-columns:minmax(0,1fr)}}
+
+/* ---------- Gerät ---------- */
+.devwrap{display:flex;flex-direction:column;gap:10px;min-width:0}
+.device{container-type:inline-size;background:#05080a;border-radius:18px;padding:10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.screen{position:relative;aspect-ratio:16/10;background:var(--d-bg);color:var(--d-ink);border-radius:10px;overflow:hidden;display:flex;font-size:calc(1.62cqw * var(--fs,1));user-select:none}
+:where(.screen) button{background:none;border:0;padding:0;text-align:left}
+.offscr{margin:auto;color:#4c5a5e;font-size:1.2em;text-align:center}
+.rail{width:5.4em;flex:none;background:#0b0f11;display:flex;flex-direction:column;align-items:center;gap:.25em;padding:.6em 0}
+.rail button{width:4.6em;padding:.5em 0 .4em;border-radius:.7em;display:flex;flex-direction:column;align-items:center;gap:.2em;color:var(--d-muted);font-size:.9em}
+.rail button span{font-size:.62em;text-align:center;line-height:1.15}
+.rail button svg{width:1.7em;height:1.7em}
+.rail button.on{color:var(--d-accent);background:var(--d-panel)}
+.rail .sp{flex:1}
+.view{flex:1;min-width:0;display:flex;flex-direction:column}
+.head{display:flex;align-items:center;gap:.6em;padding:.7em 1em .5em;min-height:3.2em}
+.head h2{margin:0;font-size:1.25em;font-weight:600;flex:1;min-width:0}
+.head .ico{width:2.2em;height:2.2em;border-radius:50%;display:grid;place-items:center;background:var(--d-panel);color:var(--d-ink);flex:none}
+.head .ico svg{width:1.2em;height:1.2em}
+.stat{display:flex;align-items:center;gap:.6em;color:var(--d-muted);font-size:.85em;font-variant-numeric:tabular-nums}
+.stat svg{width:1.3em;height:1.3em}
+.body{flex:1;min-height:0;overflow-y:auto;padding:.2em 1em 1em;display:flex;flex-direction:column;gap:.6em;scrollbar-width:thin}
+.list{display:flex;flex-direction:column;gap:.35em}
+.row{display:flex;align-items:center;gap:.7em;background:var(--d-panel);border-radius:.7em;padding:.75em .9em;min-height:3em;width:100%}
+.row .l{flex:1;min-width:0}
+.row .v{color:var(--d-muted);font-size:.9em;text-align:right}
+.row .chev{color:var(--d-muted)}
+.row.sel{outline:.12em solid var(--d-accent)}
+.row small{display:block;color:var(--d-muted);font-size:.8em}
+.unk{display:inline-block;width:.55em;height:.55em;border-radius:50%;border:.12em solid var(--hint);margin-left:.4em;vertical-align:middle}
+.ibtn{width:2em;height:2em;border-radius:50%;border:.1em solid var(--d-muted)!important;display:grid;place-items:center;font-weight:700;font-style:italic;flex:none;text-align:center!important}
+.tog{width:2.8em;height:1.6em;border-radius:1em;background:var(--d-panel2);position:relative;flex:none}
+.tog::after{content:"";position:absolute;top:.2em;left:.2em;width:1.2em;height:1.2em;border-radius:50%;background:var(--d-muted);transition:left .15s}
+.tog.on{background:var(--d-accent)}
+.tog.on::after{left:1.4em;background:#fff}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5em}
+.tile{background:var(--d-panel);border-radius:.8em;padding:.8em;min-height:4.6em;display:flex!important;flex-direction:column;justify-content:flex-end;gap:.2em;width:100%}
+.tile b{font-weight:600}
+.tile small{color:var(--d-muted);font-size:.75em}
+.tile.big{min-height:8em;background:linear-gradient(160deg,#2c4a3d,#1c2327)}
+.pbtn{background:var(--d-accent)!important;color:#07130d;border-radius:2em;padding:.7em 1.6em!important;font-weight:700;text-align:center!important;align-self:center}
+.sbtn{background:var(--d-panel2)!important;border-radius:2em;padding:.6em 1.2em!important;text-align:center!important}
+.dbtn{background:#b5412f!important;color:#fff;border-radius:2em;padding:.7em 1.6em!important;font-weight:700;text-align:center!important}
+.center{align-items:center;justify-content:center;text-align:center}
+.note{color:var(--d-muted);font-size:.85em}
+.dials{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7em}
+.dial{background:var(--d-panel);border-radius:1em;padding:.8em .5em;display:flex!important;flex-direction:column;align-items:center;gap:.2em;width:100%;border:.14em solid transparent!important}
+.dial.sel{border-color:var(--d-accent)!important}
+.dial .big{font-size:2em;font-weight:600;font-variant-numeric:tabular-nums}
+.dial small{color:var(--d-muted)}
+.adj{display:flex;align-items:center;justify-content:center;gap:.8em;flex-wrap:wrap}
+.adj .rnd{width:2.8em;height:2.8em;border-radius:50%;background:var(--d-panel2);text-align:center;font-size:1.2em}
+.screen input[type=range]{width:60%;accent-color:var(--d-accent)}
+.screen input[type=text]{font:inherit;color:var(--d-ink);background:var(--d-panel);border:.1em solid var(--d-line);border-radius:.6em;padding:.6em .8em;width:70%}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:.35em 1.4em;background:var(--d-panel);border-radius:.8em;padding:.9em 1em;font-variant-numeric:tabular-nums}
+.kv span:nth-child(odd){color:var(--d-muted)}
+.modal{position:absolute;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:2em}
+.modal>div{background:var(--d-panel);border-radius:1em;padding:1.4em;max-width:26em;display:flex;flex-direction:column;gap:1em;text-align:center}
+.modal .btns{display:flex;gap:.8em;justify-content:center}
+.toast{position:absolute;left:50%;bottom:1em;transform:translateX(-50%);background:#f1f4f2;color:#12171a;border-radius:2em;padding:.5em 1.2em;font-size:.9em;max-width:80%;text-align:center}
+.hint{box-shadow:0 0 0 .2em var(--hint),0 0 0 .5em color-mix(in srgb,var(--hint) 35%,transparent)!important;animation:pulse 1.3s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 .2em var(--hint),0 0 0 .85em color-mix(in srgb,var(--hint) 0%,transparent)}}
+@media (prefers-reduced-motion:reduce){.hint{animation:none}.tog::after{transition:none}}
+
+.hw{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hw span{color:var(--muted);font-size:13.5px;margin-right:4px}
+.btn{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-weight:500}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+
+/* ---------- Leitspalte ---------- */
+.side{display:flex;flex-direction:column;gap:12px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.card h3{margin:0;font-size:12.5px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.path{font-weight:600;font-size:16px;overflow-wrap:anywhere}
+.pill{align-self:flex-start;font-size:12.5px;border-radius:20px;padding:2px 10px;font-weight:600}
+.pill.ok{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.pill.chk{background:var(--warn-bg);color:var(--warn-ink)}
+.say{font-size:17px;font-weight:500;border-left:4px solid var(--hint);padding:4px 0 4px 12px;text-wrap:pretty}
+.muted{color:var(--muted);font-size:13.5px;margin:0}
+.rowb{display:flex;flex-wrap:wrap;gap:8px}
+.steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:3px;font-size:14px}
+.steps li.done{color:var(--muted);text-decoration:line-through}
+.steps li.cur{font-weight:600}
+.sclist{display:flex;flex-direction:column;gap:6px}
+.sclist button{text-align:left;background:none;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.sclist button:hover{border-color:var(--accent)}
+.sclist button.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);font-weight:600}
+.legend{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.legend .unk{margin:0}
+footer{color:var(--muted);font-size:13px;max-width:75ch}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <h1>TM7 Menüführung Simulator</h1>
+    <p>Klick dich parallel zum Kunden durch die Menüs. Rechts stehen der Pfad und der Satz für das Telefon.</p>
+  </div>
+  <div class="cols">
+    <div class="devwrap">
+      <div class="device"><div class="screen" id="screen"></div></div>
+      <div class="hw">
+        <span>Ein-/Ausschalter am Gerät:</span>
+        <button class="btn" data-a="pw:short">Kurz drücken</button>
+        <button class="btn" data-a="pw:long">Ca. 3 Sekunden halten</button>
+      </div>
+    </div>
+    <div class="side" id="side"></div>
+  </div>
+  <footer>Inoffizieller Nachbau für die telefonische Kundenführung, kein Vorwerk-Produkt. Aufbau und Bezeichnungen folgen der TM7-Gebrauchsanleitung und den Vorwerk-Hilfeseiten, soweit dort beschrieben. Einträge mit orangem Ring sind nicht bestätigt und können am Gerät oder je nach Softwareversion anders heissen. Alle Werte (Seriennummer, WLAN-Daten, Rezepte) sind Beispiele.</footer>
+</div>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const U='<i class="unk" title="Bezeichnung nicht bestätigt"></i>';
+const IC={
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/></svg>',
+  recipes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h7a2 2 0 012 2v12H6a2 2 0 01-2-2zM20 5h-5a2 2 0 00-2 2v12h5a2 2 0 002-2z"/></svg>',
+  manual:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M12 12l4-4"/></svg>',
+  modes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
+  more:'<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+  wifi:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9a14 14 0 0118 0M6 13a9 9 0 0112 0M9.5 16.5a4 4 0 015 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></svg>',
+  wifioff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9a14 14 0 0118 0M6 13a9 9 0 0112 0M4 4l16 16"/></svg>'
+};
+const RAIL=[['home','Start'],['search','Suche'],['recipes','Rezepte'],['manual','Manuell'],['modes','Modi']];
+const MODES=[
+  ['Teig kneten','Knetet in Intervallen. Startet nur, wenn der Mixtopf unter 60 °C ist.'],
+  ['Turbo','Höchste Drehzahl für 0,5, 1 oder 2 Sekunden. Gesperrt, wenn der Mixtopf über 60 °C heiss ist.'],
+  ['Pürieren','Steigert die Drehzahl schrittweise für feine Suppen und Saucen.'],
+  ['Wasser erhitzen','Temperatur wählen. Das Gerät stoppt, sobald sie erreicht ist. Keine Zeit nötig.'],
+  ['Eier kochen','Gewünschten Garpunkt wählen, das Gerät führt durch die Schritte.'],
+  ['Reis kochen','Kocht Reis und stoppt automatisch.'],
+  ['Erwärmen','Wärmt Speisen schonend wieder auf.'],
+  ['Andicken','Für Saucen, Cremes und Puddings.'],
+  ['Anbraten','Röstet Zutaten bei hoher Temperatur direkt im Mixtopf.'],
+  ['Offenes Kochen','Kochen ohne Deckel bei langsam drehendem Messer.'],
+  ['Dampfgaren','Garen im Varoma. Zeit wählen.'],
+  ['Slow Cooking','Langes Garen bei niedriger Temperatur.'],
+  ['Sous-vide','Garen im Wasserbad bei genau gehaltener Temperatur.'],
+  ['Fermentieren','Hält über Stunden eine niedrige Temperatur, zum Beispiel für Joghurt.'],
+  ['Zucker karamellisieren','Erhitzt Zucker auf Karamelltemperatur.'],
+  ['Vorspülen','Schnelle Zwischenreinigung des Mixtopfs zwischen zwei Rezeptschritten.'],
+  ['Reinigung','Reinigungsprogramm für den Mixtopf.',1],
+  ['Waage','Zutaten direkt im Mixtopf wiegen.']
+];
+const NETS=['Heimnetz','Heimnetz-5G','Nachbar-WLAN','Handy-Hotspot'];
+const LANGS=['Deutsch','Français','Italiano','English'];
+const TPL=['Rezeptideen','Schnellzugriff','Mein Tag'];
+
+const fresh=()=>({on:true,stack:['home'],wifiOn:true,net:'Heimnetz',pend:null,lang:'Deutsch',fs:1,vol:3,dur:'Mittel',
+  notif:{upd:true,rez:true},priv:{diag:true,pers:false},tpl:0,setup:null,mode:null,upd:'idle',
+  m:{time:0,temp:0,speed:0,rev:false,sel:'time',run:false,left:0},modal:null,toast:null,scen:null,step:0,tare:0});
+let S=fresh(), pw='', tick=null, toastT=null;
+
+const fmtT=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const fmtTemp=t=>t?t+' °C':'Aus';
+const fmtSp=v=>v===0?'0':v===0.25?'Sanft':String(v).replace('.',',');
+const row=(a,label,val,unk)=>`<button class="row" data-a="${a}"><span class="l">${label}${unk?U:''}</span>${val!=null?`<span class="v">${esc(val)}</span>`:''}<span class="chev">›</span></button>`;
+const tog=(a,label,on,sub)=>`<button class="row" data-a="${a}"><span class="l">${label}${sub?`<small>${sub}</small>`:''}</span><span class="tog${on?' on':''}"></span></button>`;
+const pick=(a,label,on)=>`<button class="row${on?' sel':''}" data-a="${a}"><span class="l">${label}</span>${on?'<span class="v">✓</span>':''}</button>`;
+
+/* t: Titel, p: Name im Pfad, v: 1 bestätigt / 0 nachgebaut, n: Hinweis für den Agenten, r: Inhalt */
+const SCREENS={
+  home:{t:'Startbildschirm',v:1,n:'Die Inhalte des Startbildschirms hängen von der gewählten Vorlage ab.',r:()=>{
+    const cards=[['Weiterkochen','Zuletzt verwendet'],['Wochenplan','Heute geplant'],['Meine Rezepte','Gespeichert'],['Neu auf Cookidoo®','Rezeptideen']];
+    const order=[[0,1,2,3],[2,0,1,3],[1,0,3,2]][S.tpl];
+    return `<button class="tile big" data-a="rail:recipes"><small>${TPL[S.tpl]}</small><b>Was möchtest du heute kochen?</b></button>
+    <div class="grid">${order.map(i=>`<button class="tile" data-a="rail:recipes"><b>${cards[i][0]}</b><small>${cards[i][1]}</small></button>`).join('')}</div>
+    <button class="sbtn" style="align-self:center" data-a="go:tpl">Startbildschirm bearbeiten</button>`}},
+  search:{t:'Suche',v:1,r:()=>`<input type="text" id="q" placeholder="Rezept oder Zutat suchen" aria-label="Suche">
+    <p class="note">Die Suche greift auf Cookidoo® zu und braucht eine WLAN-Verbindung.${S.wifiOn&&S.net?'':' Aktuell ist das Gerät nicht verbunden.'}</p>`},
+  recipes:{t:'Rezepte',v:1,n:'Rezeptinhalte sind Platzhalter.',r:()=>`<div class="grid">${['Meine Rezepte','Wochenplan','Einkaufsliste','Kollektionen','Schnelle Gerichte','Backen','Suppen','Desserts'].map(x=>`<button class="tile" data-a="toast:Beispielinhalt. Rezepte sind in der Simulation nicht hinterlegt."><b>${x}</b></button>`).join('')}</div>`},
+  manual:{t:'Manuelles Kochen',v:1,n:'Die Wertebereiche und die Art der Regler sind vereinfacht nachgebaut.',info:1,r:()=>{
+    const m=S.m,d=(k,l,v)=>`<button class="dial${m.sel===k?' sel':''}" data-a="dial:${k}"><small>${l}</small><span class="big"${k==='time'?' id="mleft"':''}>${v}</span></button>`;
+    return `<button class="row" data-a="rail:modes"><span class="l">Modi</span><span class="chev">›</span></button>
+    <div class="dials">${d('time','Zeit',fmtT(m.run?m.left:m.time))}${d('temp','Temperatur',fmtTemp(m.temp))}${d('speed','Geschwindigkeit',fmtSp(m.speed))}</div>
+    <div class="adj"><button class="rnd" data-a="adj:-1" aria-label="Weniger">−</button><span class="note">${{time:'Zeit',temp:'Temperatur',speed:'Geschwindigkeit'}[m.sel]} einstellen</span><button class="rnd" data-a="adj:1" aria-label="Mehr">+</button>
+    <button class="sbtn" data-a="rev">Linkslauf ${m.rev?'ein':'aus'}</button></div>
+    ${m.run?'<button class="dbtn" style="align-self:center" data-a="stop">Stopp</button>':'<button class="pbtn" data-a="start">Start</button>'}`}},
+  modes:{t:'Modi',v:1,n:'Auswahl der Modi laut Vorwerk. Reihenfolge und Umfang können am Gerät abweichen.',info:1,r:()=>`<div class="grid">${MODES.map((m,i)=>`<button class="tile" data-a="mode:${i}"><b>${m[0]}${m[2]?U:''}</b></button>`).join('')}</div>`},
+  mode:{t:()=>MODES[S.mode][0],v:0,n:'Die Einstellungen der einzelnen Modi sind nicht nachgebaut.',info:1,r:()=>{
+    const m=MODES[S.mode];
+    if(m[0]==='Waage')return `<div class="body center" style="flex:1"><div style="font-size:3.4em;font-weight:600">${0-S.tare} g</div><button class="sbtn" data-a="toast:Waage auf 0 g gestellt.">Tara</button><p class="note">Gerät muss frei und eben stehen, nicht auf dem Kabel.</p></div>`;
+    return `<div class="body center" style="flex:1"><p style="max-width:28em">${m[1]}</p><button class="pbtn" data-a="toast:Simulation: Der Modus würde jetzt starten.">Start</button></div>`}},
+  more:{t:'Weitere Funktionen',p:'Neun-Punkte-Menü',v:1,n:'Bestätigt ist, dass «Einstellungen» im Neun-Punkte-Menü liegt. Die übrigen Einträge sind Annahmen.',r:()=>`<div class="list">${row('go:settings','Einstellungen')}${row('go:about','Über Thermomix®')}${row('go:help','Hilfe',null,1)}</div>`},
+  settings:{t:'Einstellungen',v:1,r:()=>`<div class="list">
+    ${row('go:wifi','WLAN',S.wifiOn?(S.net||'Nicht verbunden'):'Aus')}
+    ${row('go:tpl','Startbildschirm',TPL[S.tpl],1)}
+    ${row('go:lang','Sprache',S.lang,1)}
+    ${row('go:display','Anzeige &amp; Schrift')}
+    ${row('go:sounds','Signaltöne')}
+    ${row('go:notif','Benachrichtigungen',null,1)}
+    ${row('go:priv','Datenschutz',null,1)}
+    ${row('go:about','Über Thermomix®')}
+    ${row('go:reset','Werkseinstellungen',null,1)}</div>`},
+  wifi:{t:'WLAN',v:1,n:'Der TM7 unterstützt 2,4 und 5 GHz. Netze mit Anmeldeseite (Hotel, Gäste-Portal) funktionieren nicht.',r:()=>`<div class="list">${tog('wifi:toggle','WLAN',S.wifiOn)}
+    ${!S.wifiOn?'<p class="note">WLAN ist ausgeschaltet.</p>':`
+    ${S.net?`<div class="row"><span class="l">${esc(S.net)}<small>Verbunden</small></span><button class="ibtn" data-a="go:wifiinfo" aria-label="Info zum verbundenen Netzwerk">i</button></div>`:''}
+    <p class="note">Verfügbare Netzwerke</p>
+    ${NETS.filter(n=>n!==S.net).map(n=>row('net:'+n,n)).join('')}`}</div>`},
+  wifipw:{t:()=>S.pend,p:'Passwort eingeben',v:0,r:()=>`<p>Passwort für «${esc(S.pend)}»</p><input type="text" id="wkey" autocomplete="off" placeholder="Nur Simulation, kein echtes Passwort eingeben" aria-label="Netzwerkschlüssel der Simulation" value="${esc(pw)}">
+    <button class="pbtn" data-a="net:connect">Verbinden</button>`},
+  wifiinfo:{t:()=>S.net||'WLAN',p:'Info-Symbol (i)',v:1,n:'Diesen Bildschirm soll der Kunde fotografieren. Die Werte hier sind Beispiele.',r:()=>`<div class="kv">
+    <span>Verbindungsqualität</span><span>Gut</span><span>Verbindungsgeschwindigkeit</span><span>72 Mbit/s</span><span>IP-Adresse</span><span>192.168.1.47</span>
+    <span>Router-Adresse</span><span>192.168.1.1</span><span>BSSID</span><span>A4:91:B1:00:00:00</span><span>Kanal</span><span>6</span>
+    <span>Ländercode</span><span>CH</span><span>Signalstärke (RSSI)</span><span>−58 dBm</span><span>Rauschpegel</span><span>−92 dBm</span></div>`},
+  tpl:{t:'Startbildschirm',v:0,n:'Bestätigt sind drei Vorlagen. Die Namen der Vorlagen sind erfunden.',r:()=>`<p class="note">Wähle eine von drei Vorlagen.</p><div class="list">${TPL.map((x,i)=>pick('tpl:'+i,'Vorlage '+(i+1)+': '+x,S.tpl===i)).join('')}</div>`},
+  lang:{t:'Sprache',v:0,r:()=>`<div class="list">${LANGS.map(l=>pick('lang:'+l,l,S.lang===l)).join('')}</div><p class="note">Die Simulation bleibt auf Deutsch.</p>`},
+  display:{t:'Anzeige & Schrift',v:1,n:'Bestätigt ist die Schriftgrösse. Weitere Einträge dieses Menüs sind nicht nachgebaut.',r:()=>`<p>Schriftgrösse</p><div class="adj"><span>A</span><input type="range" id="fs" min="0.85" max="1.25" step="0.1" value="${S.fs}" aria-label="Schriftgrösse"><span style="font-size:1.5em">A</span></div><p class="note">Die Änderung gilt sofort für alle Menüs.</p>`},
+  sounds:{t:'Signaltöne',v:1,n:'Bestätigt sind Lautstärke und Dauer. Die Stufen sind Annahmen.',r:()=>`<p>Lautstärke</p><div class="adj"><input type="range" id="vol" min="0" max="5" step="1" value="${S.vol}" aria-label="Lautstärke"><span>${S.vol}</span></div>
+    <p>Dauer</p><div class="list">${['Kurz','Mittel','Lang'].map(d=>pick('dur:'+d,d,S.dur===d)).join('')}</div>`},
+  notif:{t:'Benachrichtigungen',v:0,r:()=>`<div class="list">${tog('nt:upd','Software-Updates',S.notif.upd)}${tog('nt:rez','Rezeptempfehlungen',S.notif.rez)}</div>`},
+  priv:{t:'Datenschutz',v:0,r:()=>`<div class="list">${tog('pv:diag','Diagnosedaten senden',S.priv.diag)}${tog('pv:pers','Personalisierte Inhalte',S.priv.pers)}</div>`},
+  about:{t:'Über Thermomix®',v:1,n:'Seriennummer und Softwareversion sind Beispielwerte.',r:()=>`<div class="kv"><span>Modell</span><span>TM7</span><span>Seriennummer</span><span>25090123456789012</span><span>Softwareversion</span><span>1.5 (Beispiel)</span></div>
+    ${S.upd==='busy'?'<p class="note">Suche nach Updates …</p>':S.upd==='done'?'<p class="note">Die Software ist auf dem neuesten Stand.</p>':''}
+    <button class="sbtn" style="align-self:center" data-a="upd">Nach Updates suchen</button>`},
+  reset:{t:'Werkseinstellungen',v:0,n:'Bestätigt ist der Pfad Menü, Einstellungen, Zurücksetzen. Der deutsche Wortlaut am Gerät kann abweichen.',r:()=>`<p>Beim Zurücksetzen werden alle Einstellungen gelöscht. Das Gerät wird vom WLAN getrennt und vom Cookidoo®-Konto abgemeldet.</p><p class="note">Gerät während des Vorgangs nicht vom Strom trennen.</p>
+    <button class="dbtn" style="align-self:center" data-a="reset:ask">Auf Werkseinstellungen zurücksetzen</button>`},
+  help:{t:'Hilfe',v:0,r:()=>`<p class="note">Hilfethemen sind nicht nachgebaut.</p>`},
+  setup:{t:()=>['Sprache wählen','Land wählen','Mit WLAN verbinden','Bei Cookidoo® anmelden','Startbildschirm wählen'][S.setup],p:'Ersteinrichtung',v:0,n:'Die Ersteinrichtung ist bestätigt, die genaue Reihenfolge der Schritte nicht.',r:()=>{
+    const nx=(l='Weiter')=>`<button class="pbtn" data-a="setup:next">${l}</button>`;
+    return [
+      `<div class="list">${LANGS.map(l=>pick('lang:'+l,l,S.lang===l)).join('')}</div>${nx()}`,
+      `<div class="list">${['Schweiz','Deutschland','Österreich','Liechtenstein'].map((l,i)=>pick('noop',l,i===0)).join('')}</div>${nx()}`,
+      `<div class="list">${NETS.slice(0,3).map(n=>pick('setupnet:'+n,n,S.net===n)).join('')}</div>${nx(S.net?'Weiter':'Überspringen')}`,
+      `<p>Melde dich mit deinem Cookidoo®-Konto an, um Rezepte zu laden.</p><p class="note">In der Simulation gibt es keine Anmeldung.</p>${nx('Später anmelden')}`,
+      `<div class="list">${TPL.map((x,i)=>pick('tpl:'+i,'Vorlage '+(i+1)+': '+x,S.tpl===i)).join('')}</div>${nx('Fertig')}`
+    ][S.setup]}}
+};
+const title=id=>{const t=SCREENS[id].t;return typeof t==='function'?t():t};
+const pname=id=>SCREENS[id].p||title(id);
+
+const SC=[
+  {id:'wlaninfo',t:'WLAN-Details für Foto abrufen',pre:()=>{S.wifiOn=true;S.net=S.net||'Heimnetz'},steps:[
+    ['rail:more','Tippen Sie am linken Bildschirmrand auf das Symbol mit den neun Punkten.'],
+    ['go:settings','Tippen Sie auf «Einstellungen».'],
+    ['go:wifi','Tippen Sie auf «WLAN».'],
+    ['go:wifiinfo','Tippen Sie bei Ihrem verbundenen Netzwerk rechts auf das Info-Symbol, das kleine «i».']],
+    end:'Bitte fotografieren Sie diesen Bildschirm und senden Sie uns das Foto.'},
+  {id:'connect',t:'Mit WLAN verbinden',pre:()=>{S.wifiOn=true;S.net=null},steps:[
+    ['rail:more','Tippen Sie am linken Bildschirmrand auf das Symbol mit den neun Punkten.'],
+    ['go:settings','Tippen Sie auf «Einstellungen».'],
+    ['go:wifi','Tippen Sie auf «WLAN».'],
+    ['net:Heimnetz','Tippen Sie in der Liste auf den Namen Ihres WLANs.'],
+    ['net:connect','Geben Sie Ihr WLAN-Passwort ein und tippen Sie auf «Verbinden».']],
+    end:'Oben rechts erscheint jetzt das WLAN-Symbol. Das Gerät ist verbunden.'},
+  {id:'serial',t:'Seriennummer ablesen',steps:[
+    ['rail:more','Tippen Sie am linken Bildschirmrand auf das Symbol mit den neun Punkten.'],
+    ['go:about','Tippen Sie auf «Über Thermomix®».']],
+    end:'Lesen Sie mir bitte die Seriennummer vor. Sie steht auch auf dem Typenschild an der Geräteunterseite.'},
+  {id:'update',t:'Software-Update suchen',pre:()=>{S.wifiOn=true;S.net=S.net||'Heimnetz';S.upd='idle'},steps:[
+    ['rail:more','Tippen Sie am linken Bildschirmrand auf das Symbol mit den neun Punkten.'],
+    ['go:settings','Tippen Sie auf «Einstellungen».'],
+    ['go:about','Tippen Sie auf «Über Thermomix®».'],
+    ['upd','Tippen Sie auf «Nach Updates suchen».']],
+    end:'Wenn ein Update gefunden wird, folgen Sie bitte den Anweisungen am Bildschirm. Das Gerät muss dafür mit dem WLAN verbunden bleiben.'},
+  {id:'reset',t:'Auf Werkseinstellungen zurücksetzen',steps:[
+    ['rail:more','Tippen Sie am linken Bildschirmrand auf das Symbol mit den neun Punkten.'],
+    ['go:settings','Tippen Sie auf «Einstellungen».'],
+    ['go:reset','Blättern Sie nach unten und tippen Sie auf den Eintrag zum Zurücksetzen auf Werkseinstellungen.'],
+    ['reset:ask','Tippen Sie auf «Zurücksetzen».'],
+    ['reset:do','Bestätigen Sie die Sicherheitsabfrage.']],
+    end:'Das Gerät startet neu und führt Sie durch die Ersteinrichtung. Bitte trennen Sie es währenddessen nicht vom Strom.'},
+  {id:'font',t:'Schriftgrösse ändern',steps:[
+    ['rail:more','Tippen Sie am linken Bildschirmrand auf das Symbol mit den neun Punkten.'],
+    ['go:settings','Tippen Sie auf «Einstellungen».'],
+    ['go:display','Tippen Sie auf «Anzeige & Schrift».']],
+    end:'Hier können Sie die Schriftgrösse anpassen.'},
+  {id:'sound',t:'Signaltöne leiser oder kürzer stellen',steps:[
+    ['rail:more','Tippen Sie am linken Bildschirmrand auf das Symbol mit den neun Punkten.'],
+    ['go:settings','Tippen Sie auf «Einstellungen».'],
+    ['go:sounds','Tippen Sie auf «Signaltöne».']],
+    end:'Hier stellen Sie Lautstärke und Dauer der Signaltöne ein.'},
+  {id:'lang',t:'Sprache ändern',steps:[
+    ['rail:more','Tippen Sie am linken Bildschirmrand auf das Symbol mit den neun Punkten.'],
+    ['go:settings','Tippen Sie auf «Einstellungen».'],
+    ['go:lang','Tippen Sie auf «Sprache».']],
+    end:'Wählen Sie jetzt die gewünschte Sprache aus.'},
+  {id:'restart',t:'Gerät aus- und wieder einschalten',steps:[
+    ['pw:long','Halten Sie den Ein-/Ausschalter etwa 3 Sekunden gedrückt, bis das Gerät ausgeht.'],
+    ['pw:short','Warten Sie rund 30 Sekunden und drücken Sie den Schalter dann einmal kurz.']],
+    end:'Das Gerät startet neu. Prüfen Sie bitte, ob der Fehler noch auftritt.'}
+];
+const scen=()=>SC.find(x=>x.id===S.scen);
+
+function toast(t){S.toast=t;clearTimeout(toastT);toastT=setTimeout(()=>{S.toast=null;render()},2600)}
+function stopCook(){S.m.run=false;clearInterval(tick);tick=null}
+function startTick(){clearInterval(tick);tick=setInterval(()=>{
+  if(--S.m.left<=0){stopCook();S.m.time=0;toast('Fertig.');render();return}
+  const e=$('#mleft');if(e)e.textContent=fmtT(S.m.left)},1000)}
+const TEMPS=[0,37,40,45,50,55,60,65,70,75,80,85,90,95,98,100,105,110,115,120];
+const SPEEDS=[0,0.25,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5,5.5,6,6.5,7,7.5,8,8.5,9,9.5,10];
+const stepIn=(arr,v,d)=>arr[Math.max(0,Math.min(arr.length-1,arr.indexOf(v)+d))];
+
+function act(a){
+  const sc=scen();
+  if(sc&&S.step<sc.steps.length&&sc.steps[S.step][0]===a)S.step++;
+  const [k,...rest]=a.split(':'),x=rest.join(':');
+  if(k==='pw'){
+    if(x==='long'){if(S.on){stopCook();S.on=false;S.modal=null}}
+    else if(!S.on){S.on=true;if(S.setup==null)S.stack=['home']}
+    else if(S.m.run){stopCook();toast('Kochfunktion abgebrochen.')}
+    else toast('Kurzes Drücken bricht nur eine laufende Kochfunktion ab.');
+    return render();
+  }
+  if(!S.on)return;
+  switch(k){
+    case 'rail':S.stack=[x];break;
+    case 'go':S.stack.push(x);if(x==='about')S.upd='idle';break;
+    case 'back':if(S.stack.length>1)S.stack.pop();break;
+    case 'toast':toast(x);break;
+    case 'info':toast('Hier erklärt das Gerät die Einstellmöglichkeiten dieses Bildschirms.');break;
+    case 'mode':S.mode=+x;S.stack.push('mode');break;
+    case 'dial':S.m.sel=x;break;
+    case 'adj':{const m=S.m,d=+x;if(m.run)break;
+      if(m.sel==='time')m.time=Math.max(0,Math.min(5940,m.time+d*30));
+      else if(m.sel==='temp')m.temp=stepIn(TEMPS,m.temp,d);
+      else m.speed=stepIn(SPEEDS,m.speed,d);break}
+    case 'rev':S.m.rev=!S.m.rev;break;
+    case 'start':if(!S.m.time)toast('Bitte zuerst eine Zeit einstellen.');else{S.m.run=true;S.m.left=S.m.time;startTick()}break;
+    case 'stop':stopCook();break;
+    case 'wifi':S.wifiOn=!S.wifiOn;break;
+    case 'net':if(x==='connect'){S.net=S.pend;S.pend=null;pw='';S.stack.pop();toast('Verbunden mit '+S.net+'.')}else{S.pend=x;S.stack.push('wifipw')}break;
+    case 'setupnet':S.net=x;S.wifiOn=true;break;
+    case 'tpl':S.tpl=+x;break;
+    case 'lang':S.lang=x;break;
+    case 'dur':S.dur=x;break;
+    case 'nt':S.notif[x]=!S.notif[x];break;
+    case 'pv':S.priv[x]=!S.priv[x];break;
+    case 'upd':if(!(S.wifiOn&&S.net)){toast('Keine WLAN-Verbindung. Update-Suche nicht möglich.');break}
+      S.upd='busy';setTimeout(()=>{if(S.upd==='busy'){S.upd='done';render()}},1500);break;
+    case 'reset':if(x==='ask')S.modal='reset';else if(x==='no')S.modal=null;else{
+      const keep={scen:S.scen,step:S.step};stopCook();S=Object.assign(fresh(),keep,{net:null,setup:0,stack:['setup']});toast('Gerät wurde zurückgesetzt.')}break;
+    case 'setup':if(S.setup<4)S.setup++;else{S.setup=null;S.stack=['home']}break;
+  }
+  render();
+}
+
+function renderScreen(){
+  const el=$('#screen');
+  el.style.setProperty('--fs',S.fs);
+  if(!S.on){el.innerHTML='<div class="offscr">Das Gerät ist ausgeschaltet.<br>Schalter kurz drücken, um es einzuschalten.</div>';return}
+  const id=S.stack.at(-1),sc=SCREENS[id],root=S.stack[0];
+  const rail=S.setup!=null?'':`<nav class="rail" aria-label="Hauptmenü">${RAIL.map(([k,l])=>`<button data-a="rail:${k}" class="${root===k?'on':''}">${IC[k]}<span>${l}</span></button>`).join('')}<div class="sp"></div><button data-a="rail:more" class="${root==='more'?'on':''}" aria-label="Neun-Punkte-Menü">${IC.more}<span>Mehr</span></button></nav>`;
+  const now=new Date(),clock=String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0');
+  el.innerHTML=`${rail}<div class="view"><div class="head">
+    ${S.stack.length>1?`<button class="ico" data-a="back" aria-label="Zurück">${IC.back}</button>`:''}
+    <h2>${esc(title(id))}</h2>
+    <div class="stat">${S.wifiOn&&S.net?IC.wifi:IC.wifioff}<span>${clock}</span></div>
+    ${sc.info?'<button class="ibtn" data-a="info" aria-label="Info">i</button>':''}
+  </div><div class="body">${sc.r()}</div></div>
+  ${S.modal==='reset'?`<div class="modal"><div><b>Wirklich zurücksetzen?</b><span>Alle Einstellungen gehen verloren.</span><div class="btns"><button class="sbtn" data-a="reset:no">Abbrechen</button><button class="dbtn" data-a="reset:do">Zurücksetzen</button></div></div></div>`:''}
+  ${S.toast?`<div class="toast" role="status">${esc(S.toast)}</div>`:''}`;
+}
+
+function renderSide(){
+  const id=S.stack.at(-1),sc=SCREENS[id],cur=scen();
+  const path=S.on?S.stack.map(pname).join(' › '):'Gerät aus';
+  let guide='';
+  if(cur){
+    const done=S.step>=cur.steps.length,say=done?cur.end:cur.steps[S.step][1];
+    guide=`<div class="card"><h3>Leitfaden: ${esc(cur.t)}</h3>
+      <div class="say">${esc(say)}</div>
+      <ol class="steps">${cur.steps.map((s,i)=>`<li class="${i<S.step?'done':i===S.step?'cur':''}">${esc(s[1])}</li>`).join('')}</ol>
+      <p class="muted">${done?'Leitfaden abgeschlossen.':'Der nächste Tipp ist am Gerät orange markiert. Fehlt die Markierung, bist du vom Weg abgekommen: Leitfaden neu starten.'}</p>
+      <div class="rowb"><button class="btn" data-s="copysay">Satz kopieren</button><button class="btn" data-s="sc:${cur.id}">Neu starten</button><button class="btn" data-s="sc:">Beenden</button></div></div>`;
+  }
+  $('#side').innerHTML=`
+    <div class="card"><h3>Aktueller Pfad</h3><div class="path" id="path">${esc(path)}</div>
+      ${S.on?`<span class="pill ${sc.v?'ok':'chk'}">${sc.v?'Laut Vorwerk-Unterlagen':'Nachgebaut, am Gerät prüfen'}</span>`:''}
+      ${S.on&&sc.n?`<p class="muted">${esc(sc.n)}</p>`:''}
+      <div class="rowb"><button class="btn" data-s="copypath">Pfad kopieren</button><button class="btn" data-s="resetsim">Simulator zurücksetzen</button></div>
+      <div class="legend">${U}<span>Bezeichnung nicht bestätigt</span></div></div>
+    ${guide}
+    <div class="card"><h3>Leitfäden</h3><div class="sclist">${SC.map(x=>`<button data-s="sc:${x.id}" class="${S.scen===x.id?'on':''}">${esc(x.t)}</button>`).join('')}</div></div>`;
+}
+
+function render(){
+  document.querySelectorAll('.hint').forEach(e=>e.classList.remove('hint'));
+  renderScreen();renderSide();
+  const cur=scen();
+  if(cur&&S.step<cur.steps.length){const t=document.querySelector(`[data-a="${cur.steps[S.step][0]}"]`);if(t){t.classList.add('hint');t.scrollIntoView({block:'nearest'})}}
+}
+
+function side(a){
+  if(a.startsWith('sc:')){
+    const id=a.slice(3);stopCook();
+    if(!id){S.scen=null;S.step=0;return render()}
+    const keep={fs:S.fs,tpl:S.tpl,lang:S.lang,net:S.net,wifiOn:S.wifiOn};
+    S=Object.assign(fresh(),keep,{scen:id,step:0});
+    const sc=scen();if(sc.pre)sc.pre();
+    if(id==='restart')S.on=true;
+    return render();
+  }
+  if(a==='resetsim'){stopCook();S=fresh();pw='';return render()}
+  const txt=a==='copypath'?$('#path').textContent:(()=>{const c=scen();return S.step>=c.steps.length?c.end:c.steps[S.step][1]})();
+  const b=document.querySelector(`[data-s="${a}"]`),old=b.textContent;
+  const fb=m=>{b.textContent=m;setTimeout(()=>{if(b.isConnected)b.textContent=old},1400)};
+  try{navigator.clipboard.writeText(txt).then(()=>fb('Kopiert'),()=>fb('Kopieren nicht möglich'))}catch(e){fb('Kopieren nicht möglich')}
+}
+
+document.addEventListener('click',e=>{
+  const s=e.target.closest('[data-s]');if(s)return side(s.dataset.s);
+  const t=e.target.closest('[data-a]');if(t&&t.dataset.a!=='noop')act(t.dataset.a);
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='wkey')pw=t.value;
+  else if(t.id==='fs'){S.fs=+t.value;$('#screen').style.setProperty('--fs',S.fs)}
+  else if(t.id==='vol'){S.vol=+t.value;t.nextElementSibling.textContent=S.vol}
+});
+
+function start(d){
+  if(d&&d.stack&&d.stack.every(x=>SCREENS[x])){S=Object.assign(fresh(),d,{toast:null});S.m.run=false;if(S.upd==='busy')S.upd='idle'}
+  render();
+}
+const hot=window.claude&&window.claude.hot;
+if(hot&&hot.snapshot)hot.snapshot(()=>S);
+if(hot&&hot.ready)hot.ready(start);else start((hot&&hot.data)||{});
+</script>
+</body>
+</html>

@@ -82,6 +82,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 }
 .round-btn svg { width: 30px; height: 30px; fill: none; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .round-btn:active { background: var(--night-3); }
+.round-btn:disabled { opacity: 0.35; cursor: default; }
 
 .pill-btn {
   min-height: 60px;
@@ -296,8 +297,9 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
   .prompt, .next-btn { grid-column: 1 / -1; }
   .next-btn { justify-self: center; min-height: 48px; }
   .task.show-next .prompt { display: none; }
-  .demo { zoom: 0.42; padding: 16px; }
-  .intro-text { font-size: 0.95rem; line-height: 1.3; }
+  #s-intro .demo { zoom: 0.4; padding: 14px; }
+  #s-intro .intro-body { gap: 8px 14px; flex-wrap: nowrap; }
+  #s-intro .intro-text { flex: 1 1 0; min-width: 0; font-size: 0.95rem; line-height: 1.3; }
   .q-btn { font-size: 1.4rem; }
   .big-pic { font-size: clamp(3rem, 16vmin, 5rem); }
   .opt { min-height: 72px; }
@@ -316,6 +318,16 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 @keyframes nudge { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-6px); } 65% { transform: translateX(6px); } }
 @keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
 
+@media (orientation: portrait) and (max-width: 480px) {
+  .game-bar { gap: 6px; }
+  .game-bar .round-btn { width: 46px; height: 46px; }
+  .game-bar .round-btn svg { width: 24px; height: 24px; }
+  .game-bar .q-btn { font-size: 1.4rem; }
+  .track { min-height: 46px; padding: 4px 6px; gap: 1px; font-size: 0.9rem; }
+  .track .dot { width: 9px; height: 9px; border-width: 2px; }
+  .track > span { flex: none; }
+}
+
 /* ---------- how a game works ---------- */
 .intro-body { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(12px, 3vmin, 28px); }
 .demo {
@@ -328,7 +340,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 }
 .demo .options { width: auto; }
 .demo .opt { min-width: 110px; }
-.demo .opt.group { min-width: 190px; }
+.demo .opt.group { min-width: 190px; min-height: 0; padding: 14px 8px; }
 .demo .opt.tile { min-width: 0; }
 .intro-text { flex: 1 1 280px; max-width: 34ch; margin: 0; font-size: clamp(1.1rem, 3vmin, 1.4rem); line-height: 1.5; }
 .q-btn { font-family: var(--font-display); font-size: 1.7rem; line-height: 1; color: var(--text); }
@@ -1008,15 +1020,24 @@ function demoOptions(faces, right, kind) {
     faces.map((f, i) => `<span class="opt ${kind}${i === right ? " hint" : ""}">${f}</span>`).join("") + `</div>`;
 }
 const demoStage = html => `<div class="stage">${html}</div>`;
-const SPEAKER_TIP = " Der Lautsprecher oben sagt dir die Aufgabe nochmal.";
+const SPEAKER_TIP = " Im Spiel sagt dir der Lautsprecher die Aufgabe nochmal.";
+// Demo words follow the same upper/lower case rule as the tasks.
+const demoWord = (word, level) => (level < 3 || store.settings.capsOnly) ? word.toLocaleUpperCase("de-CH") : word;
 
 const EXPLAIN = {
   letters(round) {
     if (round.level === 3 && !store.settings.capsOnly) {
       return {
         key: "letters-small",
-        text: "Du siehst einen grossen Buchstaben. Tippe auf den kleinen Buchstaben, der dazu gehört. Zum Beispiel: Zum grossen M gehört das kleine m.",
+        text: "Du siehst einen grossen Buchstaben. Tippe auf den kleinen Buchstaben, der dazugehört. Zum Beispiel: Zum grossen M gehört das kleine m.",
         demo: demoStage('<span class="big-letter">M</span>') + demoOptions(["a", "m", "s"], 1, "letter")
+      };
+    }
+    if (!canSpeak()) {
+      return {
+        key: "letters-see",
+        text: "Du siehst einen Buchstaben. Tippe unten auf den gleichen Buchstaben.",
+        demo: demoStage('<span class="big-letter">M</span>') + demoOptions(["A", "M", "S"], 1, "letter")
       };
     }
     return {
@@ -1025,11 +1046,12 @@ const EXPLAIN = {
       demo: demoStage(`<span class="round-btn listen-btn">${LISTEN_ICON}</span><span class="big-pic">🐭</span>`) + demoOptions(["A", "M", "S"], 1, "letter")
     };
   },
-  anlaut() {
+  anlaut(round) {
+    const lower = round.level === 3 && !store.settings.capsOnly;
     return {
       key: "anlaut",
-      text: "Du siehst ein Bild. Sag das Wort leise. Mit welchem Buchstaben fängt das Wort an? Tippe auf diesen Buchstaben. Zum Beispiel: Maus fängt mit M an.",
-      demo: demoStage('<span class="big-pic">🐭</span>') + demoOptions(["M", "O", "T"], 0, "letter")
+      text: "Du siehst ein Bild. Mit welchem Buchstaben fängt das Wort an? Tippe auf diesen Buchstaben. Zum Beispiel: Maus fängt mit M an.",
+      demo: demoStage('<span class="big-pic">🐭</span>') + demoOptions(lower ? ["m", "o", "t"] : ["M", "O", "T"], 0, "letter")
     };
   },
   read(round) {
@@ -1037,41 +1059,44 @@ const EXPLAIN = {
       return {
         key: "read-words",
         text: "Du siehst ein Bild. Lies die Wörter. Tippe auf das Wort, das zum Bild passt.",
-        demo: demoStage('<span class="big-pic">🚀</span>') + demoOptions(["Rose", "Rakete", "Banane"], 1, "word")
+        demo: demoStage('<span class="big-pic">🚀</span>') +
+          demoOptions(["Rose", "Rakete", "Banane"].map(w => demoWord(w, round.level)), 1, "word")
       };
     }
     return {
       key: "read",
-      text: "Du siehst ein Wort. Lies das Wort. Tippe auf das Bild, das zum Wort passt. Zum Beispiel: Da steht Bus. Dann tippst du auf den Bus.",
-      demo: demoStage('<span class="big-word">BUS</span>') + demoOptions(["🐟", "🚌", "🏠"], 1, "pic")
+      text: "Du siehst ein Wort. Lies das Wort. Tippe auf das Bild, das zum Wort passt.",
+      demo: demoStage(`<span class="big-word">${demoWord("Bus", round.level)}</span>`) + demoOptions(["🐟", "🚌", "🏠"], 1, "pic")
     };
   },
-  build() {
+  build(round) {
+    const model = round.level === 1;
     return {
-      key: "build",
-      text: "Du siehst ein Bild. Baue das Wort aus den Buchstaben. Tippe zuerst den ersten Buchstaben an, dann den nächsten. Zum Beispiel Bus: zuerst B, dann U, dann S.",
+      key: model ? "build-model" : "build",
+      text: model
+        ? "Du siehst ein Bild und das Wort dazu. Tippe die Buchstaben der Reihe nach an. Zum Beispiel Bus: zuerst B, dann U, dann S."
+        : "Du siehst ein Bild. Baue das Wort aus den Buchstaben. Tippe zuerst den ersten Buchstaben an, dann den nächsten.",
       demo: demoStage('<span class="big-pic">🚌</span>') +
-        '<div class="slots"><span class="slot filled">B</span><span class="slot next"></span><span class="slot"></span></div>' +
+        `<div class="slots"><span class="slot filled">B</span><span class="slot next">${model ? "U" : ""}</span><span class="slot">${model ? "S" : ""}</span></div>` +
         '<div class="tiles"><span class="opt tile">S</span><span class="opt tile hint">U</span></div>'
     };
   },
   count() {
     return {
       key: "count",
-      text: "Zähle die Sachen auf dem Bild. Tippe auf die Zahl, die passt. Zum Beispiel: Du zählst 3 Äpfel. Dann tippst du auf die 3.",
+      text: "Du siehst ein Feld mit Sachen. Zähle die Sachen. Tippe auf die Zahl, die passt.",
       demo: demoStage(objsHTML(3, "🍎")) + demoOptions(["2", "3", "4"], 1, "num")
     };
   },
   compare(round) {
     const less = round.less;
     const cue = `<span class="cue"><span class="little${less ? " want" : ""}"></span><span class="big${less ? "" : " want"}"></span></span>`;
-    const tip = less ? " Der kleine gelbe Kreis oben zeigt dir: Hier geht es um weniger." : " Der grosse gelbe Kreis oben zeigt dir: Hier geht es um mehr.";
+    const circle = less ? " Der gelbe Kreis ist klein. Das heisst: " : " Der gelbe Kreis ist gross. Das heisst: ";
     if (round.level === 3) {
       return {
         key: "compare-num-" + (less ? "less" : "more"),
-        text: (less
-          ? "Du siehst zwei Zahlen. Tippe auf die Zahl, die kleiner ist. Zum Beispiel: 4 ist kleiner als 9."
-          : "Du siehst zwei Zahlen. Tippe auf die Zahl, die grösser ist. Zum Beispiel: 9 ist grösser als 4.") + tip,
+        text: (less ? "Du siehst zwei Zahlen. Tippe auf die Zahl, die kleiner ist." : "Du siehst zwei Zahlen. Tippe auf die Zahl, die grösser ist.") +
+          circle + (less ? "die kleinere Zahl." : "die grössere Zahl."),
         demo: demoStage(cue) + demoOptions(["4", "9"], less ? 0 : 1, "num")
       };
     }
@@ -1079,14 +1104,14 @@ const EXPLAIN = {
       key: "compare-" + (less ? "less" : "more"),
       text: (less
         ? "Du siehst zwei Felder mit Sachen. Tippe auf das Feld, in dem weniger Sachen sind."
-        : "Du siehst zwei Felder mit Sachen. Tippe auf das Feld, in dem mehr Sachen sind.") + tip,
+        : "Du siehst zwei Felder mit Sachen. Tippe auf das Feld, in dem mehr Sachen sind.") + circle + (less ? "weniger." : "mehr."),
       demo: demoStage(cue) + demoOptions([objsHTML(2, "⭐", true), objsHTML(5, "⭐", true)], less ? 0 : 1, "group")
     };
   },
   plus() {
     return {
       key: "plus",
-      text: "Du siehst zwei Felder mit Punkten. Zähle alle Punkte zusammen. Tippe auf die Zahl, die passt. Zum Beispiel: 2 Punkte und 1 Punkt sind zusammen 3 Punkte.",
+      text: "Du siehst zwei Felder mit Punkten. Zähle alle Punkte zusammen. Tippe auf die Zahl, die passt.",
       demo: demoStage('<span class="sum">2 + 1 = <span class="q">?</span></span><span class="help">' + dotsHTML(2, "a") + '<span class="op-sign">+</span>' + dotsHTML(1, "b") + '</span>') +
         demoOptions(["2", "3", "4"], 1, "num")
     };
@@ -1094,7 +1119,7 @@ const EXPLAIN = {
   minus() {
     return {
       key: "minus",
-      text: "Du siehst Punkte. Einige Punkte sind durchgestrichen. Diese Punkte sind weg. Zähle die Punkte, die noch da sind. Tippe auf die Zahl, die passt. Zum Beispiel: 3 Punkte, 1 Punkt ist weg. Es bleiben 2 Punkte.",
+      text: "Du siehst Punkte. Durchgestrichene Punkte sind weg. Zähle die Punkte, die noch da sind. Tippe auf die Zahl, die passt.",
       demo: demoStage('<span class="sum">3 − 1 = <span class="q">?</span></span><span class="help">' + dotsHTML(3, "a", 2) + '</span>') +
         demoOptions(["1", "2", "3"], 1, "num")
     };
@@ -1102,7 +1127,7 @@ const EXPLAIN = {
 };
 
 // The voice gets the German spelling so that long vowels are spoken correctly.
-const forVoice = text => text.replace(/gross/g, "groß").replace(/grösser/g, "größer");
+const forVoice = text => text.replace(/gross/g, "groß").replace(/grösser/g, "größer").replace(/heisst/g, "heißt");
 
 /* =====================================================================
    Screens
@@ -1174,19 +1199,26 @@ function beginRound() {
 
 // Shows and reads the explanation. resume: true when opened from a running round.
 let introResume = false;
+let introQuietUntil = 0;
 function openIntro(resume) {
   runId++;
   introResume = resume;
+  // The second tap of a double tap must not skip the explanation.
+  introQuietUntil = performance.now() + 600;
   const info = EXPLAIN[round.id](round);
   $("intro-title").textContent = GAMES.find(g => g.id === round.id).name;
   $("intro-demo").innerHTML = info.demo;
-  $("intro-text").textContent = info.text + SPEAKER_TIP;
-  $("btn-go").textContent = resume ? "Weiter spielen" : "Los geht's";
+  // The loudspeaker tip is only said once, with the very first explanation.
+  const text = info.text + (canSpeak() && store.seen.length === 0 ? SPEAKER_TIP : "");
+  $("intro-text").textContent = text;
+  $("btn-go").textContent = resume ? "Weiterspielen" : "Los geht's";
+  $("btn-intro-again").hidden = !canSpeak();
   show("intro");
-  speak(forVoice(info.text + SPEAKER_TIP));
+  speak(forVoice(text));
 }
 
 function leaveIntro() {
+  if (performance.now() < introQuietUntil) return;
   const info = EXPLAIN[round.id](round);
   if (!store.seen.includes(info.key)) { store.seen.push(info.key); saveStore(); }
   if (introResume) {
@@ -1226,6 +1258,8 @@ function nextTask(lead = "") {
   drawTrack();
   $("btn-next").hidden = true;
   $("prompt").textContent = t.text;
+  $("btn-explain").disabled = false;
+  $("btn-say").disabled = false;
   $("task").classList.remove("locked", "show-next");
   $("task").classList.toggle("is-build", !!t.build);
   $("task").classList.toggle("no-stage", !t.stage && !t.help);
@@ -1353,6 +1387,8 @@ async function solved() {
   if (task.errors === 0) round.first++;
   round.done++;
   $("task").classList.add("locked");
+  $("btn-explain").disabled = true;
+  $("btn-say").disabled = true;
   showHelp();
   const q = $("stage").querySelector(".q");
   if (q) q.textContent = task.correct;

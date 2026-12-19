@@ -296,6 +296,9 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
   .prompt, .next-btn { grid-column: 1 / -1; }
   .next-btn { justify-self: center; min-height: 48px; }
   .task.show-next .prompt { display: none; }
+  .demo { zoom: 0.42; padding: 16px; }
+  .intro-text { font-size: 0.95rem; line-height: 1.3; }
+  .q-btn { font-size: 1.4rem; }
   .big-pic { font-size: clamp(3rem, 16vmin, 5rem); }
   .opt { min-height: 72px; }
   .tile { min-height: 0; }
@@ -312,6 +315,23 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 
 @keyframes nudge { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-6px); } 65% { transform: translateX(6px); } }
 @keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+/* ---------- how a game works ---------- */
+.intro-body { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(12px, 3vmin, 28px); }
+.demo {
+  flex: 0 1 auto; max-width: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: 18px;
+  padding: 22px; border-radius: var(--radius);
+  background: var(--night-2); border: 3px solid var(--night-3);
+  pointer-events: none;
+  zoom: 0.6;
+}
+.demo .options { width: auto; }
+.demo .opt { min-width: 110px; }
+.demo .opt.group { min-width: 190px; }
+.demo .opt.tile { min-width: 0; }
+.intro-text { flex: 1 1 280px; max-width: 34ch; margin: 0; font-size: clamp(1.1rem, 3vmin, 1.4rem); line-height: 1.5; }
+.q-btn { font-family: var(--font-display); font-size: 1.7rem; line-height: 1; color: var(--text); }
 
 /* ---------- round finished ---------- */
 .center { align-items: center; justify-content: center; text-align: center; }
@@ -403,6 +423,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>
     </button>
     <div class="track" id="track" role="img" aria-label="Fortschritt"></div>
+    <button class="round-btn q-btn" id="btn-explain" type="button" aria-label="Spiel erklären">?</button>
     <button class="round-btn" id="btn-say" type="button" aria-label="Aufgabe nochmal anhören">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>
     </button>
@@ -412,6 +433,24 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
     <div class="stage" id="stage"></div>
     <div class="options" id="options"></div>
     <button class="pill-btn primary next-btn" id="btn-next" type="button" hidden>Weiter</button>
+  </div>
+</section>
+
+<!-- ============ HOW THE GAME WORKS ============ -->
+<section class="screen" id="s-intro" hidden>
+  <div class="page-head">
+    <button class="round-btn" data-home type="button" aria-label="Zurück zur Übersicht">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>
+    </button>
+    <h1 id="intro-title">So geht das Spiel</h1>
+  </div>
+  <div class="intro-body">
+    <div class="demo" id="intro-demo" aria-hidden="true"></div>
+    <p class="intro-text" id="intro-text"></p>
+  </div>
+  <div class="row">
+    <button class="pill-btn primary" id="btn-go" type="button">Los geht's</button>
+    <button class="pill-btn" id="btn-intro-again" type="button">Nochmal anhören</button>
   </div>
 </section>
 
@@ -458,7 +497,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 
   <div class="panel">
     <h2>So ist das Spiel gebaut</h2>
-    <p>Jede Runde ist kurz und läuft immer gleich ab. Es gibt keine Uhr, keine Minuspunkte und keine lauten Effekte. Nach einer falschen Antwort wird die Auswahl kleiner, nach der zweiten leuchtet die richtige Antwort. Die Stufe passt sich von selbst an: Nach zwei guten Runden wird es etwas schwerer, nach einer mühsamen Runde wieder leichter.</p>
+    <p>Jede Runde ist kurz und läuft immer gleich ab. Beim ersten Mal erklärt die Stimme jedes Spiel mit einem Beispiel; das Fragezeichen oben im Spiel zeigt die Erklärung jederzeit wieder. Es gibt keine Uhr, keine Minuspunkte und keine lauten Effekte. Nach einer falschen Antwort wird die Auswahl kleiner, nach der zweiten leuchtet die richtige Antwort. Die Stufe passt sich von selbst an: Nach zwei guten Runden wird es etwas schwerer, nach einer mühsamen Runde wieder leichter.</p>
     <p id="voice-note" hidden>Auf diesem Gerät wurde keine deutsche Vorlesestimme gefunden. Das Spiel zeigt deshalb mehr Hinweise als Bild und Text. Eine deutsche Stimme lässt sich in den Geräteeinstellungen unter Sprachausgabe nachladen.</p>
   </div>
 
@@ -467,6 +506,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
     <label class="field" for="set-name">Name des Kindes <input type="text" id="set-name" maxlength="20" autocomplete="off"></label>
     <label class="field" for="set-voice">Aufgaben vorlesen <input type="checkbox" id="set-voice"></label>
     <label class="field" for="set-sound">Leise Töne bei Antworten <input type="checkbox" id="set-sound"></label>
+    <label class="field" for="set-explain">Spiel vor jeder Runde erklären <input type="checkbox" id="set-explain"></label>
     <label class="field" for="set-auto">Nach richtiger Antwort von selbst weiter <input type="checkbox" id="set-auto"></label>
     <label class="field" for="set-caps">Nur GROSSBUCHSTABEN <input type="checkbox" id="set-caps"></label>
     <label class="field" for="set-len">Aufgaben pro Runde
@@ -581,9 +621,10 @@ function freshStore() {
   return {
     v: 1,
     name: "Alessandro",
-    settings: { voice: true, sound: true, auto: true, capsOnly: false, adapt: true, len: 5 },
+    settings: { voice: true, sound: true, auto: true, capsOnly: false, adapt: true, explain: false, len: 5 },
     games,
     stickers: [],
+    seen: [],          // explanations that have been shown once
     stars: 0
   };
 }
@@ -593,7 +634,7 @@ function mergeStore(saved) {
   if (!saved || typeof saved !== "object") return base;
   if (typeof saved.name === "string" && saved.name.trim()) base.name = saved.name.trim().slice(0, 20);
   if (saved.settings && typeof saved.settings === "object") {
-    for (const key of ["voice", "sound", "auto", "capsOnly", "adapt"]) {
+    for (const key of ["voice", "sound", "auto", "capsOnly", "adapt", "explain"]) {
       if (typeof saved.settings[key] === "boolean") base.settings[key] = saved.settings[key];
     }
     if ([3, 5, 8].includes(saved.settings.len)) base.settings.len = saved.settings.len;
@@ -608,6 +649,7 @@ function mergeStore(saved) {
     });
   }
   if (Array.isArray(saved.stickers)) base.stickers = saved.stickers.filter(s => STICKERS.includes(s));
+  if (Array.isArray(saved.seen)) base.seen = saved.seen.filter(k => typeof k === "string").slice(0, 40);
   if (Number.isFinite(saved.stars)) base.stars = saved.stars;
   return base;
 }
@@ -957,10 +999,116 @@ const MAKERS = {
 };
 
 /* =====================================================================
+   Spoken explanations, one per game and task form.
+   Each returns { key, text, demo }. "text" is shown and read aloud.
+   ===================================================================== */
+
+function demoOptions(faces, right, kind) {
+  return `<div class="options" style="--n:${faces.length}">` +
+    faces.map((f, i) => `<span class="opt ${kind}${i === right ? " hint" : ""}">${f}</span>`).join("") + `</div>`;
+}
+const demoStage = html => `<div class="stage">${html}</div>`;
+const SPEAKER_TIP = " Der Lautsprecher oben sagt dir die Aufgabe nochmal.";
+
+const EXPLAIN = {
+  letters(round) {
+    if (round.level === 3 && !store.settings.capsOnly) {
+      return {
+        key: "letters-small",
+        text: "Du siehst einen grossen Buchstaben. Tippe auf den kleinen Buchstaben, der dazu gehört. Zum Beispiel: Zum grossen M gehört das kleine m.",
+        demo: demoStage('<span class="big-letter">M</span>') + demoOptions(["a", "m", "s"], 1, "letter")
+      };
+    }
+    return {
+      key: "letters",
+      text: "Du hörst einen Buchstaben. Tippe auf diesen Buchstaben. Zum Beispiel: Du hörst M, wie Maus. Dann tippst du auf das M.",
+      demo: demoStage(`<span class="round-btn listen-btn">${LISTEN_ICON}</span><span class="big-pic">🐭</span>`) + demoOptions(["A", "M", "S"], 1, "letter")
+    };
+  },
+  anlaut() {
+    return {
+      key: "anlaut",
+      text: "Du siehst ein Bild. Sag das Wort leise. Mit welchem Buchstaben fängt das Wort an? Tippe auf diesen Buchstaben. Zum Beispiel: Maus fängt mit M an.",
+      demo: demoStage('<span class="big-pic">🐭</span>') + demoOptions(["M", "O", "T"], 0, "letter")
+    };
+  },
+  read(round) {
+    if (round.level === 3 && round.flip) {
+      return {
+        key: "read-words",
+        text: "Du siehst ein Bild. Lies die Wörter. Tippe auf das Wort, das zum Bild passt.",
+        demo: demoStage('<span class="big-pic">🚀</span>') + demoOptions(["Rose", "Rakete", "Banane"], 1, "word")
+      };
+    }
+    return {
+      key: "read",
+      text: "Du siehst ein Wort. Lies das Wort. Tippe auf das Bild, das zum Wort passt. Zum Beispiel: Da steht Bus. Dann tippst du auf den Bus.",
+      demo: demoStage('<span class="big-word">BUS</span>') + demoOptions(["🐟", "🚌", "🏠"], 1, "pic")
+    };
+  },
+  build() {
+    return {
+      key: "build",
+      text: "Du siehst ein Bild. Baue das Wort aus den Buchstaben. Tippe zuerst den ersten Buchstaben an, dann den nächsten. Zum Beispiel Bus: zuerst B, dann U, dann S.",
+      demo: demoStage('<span class="big-pic">🚌</span>') +
+        '<div class="slots"><span class="slot filled">B</span><span class="slot next"></span><span class="slot"></span></div>' +
+        '<div class="tiles"><span class="opt tile">S</span><span class="opt tile hint">U</span></div>'
+    };
+  },
+  count() {
+    return {
+      key: "count",
+      text: "Zähle die Sachen auf dem Bild. Tippe auf die Zahl, die passt. Zum Beispiel: Du zählst 3 Äpfel. Dann tippst du auf die 3.",
+      demo: demoStage(objsHTML(3, "🍎")) + demoOptions(["2", "3", "4"], 1, "num")
+    };
+  },
+  compare(round) {
+    const less = round.less;
+    const cue = `<span class="cue"><span class="little${less ? " want" : ""}"></span><span class="big${less ? "" : " want"}"></span></span>`;
+    const tip = less ? " Der kleine gelbe Kreis oben zeigt dir: Hier geht es um weniger." : " Der grosse gelbe Kreis oben zeigt dir: Hier geht es um mehr.";
+    if (round.level === 3) {
+      return {
+        key: "compare-num-" + (less ? "less" : "more"),
+        text: (less
+          ? "Du siehst zwei Zahlen. Tippe auf die Zahl, die kleiner ist. Zum Beispiel: 4 ist kleiner als 9."
+          : "Du siehst zwei Zahlen. Tippe auf die Zahl, die grösser ist. Zum Beispiel: 9 ist grösser als 4.") + tip,
+        demo: demoStage(cue) + demoOptions(["4", "9"], less ? 0 : 1, "num")
+      };
+    }
+    return {
+      key: "compare-" + (less ? "less" : "more"),
+      text: (less
+        ? "Du siehst zwei Felder mit Sachen. Tippe auf das Feld, in dem weniger Sachen sind."
+        : "Du siehst zwei Felder mit Sachen. Tippe auf das Feld, in dem mehr Sachen sind.") + tip,
+      demo: demoStage(cue) + demoOptions([objsHTML(2, "⭐", true), objsHTML(5, "⭐", true)], less ? 0 : 1, "group")
+    };
+  },
+  plus() {
+    return {
+      key: "plus",
+      text: "Du siehst zwei Felder mit Punkten. Zähle alle Punkte zusammen. Tippe auf die Zahl, die passt. Zum Beispiel: 2 Punkte und 1 Punkt sind zusammen 3 Punkte.",
+      demo: demoStage('<span class="sum">2 + 1 = <span class="q">?</span></span><span class="help">' + dotsHTML(2, "a") + '<span class="op-sign">+</span>' + dotsHTML(1, "b") + '</span>') +
+        demoOptions(["2", "3", "4"], 1, "num")
+    };
+  },
+  minus() {
+    return {
+      key: "minus",
+      text: "Du siehst Punkte. Einige Punkte sind durchgestrichen. Diese Punkte sind weg. Zähle die Punkte, die noch da sind. Tippe auf die Zahl, die passt. Zum Beispiel: 3 Punkte, 1 Punkt ist weg. Es bleiben 2 Punkte.",
+      demo: demoStage('<span class="sum">3 − 1 = <span class="q">?</span></span><span class="help">' + dotsHTML(3, "a", 2) + '</span>') +
+        demoOptions(["1", "2", "3"], 1, "num")
+    };
+  }
+};
+
+// The voice gets the German spelling so that long vowels are spoken correctly.
+const forVoice = text => text.replace(/gross/g, "groß").replace(/grösser/g, "größer");
+
+/* =====================================================================
    Screens
    ===================================================================== */
 
-const SCREENS = ["home", "game", "done", "album", "break", "parents"];
+const SCREENS = ["home", "game", "intro", "done", "album", "break", "parents"];
 let current = "home";
 let runId = 0;           // changes whenever a pending step must be dropped
 const session = { rounds: 0 };
@@ -1014,8 +1162,40 @@ function startGame(id) {
     less: level > 1 && Math.random() < 0.4,    // "Mehr oder weniger": one question per round
     flip: Math.random() < 0.5                  // "Wörter lesen" level 3: one task form per round
   };
+  const info = EXPLAIN[id](round);
+  if (store.settings.explain || !store.seen.includes(info.key)) openIntro(false);
+  else beginRound();
+}
+
+function beginRound() {
   show("game");
-  nextTask(GAMES.find(g => g.id === id).intro + " ");
+  nextTask(GAMES.find(g => g.id === round.id).intro + " ");
+}
+
+// Shows and reads the explanation. resume: true when opened from a running round.
+let introResume = false;
+function openIntro(resume) {
+  runId++;
+  introResume = resume;
+  const info = EXPLAIN[round.id](round);
+  $("intro-title").textContent = GAMES.find(g => g.id === round.id).name;
+  $("intro-demo").innerHTML = info.demo;
+  $("intro-text").textContent = info.text + SPEAKER_TIP;
+  $("btn-go").textContent = resume ? "Weiter spielen" : "Los geht's";
+  show("intro");
+  speak(forVoice(info.text + SPEAKER_TIP));
+}
+
+function leaveIntro() {
+  const info = EXPLAIN[round.id](round);
+  if (!store.seen.includes(info.key)) { store.seen.push(info.key); saveStore(); }
+  if (introResume) {
+    show("game");
+    task.quietUntil = performance.now() + 450;
+    speak(task.say);
+  } else {
+    beginRound();
+  }
 }
 
 function drawTrack() {
@@ -1287,6 +1467,7 @@ function openParents() {
   $("set-auto").checked = store.settings.auto;
   $("set-caps").checked = store.settings.capsOnly;
   $("set-adapt").checked = store.settings.adapt;
+  $("set-explain").checked = store.settings.explain;
   $("set-len").value = String(store.settings.len);
   $("level-fields").innerHTML = GAMES.map(g =>
     `<label class="field" for="lvl-${g.id}">${g.name}
@@ -1309,6 +1490,11 @@ function wireUp() {
   $("btn-other").addEventListener("click", goHome);
   $("btn-again").addEventListener("click", () => startGame(round.id));
   $("btn-say").addEventListener("click", () => { if (task && !task.solved) speak(task.say); });
+  $("btn-explain").addEventListener("click", () => { if (task && !task.solved) openIntro(true); });
+  $("btn-go").addEventListener("click", leaveIntro);
+  $("btn-intro-again").addEventListener("click", () => {
+    speak(forVoice($("intro-text").textContent));
+  });
   $("btn-next").addEventListener("click", () => { runId++; nextTask(); });
   document.querySelectorAll("[data-home]").forEach(b => b.addEventListener("click", goHome));
 
@@ -1332,7 +1518,7 @@ function wireUp() {
 
   // Settings save as they change.
   $("set-name").addEventListener("input", e => { store.name = e.target.value.trim().slice(0, 20) || "Alessandro"; saveStore(); });
-  const flags = { "set-voice": "voice", "set-sound": "sound", "set-auto": "auto", "set-caps": "capsOnly", "set-adapt": "adapt" };
+  const flags = { "set-voice": "voice", "set-sound": "sound", "set-auto": "auto", "set-caps": "capsOnly", "set-adapt": "adapt", "set-explain": "explain" };
   Object.keys(flags).forEach(id => $(id).addEventListener("change", e => {
     store.settings[flags[id]] = e.target.checked;
     if (id === "set-voice" && !e.target.checked) stopSpeaking();

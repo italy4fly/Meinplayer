@@ -1,0 +1,333 @@
+package app.meinplayer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.R
+import app.meinplayer.core.Episode
+import app.meinplayer.core.LiveChannel
+import app.meinplayer.core.Movie
+import app.meinplayer.core.MovieDetails
+import app.meinplayer.core.Program
+import app.meinplayer.core.Series
+import app.meinplayer.core.SeriesDetails
+import app.meinplayer.core.XtreamException
+import app.meinplayer.data.Keys
+import app.meinplayer.data.Progress
+import app.meinplayer.graph
+import app.meinplayer.playback.Playable
+
+private sealed interface Loaded<out T> {
+    data object Loading : Loaded<Nothing>
+    data class Ready<T>(val value: T) : Loaded<T>
+    data class Failed(val message: String) : Loaded<Nothing>
+}
+
+/** Lädt Details; [retry] hochzählen lädt neu. */
+@Composable
+private fun <T : Any> load(key: Any, retry: Int, block: suspend () -> T?): Loaded<T> {
+    val result by produceState<Loaded<T>>(Loaded.Loading, key, retry) {
+        value = Loaded.Loading
+        value = try {
+            block()?.let { Loaded.Ready(it) } ?: Loaded.Failed("Keine Angaben vorhanden.")
+        } catch (e: XtreamException) {
+            Loaded.Failed(e.message.orEmpty())
+        }
+    }
+    return result
+}
+
+@Composable
+private fun Header(title: String, poster: String?, backdrop: String?, meta: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth()) {
+        Artwork(backdrop ?: poster, "", Modifier.fillMaxWidth().aspectRatio(16f / 9f).heightIn(max = 340.dp))
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.2f to Color.Transparent, 1f to MaterialTheme.colorScheme.background)))
+        Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
+            Artwork(poster, title, Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)))
+            Column(Modifier.padding(start = 16.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                meta()
+            }
+        }
+    }
+}
+
+@Composable
+private fun Plot(text: String) {
+    var open by remember { mutableStateOf(false) }
+    Text(
+        text, Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyLarge,
+        maxLines = if (open) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun Fact(label: String, value: String?) {
+    if (value.isNullOrBlank()) return
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** Startknopf mit Hinweis, ob auf dem Fernseher oder dem Handy abgespielt wird. */
+@Composable
+private fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val device by LocalContext.current.graph.cast.device.collectAsStateWithLifecycle()
+    Button(onClick, modifier.fillMaxWidth().height(52.dp)) {
+        AppIcon(if (device != null) R.drawable.ic_cast_connected else R.drawable.ic_play, null, Modifier.size(22.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(if (device != null) "$label auf $device" else label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ---- Film ----
+
+@Composable
+fun MovieDetailScreen(movie: Movie) {
+    val graph = LocalContext.current.graph
+    val user by graph.user.data.collectAsStateWithLifecycle()
+    val details = (load(movie.id, 0) { graph.repository.movieDetails(movie.id) } as? Loaded.Ready<MovieDetails>)?.value
+    val progress = user.progress[Keys.movie(movie.id)]
+    val resumable = progress != null && graph.player.resumePosition(Playable.Film(movie)) > 0
+    // Die Detailantwort kennt die Dateiendung manchmal genauer als die Liste.
+    val playable = details?.extension?.let { movie.copy(extension = it) } ?: movie
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item {
+            Header(movie.name, movie.poster, details?.backdrop) {
+                MetaLine((movie.year ?: details?.year)?.toString(), details?.durationSecs?.let(::minutes))
+                (movie.rating ?: details?.rating)?.let { Rating(it) }
+            }
+        }
+        item {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                PlayButton(if (resumable) "Weiterschauen ab ${duration(progress.positionMs)}" else "Abspielen") { graph.player.playMovie(playable) }
+                if (resumable) LinearProgressIndicator({ progress.fraction }, Modifier.fillMaxWidth(), drawStopIndicator = {})
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (resumable) OutlinedButton({ graph.player.playMovie(playable, fromStart = true) }, Modifier.weight(1f)) { Text("Von vorn") }
+                    MyListButton(Keys.movie(movie.id), user.favorites, Modifier.weight(1f))
+                }
+            }
+        }
+        details?.plot?.let { item { Plot(it) } }
+        item {
+            Fact("Genre", details?.genre)
+            Fact("Mit", details?.cast)
+            Fact("Regie", details?.director)
+        }
+    }
+}
+
+@Composable
+private fun MyListButton(key: String, favorites: List<String>, modifier: Modifier = Modifier) {
+    val graph = LocalContext.current.graph
+    val on = key in favorites
+    OutlinedButton({ graph.user.toggleFavorite(key) }, modifier) {
+        AppIcon(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, null, Modifier.size(18.dp), if (on) LiveRed else MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(8.dp))
+        Text(if (on) "Gemerkt" else "Merken")
+    }
+}
+
+// ---- Serie ----
+
+/** Welche Folge ist dran? Angefangene fortsetzen, sonst die nach der zuletzt gesehenen. */
+internal fun nextUp(episodes: List<Episode>, progress: Map<String, Progress>): Episode? {
+    val last = episodes.mapNotNull { e -> progress[Keys.episode(e.id)]?.let { e to it } }.maxByOrNull { it.second.updatedAt }
+        ?: return episodes.firstOrNull { it.season > 0 } ?: episodes.firstOrNull()
+    if (!last.second.finished) return last.first
+    return episodes.getOrNull(episodes.indexOf(last.first) + 1) ?: last.first
+}
+
+@Composable
+fun SeriesDetailScreen(series: Series) {
+    val graph = LocalContext.current.graph
+    val user by graph.user.data.collectAsStateWithLifecycle()
+    var retry by remember { mutableIntStateOf(0) }
+    val loaded = load(series.id, retry) { graph.repository.seriesDetails(series.id) }
+    val details = (loaded as? Loaded.Ready<SeriesDetails>)?.value
+    val upNext = remember(details, user.progress) { details?.let { nextUp(it.episodes, user.progress) } }
+    var season by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(details) { if (season == null) season = upNext?.season }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+        item {
+            Header(series.name, series.poster, details?.backdrop) {
+                MetaLine(series.year?.toString(), details?.seasons?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 Staffel" else "$it Staffeln" })
+                series.rating?.let { Rating(it) }
+            }
+        }
+        item {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (upNext != null) {
+                    val started = user.progress[Keys.episode(upNext.id)]?.let { !it.finished && it.positionMs > 30_000 } == true
+                    PlayButton("S${upNext.season} F${upNext.number} ${if (started) "weiterschauen" else "abspielen"}") {
+                        graph.player.playEpisode(Playable.Show(series, upNext, details!!.episodes))
+                    }
+                }
+                MyListButton(Keys.series(series.id), user.favorites, Modifier.fillMaxWidth())
+            }
+        }
+        (details?.plot ?: series.plot)?.let { item { Plot(it) } }
+        item { Fact("Genre", details?.genre ?: series.genre); Fact("Mit", details?.cast) }
+        when (loaded) {
+            is Loaded.Loading -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() } }
+            is Loaded.Failed -> item { Message(R.drawable.ic_error, "Folgen konnten nicht geladen werden", loaded.message, action = "Nochmal versuchen") { retry++ } }
+            is Loaded.Ready -> {
+                val all = loaded.value.episodes
+                if (all.isEmpty()) item { Message(R.drawable.ic_series, "Noch keine Folgen vorhanden", null) }
+                if (loaded.value.seasons.size > 1) item {
+                    LazyRow(contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(loaded.value.seasons) { s ->
+                            FilterChip(s == season, { season = s }, { Text(if (s == 0) "Extras" else "Staffel $s") }, shape = CircleShape)
+                        }
+                    }
+                }
+                items(all.filter { it.season == (season ?: it.season) }, key = { it.id }) { e ->
+                    EpisodeRow(e, series.poster, user.progress[Keys.episode(e.id)]) { graph.player.playEpisode(Playable.Show(series, e, all)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+            Artwork(episode.image ?: fallback, "Folge ${episode.number}", Modifier.fillMaxSize())
+            if (progress != null && !progress.finished) LinearProgressIndicator(
+                { progress.fraction }, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp), trackColor = Color.Black.copy(alpha = 0.6f), drawStopIndicator = {},
+            )
+            if (progress?.finished == true) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) {
+                AppIcon(R.drawable.ic_check, "Gesehen", tint = Color.White)
+            }
+        }
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text("${episode.number}. ${episode.title}", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val info = episode.durationSecs?.let(::minutes)
+            if (info != null) Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            episode.plot?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+        }
+    }
+}
+
+// ---- Programm eines Senders ----
+
+@Composable
+fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>) {
+    val graph = LocalContext.current.graph
+    val user by graph.user.data.collectAsStateWithLifecycle()
+    var retry by remember { mutableIntStateOf(0) }
+    val loaded = load(channel.key, retry) { graph.repository.guide(channel) }
+    val now = rememberNow()
+    var selected by remember { mutableStateOf<Program?>(null) }
+    val archiveFrom = now - (channel.archive?.archiveDays ?: 0) * 86_400L
+    val state = rememberLazyListState()
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChannelLogo(channel, Modifier.size(width = 76.dp, height = 50.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(channel.name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                MetaLine(channel.variants.map { it.quality.label }.distinct().joinToString(", "), channel.archive?.let { "Rückblick ${it.archiveDays} ${if (it.archiveDays == 1) "Tag" else "Tage"}" })
+            }
+            FavoriteButton(Keys.live(channel.key) in user.favorites) { graph.user.toggleFavorite(Keys.live(channel.key)) }
+        }
+        PlayButton("Live ansehen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { graph.player.playLive(channel, siblings) }
+        when (loaded) {
+            is Loaded.Loading -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() }
+            is Loaded.Failed -> Message(R.drawable.ic_error, "Programm nicht verfügbar", loaded.message, action = "Nochmal versuchen") { retry++ }
+            is Loaded.Ready -> {
+                val programs = remember(loaded, archiveFrom / 3600) { loaded.value.filter { it.end > now || channel.archive != null && it.start >= archiveFrom } }
+                LaunchedEffect(programs) {
+                    val i = programs.indexOfFirst { it.end > now }
+                    if (i > 0) state.scrollToItem(i + programs.take(i + 1).map { day(it.start) }.distinct().size - 1)
+                }
+                if (programs.isEmpty()) Message(R.drawable.ic_schedule, "Kein Programm vorhanden", "Der Anbieter liefert für diesen Sender keine Sendezeiten.")
+                else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 24.dp)) {
+                    programs.groupBy { day(it.start) }.forEach { (label, list) ->
+                        item(key = label) { Text(label, Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
+                        items(list, key = { it.start }) { p ->
+                            val past = p.end <= now
+                            val live = now in p.start until p.end
+                            val replayable = channel.archive != null && p.start < now && p.serverStart != null
+                            ProgramRow(p, live, past, replayable, open = selected == p, onToggle = { selected = if (selected == p) null else p }) {
+                                graph.player.playCatchUp(channel, p)
+                            }
+                            HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgramRow(p: Program, live: Boolean, past: Boolean, replayable: Boolean, open: Boolean, onToggle: () -> Unit, onReplay: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(if (live) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f) else Color.Transparent)
+            .clickable(onClick = onToggle).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+    ) {
+        Text(clock(p.start), Modifier.width(60.dp).padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
+            Text(
+                p.title, style = MaterialTheme.typography.bodyLarge, maxLines = if (open) 4 else 1, overflow = TextOverflow.Ellipsis,
+                color = if (past && !replayable) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+            )
+            if (open) Text(
+                "bis ${clock(p.end)} Uhr" + if (p.description.isNotBlank()) "\n${p.description}" else "", Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (live) LiveBadge(Modifier.padding(8.dp))
+        if (replayable) ActionIcon(R.drawable.ic_replay, "Von Anfang an ansehen", tint = MaterialTheme.colorScheme.primary, onClick = onReplay)
+    }
+}

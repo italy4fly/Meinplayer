@@ -1,0 +1,201 @@
+package app.meinplayer.data
+
+import app.meinplayer.core.Account
+import app.meinplayer.core.Catalog
+import app.meinplayer.core.CatalogLoader
+import app.meinplayer.core.Credentials
+import app.meinplayer.core.LiveChannel
+import app.meinplayer.core.MovieDetails
+import app.meinplayer.core.Program
+import app.meinplayer.core.SeriesDetails
+import app.meinplayer.core.XtreamApi
+import app.meinplayer.core.XtreamException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+sealed interface SessionState {
+    /** Beim Start: gespeicherte Daten werden gelesen. */
+    data object Starting : SessionState
+    data object LoggedOut : SessionState
+    data class LoggedIn(val api: XtreamApi) : SessionState
+}
+
+data class LoadState(val step: String? = null, val error: String? = null, val warnings: List<String> = emptyList()) {
+    val loading get() = step != null
+}
+
+@OptIn(ExperimentalSerializationApi::class)
+class Repository(
+    dir: File,
+    private val http: OkHttpClient,
+    private val vault: Vault,
+    private val user: UserStore,
+    private val scope: CoroutineScope,
+) {
+    private val file = File(dir, "catalog.json")
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+    private val _session = MutableStateFlow<SessionState>(SessionState.Starting)
+    val session: StateFlow<SessionState> = _session.asStateFlow()
+    private val _catalog = MutableStateFlow<Catalog?>(null)
+    val catalog: StateFlow<Catalog?> = _catalog.asStateFlow()
+    private val _load = MutableStateFlow(LoadState())
+    val load: StateFlow<LoadState> = _load.asStateFlow()
+    private val _account = MutableStateFlow<Account?>(null)
+    val account: StateFlow<Account?> = _account.asStateFlow()
+
+    val library: StateFlow<Library?> =
+        combine(_catalog, user.data.map { it.settings.hideAdult }.distinctUntilChanged()) { c, hide -> c?.let { Library(it, hide) } }
+            .flowOn(Dispatchers.Default)
+            .stateIn(scope, SharingStarted.Eagerly, null)
+
+    val api: XtreamApi? get() = (session.value as? SessionState.LoggedIn)?.api
+
+    private var refreshJob: Job? = null
+
+    init {
+        scope.launch {
+            val credentials = withContext(Dispatchers.IO) { vault.load() }
+            if (credentials == null) {
+                _session.value = SessionState.LoggedOut
+                return@launch
+            }
+            _catalog.value = withContext(Dispatchers.IO) { readCatalog() }
+            _session.value = SessionState.LoggedIn(XtreamApi(http, credentials))
+            refreshIfStale()
+        }
+    }
+
+    /** Prüft die Zugangsdaten beim Anbieter und merkt sie sich erst dann. */
+    @Throws(XtreamException::class)
+    suspend fun login(credentials: Credentials) {
+        val api = XtreamApi(http, credentials)
+        _account.value = api.account()
+        withContext(Dispatchers.IO) { runCatching { vault.save(credentials) } }
+        _session.value = SessionState.LoggedIn(api)
+        refresh()
+    }
+
+    fun logout() {
+        refreshJob?.cancel()
+        vault.clear()
+        file.delete()
+        epg.clear()
+        _catalog.value = null
+        _account.value = null
+        _load.value = LoadState()
+        _session.value = SessionState.LoggedOut
+    }
+
+    /** Beim Öffnen der App: Katalog höchstens alle zwölf Stunden neu laden. */
+    fun refreshIfStale() {
+        if (refreshJob?.isActive == true) return
+        val age = System.currentTimeMillis() - (_catalog.value?.loadedAt ?: 0)
+        if (age !in 0..MAX_AGE_MS) refresh() else if (_account.value == null) scope.launch { updateAccount() }
+    }
+
+    fun refresh() {
+        val api = api ?: return
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            _load.value = LoadState(step = "Verbinde …")
+            try {
+                _account.value = api.account()
+                val result = withContext(Dispatchers.Default) {
+                    CatalogLoader(api).load(user.data.value.rules, _catalog.value) { _load.value = LoadState(step = it) }
+                }
+                _catalog.value = result.catalog
+                _load.value = LoadState(warnings = result.warnings)
+                withContext(Dispatchers.IO) { writeCatalog(result.catalog) }
+            } catch (e: XtreamException) {
+                _load.value = LoadState(error = e.message)
+            }
+        }
+    }
+
+    private suspend fun updateAccount() {
+        try { _account.value = api?.account() } catch (_: XtreamException) { /* nur Anzeige */ }
+    }
+
+    // ---- Details & Programm ----
+
+    private val movieDetails = ConcurrentHashMap<Int, MovieDetails>()
+    private val seriesDetails = ConcurrentHashMap<Int, Pair<Long, SeriesDetails>>()
+
+    suspend fun movieDetails(id: Int): MovieDetails? = movieDetails[id] ?: api?.movieDetails(id)?.also { movieDetails[id] = it }
+
+    suspend fun seriesDetails(id: Int): SeriesDetails? {
+        seriesDetails[id]?.let { (at, d) -> if (System.currentTimeMillis() - at < 30 * 60_000) return d }
+        return api?.seriesDetails(id)?.also { seriesDetails[id] = System.currentTimeMillis() to it }
+    }
+
+    private class Epg(val programs: List<Program>, val validUntil: Long)
+    private val epg = ConcurrentHashMap<Int, Epg>()
+    private val epgSlots = Semaphore(4)
+
+    /** Programm, das jetzt und danach läuft. Fehlt es, ist die Liste leer – das ist bei vielen Sendern normal. */
+    suspend fun nowNext(channel: LiveChannel): List<Program> {
+        val api = api ?: return emptyList()
+        val id = channel.variants.first().streamId
+        fun fresh(): List<Program>? = epg[id]?.takeIf { it.validUntil > now() }?.programs?.filter { it.end > now() }
+        fresh()?.let { return it }
+        return epgSlots.withPermit {
+            fresh() ?: try {
+                val programs = api.shortEpg(id).filter { it.end > now() }
+                epg[id] = Epg(programs, programs.firstOrNull()?.end ?: (now() + 20 * 60))
+                programs
+            } catch (_: XtreamException) {
+                epg[id] = Epg(emptyList(), now() + 2 * 60)
+                emptyList()
+            }
+        }
+    }
+
+    @Throws(XtreamException::class)
+    suspend fun guide(channel: LiveChannel): List<Program> =
+        api?.fullEpg((channel.archive ?: channel.variants.first()).streamId).orEmpty()
+
+    private fun now() = System.currentTimeMillis() / 1000
+
+    private fun readCatalog(): Catalog? = try {
+        file.inputStream().buffered().use { json.decodeFromStream<Catalog>(it) }
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun writeCatalog(catalog: Catalog) {
+        try {
+            val tmp = File(file.path + ".tmp")
+            tmp.outputStream().buffered().use { json.encodeToStream(catalog, it) }
+            // Zwischenzeitlich abgemeldet? Dann nichts liegen lassen.
+            if (api != null) tmp.renameTo(file) else tmp.delete()
+        } catch (_: java.io.IOException) {
+            file.delete()
+        }
+    }
+
+    private companion object {
+        const val MAX_AGE_MS = 12 * 60 * 60_000L
+    }
+}

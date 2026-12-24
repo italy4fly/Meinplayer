@@ -1,0 +1,66 @@
+package app.meinplayer
+
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import java.util.Base64
+
+/** Ein erfundener Xtream-Anbieter mit gemischtsprachigem Angebot. */
+class DemoServer {
+    val http = MockWebServer()
+    val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
+    var maxConnections = 1
+
+    private val now = System.currentTimeMillis() / 1000
+    private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
+
+    private val channels = listOf("Das Erste", "ZDF", "RTL", "SAT.1", "ProSieben", "VOX", "kabel eins", "RTLZWEI", "3sat", "ARTE", "Tele 5", "DMAX", "ServusTV", "ORF 1", "SRF 1")
+    private val movies = listOf("Der Schuh des Manitu (2001)", "Das Boot (1981)", "Good Bye, Lenin! (2003)", "Lola rennt (1998)", "Das Leben der Anderen (2006)", "Im Westen nichts Neues (2022)", "Metropolis (1927)", "Nosferatu (1922)", "Victoria (2015)", "Toni Erdmann (2016)", "Systemsprenger (2019)", "Der Untergang (2004)")
+    private val series = listOf("Dark", "Babylon Berlin", "Tatortreiniger", "Stromberg", "Der Pass", "4 Blocks")
+
+    init {
+        http.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                requests += request.url.encodedPath + "?" + (request.url.queryParameter("action") ?: "")
+                if (!request.url.encodedPath.endsWith("player_api.php")) return MockResponse(code = 404)
+                if (request.url.queryParameter("password") != "geheim") return MockResponse(body = """{"user_info":{"auth":0}}""")
+                return MockResponse(body = answer(request))
+            }
+        }
+        http.start()
+    }
+
+    val address get() = http.url("/").toString()
+
+    private fun answer(r: RecordedRequest): String = when (r.url.queryParameter("action")) {
+        null -> """{"user_info":{"auth":1,"status":"Active","exp_date":"${now + 90 * 86400}","max_connections":"$maxConnections","active_cons":"0","allowed_output_formats":["m3u8","ts"]},"server_info":{"timezone":"Europe/Berlin"}}"""
+        "get_live_categories" -> cats("1" to "DE | VOLLPROGRAMM", "2" to "DE | DOKU & KULTUR", "3" to "AT | ÖSTERREICH", "4" to "CH | SCHWEIZ", "5" to "UK | SPORTS", "6" to "TR | ULUSAL", "7" to "DE | XXX", "8" to "PPV EVENTS")
+        "get_live_streams" -> channels.flatMapIndexed { i, n ->
+            val cat = when { n.startsWith("ORF") -> 3; n.startsWith("SRF") -> 4; n in setOf("3sat", "ARTE", "DMAX") -> 2; else -> 1 }
+            listOf("HD", "FHD", "UHD HEVC").take(if (i < 6) 3 else 1).mapIndexed { q, tag ->
+                """{"num":${i + 1},"name":"DE: $n $tag","stream_id":${i * 10 + q + 1},"stream_icon":"","category_id":"$cat","tv_archive":${if (i < 3 && q == 0) 1 else 0},"tv_archive_duration":"3"}"""
+            }
+        }.plus(listOf("""{"num":90,"name":"UK: BBC One","stream_id":901,"category_id":"5"}""", """{"num":91,"name":"TR: TRT 1","stream_id":902,"category_id":"6"}""", """{"num":92,"name":"DE: Nachtprogramm","stream_id":903,"category_id":"7"}"""))
+            .joinToString(",", "[", "]")
+        "get_vod_categories" -> cats("20" to "DE | KLASSIKER", "21" to "DE | DRAMA", "22" to "FR | FILMS DE NOEL")
+        "get_vod_streams" -> movies.mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${i + 1},"rating":"${7 + i % 3}.${i % 10}","added":"${1_700_000_000 - i}","category_id":"${20 + i % 2}","container_extension":"mkv"}""" }
+            .plus("""{"name":"Le Père Noël","stream_id":99,"category_id":"22"}""").joinToString(",", "[", "]")
+        "get_series_categories" -> cats("30" to "DE | SERIEN", "31" to "EN | SERIES")
+        "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30","genre":"Drama"}""" }.joinToString(",", "[", "]")
+        "get_vod_info" -> """{"info":{"plot":"Zwei Blutsbrüder kämpfen im Wilden Westen um ihre Ehre, einen Schatz und gegen einen ziemlich gemeinen Schurken.","genre":"Komödie, Western","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":5220},"movie_data":{"container_extension":"mkv"}}"""
+        "get_series_info" -> """{"info":{"plot":"Ein verschwundenes Kind bringt die Geheimnisse von vier Familien ans Licht."},"episodes":{${(1..2).joinToString(",") { s ->
+            "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":3060,"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"
+        }}}}"""
+        "get_short_epg", "get_simple_data_table" -> {
+            val titles = listOf("Sportschau", "Wetter", "Tagesschau", "Tatort: Borowski und das Meer", "Tagesthemen", "Maischberger")
+            (-3..5).joinToString(",", "{\"epg_listings\":[", "]}") { i ->
+                val start = now - 1500 + i * 3600L
+                """{"title":"${b64(titles[(i + 3) % titles.size])}","description":"${b64("Nachrichten des Tages, moderiert aus dem Studio in Hamburg.")}","start":"2026-01-31 20:00:00","start_timestamp":"$start","stop_timestamp":"${start + 3600}"}"""
+            }
+        }
+        else -> "[]"
+    }
+
+    private fun cats(vararg c: Pair<String, String>) = c.joinToString(",", "[", "]") { (id, n) -> """{"category_id":"$id","category_name":"$n"}""" }
+}

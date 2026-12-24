@@ -1,0 +1,214 @@
+package app.meinplayer.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.BuildConfig
+import app.meinplayer.R
+import app.meinplayer.core.CatalogLoader
+import app.meinplayer.core.Category
+import app.meinplayer.core.CategoryRule
+import app.meinplayer.core.ContentType
+import app.meinplayer.core.Language
+import app.meinplayer.core.Names
+import app.meinplayer.data.CastMode
+import app.meinplayer.graph
+
+@Composable
+fun SettingsScreen(nav: NavViewModel) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val user by graph.user.data.collectAsStateWithLifecycle()
+    val account by graph.repository.account.collectAsStateWithLifecycle()
+    val library by graph.repository.library.collectAsStateWithLifecycle()
+    val load by graph.repository.load.collectAsStateWithLifecycle()
+    var confirmLogout by remember { mutableStateOf(false) }
+    val s = user.settings
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        Group("Inhalte")
+        val counts = library?.let { "${it.channels.size} Sender · ${it.movies.size} Filme · ${it.series.size} Serien" }
+        Entry(
+            "Inhalte aktualisieren",
+            load.step ?: load.error ?: listOfNotNull(counts, library?.loadedAt?.takeIf { it > 0 }?.let { "Stand: ${day(it / 1000)}, ${clock(it / 1000)} Uhr" }).joinToString("\n"),
+        ) { graph.repository.refresh() }
+        load.warnings.forEach { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        Entry("Kategorien", "Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
+        Toggle("Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", s.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
+
+        Group("Wiedergabe")
+        Toggle("Nächste Folge automatisch starten", null, s.autoNext) { on -> graph.user.settings { it.copy(autoNext = on) } }
+
+        Group("Übertragen auf Google-Geräte")
+        CastMode.entries.forEach { mode ->
+            Row(
+                Modifier.fillMaxWidth().selectable(s.castMode == mode, role = Role.RadioButton) { graph.user.settings { it.copy(castMode = mode) } }
+                    .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(s.castMode == mode, null)
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                    Text(mode.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        Group("Konto")
+        account?.let { a ->
+            Info("Status", (if (a.status.equals("active", true)) "Aktiv" else a.status) + if (a.isTrial) " (Test)" else "")
+            Info("Läuft ab", a.expiresAt?.let(::date) ?: "unbegrenzt")
+            a.maxConnections?.let { Info("Gleichzeitige Streams", "$it" + (a.activeConnections?.let { n -> " ($n gerade aktiv)" } ?: "")) }
+        }
+        Entry("Abmelden", "Entfernt die Zugangsdaten von diesem Gerät") { confirmLogout = true }
+
+        Group("Über")
+        Info("Version", BuildConfig.VERSION_NAME)
+        Entry("Quellcode & Lizenz", "GPL-3.0 · github.com/italy4fly/Meinplayer") {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/italy4fly/Meinplayer"))) }
+        }
+    }
+
+    if (confirmLogout) AlertDialog(
+        onDismissRequest = { confirmLogout = false }, title = { Text("Abmelden?") },
+        text = { Text("Zum erneuten Anmelden brauchst du deine Zugangsdaten. Favoriten und Fortschritt bleiben erhalten.") },
+        confirmButton = { TextButton({ confirmLogout = false; graph.player.stop(); nav.select(Tab.HOME); graph.repository.logout() }) { Text("Abmelden") } },
+        dismissButton = { TextButton({ confirmLogout = false }) { Text("Abbrechen") } },
+    )
+}
+
+@Composable
+private fun Group(title: String) = Text(
+    title, Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+)
+
+@Composable
+private fun Entry(title: String, text: String?, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 12.dp)) {
+    Text(title, style = MaterialTheme.typography.bodyLarge)
+    if (!text.isNullOrEmpty()) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Info(label: String, value: String) = Row(Modifier.fillMaxWidth().padding(16.dp, 8.dp), Arrangement.SpaceBetween) {
+    Text(label, style = MaterialTheme.typography.bodyLarge)
+    Text(value, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+private fun Toggle(title: String, text: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Spacer(Modifier.width(12.dp))
+    Switch(on, null)
+}
+
+/** Feinsteuerung des Deutsch-Filters. Änderungen werden beim Verlassen der Seite geladen. */
+@Composable
+fun CategoriesScreen(initial: ContentType) {
+    val graph = LocalContext.current.graph
+    val user by graph.user.data.collectAsStateWithLifecycle()
+    val catalog by graph.repository.catalog.collectAsStateWithLifecycle()
+    var type by remember { mutableStateOf(initial) }
+    var query by remember { mutableStateOf("") }
+    val before = remember { user.rules }
+    DisposableEffect(Unit) { onDispose { if (graph.user.data.value.rules != before) graph.repository.refresh() } }
+
+    fun visible(c: Category) = !(c.adult && user.settings.hideAdult) && when (user.rules[CatalogLoader.ruleKey(type, c.id)] ?: CategoryRule.AUTO) {
+        CategoryRule.SHOW -> true
+        CategoryRule.HIDE -> false
+        CategoryRule.AUTO -> c.language == Language.GERMAN
+    }
+
+    val all = catalog?.categories(type).orEmpty()
+    val list = remember(all, query) {
+        val q = Names.searchable(query)
+        // Sortierung bewusst nach Erkennung statt nach Schalterstellung: So springt beim Umschalten nichts.
+        all.filter { q.isEmpty() || q in Names.searchable(it.rawName) }.sortedBy { it.language.ordinal.let { o -> if (o == Language.UNKNOWN.ordinal) 0.5 else o.toDouble() } }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
+            listOf(ContentType.LIVE to "Live-TV", ContentType.MOVIE to "Filme", ContentType.SERIES to "Serien").forEach { (t, label) ->
+                FilterChip(type == t, { type = t }, { Text(label) }, shape = CircleShape)
+            }
+        }
+        OutlinedTextField(
+            query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), singleLine = true, shape = CircleShape,
+            placeholder = { Text("Kategorie suchen") }, leadingIcon = { AppIcon(R.drawable.ic_search, null) },
+        )
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (user.rules.isNotEmpty() && query.isEmpty()) item {
+                TextButton({ graph.user.update { it.copy(rules = emptyMap()) } }, Modifier.padding(horizontal = 8.dp)) { Text("Alles zurück auf automatisch") }
+            }
+            items(list, key = { it.id }) { c ->
+                val on = visible(c)
+                Row(
+                    Modifier.fillMaxWidth().toggleable(on, enabled = !(c.adult && user.settings.hideAdult), role = Role.Switch) { value ->
+                        val auto = c.language == Language.GERMAN
+                        val key = CatalogLoader.ruleKey(type, c.id)
+                        graph.user.update { d ->
+                            d.copy(rules = if (value == auto) d.rules - key else d.rules + (key to if (value) CategoryRule.SHOW else CategoryRule.HIDE))
+                        }
+                    }.padding(16.dp, 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(c.rawName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            if (c.adult && user.settings.hideAdult) "Durch den Jugendschutz ausgeblendet" else when (c.language) {
+                                Language.GERMAN -> "Deutsch erkannt"
+                                Language.FOREIGN -> "Andere Sprache"
+                                Language.UNKNOWN -> if (type == ContentType.LIVE) "Gemischt – nur erkannte deutsche Sender" else "Sprache unklar"
+                            },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(on, null, enabled = !(c.adult && user.settings.hideAdult))
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            }
+            if (list.isEmpty()) item { Message(R.drawable.ic_filter, "Keine Kategorien", null) }
+        }
+    }
+}

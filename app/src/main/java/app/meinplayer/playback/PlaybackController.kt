@@ -1,0 +1,535 @@
+package app.meinplayer.playback
+
+import android.content.Context
+import android.os.SystemClock
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.session.MediaSession
+import app.meinplayer.core.LiveChannel
+import app.meinplayer.core.LiveVariant
+import app.meinplayer.core.Program
+import app.meinplayer.core.Movie
+import app.meinplayer.data.Progress
+import app.meinplayer.data.Repository
+import app.meinplayer.data.UserStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+
+enum class Status { IDLE, LOADING, PLAYING, PAUSED, ENDED, ERROR }
+
+data class PlayState(
+    val item: Playable? = null,
+    val status: Status = Status.IDLE,
+    /** Name des Fernsehers, falls dort abgespielt wird. */
+    val device: String? = null,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val notice: String? = null,
+    val error: String? = null,
+) {
+    val casting get() = device != null
+    val canSeek get() = item?.isLive == false && durationMs > 0
+}
+
+/** Eine Fernbedienung für alles: Zapping, Fortsetzen, Fehlerbehandlung – egal ob Handy oder Fernseher. */
+@OptIn(UnstableApi::class)
+class PlaybackController(
+    private val context: Context,
+    private val http: OkHttpClient,
+    private val repository: Repository,
+    private val user: UserStore,
+    private val cast: CastTarget,
+    private val scope: CoroutineScope,
+) : CastTarget.Listener {
+
+    private val _state = MutableStateFlow(PlayState())
+    val state: StateFlow<PlayState> = _state.asStateFlow()
+
+    /** Großer Player sichtbar? */
+    val expanded = MutableStateFlow(false)
+
+    /** Der lokale Player, solange auf dem Handy abgespielt wird. */
+    private val _local = MutableStateFlow<ExoPlayer?>(null)
+    val local: StateFlow<ExoPlayer?> = _local.asStateFlow()
+    private val _tracks = MutableStateFlow(Tracks.EMPTY)
+    val tracks: StateFlow<Tracks> = _tracks.asStateFlow()
+    private val _sleepAt = MutableStateFlow<Long?>(null)
+    /** Zeitpunkt (elapsedRealtime), zu dem der Schlummer-Timer stoppt. */
+    val sleepAt: StateFlow<Long?> = _sleepAt.asStateFlow()
+
+    private var mediaSession: MediaSession? = null
+    private var sources: List<LocalSource> = emptyList()
+    private var sourceIndex = 0
+    private var retries = 0
+    private var retryJob: Job? = null
+    private var playingSince = 0L
+    private var waitingSince = 0L
+    private var lastSaved = 0L
+    private var backgrounded = false
+    private var startJob: Job? = null
+
+    init {
+        cast.listener = this
+        cast.state.onEach { s ->
+            // IDLE heißt "getrennt oder beendet" und kommt vor dem Rückruf dazu – es darf die letzte Position nicht löschen.
+            if (s.status != Status.IDLE && _state.value.casting && _state.value.item != null) _state.update {
+                it.copy(status = s.status, positionMs = s.positionMs, durationMs = s.durationMs, notice = s.notice, error = s.error)
+            }
+        }.launchIn(scope)
+        scope.launch {
+            while (true) {
+                delay(500)
+                tick()
+            }
+        }
+    }
+
+    // ---- Starten ----
+
+    fun playLive(channel: LiveChannel, siblings: List<LiveChannel>, variant: LiveVariant? = null) {
+        val chosen = variant ?: Sources.defaultVariant(channel, user.data.value.variants[channel.key])
+        if (variant != null) user.update { it.copy(variants = it.variants + (channel.key to variant.streamId)) }
+        user.addRecent(channel.key)
+        play(Playable.Live(channel, chosen, siblings.ifEmpty { listOf(channel) }))
+    }
+
+    fun playCatchUp(channel: LiveChannel, program: Program) = play(Playable.CatchUp(channel, program))
+    fun playMovie(movie: Movie, fromStart: Boolean = false) = play(Playable.Film(movie), if (fromStart) 0 else null)
+    fun playEpisode(item: Playable.Show, fromStart: Boolean = false) = play(item, if (fromStart) 0 else null)
+
+    /** @param startMs null = dort weitermachen, wo zuletzt aufgehört wurde */
+    fun play(item: Playable, startMs: Long? = null) {
+        saveProgress()
+        val start = startMs ?: resumePosition(item)
+        expanded.value = true
+        begin(item, start)
+    }
+
+    private fun begin(item: Playable, startMs: Long) {
+        startJob?.cancel()
+        retryJob?.cancel()
+        val device = cast.device.value
+        val hadLocal = _local.value?.mediaItemCount?.let { it > 0 } == true
+        _state.value = PlayState(item, Status.LOADING, device, startMs, _state.value.durationMs.takeIf { _state.value.item?.key == item.key } ?: 0)
+        if (device == null) {
+            startLocal(item, startMs)
+            return
+        }
+        stopLocal()
+        startJob = scope.launch {
+            // Viele Anbieter erlauben nur einen Stream gleichzeitig – dem alten kurz Zeit zum Schließen geben.
+            if (hadLocal) delay(800)
+            val api = repository.api ?: return@launch
+            val list = Sources.cast(item, api, formats(), user.data.value.settings.castMode, cast.workedRoute)
+            cast.load(item, list, startMs)
+        }
+    }
+
+    private fun formats() = repository.account.value?.formats.orEmpty()
+
+    fun resumePosition(item: Playable): Long =
+        if (item is Playable.Film || item is Playable.Show)
+            user.data.value.progress[item.key]?.takeIf { !it.finished && it.positionMs > 30_000 }?.let { it.positionMs - 3_000 } ?: 0
+        else 0
+
+    fun retry() {
+        val s = _state.value
+        s.item?.let { begin(it, if (it.isLive) 0 else s.positionMs) }
+    }
+
+    // ---- Zapping / Folgen ----
+
+    fun canStep(delta: Int): Boolean = when (val item = _state.value.item) {
+        is Playable.Live -> item.siblings.size > 1
+        is Playable.Show -> (if (delta > 0) item.next else item.previous) != null
+        else -> false
+    }
+
+    fun step(delta: Int) {
+        when (val item = _state.value.item) {
+            is Playable.Live -> {
+                val list = item.siblings
+                val at = list.indexOfFirst { it.key == item.channel.key }
+                playLive(list[(at + delta).mod(list.size)], list)
+            }
+            is Playable.Show -> (if (delta > 0) item.next else item.previous)?.let { play(item.copy(episode = it)) }
+            else -> Unit
+        }
+    }
+
+    // ---- Bedienung ----
+
+    fun togglePlay() {
+        val s = _state.value
+        when {
+            s.item == null -> Unit
+            s.status == Status.ERROR || s.status == Status.ENDED && s.item.isLive -> retry()
+            s.status == Status.ENDED -> begin(s.item, 0)
+            s.casting -> cast.setPlaying(s.status != Status.PLAYING)
+            // Nach dem Trennen vom Fernseher ist lokal noch nichts geladen.
+            _local.value?.mediaItemCount.let { it == null || it == 0 } -> begin(s.item, if (s.item.isLive) 0 else s.positionMs)
+            else -> _local.value?.let { p ->
+                // Pausiertes Live-TV wieder am aktuellen Punkt fortsetzen statt Minuten hinterher.
+                if (!p.playWhenReady && s.item.isLive) retry() else p.playWhenReady = !p.playWhenReady
+            }
+        }
+    }
+
+    fun pause() {
+        if (_state.value.casting) cast.setPlaying(false) else _local.value?.pause()
+    }
+
+    fun seekTo(positionMs: Long) {
+        val s = _state.value
+        if (!s.canSeek) return
+        val target = positionMs.coerceIn(0, s.durationMs)
+        _state.update { it.copy(positionMs = target) }
+        if (s.casting) cast.seekTo(target) else _local.value?.seekTo(target)
+    }
+
+    fun seekBy(deltaMs: Long) = seekTo(_state.value.positionMs + deltaMs)
+
+    fun stop() {
+        saveProgress()
+        startJob?.cancel()
+        val casting = _state.value.casting
+        _state.value = PlayState()
+        expanded.value = false
+        _sleepAt.value = null
+        if (casting) cast.stop()
+        stopLocal()
+    }
+
+    /** Zurück-Taste im großen Player: Auf dem Handy endet die Wiedergabe, auf dem Fernseher läuft sie weiter. */
+    fun collapse() {
+        if (_state.value.casting) expanded.value = false else stop()
+    }
+
+    fun setSleepTimer(minutes: Int?) {
+        _sleepAt.value = minutes?.let { SystemClock.elapsedRealtime() + it * 60_000L }
+    }
+
+    fun selectTrack(group: Tracks.Group, index: Int) {
+        val p = _local.value ?: return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(group.type, false)
+            .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index))
+            .build()
+    }
+
+    fun disableSubtitles() {
+        val p = _local.value ?: return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
+    }
+
+    // ---- App-Lebenszyklus ----
+
+    fun onBackground() {
+        saveProgress()
+        val s = _state.value
+        if (s.casting || s.item == null) return
+        backgrounded = s.status == Status.PLAYING || s.status == Status.LOADING
+        retryJob?.cancel()
+        // Live-Verbindung ganz schließen, damit sie kein Datenvolumen und keinen Stream-Platz belegt.
+        if (s.item.isLive) { stopLocal(); _state.update { it.copy(status = Status.PAUSED) } } else _local.value?.pause()
+    }
+
+    fun onForeground() {
+        val s = _state.value
+        if (backgrounded && !s.casting && s.item?.isLive == true) begin(s.item, 0)
+        backgrounded = false
+    }
+
+    // ---- Lokaler Player ----
+
+    private fun ensurePlayer(): ExoPlayer = _local.value ?: run {
+        val extractors = DefaultExtractorsFactory()
+            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
+            .setTsExtractorTimestampSearchBytes(1500 * 188)
+        val renderers = DefaultRenderersFactory(context)
+            // Software-Decoder für AC-3, E-AC-3, DTS und MP2, die vielen Handys fehlen.
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setEnableDecoderFallback(true)
+        ExoPlayer.Builder(context, renderers)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http), extractors))
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_000, 2_500).build())
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setSeekBackIncrementMs(10_000)
+            .setSeekForwardIncrementMs(10_000)
+            .build().also { p ->
+                p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                    .setPreferredAudioLanguages("de", "deu", "ger")
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                    .build()
+                p.addListener(playerEvents)
+                mediaSession = MediaSession.Builder(context, p).build()
+                _local.value = p
+            }
+    }
+
+    private fun startLocal(item: Playable, startMs: Long) {
+        val api = repository.api ?: return
+        sources = Sources.local(item, api, formats())
+        sourceIndex = 0
+        retries = 0
+        if (sources.isEmpty()) {
+            _state.update { it.copy(status = Status.ERROR, error = "Dafür liefert der Anbieter keinen Stream.") }
+            return
+        }
+        prepare(startMs)
+    }
+
+    private fun prepare(startMs: Long) {
+        val item = _state.value.item ?: return
+        val source = sources.getOrNull(sourceIndex) ?: return
+        val player = ensurePlayer()
+        val media = MediaItem.Builder().setUri(source.url)
+            .setMediaMetadata(
+                MediaMetadata.Builder().setTitle(item.title).setArtist(item.subtitle)
+                    .setArtworkUri(item.art?.let(android.net.Uri::parse)).build(),
+            ).build()
+        playingSince = 0
+        waitingSince = SystemClock.elapsedRealtime()
+        if (startMs > 0) player.setMediaItem(media, startMs) else player.setMediaItem(media)
+        player.playWhenReady = true
+        player.prepare()
+    }
+
+    private fun stopLocal() {
+        retryJob?.cancel()
+        val p = _local.value ?: return
+        _local.value = null
+        _tracks.value = Tracks.EMPTY
+        p.removeListener(playerEvents)
+        mediaSession?.release()
+        mediaSession = null
+        p.release()
+    }
+
+    private val playerEvents = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (_state.value.casting || _state.value.item == null) return
+            val now = SystemClock.elapsedRealtime()
+            if (player.isPlaying) {
+                if (playingSince == 0L) playingSince = now
+                waitingSince = 0
+            } else if (player.playbackState == Player.STATE_BUFFERING && waitingSince == 0L) waitingSince = now
+
+            if (player.playerError != null) return // onPlayerError entscheidet
+            val status = when (player.playbackState) {
+                Player.STATE_BUFFERING -> if (player.playWhenReady) Status.LOADING else Status.PAUSED
+                Player.STATE_READY -> if (player.playWhenReady) Status.PLAYING else Status.PAUSED
+                Player.STATE_ENDED -> Status.ENDED
+                else -> return
+            }
+            if (status == Status.ENDED) {
+                if (_state.value.item?.isLive == true) failure(null) else ended()
+                return
+            }
+            _state.update {
+                it.copy(
+                    status = status, error = null, notice = if (status == Status.PLAYING) null else it.notice,
+                    positionMs = player.currentPosition.coerceAtLeast(0), durationMs = player.duration.takeIf { d -> d != C.TIME_UNSET } ?: 0,
+                )
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) = failure(error)
+        override fun onTracksChanged(tracks: Tracks) { _tracks.value = tracks }
+    }
+
+    /** Verbindungsabriss, kaputter Stream, unbekanntes Format: erst still reparieren, dann verständlich melden. */
+    private fun failure(error: PlaybackException?) {
+        val item = _state.value.item ?: return
+        if (_state.value.casting || retryJob?.isActive == true) return
+        val player = _local.value ?: return
+        if (error?.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            player.seekToDefaultPosition()
+            player.prepare()
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        val hadPicture = playingSince > 0
+        if (hadPicture && now - playingSince > 20_000) retries = 0
+        val http = generateSequence<Throwable>(error) { it.cause }
+            .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
+        val format = error != null && error.errorCode in 3000..5999
+        val position = if (item.isLive) 0 else _state.value.positionMs
+
+        val sameSource = !format && retries < 3 && (hadPicture || !item.isLive && http == null)
+        if (sameSource || sourceIndex + 1 < sources.size) {
+            if (sameSource) retries++ else { sourceIndex++; retries = 0 }
+            val source = sources[sourceIndex]
+            _state.update { s ->
+                val live = s.item as? Playable.Live
+                val other = live?.channel?.variants?.firstOrNull { it.streamId == source.streamId }?.takeIf { it != live.variant }
+                s.copy(
+                    status = Status.LOADING,
+                    item = if (other != null) live.copy(variant = other) else s.item,
+                    notice = if (other != null) "Wechsle auf ${other.label} …" else "Verbinde neu …",
+                )
+            }
+            retryJob = scope.launch {
+                delay(if (sameSource) 500L * retries * retries else 300)
+                retryJob = null
+                prepare(position)
+            }
+            return
+        }
+        player.stop()
+        _state.update { it.copy(status = Status.ERROR, notice = null, error = message(item, http, format)) }
+    }
+
+    private fun message(item: Playable, http: Int?, format: Boolean): String {
+        val max = repository.account.value?.maxConnections
+        return when {
+            http == 401 || http == 403 || http == 429 || http == 458 || http == 509 ->
+                "Der Anbieter lehnt den Stream ab." + if (max != null) " Dein Zugang erlaubt $max gleichzeitige${if (max == 1) "n Stream" else " Streams"} – läuft er noch woanders?" else " Läuft er noch auf einem anderen Gerät?"
+            http == 404 || http == 410 -> if (item.isLive) "Dieser Sender ist beim Anbieter gerade offline." else "Diese Datei gibt es beim Anbieter nicht mehr."
+            http != null -> "Der Server des Anbieters hat gerade ein Problem (Fehler $http)."
+            format -> "Dieses Format kann dein Handy nicht abspielen."
+            item.isLive -> "Der Sender sendet gerade nichts oder deine Verbindung ist zu langsam."
+            else -> "Keine Verbindung. Prüfe dein Internet und versuche es erneut."
+        }
+    }
+
+    private fun ended() {
+        markFinished()
+        val next = (_state.value.item as? Playable.Show)?.takeIf { user.data.value.settings.autoNext }?.let { show -> show.next?.let { show.copy(episode = it) } }
+        if (next != null) begin(next, 0) else _state.update { it.copy(status = Status.ENDED, positionMs = it.durationMs) }
+    }
+
+    private fun tick() {
+        val s = _state.value
+        _sleepAt.value?.let { if (SystemClock.elapsedRealtime() >= it) { stop(); _sleepAt.value = null; return } }
+        if (s.item == null) return
+        if (s.casting) cast.refreshPosition()
+        else _local.value?.let { p ->
+            if (s.status == Status.PLAYING || s.status == Status.PAUSED) {
+                val position = p.currentPosition.coerceAtLeast(0)
+                if (position != s.positionMs) _state.update { it.copy(positionMs = position) }
+            }
+            // Manche Server nehmen die Verbindung an und schicken dann nichts.
+            if (s.status == Status.LOADING && waitingSince > 0 && SystemClock.elapsedRealtime() - waitingSince > 18_000) {
+                waitingSince = SystemClock.elapsedRealtime()
+                failure(null)
+            }
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (s.status == Status.PLAYING && now - lastSaved > 10_000) { lastSaved = now; saveProgress() }
+    }
+
+    // ---- Fortschritt ----
+
+    private fun saveProgress() {
+        val s = _state.value
+        val item = s.item ?: return
+        if (s.durationMs < 60_000 || s.positionMs < 5_000 || s.status == Status.LOADING && s.positionMs == 0L) return
+        store(item, s.positionMs, s.durationMs)
+    }
+
+    private fun markFinished() {
+        val s = _state.value
+        val item = s.item ?: return
+        val duration = s.durationMs.takeIf { it > 0 } ?: user.data.value.progress[item.key]?.durationMs ?: return
+        store(item, duration, duration)
+    }
+
+    private fun store(item: Playable, position: Long, duration: Long) {
+        val now = System.currentTimeMillis()
+        when (item) {
+            is Playable.Film -> user.saveProgress(item.key, Progress(position, duration, now))
+            is Playable.Show -> user.saveProgress(
+                item.key,
+                Progress(position, duration, now, item.series.id, item.episode.season, item.episode.number, item.episode.title, item.episode.extension),
+            )
+            else -> Unit
+        }
+    }
+
+    // ---- Fernseher ----
+
+    override fun onConnected(running: RemoteMedia?) {
+        val s = _state.value
+        when {
+            // Was auf dem Handy lief, wandert nahtlos auf den Fernseher.
+            s.item != null -> {
+                saveProgress()
+                begin(s.item, if (s.item.isLive) 0 else s.positionMs)
+            }
+            running != null -> _state.value = PlayState(restore(running), Status.LOADING, cast.device.value)
+        }
+    }
+
+    private fun restore(media: RemoteMedia): Playable {
+        val library = repository.library.value
+        val key = media.key.orEmpty()
+        val id = key.substringAfter(':')
+        return when {
+            library == null -> null
+            key.startsWith("live:") -> library.channelByKey[id]?.let { Playable.Live(it, Sources.defaultVariant(it, null), library.channels) }
+            key.startsWith("movie:") -> id.toIntOrNull()?.let { library.movieById[it] }?.let { Playable.Film(it) }
+            else -> null
+        } ?: Playable.External(media.title, media.art, media.isLive)
+    }
+
+    override fun onDisconnected(lastPositionMs: Long) {
+        startJob?.cancel()
+        val s = _state.value
+        if (s.item == null || !s.casting) return
+        if (s.item is Playable.External) {
+            _state.value = PlayState()
+            expanded.value = false
+            return
+        }
+        // Nicht ungefragt laut auf dem Handy loslegen – ein Tipp auf Play macht dort weiter.
+        _state.value = s.copy(
+            device = null, status = Status.PAUSED, positionMs = lastPositionMs.takeIf { it > 0 } ?: s.positionMs, notice = null, error = null,
+        )
+        saveProgress()
+    }
+
+    override fun onFinished() = ended()
+
+    override fun onStoppedOnDevice() {
+        saveProgress()
+        _state.value = PlayState()
+        expanded.value = false
+    }
+
+    override fun onSourceChosen(source: CastSource) {
+        _state.update { s ->
+            val live = s.item as? Playable.Live ?: return@update s
+            val used = live.channel.variants.firstOrNull { it.streamId == source.streamId } ?: return@update s
+            s.copy(item = live.copy(variant = used))
+        }
+    }
+}

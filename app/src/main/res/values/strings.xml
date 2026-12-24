@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MeinPlayer</string>
+    <string name="relay_channel">Übertragung zum Fernseher</string>
+    <string name="relay_title">Überträgt auf %1$s</string>
+    <string name="relay_text">Das Handy leitet den Stream weiter. Bitte im WLAN lassen.</string>
+    <string name="relay_stop">Beenden</string>
+</resources>

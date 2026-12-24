@@ -1,0 +1,509 @@
+@file:kotlin.OptIn(ExperimentalMaterial3Api::class)
+
+package app.meinplayer.ui
+
+import android.content.Context
+import android.media.AudioManager
+import android.view.ViewGroup
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import app.meinplayer.MainActivity
+import app.meinplayer.R
+import app.meinplayer.data.Keys
+import app.meinplayer.graph
+import app.meinplayer.playback.PlayState
+import app.meinplayer.playback.Playable
+import app.meinplayer.playback.PlaybackController
+import app.meinplayer.playback.Status
+import kotlinx.coroutines.delay
+import java.util.Locale
+
+private enum class Sheet { QUALITY, TRACKS, SLEEP }
+
+private enum class Aspect(val label: String, val mode: Int) {
+    @OptIn(UnstableApi::class) FIT("Original", AspectRatioFrameLayout.RESIZE_MODE_FIT),
+    @OptIn(UnstableApi::class) ZOOM("Zoom", AspectRatioFrameLayout.RESIZE_MODE_ZOOM),
+    @OptIn(UnstableApi::class) FILL("Gestreckt", AspectRatioFrameLayout.RESIZE_MODE_FILL),
+}
+
+@Composable
+fun PlayerScreen(state: PlayState, inPip: Boolean) {
+    val controller = LocalContext.current.graph.player
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        if (state.casting) CastRemote(state, controller) else LocalPlayer(state, controller, inPip)
+    }
+}
+
+// ---- Auf dem Handy ----
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip: Boolean) {
+    val activity = LocalContext.current as? MainActivity
+    val player by controller.local.collectAsStateWithLifecycle()
+    var controls by remember { mutableStateOf(true) }
+    var touched by remember { mutableLongStateOf(0L) }
+    var locked by remember { mutableStateOf(false) }
+    var channels by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var aspect by remember { mutableStateOf(Aspect.FIT) }
+    var hint by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    var hintAt by remember { mutableLongStateOf(0L) }
+    val current by rememberUpdatedState(state)
+
+    fun hint(icon: Int, text: String) { hint = icon to text; hintAt = System.nanoTime() }
+    fun touch() { controls = true; touched = System.nanoTime() }
+
+    LaunchedEffect(hintAt) { if (hint != null) { delay(900); hint = null } }
+    LaunchedEffect(controls, touched, state.status, sheet, channels) {
+        if (controls && state.status == Status.PLAYING && sheet == null && !channels) { delay(4_000); controls = false }
+    }
+    LaunchedEffect(controls, inPip) { activity?.showSystemBars(false) }
+
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        AndroidView(
+            factory = { c ->
+                PlayerView(c).apply {
+                    useController = false
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                    keepScreenOn = true
+                    setShutterBackgroundColor(android.graphics.Color.BLACK)
+                }
+            },
+            update = { it.player = player; it.resizeMode = aspect.mode },
+            onRelease = { it.player = null },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (inPip) return@Box
+
+        Box(
+            Modifier.fillMaxSize()
+                .pointerInput(locked) {
+                    detectTapGestures(
+                        onTap = { if (controls) controls = false else touch() },
+                        onDoubleTap = { offset ->
+                            if (locked || !current.canSeek) return@detectTapGestures
+                            if (offset.x < size.width / 2) { controller.seekBy(-10_000); hint(R.drawable.ic_replay10, "−10 s") }
+                            else { controller.seekBy(10_000); hint(R.drawable.ic_forward10, "+10 s") }
+                        },
+                    )
+                }
+                .pointerInput(locked) {
+                    if (locked || activity == null) return@pointerInput
+                    val audio = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    var brightness = false
+                    var level = 0f
+                    var ignore = false
+                    detectVerticalDragGestures(
+                        onDragStart = { start ->
+                            // Am oberen und unteren Rand beginnen Systemgesten.
+                            ignore = start.y < size.height * 0.1f || start.y > size.height * 0.9f
+                            brightness = start.x < size.width / 2
+                            level = if (brightness) activity.brightness else audio.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / max
+                        },
+                    ) { change, amount ->
+                        if (ignore) return@detectVerticalDragGestures
+                        change.consume()
+                        level = (level - amount / (size.height * 0.7f)).coerceIn(0f, 1f)
+                        if (brightness) activity.brightness = level
+                        else audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max), 0)
+                        hint(if (brightness) R.drawable.ic_brightness else R.drawable.ic_volume, "${Math.round(level * 100)} %")
+                    }
+                }
+                .semantics { contentDescription = "Video"; onClick("Bedienelemente anzeigen") { touch(); true } },
+        )
+
+        if (state.status == Status.LOADING) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Mit sichtbaren Bedienelementen sitzt dort der Play-Knopf.
+            if (!controls || locked) CircularProgressIndicator(color = Color.White)
+            state.notice?.let { Text(it, Modifier.padding(top = if (controls) 120.dp else 12.dp)) }
+        }
+
+        when {
+            state.status == Status.ERROR -> ErrorPanel(state, controller, onBack = { controller.collapse() }) { channels = true }
+            locked -> AnimatedVisibility(controls, Modifier.align(Alignment.CenterStart), fadeIn(), fadeOut()) {
+                FilledTonalButton({ locked = false; touch() }, Modifier.padding(32.dp)) {
+                    AppIcon(R.drawable.ic_lock_open, null, tint = LocalContentColor.current); Spacer(Modifier.width(8.dp)); Text("Entsperren")
+                }
+            }
+            else -> AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
+                Controls(
+                    state, controller, onTouch = ::touch, onLock = { locked = true; touch() }, onChannels = { channels = true },
+                    onSheet = { sheet = it }, onAspect = {
+                        aspect = Aspect.entries[(aspect.ordinal + 1) % Aspect.entries.size]
+                        hint(R.drawable.ic_aspect, aspect.label)
+                    },
+                    onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.let { a -> { a.toggleOrientation() } },
+                )
+            }
+        }
+
+        hint?.let { (icon, text) ->
+            Row(
+                Modifier.align(Alignment.TopCenter).padding(top = 72.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.7f)).padding(18.dp, 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) { AppIcon(icon, null); Spacer(Modifier.width(10.dp)); Text(text, style = MaterialTheme.typography.titleMedium) }
+        }
+
+        ChannelPanel(channels, state, controller) { channels = false }
+        sheet?.let { OptionsSheet(it, state, controller) { sheet = null } }
+    }
+}
+
+@Composable
+private fun Controls(
+    state: PlayState, controller: PlaybackController, onTouch: () -> Unit, onLock: () -> Unit, onChannels: () -> Unit, onSheet: (Sheet) -> Unit,
+    onAspect: () -> Unit, onPip: (() -> Unit)?, onRotate: (() -> Unit)?,
+) {
+    val item = state.item ?: return
+    val live = item as? Playable.Live
+    val scrim = Color.Black.copy(alpha = 0.55f)
+    Box(Modifier.fillMaxSize().background(scrim).safeDrawingPadding()) {
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ActionIcon(R.drawable.ic_back, "Schließen") { controller.collapse() }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                (item.subtitle ?: live?.variant?.label)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            if (live != null) {
+                val user by LocalContext.current.graph.user.data.collectAsStateWithLifecycle()
+                val store = LocalContext.current.graph.user
+                FavoriteButton(Keys.live(live.channel.key) in user.favorites) { store.toggleFavorite(Keys.live(live.channel.key)); onTouch() }
+            }
+            CastButton()
+            if (onPip != null) ActionIcon(R.drawable.ic_pip, "Bild im Bild", onClick = onPip)
+        }
+
+        Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+            Transport(state, controller, onTouch)
+        }
+
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp)) {
+            if (live != null) NowNext(live) else SeekBar(state, controller, onTouch)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (live != null) ActionIcon(R.drawable.ic_list, "Senderliste", onClick = onChannels)
+                if (live != null && live.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität") { onSheet(Sheet.QUALITY) }
+                ActionIcon(R.drawable.ic_audio, "Ton und Untertitel") { onSheet(Sheet.TRACKS) }
+                ActionIcon(R.drawable.ic_aspect, "Bildformat") { onTouch(); onAspect() }
+                ActionIcon(R.drawable.ic_timer, "Schlummer-Timer") { onSheet(Sheet.SLEEP) }
+                Spacer(Modifier.weight(1f))
+                ActionIcon(R.drawable.ic_lock, "Bildschirm sperren", onClick = onLock)
+                if (onRotate != null) ActionIcon(R.drawable.ic_rotate, "Drehen", onClick = onRotate)
+            }
+        }
+    }
+}
+
+/** Die großen Knöpfe in der Mitte – identisch auf dem Handy und als Fernbedienung. */
+@Composable
+private fun Transport(state: PlayState, controller: PlaybackController, onTouch: () -> Unit) {
+    val live = state.item?.isLive == true
+    val steps = state.item is Playable.Live || state.item is Playable.Show
+    if (steps) BigIcon(R.drawable.ic_previous, if (live) "Voriger Sender" else "Vorige Folge", controller.canStep(-1)) { onTouch(); controller.step(-1) }
+    if (!live) BigIcon(R.drawable.ic_replay10, "10 Sekunden zurück", state.canSeek) { onTouch(); controller.seekBy(-10_000) }
+    Box(Modifier.size(76.dp), Alignment.Center) {
+        if (state.status == Status.LOADING) CircularProgressIndicator(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.primary, strokeWidth = 3.dp)
+        val playing = state.status == Status.PLAYING || state.status == Status.LOADING
+        val icon = when {
+            playing -> R.drawable.ic_pause
+            state.status == Status.ENDED -> R.drawable.ic_replay
+            else -> R.drawable.ic_play
+        }
+        FilledIconButton({ onTouch(); if (state.status == Status.LOADING) controller.pause() else controller.togglePlay() }, Modifier.size(64.dp)) {
+            AppIcon(icon, if (playing) "Pause" else "Abspielen", Modifier.size(36.dp))
+        }
+    }
+    if (!live) BigIcon(R.drawable.ic_forward10, "10 Sekunden vor", state.canSeek) { onTouch(); controller.seekBy(10_000) }
+    if (steps) BigIcon(R.drawable.ic_next, if (live) "Nächster Sender" else "Nächste Folge", controller.canStep(1)) { onTouch(); controller.step(1) }
+}
+
+@Composable
+private fun BigIcon(icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {
+    androidx.compose.material3.IconButton(onClick, Modifier.size(56.dp), enabled) {
+        AppIcon(icon, description, Modifier.size(34.dp), Color.White.copy(alpha = if (enabled) 1f else 0.3f))
+    }
+}
+
+@Composable
+private fun SeekBar(state: PlayState, controller: PlaybackController, onTouch: () -> Unit) {
+    var dragging by remember { mutableStateOf<Float?>(null) }
+    val max = state.durationMs.coerceAtLeast(1)
+    val shown = dragging?.let { (it * max).toLong() } ?: state.positionMs
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(duration(shown), Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium)
+        Slider(
+            value = dragging ?: (state.positionMs.toFloat() / max).coerceIn(0f, 1f), onValueChange = { dragging = it; onTouch() },
+            onValueChangeFinished = { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null },
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = "Position" }, enabled = state.canSeek,
+        )
+        Text(if (state.durationMs > 0) "−" + duration(state.durationMs - shown) else "--:--", Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun NowNext(item: Playable.Live) {
+    val programs = rememberPrograms(item.channel)
+    val now = rememberNow()
+    val current = programs.firstOrNull { now in it.start until it.end }
+    val next = programs.firstOrNull { it.start > now }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            LiveBadge()
+            Text(current?.title ?: item.title, Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (current != null) Text("${clock(current.start)} – ${clock(current.end)}", style = MaterialTheme.typography.labelMedium)
+        }
+        if (current != null) LinearProgressIndicator({ current.progress(now) }, Modifier.fillMaxWidth().padding(vertical = 8.dp).height(3.dp), trackColor = Color.White.copy(alpha = 0.25f), drawStopIndicator = {})
+        if (next != null) Text("Danach ${clock(next.start)}: ${next.title}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun ErrorPanel(state: PlayState, controller: PlaybackController, onBack: () -> Unit, onChannels: () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)).safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ActionIcon(R.drawable.ic_back, "Schließen", onClick = onBack)
+            Text(state.item?.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            CastButton()
+        }
+        Column(Modifier.align(Alignment.Center).widthIn(max = 460.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            AppIcon(R.drawable.ic_error, null, Modifier.size(40.dp))
+            Text(state.error.orEmpty(), textAlign = TextAlign.Center)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button({ controller.retry() }) { Text("Nochmal versuchen") }
+                if (state.item is Playable.Live) FilledTonalButton(onChannels) { Text("Senderliste") }
+            }
+        }
+    }
+}
+
+/** Zappen, ohne das laufende Bild zu verlassen. */
+@Composable
+private fun ChannelPanel(visible: Boolean, state: PlayState, controller: PlaybackController, onClose: () -> Unit) {
+    val item = state.item as? Playable.Live ?: return
+    if (visible) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } })
+    Box(Modifier.fillMaxSize(), Alignment.CenterEnd) {
+        AnimatedVisibility(visible, enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
+            val list = rememberLazyListState((item.siblings.indexOfFirst { it.key == item.channel.key } - 2).coerceAtLeast(0))
+            Column(Modifier.fillMaxHeight().widthIn(max = 380.dp).fillMaxWidth(0.9f).background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.97f)).safeDrawingPadding()) {
+                Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sender", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    ActionIcon(R.drawable.ic_close, "Senderliste schließen", onClick = onClose)
+                }
+                val user by LocalContext.current.graph.user.data.collectAsStateWithLifecycle()
+                val store = LocalContext.current.graph.user
+                LazyColumn(Modifier.fillMaxSize(), list) {
+                    itemsIndexed(item.siblings, key = { _, c -> c.key }) { _, c ->
+                        ChannelRow(c, Keys.live(c.key) in user.favorites, c.key == item.channel.key, { store.toggleFavorite(Keys.live(c.key)) }, null) {
+                            onClose()
+                            controller.playLive(c, item.siblings)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- Auswahl-Fenster ----
+
+@Composable
+private fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackController, onClose: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            when (sheet) {
+                Sheet.QUALITY -> (state.item as? Playable.Live)?.let { item ->
+                    SheetTitle("Qualität")
+                    item.channel.variants.forEach { v ->
+                        Option(v.label, v.rawName, v.streamId == item.variant.streamId) { onClose(); controller.playLive(item.channel, item.siblings, v) }
+                    }
+                }
+                Sheet.TRACKS -> TrackOptions(controller, onClose)
+                Sheet.SLEEP -> {
+                    SheetTitle("Schlummer-Timer")
+                    val at by controller.sleepAt.collectAsStateWithLifecycle()
+                    at?.let {
+                        val left = ((it - android.os.SystemClock.elapsedRealtime()) / 60_000 + 1).coerceAtLeast(1)
+                        Option("Timer ausschalten", "Stoppt in etwa $left Min.", false) { onClose(); controller.setSleepTimer(null) }
+                    }
+                    listOf(15, 30, 45, 60, 90, 120).forEach { m -> Option("$m Minuten", null, false) { onClose(); controller.setSleepTimer(m) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SheetTitle(text: String) = Text(text, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
+
+@Composable
+private fun Option(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (selected) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (selected) AppIcon(R.drawable.ic_check, "Ausgewählt", tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+@Composable
+private fun TrackOptions(controller: PlaybackController, onClose: () -> Unit) {
+    val tracks by controller.tracks.collectAsStateWithLifecycle()
+    fun groups(type: Int): List<Pair<Tracks.Group, Int>> =
+        tracks.groups.filter { it.type == type }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it, true) }.map { g to it } }
+
+    fun label(group: Tracks.Group, index: Int, number: Int): String {
+        val f = group.getTrackFormat(index)
+        val language = f.language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.GERMAN).replaceFirstChar(Char::uppercase) }
+        return listOfNotNull(language, f.label?.takeIf { !it.equals(language, true) }).joinToString(" · ").ifEmpty { "Spur $number" }
+    }
+
+    val audio = groups(C.TRACK_TYPE_AUDIO)
+    val text = groups(C.TRACK_TYPE_TEXT)
+    SheetTitle("Ton")
+    if (audio.isEmpty()) Option("Keine Auswahl verfügbar", null, false, onClose)
+    audio.forEachIndexed { n, (g, i) ->
+        Option(label(g, i, n + 1), when (g.getTrackFormat(i).channelCount) { 6 -> "5.1"; 8 -> "7.1"; else -> null }, g.isTrackSelected(i)) { onClose(); controller.selectTrack(g, i) }
+    }
+    if (text.isNotEmpty()) {
+        SheetTitle("Untertitel")
+        Option("Aus", null, text.none { (g, i) -> g.isTrackSelected(i) }) { onClose(); controller.disableSubtitles() }
+        text.forEachIndexed { n, (g, i) -> Option(label(g, i, n + 1), null, g.isTrackSelected(i)) { onClose(); controller.selectTrack(g, i) } }
+    }
+}
+
+// ---- Fernbedienung für den Fernseher ----
+
+@Composable
+private fun CastRemote(state: PlayState, controller: PlaybackController) {
+    val cast = LocalContext.current.graph.cast
+    val activity = LocalContext.current as? MainActivity
+    val item = state.item ?: return
+    var channels by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var volume by remember(state.device) { mutableFloatStateOf(cast.volume) }
+    LaunchedEffect(state.device) {
+        activity?.showSystemBars(true)
+        // Lautstärke kann sich auch über die TV-Fernbedienung ändern.
+        while (true) { delay(2_000); volume = cast.volume }
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(
+            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                ActionIcon(R.drawable.ic_more, "Verkleinern") { controller.collapse() }
+                Text("Läuft auf ${state.device}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                CastButton()
+            }
+            val portraitArt = item is Playable.Film || item is Playable.Show
+            Artwork(
+                item.art, item.title,
+                Modifier.widthIn(max = 420.dp).fillMaxWidth(if (portraitArt) 0.55f else 0.75f).aspectRatio(if (portraitArt) 2f / 3f else 16f / 9f).clip(RoundedCornerShape(20.dp)),
+                if (portraitArt) ContentScale.Crop else ContentScale.Fit, if (portraitArt) 0.dp else 24.dp,
+            )
+            Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(item.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                item.subtitle?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
+                state.notice?.let { Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
+            }
+            if (state.status == Status.ERROR) Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                Button({ controller.retry() }) { Text("Nochmal versuchen") }
+                FilledTonalButton({ cast.disconnect() }) { AppIcon(R.drawable.ic_phone, null); Spacer(Modifier.width(8.dp)); Text("Auf dem Handy ansehen") }
+            } else {
+                Column(Modifier.padding(horizontal = 12.dp)) { if (item is Playable.Live) NowNext(item) else if (!item.isLive) SeekBar(state, controller) {} }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Transport(state, controller) {} }
+            }
+            Row(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppIcon(R.drawable.ic_volume, null)
+                Slider(volume, { volume = it; cast.volume = it }, Modifier.weight(1f).padding(start = 12.dp).semantics { contentDescription = "Lautstärke am Fernseher" })
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (item is Playable.Live) {
+                    ActionIcon(R.drawable.ic_list, "Senderliste") { channels = true }
+                    if (item.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität") { sheet = Sheet.QUALITY }
+                }
+                ActionIcon(R.drawable.ic_timer, "Schlummer-Timer") { sheet = Sheet.SLEEP }
+                FilledTonalButton({ controller.stop() }) { AppIcon(R.drawable.ic_stop, null); Spacer(Modifier.width(8.dp)); Text("Beenden") }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+        ChannelPanel(channels, state, controller) { channels = false }
+        sheet?.let { OptionsSheet(it, state, controller) { sheet = null } }
+    }
+}

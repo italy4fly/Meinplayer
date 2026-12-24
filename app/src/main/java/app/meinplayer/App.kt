@@ -1,0 +1,66 @@
+package app.meinplayer
+
+import android.app.Application
+import android.content.Context
+import app.meinplayer.core.StreamRelay
+import app.meinplayer.data.Repository
+import app.meinplayer.data.UserStore
+import app.meinplayer.data.Vault
+import app.meinplayer.playback.CastManager
+import app.meinplayer.playback.CastTarget
+import app.meinplayer.playback.PlaybackController
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+class App : Application(), SingletonImageLoader.Factory {
+    val graph by lazy { Graph(this) }
+
+    override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)
+        .components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.imageHttp })) }
+        .crossfade(true)
+        .build()
+}
+
+/** Alles, was genau einmal existieren soll. Lebt so lange wie der Prozess. */
+class Graph(context: Context) {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val http: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
+            chain.proceed(chain.request().newBuilder().header("User-Agent", USER_AGENT).build())
+        }
+        .build()
+
+    /** Ein hängender Live-Stream soll schnell auffallen, damit neu verbunden wird. */
+    val streamHttp: OkHttpClient = http.newBuilder().readTimeout(12, TimeUnit.SECONDS).build()
+
+    /** Eigener Dispatcher: Hunderte Sender-Logos dürfen die Wiedergabe nicht ausbremsen. */
+    val imageHttp: OkHttpClient = http.newBuilder()
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 8 })
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    val user = UserStore(context.filesDir, scope)
+    val repository = Repository(context.filesDir, http, Vault(context), user, scope)
+    val relay = StreamRelay(streamHttp, context.cacheDir)
+    val cast: CastTarget = castFactory(context, relay, scope)
+    val player = PlaybackController(context, streamHttp, repository, user, cast, scope)
+
+    companion object {
+        /** Nur Tests tauschen das aus. */
+        internal var castFactory: (Context, StreamRelay, CoroutineScope) -> CastTarget = ::CastManager
+        private const val USER_AGENT = "MeinPlayer/${BuildConfig.VERSION_NAME} (Android)"
+    }
+}
+
+val Context.graph: Graph get() = (applicationContext as App).graph

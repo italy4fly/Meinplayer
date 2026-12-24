@@ -1,0 +1,148 @@
+package app.meinplayer
+
+import android.Manifest
+import android.app.PictureInPictureParams
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.util.Rational
+import android.view.KeyEvent
+import android.view.WindowManager
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.util.Consumer
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import app.meinplayer.playback.Status
+import app.meinplayer.ui.MeinPlayerTheme
+import app.meinplayer.ui.Root
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/** FragmentActivity, weil der Geräte-Auswahldialog von Google Cast ein Fragment ist. */
+class MainActivity : FragmentActivity() {
+    private var inPip by mutableStateOf(false)
+    private val player get() = graph.player
+
+    /** Läuft gerade ein Bild auf dem Handy, das Vollbild und Bild-im-Bild rechtfertigt? */
+    private var watching = false
+
+    private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { MeinPlayerTheme { Root(inPip) } }
+
+        addOnPictureInPictureModeChangedListener(Consumer<PictureInPictureModeChangedInfo> { info ->
+            inPip = info.isInPictureInPictureMode
+            // Bild-im-Bild weggewischt: Die Activity ist dann nur noch "erstellt".
+            if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) player.stop()
+        })
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    combine(player.state, player.expanded) { s, expanded ->
+                        (expanded && s.item != null && !s.casting) to (s.status == Status.PLAYING || s.status == Status.LOADING)
+                    }.distinctUntilChanged().collect { (watching, active) -> onWatching(watching, active) }
+                }
+                launch {
+                    // Erst fragen, wenn es einen Sinn ergibt: für die Steuerung in der Benachrichtigung beim Übertragen.
+                    graph.cast.device.filterNotNull().first()
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                        notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+    }
+
+    private fun onWatching(now: Boolean, active: Boolean) {
+        val before = watching
+        watching = now
+        if (now && active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 31 && canPip) setPictureInPictureParams(pipParams().setAutoEnterEnabled(now && active).build())
+        if (now == before) return
+        if (!inPip) requestedOrientation = if (now) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        showSystemBars(!now)
+        if (!now) resetBrightness()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        player.onForeground()
+        graph.repository.refreshIfStale()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isInPip()) player.onBackground()
+        graph.user.flush()
+    }
+
+    // ---- Bild im Bild ----
+
+    val canPip get() = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+    private fun isInPip() = canPip && isInPictureInPictureMode
+    private fun pipParams() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+
+    fun enterPip() {
+        try { enterPictureInPictureMode(pipParams().build()) } catch (_: IllegalStateException) { /* vom Nutzer im System abgeschaltet */ }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < 31 && watching && canPip && player.state.value.status == Status.PLAYING) enterPip()
+    }
+
+    // ---- Bildschirm ----
+
+    fun toggleOrientation() {
+        requestedOrientation = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    fun showSystemBars(show: Boolean) {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (show) controller.show(WindowInsetsCompat.Type.systemBars()) else controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    /** Helligkeit nur für dieses Fenster, 0..1. */
+    var brightness: Float
+        get() = window.attributes.screenBrightness.takeIf { it >= 0 }
+            ?: (Settings.System.getInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
+        set(value) { window.attributes = window.attributes.apply { screenBrightness = value.coerceIn(0.01f, 1f) } }
+
+    private fun resetBrightness() {
+        window.attributes = window.attributes.apply { screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE }
+    }
+
+    /** Die Lautstärketasten regeln beim Übertragen den Fernseher. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val step = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> 0.05f
+            KeyEvent.KEYCODE_VOLUME_DOWN -> -0.05f
+            else -> return super.dispatchKeyEvent(event)
+        }
+        if (graph.cast.device.value == null) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_DOWN) graph.cast.volume += step
+        return true
+    }
+}

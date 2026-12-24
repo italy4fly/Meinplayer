@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="background">#0B0F17</color>
+    <!-- AppCompat ist nötig, damit der Geräte-Auswahldialog von Google Cast funktioniert. -->
+    <style name="Theme.MeinPlayer" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="colorPrimary">#F5B84B</item>
+        <item name="colorAccent">#F5B84B</item>
+    </style>
+</resources>

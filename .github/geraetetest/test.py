@@ -14,10 +14,11 @@ def shell(cmd): return adb("shell", cmd)
 def screen():
     shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
     xml = adb("exec-out", "cat", "/sdcard/u.xml")
-    return list(ET.fromstring(xml).iter("node")) if xml.startswith("<?xml") else []
+    return [n.attrib for n in ET.fromstring(xml).iter("node")] if xml.startswith("<?xml") else []
 
 def find(text, exact=True):
-    for n in screen():
+    """Letzter Treffer, damit bei gleichem Wort der Reiter unten gewinnt und nicht die Überschrift."""
+    for n in reversed(screen()):
         if any((v == text) if exact else (text in v) for v in (n.get("text"), n.get("content-desc"))): return n
 
 def until(what, probe, secs=40):

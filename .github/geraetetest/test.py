@@ -47,6 +47,11 @@ def playing():
     s = s[s.find("app.meinplayer"):] if "app.meinplayer" in s else ""
     return re.search(r"state=(PLAYING\(3\)|3)\b|state=PLAYING", s) is not None
 
+def pinned():
+    s = shell("dumpsys activity activities")
+    # Android 8 kennt nur Stapel Nummer 4, neuere Versionen nennen den Modus beim Namen.
+    return any("app.meinplayer" in l and "pinned" in l for l in s.splitlines()) or re.search(r"Stack #4:(?:(?!Stack #).)*app\.meinplayer", s, re.S)
+
 def sound():
     uid = re.search(r"userId=(\d+)", shell("dumpsys package app.meinplayer")).group(1)
     return any("state:started" in l and f"/{uid}/" not in l and (f"u/pid:{uid}/" in l) for l in shell("dumpsys audio").splitlines())
@@ -55,14 +60,21 @@ def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").splitlines(
 
 def requests(part): return [l for l in open(LOG) if part in l]
 
-shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put global hide_error_dialogs 1")
+shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed")
 adb("logcat", "-c")
 print(adb("install", "-r", APK))
 shell("am start -W -n app.meinplayer/.MainActivity")
 
 until("Anmeldung", lambda: find("Willkommen", False))
 tap_node(next(n for n in screen() if n.get("class") == "android.widget.EditText"))
-shell("input text 'http://10.0.2.2:18080/get.php?username=anna&password=geheim'")
+link = "http://10.0.2.2:18080/get.php?username=anna&password=geheim"
+for _ in range(4):  # frisch gestartete Emulatoren verschlucken gelegentlich Tasten
+    for i in range(0, len(link), 8):
+        shell(f"input text '{link[i:i + 8]}'")
+        time.sleep(0.3)
+    if find(link): break
+    shell("input keyevent 123; for i in $(seq 70); do echo 67; done | xargs input keyevent")
+until("Link vollständig getippt", lambda: find(link))
 shell("input keyevent 111")
 shot("1-login")
 tap("Anmelden")
@@ -82,7 +94,7 @@ assert playing(), "Wiedergabe ist stehen geblieben"
 shot("4-player")
 
 shell("input keyevent 3")
-until("Bild im Bild", lambda: "app.meinplayer" in "".join(re.findall(r".*(?:mode=pinned|windowingMode=2|pinned).*", shell("dumpsys activity activities"))))
+until("Bild im Bild", pinned)
 time.sleep(2)
 assert playing(), "Bild im Bild spielt nicht weiter"
 shot("5-bild-im-bild")

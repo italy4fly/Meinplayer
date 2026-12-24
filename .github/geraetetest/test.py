@@ -42,6 +42,14 @@ def open_app():
     """Wie ein Tipp auf das App-Symbol. Ohne -W, das bleibt auf Android 8 aus dem Bild-im-Bild heraus hängen."""
     shell("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n app.meinplayer/.MainActivity")
 
+def scroll_to(text, exact=True):
+    """Auf kleinen Bildschirmen liegt manches der Startseite unter dem Rand."""
+    def probe():
+        if find(text, exact): return True
+        w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+        shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 600")
+    until(f"„{text}“ auf der Startseite", probe)
+
 def shot(name):
     open(f"{OUT}/{name}.png", "wb").write(adb("exec-out", "screencap", "-p", raw=True))
     small = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale='if(gt(iw,ih),640,300)':-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
@@ -84,9 +92,10 @@ until("Link vollständig getippt", lambda: find(link))
 shell("input keyevent 111")
 shot("1-login")
 tap("Anmelden")
-until("Startseite mit Sendern", lambda: find("Das Erste"))
-until("Programm", lambda: find("Tatort: Borowski"))
+until("Begrüßung auf der Startseite", lambda: find("Deine Startseite lernt dich kennen"))
 shot("2-start")
+scroll_to("Das Erste")
+until("Programm", lambda: find("Tatort: Borowski"))
 
 tap("Live-TV")
 until("Senderliste", lambda: find("ZDF"))
@@ -129,6 +138,53 @@ shell("am force-stop app.meinplayer")
 open_app()
 until("Nach Neustart noch angemeldet, mit Weiterschauen", lambda: find("Weiterschauen"))
 shot("8-neustart")
+
+# Familie: Kind anlegen, Freigaben bestätigen, wechseln – und nach einem Neustart immer noch eingesperrt sein
+def pin(digits):
+    for d in digits: tap(d)
+
+tap("Profil wechseln")
+tap("Profil hinzufügen")
+tap_node(until("Namensfeld", lambda: next((n for n in screen() if n.get("class") == "android.widget.EditText"), None)))
+shell("input text Mia")
+until("Name getippt", lambda: find("Mia"))
+shell("input keyevent 111")
+time.sleep(1)
+scroll_to("Kind"); tap("Kind")
+scroll_to("Weiter"); tap("Weiter")
+until("PIN festlegen", lambda: find("Eltern-PIN festlegen")); pin("2580")
+until("PIN wiederholen", lambda: find("PIN wiederholen")); pin("2580")
+until("Freigaben mit Vorschlag", lambda: find("KiKA"))
+shot("9-freigaben")
+tap("Freigeben")
+until("Freigaben gespeichert", lambda: find("Familie") or find("Weiterschauen"))
+shell("input keyevent 4")
+tap("Profil wechseln")
+until("Wer schaut?", lambda: find("Wer schaut?"))
+time.sleep(1)
+shot("10-wer-schaut")
+tap("Mia")
+until("Kinderprofil", lambda: find(", Mia", False))
+time.sleep(2)
+shot("11-kinder")
+shell("am force-stop app.meinplayer")
+open_app()
+until("Nach Neustart weiter im Kinderprofil", lambda: find(", Mia", False))
+tap("Live-TV")
+until("Nur freigegebene Sender", lambda: find("KiKA") and not find("RTL"))
+tap("Filme")
+until("Nur freigegebene Filme", lambda: find("Das Sams", False) and not find("Das Boot", False))
+tap("Profil wechseln")
+until("Kein Weg in die Einstellungen", lambda: find("Wer schaut?") and not find("Einstellungen"))
+tap("Ich")
+until("PIN-Abfrage", lambda: find("Vier Ziffern"))
+pin("1111")
+until("Falsche PIN abgelehnt", lambda: find("Das war nicht die richtige PIN."))
+shot("12-pin")
+pin("2580")
+until("Zurück beim Erwachsenen", lambda: find("Start") and not find(", Mia", False))
+tap("Filme")
+until("Wieder alle Filme", lambda: find("Das Boot"))
 
 print("\n".join(crashes()))
 assert not crashes(), "Abstürze im Protokoll"

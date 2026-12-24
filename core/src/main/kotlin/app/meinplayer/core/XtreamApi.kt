@@ -104,7 +104,7 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
             Movie(
                 id = id, name = title, poster = o.image("stream_icon"), rating = o.rating(), year = year ?: o.year(),
                 added = o.long("added") ?: 0, categoryIds = cats, extension = o.str("container_extension") ?: "mp4",
-                adult = o.int("is_adult") == 1,
+                adult = o.int("is_adult") == 1, genre = o.str("genre"),
             )
         }
 

@@ -39,8 +39,8 @@ data class CastState(
     val error: String? = null,
 )
 
-/** Was der Fernseher beim Verbinden schon abspielt. */
-data class RemoteMedia(val key: String?, val title: String, val art: String?, val isLive: Boolean)
+/** Was der Fernseher beim Verbinden schon abspielt. @param owner Profil, das es gestartet hat (zufällige Kennung, kein Name) */
+data class RemoteMedia(val key: String?, val title: String, val art: String?, val isLive: Boolean, val owner: String? = null)
 
 /** Der Fernseher aus Sicht der Wiedergabesteuerung. Als Interface, damit sich die Steuerung ohne Chromecast testen lässt. */
 interface CastTarget {
@@ -60,7 +60,7 @@ interface CastTarget {
     val state: StateFlow<CastState>
     val workedRoute: Route?
 
-    fun load(item: Playable, sources: List<CastSource>, startMs: Long)
+    fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String)
     fun setPlaying(play: Boolean)
     fun seekTo(positionMs: Long)
     fun stop()
@@ -95,6 +95,7 @@ class CastManager(
     /** Angezeigt wird etwas, das nicht diese App-Sitzung gestartet hat. */
     private var adopted = false
     private var reloads = 0
+    private var owner = ""
     private var playingSince = 0L
 
     init {
@@ -146,6 +147,7 @@ class CastManager(
                 title = it.metadata?.getString(MediaMetadata.KEY_TITLE) ?: "Wiedergabe",
                 art = it.metadata?.images?.firstOrNull()?.url?.toString(),
                 isLive = it.streamType == MediaInfo.STREAM_TYPE_LIVE,
+                owner = it.customData?.optString("owner")?.ifEmpty { null },
             )
         }
 
@@ -167,8 +169,9 @@ class CastManager(
 
     // ---- Laden ----
 
-    override fun load(item: Playable, sources: List<CastSource>, startMs: Long) {
+    override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String) {
         reloads = 0
+        this.owner = owner
         start(item, sources, startMs)
     }
 
@@ -252,7 +255,7 @@ class CastManager(
         }
         val info = MediaInfo.Builder(url).setContentUrl(url).setContentType(source.mime).setMetadata(metadata)
             .setStreamType(if (item.isLive) MediaInfo.STREAM_TYPE_LIVE else MediaInfo.STREAM_TYPE_BUFFERED)
-            .setCustomData(JSONObject().put("key", item.key))
+            .setCustomData(JSONObject().put("key", item.key).put("owner", owner))
             .apply {
                 if (source.mime.contains("mpegurl", ignoreCase = true)) {
                     setHlsSegmentFormat(HlsSegmentFormat.TS)

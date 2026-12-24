@@ -1,7 +1,11 @@
 package app.meinplayer.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -26,12 +32,22 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -76,26 +92,40 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val graph = LocalContext.current.graph
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val load by graph.repository.load.collectAsStateWithLifecycle()
-    val screen = nav.stack.lastOrNull()
+    val catalog by graph.repository.catalog.collectAsStateWithLifecycle()
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    val profile = family.active
+    // Hinter der Tür für Eltern hat ein Kind nichts verloren, egal wie es dorthin geriete.
+    val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
     val pages = rememberSaveableStateHolder()
+    var choosing by remember { mutableStateOf(false) }
+    val page = "${profile.id}/${screen?.toString() ?: nav.tab.name}"
+    val showsTitle = screen is Screen.MovieDetail || screen is Screen.SeriesDetail || screen is Screen.Guide
+    val glow = nav.glow?.takeIf { showsTitle || screen == null && nav.tab == Tab.HOME }
+    val light by animateColorAsState(glow?.top?.copy(alpha = 0.55f) ?: Color.Transparent, tween(400), label = "Licht")
     BackHandler(nav.canGoBack && !covered) { nav.back() }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        // Das Licht des wichtigsten Titels fällt von oben in den Raum.
+        Modifier.background(MaterialTheme.colorScheme.background).drawBehind {
+            drawRect(Brush.verticalGradient(listOf(light, Color.Transparent), endY = size.height * 0.55f))
+        },
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                title = { Text(title(screen, nav.tab), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
+                title = { Text(if (screen == null && nav.tab == Tab.HOME) greeting(profile) else title(screen, nav.tab), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = { if (screen != null) ActionIcon(R.drawable.ic_back, "Zurück") { nav.back() } },
                 actions = {
                     CastButton()
-                    if (screen == null) ActionIcon(R.drawable.ic_settings, "Einstellungen") { nav.open(Screen.Settings) }
+                    if (screen == null) IconButton({ choosing = true }, Modifier.padding(end = 4.dp).semantics { contentDescription = "Profil wechseln" }) { Avatar(profile, 36.dp) }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
         bottomBar = {
             Column {
                 if (play.item != null) MiniPlayer(play)
+                HorizontalDivider(thickness = 1.dp, color = Hairline)
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(nav.tab == t && screen == null, { nav.select(t) }, { AppIcon(t.icon, null) }, label = { Text(t.label, maxLines = 1) })
@@ -105,39 +135,59 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            val lib = library
+            // Beim Profilwechsel kommt der Katalog einen Moment später: Nie den des Vorgängers zeigen.
+            val lib = library?.takeIf { it.profileId == profile.id }
             if (load.loading && lib != null) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
             if (load.error != null && lib != null && !lib.isEmpty) Banner(load.error!!) { graph.repository.refresh() }
             // Eigener Zustand je Seite: Beim Zurückkehren steht die Liste noch an derselben Stelle.
-            pages.SaveableStateProvider(screen?.toString() ?: nav.tab.name) {
-                when {
-                    screen == Screen.Settings -> SettingsScreen(nav)
-                    screen is Screen.Categories -> CategoriesScreen(screen.type)
-                    lib == null || lib.isEmpty -> EmptyLibrary(load, ready = lib != null, nav)
-                    screen != null -> Detail(screen, lib)
-                    else -> when (nav.tab) {
-                        Tab.HOME -> HomeScreen(lib, nav)
-                        Tab.LIVE -> LiveScreen(lib, nav)
-                        Tab.MOVIES -> MoviesScreen(lib, nav)
-                        Tab.SERIES -> SeriesScreen(lib, nav)
-                        Tab.SEARCH -> SearchScreen(lib, nav)
+            pages.SaveableStateProvider(page) {
+                val fade = remember { Animatable(0f) }
+                LaunchedEffect(Unit) { fade.animateTo(1f, tween(160)) }
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
+                    when {
+                        screen == Screen.Settings -> SettingsScreen(nav)
+                        screen is Screen.Categories -> CategoriesScreen(screen.type)
+                        screen == Screen.Family -> FamilyScreen(nav)
+                        screen is Screen.EditProfile -> EditProfileScreen(screen.id, nav)
+                        screen is Screen.Access -> AccessScreen(screen.id, nav)
+                        lib != null && lib.isEmpty && profile.child && catalog?.isEmpty == false -> KidsEmpty(nav)
+                        lib == null || lib.isEmpty -> EmptyLibrary(load, ready = lib != null, nav)
+                        screen != null -> Detail(screen, lib, nav)
+                        else -> when (nav.tab) {
+                            Tab.HOME -> HomeScreen(lib, nav, covered)
+                            Tab.LIVE -> LiveScreen(lib, nav)
+                            Tab.MOVIES -> MoviesScreen(lib, nav)
+                            Tab.SERIES -> SeriesScreen(lib, nav)
+                            Tab.SEARCH -> SearchScreen(lib, nav)
+                        }
                     }
                 }
             }
         }
     }
+    if (choosing) ProfileSheet(nav) { choosing = false }
 }
 
 private fun title(screen: Screen?, tab: Tab) = when (screen) {
-    null -> if (tab == Tab.HOME) "MeinPlayer" else tab.label
+    null -> tab.label
     Screen.Settings -> "Einstellungen"
     is Screen.Categories -> "Kategorien"
     is Screen.Guide -> "Programm"
+    Screen.Family -> "Familie"
+    is Screen.EditProfile -> if (screen.id == null) "Neues Profil" else "Profil"
+    is Screen.Access -> "Freigaben"
     else -> ""
 }
 
 @Composable
-private fun Detail(screen: Screen, library: Library) {
+private fun Detail(screen: Screen, library: Library, nav: NavViewModel) {
+    val name = when (screen) {
+        is Screen.MovieDetail -> library.movieById[screen.id]?.name
+        is Screen.SeriesDetail -> library.seriesById[screen.id]?.name
+        is Screen.Guide -> library.channelByKey[screen.channelKey]?.name
+        else -> null
+    }
+    LaunchedEffect(name) { nav.glow = name?.let(::ambienceOf) }
     val gone = @Composable { Message(R.drawable.ic_error, "Nicht mehr verfügbar", "Der Anbieter hat diesen Inhalt entfernt.") }
     when (screen) {
         is Screen.MovieDetail -> library.movieById[screen.id]?.let { MovieDetailScreen(it) } ?: gone()
@@ -179,10 +229,17 @@ private fun Banner(text: String, onRetry: () -> Unit) = Row(
 private fun MiniPlayer(play: PlayState) {
     val controller = LocalContext.current.graph.player
     val item = play.item ?: return
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable(onClickLabel = "Player öffnen") { controller.expanded.value = true }) {
-        if (play.durationMs > 0 && !item.isLive) LinearProgressIndicator({ (play.positionMs.toFloat() / play.durationMs).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().height(2.dp), drawStopIndicator = {})
+    val child = LocalContext.current.graph.user.active.child
+    val hidden = (item as? Playable.External)?.private == true
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(shape).ambience(remember(item.title) { ambienceOf(item.title) }).border(1.dp, Hairline, shape)
+            .clickable(!hidden, onClickLabel = "Player öffnen") { controller.expanded.value = true },
+    ) {
+        if (play.durationMs > 0 && !item.isLive) Bar((play.positionMs.toFloat() / play.durationMs).coerceIn(0f, 1f), Modifier.height(3.dp), Color.Transparent)
         Row(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(item.art, "", Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
+            if (item.art != null) Artwork(item.art, item.title, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
+            else AppIcon(if (item.isLive) R.drawable.ic_live else R.drawable.ic_movie, null, Modifier.size(44.dp).padding(8.dp), Color.White.copy(alpha = 0.8f))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
@@ -194,6 +251,10 @@ private fun MiniPlayer(play: PlayState) {
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (play.status == Status.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 )
+            }
+            if (hidden) {
+                if (!child) ActionIcon(R.drawable.ic_close, "Beenden") { controller.stop() }
+                return@Row
             }
             if (item is Playable.Live && play.casting) ActionIcon(R.drawable.ic_next, "Nächster Sender") { controller.step(1) }
             if (play.status == Status.LOADING) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)

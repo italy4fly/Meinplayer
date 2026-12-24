@@ -3,16 +3,24 @@ package app.meinplayer.data
 import app.meinplayer.core.Catalog
 import app.meinplayer.core.Category
 import app.meinplayer.core.LiveChannel
+import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.Movie
 import app.meinplayer.core.Names
 import app.meinplayer.core.Series
+import app.meinplayer.core.Title
 
-/** Der für die Oberfläche aufbereitete Katalog: gefiltert, sortiert, indiziert. */
-class Library(catalog: Catalog, hideAdult: Boolean) {
+/**
+ * Der für ein Profil aufbereitete Katalog: gefiltert, sortiert, indiziert.
+ * Was hier fehlt, gibt es für das Profil nirgends: weder in Listen und Suche noch beim Zappen.
+ */
+class Library(catalog: Catalog, hideAdult: Boolean, kids: KidsPolicy? = null, val profileId: String = "") {
     val loadedAt = catalog.loadedAt
-    val channels: List<LiveChannel> = catalog.channels.filter { !hideAdult || !it.adult }
-    val movies: List<Movie> = catalog.movies.filter { !hideAdult || !it.adult }.sortedByDescending { it.added }
-    val series: List<Series> = catalog.series.filter { !hideAdult || !it.adult }.sortedByDescending { it.modified }
+    val channels: List<LiveChannel> = catalog.channels.filter { (!hideAdult || !it.adult) && kids?.allows(it) != false }
+    val movies: List<Movie> = catalog.movies.filter { (!hideAdult || !it.adult) && kids?.allows(it) != false }.sortedByDescending { it.added }
+    val series: List<Series> = catalog.series.filter { (!hideAdult || !it.adult) && kids?.allows(it) != false }.sortedByDescending { it.modified }
+
+    /** Für Vorschläge; Jugendschutz-Titel gehören nie dorthin. */
+    val titles: List<Title> by lazy { movies.filter { !it.adult }.map(::Title) + series.filter { !it.adult }.map(::Title) }
 
     val channelByKey = channels.associateBy { it.key }
     val movieById = movies.associateBy { it.id }

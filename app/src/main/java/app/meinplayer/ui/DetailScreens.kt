@@ -1,6 +1,7 @@
 package app.meinplayer.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -42,6 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -85,12 +89,18 @@ private fun <T : Any> load(key: Any, retry: Int, block: suspend () -> T?): Loade
 @Composable
 private fun Header(title: String, poster: String?, backdrop: String?, meta: @Composable () -> Unit) {
     Box(Modifier.fillMaxWidth()) {
-        Artwork(backdrop ?: poster, "", Modifier.fillMaxWidth().aspectRatio(16f / 9f).heightIn(max = 340.dp))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.2f to Color.Transparent, 1f to MaterialTheme.colorScheme.background)))
+        // Nach unten hin löst sich das Bild in die Farbstimmung der Seite auf.
+        if (backdrop ?: poster != null) Artwork(
+            backdrop ?: poster, title,
+            Modifier.fillMaxWidth().aspectRatio(16f / 9f).heightIn(max = 340.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(0.15f to Color.Black, 0.95f to Color.Transparent), blendMode = BlendMode.DstIn)
+            },
+        ) else Spacer(Modifier.fillMaxWidth().height(184.dp))
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
-            Artwork(poster, title, Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)))
+            Artwork(poster, title, Modifier.width(112.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
             Column(Modifier.padding(start = 16.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 meta()
             }
         }
@@ -136,7 +146,8 @@ fun MovieDetailScreen(movie: Movie) {
     val progress = user.progress[Keys.movie(movie.id)]
     val resumable = progress != null && graph.player.resumePosition(Playable.Film(movie)) > 0
     // Die Detailantwort kennt die Dateiendung manchmal genauer als die Liste.
-    val playable = details?.extension?.let { movie.copy(extension = it) } ?: movie
+    // Und das Genre entscheidet mit, ob ein Kind den Film sehen darf.
+    val playable = movie.copy(extension = details?.extension ?: movie.extension, genre = details?.genre ?: movie.genre)
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
         item {
@@ -148,11 +159,12 @@ fun MovieDetailScreen(movie: Movie) {
         item {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PlayButton(if (resumable) "Weiterschauen ab ${duration(progress.positionMs)}" else "Abspielen") { graph.player.playMovie(playable) }
-                if (resumable) LinearProgressIndicator({ progress.fraction }, Modifier.fillMaxWidth(), drawStopIndicator = {})
+                if (resumable) Bar(progress.fraction, Modifier.clip(CircleShape), Color.White.copy(alpha = 0.2f))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (resumable) OutlinedButton({ graph.player.playMovie(playable, fromStart = true) }, Modifier.weight(1f)) { Text("Von vorn") }
                     MyListButton(Keys.movie(movie.id), user.favorites, Modifier.weight(1f))
                 }
+                KidsApproval(Keys.movie(movie.id), movie.name, movie.adult) { it.allows(playable) }
             }
         }
         details?.plot?.let { item { Plot(it) } }
@@ -193,6 +205,7 @@ fun SeriesDetailScreen(series: Series) {
     val loaded = load(series.id, retry) { graph.repository.seriesDetails(series.id) }
     val details = (loaded as? Loaded.Ready<SeriesDetails>)?.value
     val upNext = remember(details, user.progress) { details?.let { nextUp(it.episodes, user.progress) } }
+    val playable = series.copy(genre = details?.genre ?: series.genre)
     var season by rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(details) { if (season == null) season = upNext?.season }
 
@@ -208,10 +221,11 @@ fun SeriesDetailScreen(series: Series) {
                 if (upNext != null) {
                     val started = user.progress[Keys.episode(upNext.id)]?.let { !it.finished && it.positionMs > 30_000 } == true
                     PlayButton("S${upNext.season} F${upNext.number} ${if (started) "weiterschauen" else "abspielen"}") {
-                        graph.player.playEpisode(Playable.Show(series, upNext, details!!.episodes))
+                        graph.player.playEpisode(Playable.Show(playable, upNext, details!!.episodes))
                     }
                 }
                 MyListButton(Keys.series(series.id), user.favorites, Modifier.fillMaxWidth())
+                KidsApproval(Keys.series(series.id), series.name, series.adult) { it.allows(playable) }
             }
         }
         (details?.plot ?: series.plot)?.let { item { Plot(it) } }
@@ -230,7 +244,7 @@ fun SeriesDetailScreen(series: Series) {
                     }
                 }
                 items(all.filter { it.season == (season ?: it.season) }, key = { it.id }) { e ->
-                    EpisodeRow(e, series.poster, user.progress[Keys.episode(e.id)]) { graph.player.playEpisode(Playable.Show(series, e, all)) }
+                    EpisodeRow(e, series.poster, user.progress[Keys.episode(e.id)]) { graph.player.playEpisode(Playable.Show(playable, e, all)) }
                 }
             }
         }
@@ -241,10 +255,8 @@ fun SeriesDetailScreen(series: Series) {
 private fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
-            Artwork(episode.image ?: fallback, "Folge ${episode.number}", Modifier.fillMaxSize())
-            if (progress != null && !progress.finished) LinearProgressIndicator(
-                { progress.fraction }, Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp), trackColor = Color.Black.copy(alpha = 0.6f), drawStopIndicator = {},
-            )
+            Artwork(episode.image ?: fallback, "Folge ${episode.number}", Modifier.fillMaxSize(), label = Label.CENTER)
+            if (progress != null && !progress.finished) Bar(progress.fraction, Modifier.align(Alignment.BottomCenter))
             if (progress?.finished == true) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)), Alignment.Center) {
                 AppIcon(R.drawable.ic_check, "Gesehen", tint = Color.White)
             }
@@ -281,6 +293,7 @@ fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>) {
             FavoriteButton(Keys.live(channel.key) in user.favorites) { graph.user.toggleFavorite(Keys.live(channel.key)) }
         }
         PlayButton("Live ansehen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { graph.player.playLive(channel, siblings) }
+        Column(Modifier.padding(horizontal = 16.dp)) { KidsApproval(Keys.live(channel.key), channel.name, channel.adult) { it.allows(channel) } }
         when (loaded) {
             is Loaded.Loading -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() }
             is Loaded.Failed -> Message(R.drawable.ic_error, "Programm nicht verfügbar", loaded.message, action = "Nochmal versuchen") { retry++ }

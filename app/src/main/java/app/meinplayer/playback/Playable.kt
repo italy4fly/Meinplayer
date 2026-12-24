@@ -52,7 +52,11 @@ sealed interface Playable {
     }
 
     /** Läuft schon auf dem Fernseher (z. B. nach App-Neustart), ist hier aber nicht mehr zuzuordnen. */
-    data class External(override val title: String, override val art: String?, override val isLive: Boolean) : Playable {
+    data class External(
+        override val title: String, override val art: String?, override val isLive: Boolean,
+        /** Gehört einem anderen Profil: nur sagen, dass etwas läuft, nicht was. */
+        val private: Boolean = false,
+    ) : Playable {
         override val key get() = "external"
         override val subtitle get() = null
     }

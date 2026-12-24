@@ -15,8 +15,8 @@ android {
         applicationId = "app.meinplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.0"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2
+        versionName = "2.0"
     }
 
     // Der Schlüssel liegt nicht im Repo. Ohne ihn wird mit dem lokalen Debug-Schlüssel signiert.
@@ -44,6 +44,7 @@ android {
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all {
+            it.maxParallelForks = 3 // die Testklassen laufen nebeneinander
             it.systemProperty("roborazzi.test.record", "true")
             it.systemProperty("robolectric.dependency.repo.id", "mirror")
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")

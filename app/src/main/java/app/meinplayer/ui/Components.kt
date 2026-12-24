@@ -1,12 +1,30 @@
 package app.meinplayer.ui
 
 import androidx.annotation.DrawableRes
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.sp
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +40,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -98,25 +118,101 @@ fun CastButton(modifier: Modifier = Modifier) {
     )
 }
 
-/** Bild mit sauberem Ersatz: Viele Anbieter-Logos sind tote Links. */
+/** Wo der Name steht, solange oder falls es kein Bild gibt. */
+enum class Label { NONE, CENTER, POSTER }
+
+/** Bild mit schönem Ersatz: Viele Anbieter-Logos sind tote Links. Laden und Fehlen sehen gleich aus, darum springt nichts. */
 @Composable
-fun Artwork(url: String?, name: String, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, padding: Dp = 0.dp) {
+fun Artwork(
+    url: String?, name: String, modifier: Modifier = Modifier, scale: ContentScale = ContentScale.Crop, padding: Dp = 0.dp,
+    label: Label = Label.NONE, onLoaded: (Boolean) -> Unit = {},
+) {
     var loaded by remember(url) { mutableStateOf(false) }
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-        if (!loaded) Text(
-            name, Modifier.padding(6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center,
-        )
+    val ambience = remember(name) { ambienceOf(name) }
+    // Logos sind oft dunkel mit durchsichtigem Rand: ruhiger Grund statt Farbe.
+    Box(if (loaded && padding > 0.dp) modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest) else modifier.ambience(ambience)) {
+        if (!loaded) when (label) {
+            // Wo der Titel ohnehin danebensteht, reicht ein leiser Anfangsbuchstabe.
+            Label.NONE -> BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics { }, Alignment.Center) {
+                val size = with(LocalDensity.current) { (minOf(maxWidth, maxHeight) * 0.62f).toSp() }
+                Text(name.take(1).uppercase(), color = Color.White.copy(alpha = 0.16f), fontSize = size, lineHeight = size, fontWeight = FontWeight.Black)
+            }
+            Label.CENTER -> BasicText(
+                name, Modifier.align(Alignment.Center).padding(6.dp), maxLines = if (' ' in name) 2 else 1, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge.copy(color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
+                autoSize = TextAutoSize.StepBased(9.sp, 14.sp, 1.sp),
+            )
+            Label.POSTER -> Text(
+                name, Modifier.align(Alignment.BottomStart).padding(12.dp).padding(bottom = 6.dp), color = Color.White, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium.copy(lineHeight = 20.sp), fontWeight = FontWeight.Bold,
+            )
+        }
         if (url != null) AsyncImage(
-            model = url, contentDescription = null, contentScale = scale,
-            modifier = Modifier.fillMaxSize().padding(padding), onSuccess = { loaded = true }, onError = { loaded = false },
+            model = url, contentDescription = null, contentScale = scale, modifier = Modifier.fillMaxSize().padding(padding),
+            onSuccess = { loaded = true; onLoaded(true) }, onError = { loaded = false; onLoaded(false) },
         )
+    }
+}
+
+/** Karten geben unter dem Finger leicht nach. */
+@Composable
+fun Modifier.pressable(shape: Shape, onLongClick: (() -> Unit)? = null, longLabel: String? = null, onClick: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(0.8f, 600f), label = "Druck")
+    return graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape)
+        .combinedClickable(source, LocalIndication.current, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longLabel)
+}
+
+/** Fortschritt ohne Lücke und Endpunkt. */
+@Composable
+fun Bar(fraction: Float, modifier: Modifier = Modifier, track: Color = Color.Black.copy(alpha = 0.55f)) = LinearProgressIndicator(
+    progress = { fraction }, modifier.fillMaxWidth().height(4.dp), trackColor = track, gapSize = 0.dp, drawStopIndicator = {},
+)
+
+/** Schmaler Regler mit rundem Griff, für Position und Lautstärke. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SlimSlider(value: Float, onChange: (Float) -> Unit, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, onDone: () -> Unit = {}) {
+    Slider(
+        value, onChange, modifier.semantics { contentDescription = description }, enabled, onValueChangeFinished = onDone,
+        thumb = { Box(Modifier.size(20.dp).background(if (enabled) MaterialTheme.colorScheme.primary else Color.Gray, CircleShape)) },
+        track = { state ->
+            SliderDefaults.Track(
+                state, Modifier.height(5.dp), enabled, colors = SliderDefaults.colors(inactiveTrackColor = Color.White.copy(alpha = 0.22f)),
+                thumbTrackGapSize = 0.dp, drawStopIndicator = null,
+            )
+        },
+    )
+}
+
+@Composable
+fun rememberHaptic(): (Int) -> Unit {
+    val view = LocalView.current
+    return remember(view) { { kind -> view.performHapticFeedback(kind) } }
+}
+
+class SheetAction(@param:DrawableRes val icon: Int, val label: String, val onClick: () -> Unit)
+
+/** Kleines Menü von unten, in Reichweite des Daumens. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ActionSheet(title: String, actions: List<SheetAction>, onClose: () -> Unit) {
+    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Text(title, Modifier.padding(horizontal = 24.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        actions.forEach { a ->
+            Row(
+                Modifier.fillMaxWidth().clickable { onClose(); a.onClick() }.padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) { AppIcon(a.icon, null); Text(a.label, style = MaterialTheme.typography.bodyLarge) }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
         if (action != null) Row(
             Modifier.clip(CircleShape).clickable(onClick = onAction).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
@@ -143,24 +239,31 @@ fun CategoryChips(categories: List<Category>, selected: String?, extra: List<Pai
     }
 }
 
+val cardShape = RoundedCornerShape(14.dp)
+
+/** Ohne Bild steht der Titel auf der Kachel statt noch einmal darunter; die Höhe bleibt in beiden Fällen gleich. */
 @Composable
-fun PosterCard(title: String, poster: String?, subtitle: String?, progress: Float?, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = onClick, onLongClick = onLongClick, onLongClickLabel = "Entfernen".takeIf { onLongClick != null })
-            .semantics(mergeDescendants = true) {},
-    ) {
+fun PosterCard(
+    title: String, poster: String?, subtitle: String?, progress: Float?, modifier: Modifier = Modifier, subtitleLines: Int = 1,
+    onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+) {
+    var loaded by remember(poster) { mutableStateOf(false) }
+    Column(modifier.pressable(cardShape, onLongClick, "Optionen", onClick).semantics(mergeDescendants = true) {}) {
         Box {
-            Artwork(poster, title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)))
-            if (progress != null && progress > 0.01f) LinearProgressIndicator(
-                progress = { progress }, Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(8.dp).height(4.dp),
-                trackColor = Color.Black.copy(alpha = 0.6f), drawStopIndicator = {},
+            Artwork(poster, title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape), label = Label.POSTER) { loaded = it }
+            if (progress != null && progress > 0.01f) Bar(progress, Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape))
+        }
+        val caption: @Composable (String, Boolean, Int) -> Unit = { text, strong, lines ->
+            Text(
+                text, Modifier.padding(horizontal = 2.dp), maxLines = lines, minLines = lines, overflow = TextOverflow.Ellipsis,
+                style = if (strong) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall,
+                color = if (strong) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Text(title, Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(
-            subtitle.orEmpty(), Modifier.padding(horizontal = 2.dp).padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
+        Spacer(Modifier.height(6.dp))
+        if (loaded) caption(title, true, 1)
+        caption(subtitle.orEmpty(), false, subtitleLines)
+        if (!loaded) caption("", true, 1)
     }
 }
 
@@ -211,10 +314,7 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
             when {
                 current != null -> {
                     Text(current.title, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    LinearProgressIndicator(
-                        progress = { current.progress(now) }, Modifier.padding(top = 5.dp).fillMaxWidth().height(3.dp),
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, drawStopIndicator = {},
-                    )
+                    Bar(current.progress(now), Modifier.padding(top = 5.dp).height(3.dp).clip(CircleShape), MaterialTheme.colorScheme.surfaceContainerHighest)
                 }
                 upcoming != null -> Text(
                     "${clock(upcoming.start)} ${upcoming.title}", style = MaterialTheme.typography.bodyMedium,
@@ -232,14 +332,17 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
 
 @Composable
 fun ChannelLogo(channel: LiveChannel, modifier: Modifier = Modifier) =
-    Artwork(channel.logo, channel.name, modifier.clip(RoundedCornerShape(10.dp)), ContentScale.Fit, padding = 6.dp)
+    Artwork(channel.logo, channel.name, modifier.clip(RoundedCornerShape(10.dp)), ContentScale.Fit, padding = 6.dp, label = Label.CENTER)
 
 @Composable
-fun FavoriteButton(favorite: Boolean, onClick: () -> Unit) = ActionIcon(
-    if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
-    if (favorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen",
-    tint = if (favorite) LiveRed else MaterialTheme.colorScheme.onSurfaceVariant, onClick = onClick,
-)
+fun FavoriteButton(favorite: Boolean, onClick: () -> Unit) {
+    val haptic = rememberHaptic()
+    ActionIcon(
+        if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
+        if (favorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen",
+        tint = if (favorite) LiveRed else MaterialTheme.colorScheme.onSurfaceVariant,
+    ) { haptic(HapticFeedbackConstants.KEYBOARD_TAP); onClick() }
+}
 
 @Composable
 fun Message(@DrawableRes icon: Int, title: String, text: String?, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
@@ -258,7 +361,7 @@ fun Message(@DrawableRes icon: Int, title: String, text: String?, modifier: Modi
 @Composable
 fun LiveBadge(modifier: Modifier = Modifier) = Row(
     modifier.clip(RoundedCornerShape(6.dp)).background(LiveRed).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = "Live" },
-) { Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+) { Text("LIVE", color = Color(0xFF2A0A06), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
 
 @Composable
 fun MetaLine(vararg parts: String?) = Text(

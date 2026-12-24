@@ -1,6 +1,8 @@
 package app.meinplayer.data
 
 import app.meinplayer.core.CategoryRule
+import app.meinplayer.core.ChannelView
+import app.meinplayer.core.KidsAccess
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -11,11 +13,11 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.UUID
 
 @Serializable
 enum class CastMode(val label: String, val description: String) {
@@ -58,7 +60,59 @@ data class UserData(
     /** Aus "Weiterschauen" entfernte Serien mit Zeitpunkt; wer weiterschaut, sieht sie dort wieder. */
     val hiddenSeries: Map<Int, Long> = emptyMap(),
     val settings: Settings = Settings(),
+    /** Was wann live lief – daraus entsteht "Schaust du oft um diese Zeit". */
+    val views: List<ChannelView> = emptyList(),
+    /** "Nicht mehr vorschlagen". */
+    val dismissed: List<String> = emptyList(),
 )
+
+@Serializable
+data class Profile(
+    val id: String,
+    val name: String,
+    val color: Int = 0,
+    val child: Boolean = false,
+    val data: UserData = UserData(),
+    val access: KidsAccess = KidsAccess(),
+)
+
+@Serializable
+data class PinHash(val salt: String, val hash: String)
+
+/** Alle Profile dieses Handys. Kategorien und Übertragungsweg gelten für alle, der Rest gehört zum Profil. */
+@Serializable
+data class Family(
+    val version: Int = 2,
+    val activeId: String,
+    val profiles: List<Profile>,
+    val rules: Map<String, CategoryRule> = emptyMap(),
+    val castMode: CastMode = CastMode.AUTO,
+    val pin: PinHash? = null,
+    val pinFails: Int = 0,
+    /** Der Hinweis auf die Profile wurde gesehen oder ist überflüssig. */
+    val introSeen: Boolean = false,
+) {
+    val active: Profile get() = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
+    val children: List<Profile> get() = profiles.filter { it.child }
+
+    /** So sieht das aktive Profil seine Daten. */
+    internal fun view(): UserData = active.let { p ->
+        p.data.copy(rules = rules, settings = p.data.settings.copy(castMode = castMode, hideAdult = p.child || p.data.settings.hideAdult))
+    }
+
+    internal fun with(d: UserData): Family {
+        val saved = copy(profiles = profiles.map { if (it.id == active.id) it.copy(data = d.copy(rules = emptyMap())) else it })
+        return if (active.child) saved else saved.copy(rules = d.rules, castMode = d.settings.castMode)
+    }
+
+    companion object {
+        const val DEFAULT_NAME = "Ich"
+        const val MAX_PROFILES = 6
+
+        internal fun of(old: UserData) =
+            Family(activeId = "p1", profiles = listOf(Profile("p1", DEFAULT_NAME)), rules = old.rules, castMode = old.settings.castMode).with(old)
+    }
+}
 
 object Keys {
     fun live(key: String) = "live:$key"
@@ -69,19 +123,38 @@ object Keys {
 
 @OptIn(FlowPreview::class)
 class UserStore(dir: File, scope: CoroutineScope) {
-    private val file = File(dir, "user.json")
+    private val file = File(dir, "family.json")
+    /** Stand vor den Profilen; wird einmal übernommen und bleibt als Sicherung liegen. */
+    private val oldFile = File(dir, "user.json")
+    /** Liegt da, solange ein Kind die App benutzt: Ist die Datei daneben kaputt, darf das nichts öffnen. */
+    private val childMarker = File(dir, "child-active")
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
-    private val state = MutableStateFlow(read())
-    val data: StateFlow<UserData> = state.asStateFlow()
+
+    private val _family = MutableStateFlow(read())
+    val family: StateFlow<Family> = _family.asStateFlow()
+    private val _data = MutableStateFlow(_family.value.view())
+    /** Die Daten des aktiven Profils. */
+    val data: StateFlow<UserData> = _data.asStateFlow()
+    val active: Profile get() = _family.value.active
 
     init {
-        state.drop(1).debounce(400).onEach { withContext(Dispatchers.IO) { write(it) } }.launchIn(scope)
+        _family.drop(1).debounce(400).onEach { withContext(Dispatchers.IO) { write() } }.launchIn(scope)
     }
 
-    fun update(change: (UserData) -> UserData) = state.update(change)
+    @Synchronized
+    private fun set(change: (Family) -> Family) {
+        val next = change(_family.value)
+        _family.value = next
+        _data.value = next.view()
+    }
+
+    fun update(change: (UserData) -> UserData) = set { it.with(change(it.view())) }
+
+    /** Für alles, was ein Kind nicht durch schnelles Beenden der App rückgängig machen können soll. */
+    private fun commit(change: (Family) -> Family) { set(change); write() }
 
     /** Sofort sichern – aufrufen, bevor das System den Prozess beenden könnte. */
-    fun flush() = write(state.value)
+    fun flush() = write()
 
     fun toggleFavorite(key: String) = update {
         it.copy(favorites = if (key in it.favorites) it.favorites - key else listOf(key) + it.favorites)
@@ -89,6 +162,11 @@ class UserStore(dir: File, scope: CoroutineScope) {
 
     fun addRecent(channelKey: String) = update {
         it.copy(recentChannels = (listOf(channelKey) + (it.recentChannels - channelKey)).take(20))
+    }
+
+    /** Wird während des Schauens laufend aufgerufen: dieselbe Sitzung wird ersetzt, nicht doppelt gezählt. */
+    fun addView(view: ChannelView) = update { d ->
+        d.copy(views = (listOf(view) + d.views.filterNot { it.key == view.key && it.startedAt == view.startedAt }).take(500))
     }
 
     fun saveProgress(key: String, progress: Progress) = update { d ->
@@ -100,20 +178,57 @@ class UserStore(dir: File, scope: CoroutineScope) {
 
     fun hideSeries(id: Int) = update { it.copy(hiddenSeries = it.hiddenSeries + (id to System.currentTimeMillis())) }
 
+    fun dismiss(key: String) = update { it.copy(dismissed = (listOf(key) + it.dismissed).distinct().take(300)) }
+
     fun settings(change: (Settings) -> Settings) = update { it.copy(settings = change(it.settings)) }
 
-    private fun read(): UserData = try {
-        json.decodeFromString(file.readText())
-    } catch (_: Exception) {
-        UserData()
+    // ---- Familie ----
+
+    /** Nicht direkt aufrufen, sondern über [app.meinplayer.Graph.switchProfile]: Vorher muss die Wiedergabe enden. */
+    fun activate(id: String) = commit { f -> if (f.profiles.any { it.id == id }) f.copy(activeId = id) else f }
+
+    fun addProfile(name: String, color: Int, child: Boolean): String {
+        val id = "p" + UUID.randomUUID().toString().take(8)
+        val profile = Profile(id, name, color, child, UserData(settings = Settings(autoNext = !child)))
+        commit { it.copy(profiles = (it.profiles + profile).take(Family.MAX_PROFILES), introSeen = true) }
+        return id
+    }
+
+    fun editProfile(id: String, change: (Profile) -> Profile) = commit { f -> f.copy(profiles = f.profiles.map { if (it.id == id) change(it) else it }) }
+
+    /** Das aktive Profil bleibt immer bestehen; ohne Kind wird auch die PIN nicht mehr gebraucht. */
+    fun removeProfile(id: String) = commit { f ->
+        if (id == f.active.id) return@commit f
+        val left = f.profiles.filter { it.id != id }
+        f.copy(profiles = left, pin = f.pin.takeIf { left.any { it.child } })
+    }
+
+    fun setPin(pin: PinHash) = commit { it.copy(pin = pin, pinFails = 0) }
+    fun setPinFails(count: Int) = commit { it.copy(pinFails = count) }
+    fun introSeen() = commit { it.copy(introSeen = true) }
+
+    // ---- Datei ----
+
+    private fun read(): Family {
+        try {
+            val family = json.decodeFromString<Family>(file.readText())
+            if (family.profiles.isNotEmpty()) return family
+        } catch (_: Exception) {
+            if (file.exists()) file.renameTo(File(file.path + ".defekt"))
+        }
+        val old = Family.of(try { json.decodeFromString<UserData>(oldFile.readText()) } catch (_: Exception) { UserData() })
+        // Im Zweifel zu: ein leeres Kinderprofil, das nur mit dem Passwort des TV-Zugangs zu verlassen ist.
+        return if (childMarker.exists()) old.copy(profiles = old.profiles + Profile("kind", "Kind", 1, child = true), activeId = "kind") else old
     }
 
     @Synchronized
-    private fun write(data: UserData) {
+    private fun write() {
+        val family = _family.value
         try {
+            if (family.active.child) childMarker.createNewFile()
             val tmp = File(file.path + ".tmp")
-            tmp.writeText(json.encodeToString(data))
-            tmp.renameTo(file)
+            tmp.outputStream().use { it.write(json.encodeToString(family).toByteArray()); it.fd.sync() }
+            if (tmp.renameTo(file) && !family.active.child) childMarker.delete()
         } catch (_: java.io.IOException) {
             // Speicher voll: Die App läuft weiter, nur ohne Merken.
         }

@@ -15,8 +15,11 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert. Sie gehören 
 - **Nur Deutsch:** erkennt deutsche Kategorien und Sender an Kennungen wie `DE |`, `[DE]`, 🇩🇪, `GERMANY`, auch AT und CH. Einstellungen → Kategorien erlaubt Ausnahmen.
 - **Ein Sender statt fünf:** `RTL HD`, `RTL FHD`, `RTL HEVC` … werden zu einem Eintrag mit Qualitätsauswahl; fällt eine Variante aus, springt die nächste ein.
 - **Programm:** laufende und nächste Sendung, Programmübersicht (Uhr-Symbol neben dem Sender), Rückblick bei Sendern mit Archiv.
+- **Startseite, die dich kennt:** ein großer Vorschlag, laufendes Programm deiner Sender und Filme, die zu dir passen – jeweils mit dem wahren Grund („Weil du … gesehen hast“). Alles wird auf dem Handy berechnet, nichts geht ins Netz.
+- **Profile für die Familie:** eigener Verlauf, eigene Merkliste und eigene Vorschläge für bis zu sechs Personen (Kreis oben rechts).
+- **Kinderprofile:** Kinder sehen nur, was die Eltern freigegeben haben. Heraus geht es nur mit der Eltern-PIN, Sender laufen auf Wunsch nur von 6 bis 20 Uhr.
 - **Weiterschauen,** Favoriten, Suche über alles, nächste Folge automatisch, Schlummer-Timer, Bild im Bild, Ton- und Untertitelwahl.
-- **Gesten im Player:** links wischen = Helligkeit, rechts = Lautstärke, doppelt tippen = 10 s spulen.
+- **Gesten im Player:** links wischen = Helligkeit, rechts = Lautstärke, doppelt tippen = 10 s spulen, waagrecht wischen = Sender wechseln.
 - **Jugendschutz:** Erwachsenen-Inhalte sind ab Werk ausgeblendet.
 
 ## Übertragen auf Google-Geräte

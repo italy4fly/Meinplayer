@@ -4,6 +4,8 @@ import app.meinplayer.core.Account
 import app.meinplayer.core.Catalog
 import app.meinplayer.core.CatalogLoader
 import app.meinplayer.core.Credentials
+import app.meinplayer.core.KidsAccess
+import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.MovieDetails
 import app.meinplayer.core.Program
@@ -66,9 +68,18 @@ class Repository(
     val account: StateFlow<Account?> = _account.asStateFlow()
 
     val library: StateFlow<Library?> =
-        combine(_catalog, user.data.map { it.settings.hideAdult }.distinctUntilChanged()) { c, hide -> c?.let { Library(it, hide) } }
+        combine(_catalog, user.family.map(::viewer).distinctUntilChanged()) { c, v ->
+            c?.let { Library(it, v.hideAdult, v.access?.let { a -> KidsPolicy(a, c) }, v.profileId) }
+        }
             .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Alles, wovon abhängt, was ein Profil zu sehen bekommt. */
+    private data class Viewer(val profileId: String, val hideAdult: Boolean, val access: KidsAccess?)
+    private fun viewer(f: Family) = f.active.let { Viewer(it.id, it.child || it.data.settings.hideAdult, it.access.takeIf { _ -> it.child }) }
+
+    /** Der Ausweg, wenn die Eltern-PIN vergessen wurde. */
+    fun isPassword(text: String): Boolean = api?.credentials?.password?.let { it == text.trim() } == true
 
     val api: XtreamApi? get() = (session.value as? SessionState.LoggedIn)?.api
 

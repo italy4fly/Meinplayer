@@ -14,7 +14,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -45,11 +47,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,7 +64,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -128,6 +130,17 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     fun hint(icon: Int, text: String) { hint = icon to text; hintAt = System.nanoTime() }
     fun touch() { controls = true; touched = System.nanoTime() }
 
+    // Beim Zappen steht der neue Sender sofort da, das Bild darf einen Moment später kommen.
+    var zapped by remember { mutableStateOf(false) }
+    var shownKey by remember { mutableStateOf(state.item?.key) }
+    LaunchedEffect(state.item?.key) {
+        if (shownKey == state.item?.key) return@LaunchedEffect
+        shownKey = state.item?.key
+        zapped = state.item is Playable.Live
+        delay(3_000)
+        zapped = false
+    }
+
     LaunchedEffect(hintAt) { if (hint != null) { delay(900); hint = null } }
     LaunchedEffect(controls, touched, state.status, sheet, channels) {
         if (controls && state.status == Status.PLAYING && sheet == null && !channels) { delay(4_000); controls = false }
@@ -186,12 +199,13 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                         hint(if (brightness) R.drawable.ic_brightness else R.drawable.ic_volume, "${Math.round(level * 100)} %")
                     }
                 }
+                .pointerInput(locked) { if (!locked) zapGesture { controller.step(it) } }
                 .semantics { contentDescription = "Video"; onClick("Bedienelemente anzeigen") { touch(); true } },
         )
 
         if (state.status == Status.LOADING) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             // Mit sichtbaren Bedienelementen sitzt dort der Play-Knopf.
-            if (!controls || locked) CircularProgressIndicator(color = Color.White)
+            if ((!controls || locked) && !zapped) CircularProgressIndicator(color = Color.White)
             state.notice?.let { Text(it, Modifier.padding(top = if (controls) 120.dp else 12.dp)) }
         }
 
@@ -214,6 +228,16 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
             }
         }
 
+        val live = state.item as? Playable.Live
+        AnimatedVisibility(zapped && !controls && live != null && state.status != Status.ERROR, Modifier.align(Alignment.BottomStart), fadeIn(), fadeOut()) {
+            if (live != null) Column(
+                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))).safeDrawingPadding().padding(24.dp, 40.dp, 24.dp, 16.dp),
+            ) {
+                Text(live.title, Modifier.padding(start = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineMedium)
+                NowNext(live)
+            }
+        }
+
         hint?.let { (icon, text) ->
             Row(
                 Modifier.align(Alignment.TopCenter).padding(top = 72.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.7f)).padding(18.dp, 10.dp),
@@ -233,7 +257,10 @@ private fun Controls(
 ) {
     val item = state.item ?: return
     val live = item as? Playable.Live
-    val scrim = Color.Black.copy(alpha = 0.55f)
+    // Oben und unten dunkel genug zum Lesen, in der Mitte bleibt das Bild sichtbar.
+    val scrim = Brush.verticalGradient(
+        0f to Color.Black.copy(alpha = 0.8f), 0.3f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Black.copy(alpha = 0.25f), 1f to Color.Black.copy(alpha = 0.88f),
+    )
     Box(Modifier.fillMaxSize().background(scrim).safeDrawingPadding()) {
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             ActionIcon(R.drawable.ic_back, "Schließen") { controller.collapse() }
@@ -257,9 +284,9 @@ private fun Controls(
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp)) {
             if (live != null) NowNext(live) else SeekBar(state, controller, onTouch)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (live != null) ActionIcon(R.drawable.ic_list, "Senderliste", onClick = onChannels)
+                if (live != null) LabeledIcon(R.drawable.ic_list, "Sender", "Senderliste", onChannels)
+                LabeledIcon(R.drawable.ic_audio, "Ton", "Ton und Untertitel") { onSheet(Sheet.TRACKS) }
                 if (live != null && live.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität") { onSheet(Sheet.QUALITY) }
-                ActionIcon(R.drawable.ic_audio, "Ton und Untertitel") { onSheet(Sheet.TRACKS) }
                 ActionIcon(R.drawable.ic_aspect, "Bildformat") { onTouch(); onAspect() }
                 ActionIcon(R.drawable.ic_timer, "Schlummer-Timer") { onSheet(Sheet.SLEEP) }
                 Spacer(Modifier.weight(1f))
@@ -268,6 +295,24 @@ private fun Controls(
             }
         }
     }
+}
+
+@Composable
+private fun LabeledIcon(icon: Int, label: String, description: String, onClick: () -> Unit) = Row(
+    Modifier.clip(CircleShape).clickable(onClickLabel = description, onClick = onClick).height(48.dp).padding(horizontal = 12.dp).semantics { contentDescription = description },
+    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+) { AppIcon(icon, null); Text(label, style = MaterialTheme.typography.labelLarge) }
+
+/** Waagrecht wischen schaltet um. Am Rand beginnt die Zurück-Geste des Systems, dort nicht. */
+private suspend fun PointerInputScope.zapGesture(onStep: (Int) -> Unit) {
+    val edge = 32.dp.toPx()
+    val far = 64.dp.toPx()
+    var ignore = false
+    var moved = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { moved = 0f; ignore = it.x < edge || it.x > size.width - edge },
+        onDragEnd = { if (!ignore && kotlin.math.abs(moved) > far) onStep(if (moved < 0) 1 else -1) },
+    ) { change, amount -> if (!ignore) { change.consume(); moved += amount } }
 }
 
 /** Die großen Knöpfe in der Mitte – identisch auf dem Handy und als Fernbedienung. */
@@ -307,11 +352,10 @@ private fun SeekBar(state: PlayState, controller: PlaybackController, onTouch: (
     val shown = dragging?.let { (it * max).toLong() } ?: state.positionMs
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(duration(shown), Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium)
-        Slider(
-            value = dragging ?: (state.positionMs.toFloat() / max).coerceIn(0f, 1f), onValueChange = { dragging = it; onTouch() },
-            onValueChangeFinished = { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null },
-            modifier = Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = "Position" }, enabled = state.canSeek,
-        )
+        SlimSlider(
+            dragging ?: (state.positionMs.toFloat() / max).coerceIn(0f, 1f), { dragging = it; onTouch() }, "Position",
+            Modifier.weight(1f).padding(horizontal = 8.dp), state.canSeek,
+        ) { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null }
         Text(if (state.durationMs > 0) "−" + duration(state.durationMs - shown) else "--:--", Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End)
     }
 }
@@ -328,7 +372,7 @@ private fun NowNext(item: Playable.Live) {
             Text(current?.title ?: item.title, Modifier.weight(1f).padding(horizontal = 10.dp), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (current != null) Text("${clock(current.start)} – ${clock(current.end)}", style = MaterialTheme.typography.labelMedium)
         }
-        if (current != null) LinearProgressIndicator({ current.progress(now) }, Modifier.fillMaxWidth().padding(vertical = 8.dp).height(3.dp), trackColor = Color.White.copy(alpha = 0.25f), drawStopIndicator = {})
+        if (current != null) Bar(current.progress(now), Modifier.padding(vertical = 8.dp).clip(CircleShape), Color.White.copy(alpha = 0.25f))
         if (next != null) Text("Danach ${clock(next.start)}: ${next.title}", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -464,7 +508,9 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
         // Lautstärke kann sich auch über die TV-Fernbedienung ändern.
         while (true) { delay(2_000); volume = cast.volume }
     }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val light = remember(item.title) { ambienceOf(item.title) }
+    val base = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxSize().background(base).background(Brush.verticalGradient(0f to light.top, 0.45f to light.bottom, 1f to base))) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -477,12 +523,14 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             val portraitArt = item is Playable.Film || item is Playable.Show
             Artwork(
                 item.art, item.title,
-                Modifier.widthIn(max = 420.dp).fillMaxWidth(if (portraitArt) 0.55f else 0.75f).aspectRatio(if (portraitArt) 2f / 3f else 16f / 9f).clip(RoundedCornerShape(20.dp)),
+                Modifier.widthIn(max = 420.dp).fillMaxWidth(if (portraitArt) 0.52f else 0.75f).aspectRatio(if (portraitArt) 2f / 3f else 16f / 9f)
+                    .pointerInput(Unit) { zapGesture { controller.step(it) } }.clip(RoundedCornerShape(24.dp)).border(1.dp, Hairline, RoundedCornerShape(24.dp)),
                 if (portraitArt) ContentScale.Crop else ContentScale.Fit, if (portraitArt) 0.dp else 24.dp,
             )
             Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(item.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                item.subtitle?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center) }
+                item.subtitle?.let { Text(it, color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center) }
+                if (item is Playable.Live && item.siblings.size > 1) Text("Wische über das Bild, um umzuschalten", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
                 state.notice?.let { Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
             }
             if (state.status == Status.ERROR) Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -495,7 +543,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             }
             Row(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(R.drawable.ic_volume, null)
-                Slider(volume, { volume = it; cast.volume = it }, Modifier.weight(1f).padding(start = 12.dp).semantics { contentDescription = "Lautstärke am Fernseher" })
+                SlimSlider(volume, { volume = it; cast.volume = it }, "Lautstärke am Fernseher", Modifier.weight(1f).padding(start = 12.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (item is Playable.Live) {

@@ -22,6 +22,10 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.session.MediaSession
+import app.meinplayer.core.Catalog
+import app.meinplayer.core.ChannelView
+import app.meinplayer.core.KidsAccess
+import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.LiveVariant
 import app.meinplayer.core.Program
@@ -98,12 +102,17 @@ class PlaybackController(
     private var lastSaved = 0L
     private var backgrounded = false
     private var startJob: Job? = null
+    /** Beim schnellen Zappen wird erst der Sender eingeschaltet, bei dem man bleibt. */
+    private var zapJob: Job? = null
+    private var viewing: Viewing? = null
+    /** Vom Fernseher gemeldet, bevor die Inhalte geladen waren. */
+    private var unresolved: RemoteMedia? = null
 
     init {
         cast.listener = this
         cast.state.onEach { s ->
             // IDLE heißt "getrennt oder beendet" und kommt vor dem Rückruf dazu – es darf die letzte Position nicht löschen.
-            if (s.status != Status.IDLE && _state.value.casting && _state.value.item != null) _state.update {
+            if (s.status != Status.IDLE && zapJob?.isActive != true && _state.value.casting && _state.value.item != null) _state.update {
                 it.copy(status = s.status, positionMs = s.positionMs, durationMs = s.durationMs, notice = s.notice, error = s.error)
             }
         }.launchIn(scope)
@@ -111,6 +120,10 @@ class PlaybackController(
         val lock = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeinPlayer:sleep").apply { setReferenceCounted(false) }
         combine(_sleepAt, _state.map { it.casting }.distinctUntilChanged()) { at, casting -> at.takeIf { casting } }.onEach { at ->
             if (at != null) lock.acquire((at - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 60_000) else if (lock.isHeld) lock.release()
+        }.launchIn(scope)
+        repository.library.onEach { library ->
+            val media = unresolved
+            if (library != null && media != null && _state.value.item is Playable.External) _state.update { it.copy(item = restore(media)) }
         }.launchIn(scope)
         scope.launch {
             while (true) {
@@ -144,6 +157,9 @@ class PlaybackController(
     private fun begin(item: Playable, startMs: Long) {
         startJob?.cancel()
         retryJob?.cancel()
+        zapJob?.cancel()
+        unresolved = null
+        blocked(item)?.let { return block(item, it) }
         val device = cast.device.value
         val hadLocal = _local.value?.mediaItemCount?.let { it > 0 } == true
         _state.value = PlayState(item, Status.LOADING, device, startMs, _state.value.durationMs.takeIf { _state.value.item?.key == item.key } ?: 0)
@@ -157,8 +173,45 @@ class PlaybackController(
             if (hadLocal) delay(800)
             val api = repository.api ?: return@launch
             val list = Sources.cast(item, api, formats(), user.data.value.settings.castMode, cast.workedRoute)
-            cast.load(item, list, startMs)
+            cast.load(item, list, startMs, user.active.id)
         }
+    }
+
+    // ---- Kinder ----
+
+    private var policy: Triple<KidsAccess, Catalog?, KidsPolicy>? = null
+
+    /**
+     * Zweites Schloss hinter den gefilterten Listen: Hier kommt alles vorbei, auch Wiederholen, nächste Folge und Zurückkehren in die App.
+     * Liefert den Grund, warum etwas in diesem Profil nicht läuft.
+     */
+    private fun blocked(item: Playable): String? {
+        val profile = user.active
+        if (!profile.child) return null
+        val catalog = repository.catalog.value
+        val rules = policy?.takeIf { it.first == profile.access && it.second === catalog }?.third
+            ?: KidsPolicy(profile.access, catalog ?: Catalog()).also { policy = Triple(profile.access, catalog, it) }
+        val allowed = when (item) {
+            is Playable.Live -> rules.allows(item.channel)
+            is Playable.CatchUp -> rules.allows(item.channel)
+            is Playable.Film -> rules.allows(item.movie)
+            is Playable.Show -> rules.allows(item.series)
+            is Playable.External -> false
+        }
+        return when {
+            !allowed -> "Das ist hier nicht freigegeben. Frag Mama oder Papa."
+            !profile.access.daytimeOnly -> null
+            item is Playable.Live && !KidsPolicy.daytime(System.currentTimeMillis() / 1000) -> BEDTIME
+            item is Playable.CatchUp && !KidsPolicy.daytime(item.program.start, item.program.end) -> "Diese Sendung lief am Abend. Such dir eine vom Tag aus."
+            else -> null
+        }
+    }
+
+    private fun block(item: Playable, reason: String) {
+        stopLocal()
+        val device = cast.device.value
+        if (device != null) cast.stop()
+        _state.value = PlayState(item, Status.ERROR, device, error = reason)
     }
 
     private fun formats() = repository.account.value?.formats.orEmpty()
@@ -170,7 +223,7 @@ class PlaybackController(
 
     fun retry() {
         val s = _state.value
-        s.item?.let { begin(it, if (it.isLive) 0 else s.positionMs) }
+        s.item?.takeIf { it !is Playable.External }?.let { begin(it, if (it.isLive) 0 else s.positionMs) }
     }
 
     // ---- Zapping / Folgen ----
@@ -186,7 +239,19 @@ class PlaybackController(
             is Playable.Live -> {
                 val list = item.siblings
                 val at = list.indexOfFirst { it.key == item.channel.key }
-                playLive(list[(at + delta).mod(list.size)], list)
+                val target = list[(at + delta).mod(list.size)]
+                zapJob?.cancel()
+                saveProgress()
+                startJob?.cancel()
+                // Sofort zeigen, wohin es geht; der alte Stream macht schon Platz.
+                stopLocal()
+                val variant = Sources.defaultVariant(target, user.data.value.variants[target.key])
+                _state.update { PlayState(Playable.Live(target, variant, list), Status.LOADING, it.device) }
+                zapJob = scope.launch {
+                    delay(ZAP_DELAY_MS)
+                    zapJob = null
+                    playLive(target, list)
+                }
             }
             is Playable.Show -> (if (delta > 0) item.next else item.previous)?.let { play(item.copy(episode = it)) }
             else -> Unit
@@ -212,6 +277,7 @@ class PlaybackController(
     }
 
     fun pause() {
+        if (zapJob?.isActive == true && !_state.value.casting) { zapJob?.cancel(); return park() }
         when {
             _state.value.casting -> cast.setPlaying(false)
             broken() -> park()
@@ -239,6 +305,9 @@ class PlaybackController(
 
     fun stop() {
         saveProgress()
+        zapJob?.cancel()
+        unresolved = null
+        viewing = null
         startJob?.cancel()
         val casting = _state.value.casting
         _state.value = PlayState()
@@ -275,6 +344,7 @@ class PlaybackController(
 
     fun onBackground() {
         saveProgress()
+        if (!_state.value.casting) zapJob?.cancel()
         val s = _state.value
         if (s.casting || s.item == null || s.status == Status.ERROR) return
         backgrounded = s.status == Status.PLAYING || s.status == Status.LOADING
@@ -456,6 +526,8 @@ class PlaybackController(
         val s = _state.value
         _sleepAt.value?.let { if (SystemClock.elapsedRealtime() >= it) { stop(); _sleepAt.value = null; return } }
         if (s.item == null) return
+        if (s.item is Playable.Live && s.status != Status.ERROR) blocked(s.item)?.let { saveProgress(); return block(s.item, it) }
+        countViewing(s)
         if (s.casting) cast.refreshPosition()
         else _local.value?.let { p ->
             if (s.status == Status.PLAYING || s.status == Status.PAUSED) {
@@ -474,9 +546,22 @@ class PlaybackController(
 
     // ---- Fortschritt ----
 
+    private class Viewing(val key: String, val startedAt: Long) { var ms = 0L; var last = 0L }
+
+    /** Zählt nur, was wirklich lief – Zappen und Pausen verfälschen sonst die Gewohnheiten. */
+    private fun countViewing(s: PlayState) {
+        val key = (s.item as? Playable.Live)?.channel?.key
+        if (key != viewing?.key) viewing = key?.let { Viewing(it, System.currentTimeMillis() / 1000) }
+        val v = viewing ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (s.status == Status.PLAYING && v.last > 0) v.ms += (now - v.last).coerceAtMost(2_000)
+        v.last = now
+    }
+
     private fun saveProgress() {
         val s = _state.value
         val item = s.item ?: return
+        viewing?.takeIf { item is Playable.Live && it.key == item.channel.key && it.ms >= 180_000 }?.let { user.addView(ChannelView(it.key, it.startedAt, (it.ms / 1000).toInt())) }
         if (s.durationMs < 60_000 || s.positionMs < 5_000 || s.status == Status.LOADING && s.positionMs == 0L) return
         store(item, s.positionMs, s.durationMs)
     }
@@ -515,23 +600,30 @@ class PlaybackController(
     }
 
     override fun onRemoteMedia(running: RemoteMedia) {
-        if (_state.value.item == null) _state.value = PlayState(restore(running), Status.LOADING, cast.device.value)
+        if (_state.value.item != null) return
+        unresolved = running.takeIf { repository.library.value == null }
+        _state.value = PlayState(restore(running), Status.LOADING, cast.device.value)
     }
 
     private fun restore(media: RemoteMedia): Playable {
         val library = repository.library.value
         val key = media.key.orEmpty()
         val id = key.substringAfter(':')
+        val profile = user.active
+        val hidden = Playable.External("Auf dem Fernseher läuft etwas", null, media.isLive, private = true)
+        if (media.owner != null && media.owner != profile.id) return hidden
         return when {
-            library == null -> null
+            library == null || library.profileId != profile.id -> null
             key.startsWith("live:") -> library.channelByKey[id]?.let { Playable.Live(it, Sources.defaultVariant(it, null), library.channels) }
             key.startsWith("movie:") -> id.toIntOrNull()?.let { library.movieById[it] }?.let { Playable.Film(it) }
             else -> null
-        } ?: Playable.External(media.title, media.art, media.isLive)
+        } ?: if (profile.child) hidden else Playable.External(media.title, media.art, media.isLive)
     }
 
     override fun onDisconnected(lastPositionMs: Long) {
         startJob?.cancel()
+        zapJob?.cancel()
+        unresolved = null
         val s = _state.value
         if (s.item == null || !s.casting) return
         if (s.item is Playable.External) {
@@ -551,6 +643,8 @@ class PlaybackController(
 
     override fun onStoppedOnDevice() {
         startJob?.cancel()
+        zapJob?.cancel()
+        unresolved = null
         saveProgress()
         _state.value = PlayState()
         expanded.value = false
@@ -563,5 +657,10 @@ class PlaybackController(
             val used = live.channel.variants.firstOrNull { it.streamId == source.streamId } ?: return@update s
             s.copy(item = live.copy(variant = used))
         }
+    }
+
+    companion object {
+        const val BEDTIME = "Für heute ist Sendeschluss. Filme und Serien gehen weiter."
+        private const val ZAP_DELAY_MS = 400L
     }
 }

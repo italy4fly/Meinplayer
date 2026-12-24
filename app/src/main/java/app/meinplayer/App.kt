@@ -3,6 +3,7 @@ package app.meinplayer
 import android.app.Application
 import android.content.Context
 import app.meinplayer.core.StreamRelay
+import app.meinplayer.data.PinLock
 import app.meinplayer.data.Repository
 import app.meinplayer.data.UserStore
 import app.meinplayer.data.Vault
@@ -55,6 +56,16 @@ class Graph(context: Context) {
     val relay = StreamRelay(streamHttp, context.cacheDir)
     val cast: CastTarget = castFactory(context, relay, scope)
     val player = PlaybackController(context, streamHttp, repository, user, cast, scope)
+
+    val pin = PinLock(user)
+
+    /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */
+    fun switchProfile(id: String) {
+        if (id == user.active.id) return
+        player.stop()
+        user.activate(id)
+        if (user.active.child) pin.lock()
+    }
 
     companion object {
         /** Nur Tests tauschen das aus. */

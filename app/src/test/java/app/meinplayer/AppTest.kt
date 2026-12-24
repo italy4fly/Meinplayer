@@ -6,7 +6,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -14,7 +13,6 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -26,14 +24,10 @@ import app.meinplayer.playback.Playable
 import app.meinplayer.playback.RemoteMedia
 import app.meinplayer.playback.Route
 import app.meinplayer.playback.Status
-import com.github.takahirom.roborazzi.captureRoboImage
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -41,45 +35,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
-/** Bedient die echte App gegen einen simulierten Anbieter. Bilder: app/build/outputs/roborazzi */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-420dpi")
-class AppTest {
-    private val server = DemoServer()
-    private val cast = FakeCast()
-    @get:Rule(order = 0) val fakes = object : ExternalResource() {
-        override fun before() { Graph.castFactory = { _, _, _ -> cast } }
-    }
-    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
-    private val graph get() = ui.activity.graph
-
-    @After fun tearDown() {
-        ui.runOnUiThread { graph.player.stop() }
-        server.http.close()
-    }
-
-    private fun shot(name: String) = ui.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
-    private fun waitFor(text: String) = ui.waitUntil(10_000) { ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
-
-    /** Robolectric hält die Uhr an; hier läuft sie weiter, damit auch Wartezeiten der App vergehen. */
-    private fun until(condition: () -> Boolean) = ui.waitUntil(20_000) {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
-        condition()
-    }
-
-    private fun tap(text: String) = ui.onAllNodesWithText(text).onFirst().performClick()
-
-    private fun login() {
-        waitFor("Willkommen")
-        // Der komplette Text des Anbieters, in ein einziges Feld eingefügt
-        ui.onAllNodes(hasSetTextAction()).onFirst()
-            .performTextInput("Xtream Codes Zugriff\n\nBenutzername: anna\nPasswort: geheim\nServer: ${server.address}")
-        ui.onNodeWithText("Anmelden").performScrollTo().performClick()
-        waitFor("Live-TV")
-        ui.waitUntil(10_000) { graph.repository.library.value?.isEmpty == false }
-    }
-
+class AppTest : AppRobot() {
     @Test fun wrongPasswordExplainsItself() {
         waitFor("Willkommen")
         ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Benutzername: anna Passwort: falsch Server: ${server.address}")
@@ -132,7 +91,9 @@ class AppTest {
         waitFor("Das Boot")
         shot("07-suche")
 
-        ui.onNodeWithContentDescription("Einstellungen").performClick()
+        ui.onNodeWithContentDescription("Profil wechseln").performClick()
+        waitFor("Wer schaut?")
+        tap("Einstellungen")
         waitFor("Aktiv")
         shot("08-einstellungen")
         tap("Kategorien")
@@ -161,6 +122,8 @@ class AppTest {
     @Test @Config(qualifiers = "w852dp-h393dp-land-420dpi")
     fun player() {
         login()
+        tap("Live-TV")
+        waitFor("Das Erste")
         tap("Das Erste")
         ui.waitUntil(5_000) { ui.onAllNodesWithContentDescription("Schließen").fetchSemanticsNodes().isNotEmpty() }
         waitFor("Danach")

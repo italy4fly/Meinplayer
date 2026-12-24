@@ -81,6 +81,8 @@ data class Movie(
     val categoryIds: List<String>,
     val extension: String,
     val adult: Boolean = false,
+    /** Liefern nur manche Anbieter schon in der Liste. */
+    val genre: String? = null,
 )
 
 @Serializable

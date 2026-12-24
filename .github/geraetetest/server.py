@@ -2,15 +2,15 @@
 import sys,http.server,json,time,base64,os,re
 from urllib.parse import urlparse,parse_qs
 D=sys.argv[1]; now=int(time.time()); b=lambda s:base64.b64encode(s.encode()).decode()
-CH="Das Erste,ZDF,RTL,SAT.1,ProSieben,VOX,kabel eins,RTLZWEI,3sat,ARTE,Tele 5,DMAX,ServusTV,ORF 1,SRF 1".split(',')
+CH="Das Erste,ZDF,RTL,SAT.1,ProSieben,VOX,kabel eins,RTLZWEI,3sat,ARTE,Tele 5,DMAX,ServusTV,ORF 1,SRF 1,KiKA".split(',')
 MV="Der Schuh des Manitu (2001),Das Boot (1981),Good Bye Lenin (2003),Lola rennt (1998),Das Leben der Anderen (2006),Metropolis (1927),Nosferatu (1922),Victoria (2015),Systemsprenger (2019)".split(',')
 def api(q):
     a=q.get('action',[None])[0]
     if a is None: return {"user_info":{"auth":1,"status":"Active","exp_date":str(now+9000000),"max_connections":"1","active_cons":"0","allowed_output_formats":["m3u8","ts"]},"server_info":{}}
     if a=='get_live_categories': return [{"category_id":"1","category_name":"|DE| VOLLPROGRAMM ★"},{"category_id":"2","category_name":"🇩🇪 DOKU"},{"category_id":"3","category_name":"UK | SPORTS"},{"category_id":"4","category_name":"ÖSTERREICH"}]
     if a=='get_live_streams': return [{"num":i+1,"name":f"DE ★ {n} {t}","stream_id":i*10+k,"stream_icon":"","category_id":"4" if 'ORF' in n else "1" if i<8 else "2","tv_archive":0} for i,n in enumerate(CH) for k,t in enumerate(["ᴴᴰ","ᶠᴴᴰ"])]+[{"num":99,"name":"UK: BBC","stream_id":999,"category_id":"3"}]
-    if a=='get_vod_categories': return [{"category_id":"20","category_name":"DE - KLASSIKER"}]
-    if a=='get_vod_streams': return [{"name":"DE - "+n,"stream_id":i,"stream_icon":"","rating":"7.5","added":str(now-i),"category_id":"20","container_extension":"mkv"} for i,n in enumerate(MV)]
+    if a=='get_vod_categories': return [{"category_id":"20","category_name":"DE - KLASSIKER"},{"category_id":"23","category_name":"DE - KINDERFILME"}]
+    if a=='get_vod_streams': return [{"name":"DE - "+n,"stream_id":i,"stream_icon":"","rating":"7.5","added":str(now-i),"category_id":"20","container_extension":"mkv"} for i,n in enumerate(MV)]+[{"name":"DE - Das Sams (2001)","stream_id":50,"stream_icon":"","rating":"7.0","added":str(now-999),"category_id":"23","container_extension":"mkv"}]
     if a=='get_vod_info': return {"info":{"plot":"Ein Testfilm.","genre":"Komödie","duration_secs":300},"movie_data":{"container_extension":"mkv"}}
     if a=='get_short_epg': return {"epg_listings":[{"title":b(t),"description":b("x"),"start_timestamp":str(now-900+i*3600),"stop_timestamp":str(now+2700+i*3600)} for i,t in enumerate(["Tatort: Borowski","Tagesthemen"])]}
     return []

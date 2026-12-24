@@ -74,7 +74,7 @@ fun SettingsScreen(nav: NavViewModel) {
             load.step ?: load.error ?: listOfNotNull(counts, library?.loadedAt?.takeIf { it > 0 }?.let { "Stand: ${day(it / 1000)}, ${clock(it / 1000)} Uhr" }).joinToString("\n"),
         ) { graph.repository.refresh() }
         load.warnings.forEach { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        Entry("Kategorien", "Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
+        Entry("Kategorien", "Gilt für alle Profile. Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
         Toggle("Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", s.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
 
         Group("Wiedergabe")
@@ -111,7 +111,7 @@ fun SettingsScreen(nav: NavViewModel) {
 
     if (confirmLogout) AlertDialog(
         onDismissRequest = { confirmLogout = false }, title = { Text("Abmelden?") },
-        text = { Text("Zum erneuten Anmelden brauchst du deine Zugangsdaten. Favoriten und Fortschritt bleiben erhalten.") },
+        text = { Text("Zum erneuten Anmelden brauchst du deine Zugangsdaten. Profile, Favoriten und Fortschritt bleiben erhalten.") },
         confirmButton = { TextButton({ confirmLogout = false; graph.player.stop(); nav.select(Tab.HOME); graph.repository.logout() }) { Text("Abmelden") } },
         dismissButton = { TextButton({ confirmLogout = false }) { Text("Abbrechen") } },
     )

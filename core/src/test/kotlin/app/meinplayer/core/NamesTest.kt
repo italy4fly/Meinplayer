@@ -34,6 +34,8 @@ class NamesTest {
             "|DE| Dark" to ("Dark" to null),
             "Spider-Man: No Way Home" to ("Spider-Man: No Way Home" to null),
             "Der Junge muss an die frische Luft" to ("Der Junge muss an die frische Luft" to null),
+            "D-Tox (2002)" to ("D-Tox" to 2002),
+            "At-Home" to ("At-Home" to null),
             "Made in China" to ("Made in China" to null),
         )
         cases.forEach { (raw, expected) -> assertEquals(raw, expected, Names.cleanTitle(raw)) }
@@ -68,5 +70,11 @@ class NamesTest {
         assertEquals(listOf(2, 3, 1), result[0].variants.map { it.streamId })
         assertEquals(listOf("1", "2"), result[0].categoryIds)
         assertEquals(3, result[0].archive?.streamId)
+
+        val borders = ChannelGrouping.group(
+            listOf(raw(1, "DE: Sky Sport 1 HD", "1"), raw(2, "AT: Sky Sport 1 FHD", "1"), raw(3, "DE: ORF 1", "1"), raw(4, "AT: ORF 1 HD", "1"), raw(5, "CH: SRF 1", "1")),
+        )
+        assertEquals(listOf("Sky Sport 1", "Sky Sport 1 (AT)", "ORF 1", "SRF 1"), borders.map { it.name })
+        assertEquals(listOf("skysport1", "skysport1at", "orf1", "srf1"), borders.map { it.key })
     }
 }

@@ -28,6 +28,7 @@ object Names {
     private val year = Regex("""(?:[\(\[]\s*((?:19|20)\d{2})\s*[\)\]]|\s[-–|]\s*((?:19|20)\d{2}))\s*$""")
     private val decoration = Regex("""[★☆●◉◆◇■□▪▫►▶✦✪❖⭐|┃│▎❘]+""")
     private val flags = Regex("""[\x{1F1E6}-\x{1F1FF}]""")
+    private val hyphenTitle = Regex("""^(?!D-A-CH)(D|AT|CH)-(?=\S)""", RegexOption.IGNORE_CASE)
     private val spaces = Regex("""\s+""")
     private val emptyBrackets = Regex("""\(\s*\)|\[\s*\]""")
 
@@ -57,14 +58,17 @@ object Names {
 
     /** Sendername ohne Länderkennung und Qualitätsangabe. */
     fun clean(raw: String): String {
-        var s = stripTags(normalize(raw))
-        for (r in listOf(uhd, fhd, hd, sd, low, hevc, extras)) s = r.replace(s, " ")
-        return tidy(s).ifEmpty { tidy(raw) }
+        return tidy(stripQuality(stripTags(normalize(raw)))).ifEmpty { tidy(raw) }
     }
+
+    internal fun stripQuality(text: String): String =
+        listOf(uhd, fhd, hd, sd, low, hevc, extras).fold(text) { s, r -> r.replace(s, " ") }.trim()
 
     /** Film-/Serientitel: Kennungen und Jahreszahl entfernen, sonst nichts anfassen. */
     fun cleanTitle(raw: String): Pair<String, Int?> {
-        var s = trailTag.replace(stripTags(normalize(raw)), "").trim()
+        val text = normalize(raw)
+        // "D-Tox" und "D-Day" sind Titel, keine Kennung.
+        var s = trailTag.replace(if (hyphenTitle.containsMatchIn(text)) text else stripTags(text), "").trim()
         val y = year.find(s)
         val value = y?.let { it.groupValues[1].ifEmpty { it.groupValues[2] }.toInt() }
         if (y != null && y.range.first > 0) s = s.removeRange(y.range)

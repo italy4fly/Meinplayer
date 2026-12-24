@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -182,11 +185,18 @@ fun CategoriesScreen(initial: ContentType) {
                 TextButton({ graph.user.update { it.copy(rules = emptyMap()) } }, Modifier.padding(horizontal = 8.dp)) { Text("Alles zurück auf automatisch") }
             }
             items(list, key = { it.id }) { c ->
+                val key = CatalogLoader.ruleKey(type, c.id)
+                if (type == ContentType.LIVE && c.language != Language.GERMAN && !(c.adult && user.settings.hideAdult)) {
+                    MixedCategory(c, user.rules[key] ?: CategoryRule.AUTO) { rule ->
+                        graph.user.update { d -> d.copy(rules = if (rule == CategoryRule.AUTO) d.rules - key else d.rules + (key to rule)) }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    return@items
+                }
                 val on = visible(c)
                 Row(
                     Modifier.fillMaxWidth().toggleable(on, enabled = !(c.adult && user.settings.hideAdult), role = Role.Switch) { value ->
                         val auto = c.language == Language.GERMAN
-                        val key = CatalogLoader.ruleKey(type, c.id)
                         graph.user.update { d ->
                             d.copy(rules = if (value == auto) d.rules - key else d.rules + (key to if (value) CategoryRule.SHOW else CategoryRule.HIDE))
                         }
@@ -199,7 +209,7 @@ fun CategoriesScreen(initial: ContentType) {
                             if (c.adult && user.settings.hideAdult) "Durch den Jugendschutz ausgeblendet" else when (c.language) {
                                 Language.GERMAN -> "Deutsch erkannt"
                                 Language.FOREIGN -> "Andere Sprache"
-                                Language.UNKNOWN -> if (type == ContentType.LIVE) "Gemischt – nur erkannte deutsche Sender" else "Sprache unklar"
+                                Language.UNKNOWN -> "Sprache unklar"
                             },
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -211,4 +221,39 @@ fun CategoriesScreen(initial: ContentType) {
             if (list.isEmpty()) item { Message(R.drawable.ic_filter, "Keine Kategorien", null) }
         }
     }
+}
+
+/** Live-Kategorien ohne eindeutig deutschen Namen: Hier gibt es mehr als an und aus. */
+@Composable
+private fun MixedCategory(category: Category, rule: CategoryRule, onChange: (CategoryRule) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Ändern") { open = true }.padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(category.rawName, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                when (rule) {
+                    CategoryRule.AUTO -> "Nur erkannte deutsche Sender"
+                    CategoryRule.SHOW -> "Alle Sender, auch andere Sprachen"
+                    CategoryRule.HIDE -> "Nichts daraus"
+                },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Box {
+            Text(rule.label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            DropdownMenu(open, { open = false }) {
+                CategoryRule.entries.forEach { r ->
+                    DropdownMenuItem({ Text(r.label) }, { open = false; onChange(r) }, trailingIcon = { if (r == rule) AppIcon(R.drawable.ic_check, "Ausgewählt") })
+                }
+            }
+        }
+    }
+}
+
+private val CategoryRule.label get() = when (this) {
+    CategoryRule.AUTO -> "Automatisch"
+    CategoryRule.SHOW -> "Alles zeigen"
+    CategoryRule.HIDE -> "Ausblenden"
 }

@@ -55,6 +55,8 @@ data class UserData(
     val rules: Map<String, CategoryRule> = emptyMap(),
     /** Vom Nutzer gewählte Qualität pro Sender (Stream-ID). */
     val variants: Map<String, Int> = emptyMap(),
+    /** Aus "Weiterschauen" entfernte Serien mit Zeitpunkt; wer weiterschaut, sieht sie dort wieder. */
+    val hiddenSeries: Map<Int, Long> = emptyMap(),
     val settings: Settings = Settings(),
 )
 
@@ -95,6 +97,8 @@ class UserStore(dir: File, scope: CoroutineScope) {
     }
 
     fun clearProgress(key: String) = update { it.copy(progress = it.progress - key) }
+
+    fun hideSeries(id: Int) = update { it.copy(hiddenSeries = it.hiddenSeries + (id to System.currentTimeMillis())) }
 
     fun settings(change: (Settings) -> Settings) = update { it.copy(settings = change(it.settings)) }
 

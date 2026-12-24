@@ -6,7 +6,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -24,6 +23,7 @@ import app.meinplayer.data.Keys
 import app.meinplayer.data.Progress
 import app.meinplayer.playback.CastState
 import app.meinplayer.playback.Playable
+import app.meinplayer.playback.RemoteMedia
 import app.meinplayer.playback.Route
 import app.meinplayer.playback.Status
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -132,7 +132,9 @@ class AppTest {
         waitFor("UK | SPORTS")
         shot("09-kategorien")
         // Kategorie freigeben → beim Verlassen wird neu geladen
-        ui.onNode(isToggleable() and hasText("UK | SPORTS")).performClick()
+        tap("UK | SPORTS")
+        waitFor("Alles zeigen")
+        tap("Alles zeigen")
         ui.onNodeWithContentDescription("Zurück").performClick()
         ui.waitUntil(10_000) { graph.repository.library.value!!.channels.any { it.name.contains("BBC") } }
     }
@@ -235,5 +237,43 @@ class AppTest {
         shot("14-offline")
         val tried = server.requests.filter { it.startsWith("/live/") }.map { it.substringAfterLast('/').substringBefore('?') }
         assertEquals(setOf("1.ts", "1.m3u8", "2.ts", "2.m3u8", "3.ts", "3.m3u8"), tried.toSet())
+    }
+
+    @Test fun pauseDuringAnOutageStaysPaused() {
+        login()
+        val movie = graph.repository.library.value!!.movieById.getValue(1)
+        server.http.close() // Internet weg
+        ui.runOnUiThread { graph.player.playMovie(movie) }
+        until { graph.player.state.value.notice != null }
+        ui.runOnUiThread { graph.player.pause() }
+        repeat(60) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+            assertEquals(Status.PAUSED, graph.player.state.value.status)
+        }
+        assertNull(graph.player.local.value)
+    }
+
+    @Test fun runningTvIsAdoptedAndStoppingThereEndsTheSleepTimer() {
+        login()
+        ui.runOnUiThread {
+            cast.connect()
+            cast.listener!!.onRemoteMedia(RemoteMedia("live:zdf", "ZDF", null, true))
+        }
+        assertEquals("zdf", (graph.player.state.value.item as Playable.Live).channel.key)
+        assertEquals(0, cast.loads.size)
+        ui.runOnUiThread { graph.player.setSleepTimer(15); cast.listener!!.onStoppedOnDevice() }
+        assertNull(graph.player.state.value.item)
+        assertNull(graph.player.sleepAt.value)
+    }
+
+    @Test fun removedSeriesStaysAwayUntilWatchedAgain() {
+        login()
+        fun watched(at: Long) = graph.user.saveProgress(Keys.episode(101), Progress(3_000_000, 3_060_000, at, 1, 1, 1, "Geheimnisse", "mkv"))
+        ui.runOnUiThread { watched(1) }
+        waitFor("Weiterschauen")
+        ui.runOnUiThread { graph.user.hideSeries(1) }
+        ui.waitUntil(5_000) { ui.onAllNodesWithText("Weiterschauen").fetchSemanticsNodes().isEmpty() }
+        ui.runOnUiThread { watched(System.currentTimeMillis() + 1) }
+        waitFor("Weiterschauen")
     }
 }

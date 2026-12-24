@@ -37,6 +37,7 @@ class StreamRelayTest {
                 "/movie/u/p/1.mkv" -> MockResponse.Builder().code(206).addHeader("Content-Range", "bytes 5-9/100")
                     .body(request.headers["Range"].orEmpty()).build()
                 "/live/u/p/1.ts" -> MockResponse.Builder().body(Buffer().write(sample)).build()
+                "/live/u/p/2.m3u8" -> MockResponse.Builder().body(Buffer().write(sample)).build()
                 else -> MockResponse(code = 404)
             }
         }
@@ -62,6 +63,25 @@ class StreamRelayTest {
             assertEquals("SEGMENT", it.body.string())
         }
         assertEquals(502, get(relay.relayUrl("127.0.0.1", "http://127.0.0.1:1/x.ts")).use { it.code })
+    }
+
+    @Test fun tsDisguisedAsPlaylistIsRejected() =
+        assertEquals(502, get(relay.relayUrl("127.0.0.1", upstream.url("/live/u/p/2.m3u8").toString())).use { it.code })
+
+    @Test fun deadChannelFailsFast() {
+        val session = relay.startLive("127.0.0.1", upstream.url("/live/u/p/404.ts").toString())
+        val t = System.nanoTime()
+        assertEquals(false, session.awaitReady(20_000))
+        assertTrue((System.nanoTime() - t) / 1_000_000 < 10_000)
+        assertEquals(404, get(session.url).use { it.code })
+    }
+
+    @Test fun openGopStreamsAreNotShredded() {
+        val out = mutableListOf<TsSegmenter.Segment>()
+        val ts = javaClass.getResourceAsStream("/opengop.ts")!!.readBytes()
+        TsSegmenter(onSegment = out::add).feed(ts, 0, ts.size)
+        assertTrue(out.size >= 3)
+        out.forEach { assertEquals(false, it.discontinuity); assertEquals(4.0, it.seconds, 0.6) }
     }
 
     @Test fun rangesPassThrough() {

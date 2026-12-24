@@ -5,6 +5,8 @@ package app.meinplayer.ui
 import android.content.Context
 import android.media.AudioManager
 import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -111,7 +113,7 @@ fun PlayerScreen(state: PlayState, inPip: Boolean) {
 @OptIn(UnstableApi::class)
 @Composable
 private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip: Boolean) {
-    val activity = LocalContext.current as? MainActivity
+    val activity = LocalActivity.current as? MainActivity
     val player by controller.local.collectAsStateWithLifecycle()
     var controls by remember { mutableStateOf(true) }
     var touched by remember { mutableLongStateOf(0L) }
@@ -132,13 +134,14 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     }
     LaunchedEffect(controls, inPip) { activity?.showSystemBars(false) }
 
+    // Gesperrt heißt gesperrt: Zurück zeigt dann nur den Entsperren-Knopf.
+    BackHandler(locked && !inPip && state.status != Status.ERROR) { touch() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(
             factory = { c ->
                 PlayerView(c).apply {
                     useController = false
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    keepScreenOn = true
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                 }
             },
@@ -353,6 +356,7 @@ private fun ErrorPanel(state: PlayState, controller: PlaybackController, onBack:
 @Composable
 private fun ChannelPanel(visible: Boolean, state: PlayState, controller: PlaybackController, onClose: () -> Unit) {
     val item = state.item as? Playable.Live ?: return
+    BackHandler(visible) { onClose() }
     if (visible) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } })
     Box(Modifier.fillMaxSize(), Alignment.CenterEnd) {
         AnimatedVisibility(visible, enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
@@ -450,7 +454,7 @@ private fun TrackOptions(controller: PlaybackController, onClose: () -> Unit) {
 @Composable
 private fun CastRemote(state: PlayState, controller: PlaybackController) {
     val cast = LocalContext.current.graph.cast
-    val activity = LocalContext.current as? MainActivity
+    val activity = LocalActivity.current as? MainActivity
     val item = state.item ?: return
     var channels by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }

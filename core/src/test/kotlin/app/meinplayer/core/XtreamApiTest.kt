@@ -99,6 +99,15 @@ class XtreamApiTest {
         assertTrue(shown.channels.any { it.name.contains("BBC") })
     }
 
+    @Test fun emptyOrWrongAnswerIsAnErrorNotAnEmptyCatalog() {
+        answers["get_vod_streams"] = ""
+        expect(XtreamException.Kind.FORMAT) { api.movies { _, _ -> true } }
+        answers["get_vod_streams"] = """{"user_info":{"auth":1}}"""
+        expect(XtreamException.Kind.FORMAT) { api.movies { _, _ -> true } }
+        answers["get_vod_streams"] = "[]"
+        assertTrue(runBlocking { api.movies { _, _ -> true } }.isEmpty())
+    }
+
     @Test fun seriesDetailsInBothShapes() = runBlocking {
         val ep = { id: Int, n: Int, s: Int -> """{"id":"$id","episode_num":$n,"title":"Dark - S0${s}E0$n - Titel $n","container_extension":"mkv","season":$s,"info":{"duration_secs":3000}}""" }
         answers["get_series_info"] = """{"info":{"plot":"P","backdrop_path":["http://b"]},"episodes":{"2":[${ep(3, 1, 2)}],"1":[${ep(2, 2, 1)},${ep(1, 1, 1)}]}}"""

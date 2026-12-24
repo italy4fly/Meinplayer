@@ -78,7 +78,7 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
             val id = o.str("category_id") ?: return@list null
             val name = o.str("category_name") ?: return@list null
             Category(id, name, Names.cleanCategory(name), GermanFilter.classify(name), GermanFilter.isAdult(name))
-        }
+        }.distinctBy { it.id }
     }
 
     suspend fun live(accept: (name: String, categoryIds: List<String>) -> Boolean): List<RawLive> =
@@ -90,7 +90,7 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
             RawLive(
                 streamId = id, name = name, logo = o.image("stream_icon"), number = o.int("num") ?: Int.MAX_VALUE, categoryIds = cats,
                 archiveDays = if (o.int("tv_archive") == 1) (o.int("tv_archive_duration") ?: 1).coerceAtLeast(1) else 0,
-                adult = o.int("is_adult") == 1 || GermanFilter.isAdult(name),
+                adult = o.int("is_adult") == 1 || GermanFilter.isAdult(name), hasEpg = o.str("epg_channel_id") != null,
             )
         }
 
@@ -118,6 +118,7 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
             Series(
                 id = id, name = title, poster = o.image("cover"), rating = o.rating(), year = year ?: o.year(),
                 modified = o.long("last_modified") ?: 0, categoryIds = cats, genre = o.str("genre"), plot = o.str("plot"),
+                adult = o.int("is_adult") == 1,
             )
         }
 
@@ -211,9 +212,13 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
                 '[' -> json.decodeToSequence<JsonElement>(stream, DecodeSequenceMode.ARRAY_WRAPPED)
                     .onEach { context.ensureActive() }
                     .mapNotNull { (it as? JsonObject)?.let(map) }.toList()
-                '{' -> (json.decodeFromStream<JsonElement>(stream) as JsonObject).values
-                    .filterIsInstance<JsonObject>().mapNotNull(map)
-                null -> emptyList()
+                '{' -> {
+                    val o = json.decodeFromStream<JsonElement>(stream) as JsonObject
+                    // Überlastete Panels antworten mit dem Konto statt mit der Liste. Das ist kein leerer Katalog!
+                    if ("user_info" in o) throw SerializationException("Konto statt Liste")
+                    o.values.filterIsInstance<JsonObject>().mapNotNull(map)
+                }
+                null -> throw SerializationException("Leere Antwort")
                 else -> throw SerializationException("Unerwartete Antwort")
             }
         }

@@ -15,6 +15,10 @@ class CredentialsParserTest {
         check("http://tv.example.com:8080/get.php?username=anna&password=s3cret&type=m3u_plus&output=ts")
         check("Dein Link: http://tv.example.com:8080/player_api.php?username=anna&password=s3cret.".removeSuffix("."))
         check("Server URL: http://tv.example.com:8080/\nUser: anna\nPass: s3cret")
+        check("Zugangsdaten Login:\nBenutzername: anna\nPasswort: s3cret\nURL: http://tv.example.com:8080")
+        check("Host: tv.example.com\nPort: 8080\nUsername: anna\nPassword: s3cret")
+        check("*Username:* anna\n*Password:* s3cret\n*Server:* http://tv.example.com:8080")
+        check("Benutzername:\nanna\nPasswort:\ns3cret\nServer:\nhttp://tv.example.com:8080")
         assertNull(CredentialsParser.parse("Hallo Welt"))
     }
 

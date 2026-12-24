@@ -46,7 +46,7 @@ class CatalogLoader(private val api: XtreamApi, private val now: () -> Long = Sy
                 channels = channels.map { if (!it.adult && it.categoryIds.any(adultLive::contains)) it.copy(adult = true) else it },
                 movies = movies.map { if (!it.adult && it.categoryIds.any(adultMovies::contains)) it.copy(adult = true) else it },
                 series = series.map { if (!it.adult && it.categoryIds.any(adultSeries::contains)) it.copy(adult = true) else it },
-                loadedAt = now(),
+                loadedAt = now(), complete = warnings.isEmpty(),
             ),
             warnings,
         )

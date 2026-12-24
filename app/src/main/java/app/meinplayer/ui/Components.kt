@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -168,11 +169,14 @@ fun PosterCard(title: String, poster: String?, subtitle: String?, progress: Floa
 fun rememberPrograms(channel: LiveChannel): List<Program> {
     val repository = LocalContext.current.graph.repository
     val now = rememberNow()
-    val programs by produceState(emptyList<Program>(), channel.key, now / 60) {
-        if (value.isEmpty()) delay(250)
-        value = repository.nowNext(channel)
+    // key: Beim Umschalten darf nicht kurz das Programm des vorigen Senders stehen bleiben.
+    return key(channel.key) {
+        val programs by produceState(emptyList<Program>(), now / 60) {
+            if (value.isEmpty()) delay(250)
+            value = repository.nowNext(channel)
+        }
+        programs
     }
-    return programs
 }
 
 /** Aktuelle Zeit in Epochensekunden, halbminütlich aktualisiert. */
@@ -202,12 +206,7 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
     ) {
         ChannelLogo(channel, Modifier.size(width = 76.dp, height = 50.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(channel.name, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (channel.archive != null) AppIcon(
-                    R.drawable.ic_replay, "Mit Rückblick", Modifier.padding(start = 6.dp).size(15.dp), MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(channel.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val upcoming = programs.firstOrNull { it.start > now }
             when {
                 current != null -> {
@@ -223,6 +222,10 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
                 )
             }
         }
+        if (onGuide != null) ActionIcon(
+            if (channel.archive != null) R.drawable.ic_replay else R.drawable.ic_schedule,
+            if (channel.archive != null) "Programm und Rückblick" else "Programm", tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onGuide,
+        )
         FavoriteButton(favorite, onFavorite)
     }
 }

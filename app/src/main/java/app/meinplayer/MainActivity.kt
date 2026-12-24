@@ -53,6 +53,7 @@ class MainActivity : FragmentActivity() {
         addOnPictureInPictureModeChangedListener(Consumer<PictureInPictureModeChangedInfo> { info ->
             inPip = info.isInPictureInPictureMode
             // Bild-im-Bild weggewischt: Die Activity ist dann nur noch "erstellt".
+            if (!inPip && !watching) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) player.stop()
         })
 
@@ -82,6 +83,8 @@ class MainActivity : FragmentActivity() {
         if (!inPip) requestedOrientation = if (now) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         showSystemBars(!now)
         if (!now) resetBrightness()
+        // Zu Ende (Schlummer-Timer, Übertragen): kein leeres Fensterchen stehen lassen.
+        if (!now && inPip && !moveTaskToBack(true)) finish()
     }
 
     override fun onStart() {
@@ -92,14 +95,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isInPip()) player.onBackground()
+        player.onBackground() // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
     }
 
     // ---- Bild im Bild ----
 
     val canPip get() = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-    private fun isInPip() = canPip && isInPictureInPictureMode
     private fun pipParams() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
 
     fun enterPip() {
@@ -135,14 +137,18 @@ class MainActivity : FragmentActivity() {
     }
 
     /** Die Lautstärketasten regeln beim Übertragen den Fernseher. */
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        val step = when (event.keyCode) {
-            KeyEvent.KEYCODE_VOLUME_UP -> 0.05f
-            KeyEvent.KEYCODE_VOLUME_DOWN -> -0.05f
-            else -> return super.dispatchKeyEvent(event)
-        }
-        if (graph.cast.device.value == null) return super.dispatchKeyEvent(event)
-        if (event.action == KeyEvent.ACTION_DOWN) graph.cast.volume += step
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val step = volumeStep(keyCode) ?: return super.onKeyDown(keyCode, event)
+        graph.cast.volume += step
         return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean = volumeStep(keyCode) != null || super.onKeyUp(keyCode, event)
+
+    private fun volumeStep(keyCode: Int): Float? = when {
+        graph.cast.device.value == null -> null
+        keyCode == KeyEvent.KEYCODE_VOLUME_UP -> 0.05f
+        keyCode == KeyEvent.KEYCODE_VOLUME_DOWN -> -0.05f
+        else -> null
     }
 }

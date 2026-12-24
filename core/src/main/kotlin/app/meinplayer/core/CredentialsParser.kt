@@ -9,9 +9,13 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 object CredentialsParser {
 
     private val url = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
-    private val user = Regex("""(?:benutzername|benutzer|username|user ?name|user|login|nutzername)\s*[:=]\s*(\S+)""", RegexOption.IGNORE_CASE)
-    private val pass = Regex("""(?:passwort|password|kennwort|pass|pw)\s*[:=]\s*(\S+)""", RegexOption.IGNORE_CASE)
-    private val server = Regex("""(?:server|host|portal|url|dns|adresse)[^:=\n]{0,12}[:=]\s*(\S+)""", RegexOption.IGNORE_CASE)
+    private const val LABEL = """benutzername|benutzer|nutzername|username|user ?name|user|login|passwort|password|kennwort|pass|pw|server|host|portal|url|dns|adresse|port"""
+    /** Trennzeichen, erlaubt Fettschrift aus Messengern ("*User:* x"), und ein Wert, der nicht selbst schon die nächste Beschriftung ist. */
+    private const val VALUE = """[*_]*\s*[:=][*_]*\s*(?!(?:$LABEL)[^:=\n]{0,12}[:=]\s)(\S+)"""
+    private val user = Regex("""(?:benutzername|benutzer|username|user ?name|user|login|nutzername)$VALUE""", RegexOption.IGNORE_CASE)
+    private val pass = Regex("""(?:passwort|password|kennwort|pass|pw)$VALUE""", RegexOption.IGNORE_CASE)
+    private val server = Regex("""(?:server|host|portal|url|dns|adresse)[^:=\n]{0,12}[:=][*_]*\s*(?!(?:$LABEL)[^:=\n]{0,12}[:=]\s)(\S+)""", RegexOption.IGNORE_CASE)
+    private val port = Regex("""(?<!\p{L})port[*_]*\s*[:=][*_]*\s*(\d{2,5})""", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): Credentials? {
         for (m in url.findAll(text)) {
@@ -26,7 +30,10 @@ object CredentialsParser {
         val pw = pass.find(text)?.groupValues?.get(1)
         val host = server.find(text)?.groupValues?.get(1) ?: url.find(text)?.value
         if (name == null || pw == null || host == null) return null
-        return normalizeServer(host)?.let { Credentials(it, name, pw) }
+        val base = normalizeServer(host) ?: return null
+        val extraPort = port.find(text)?.groupValues?.get(1)
+        val address = if (extraPort != null && !Regex(""":\d+$""").containsMatchIn(base)) normalizeServer("$base:$extraPort") ?: base else base
+        return Credentials(address, name, pw)
     }
 
     /** "example.com:8080/" → "http://example.com:8080"; null, wenn das keine Adresse ist. */

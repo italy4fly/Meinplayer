@@ -1,6 +1,7 @@
 package app.meinplayer.playback
 
 import android.content.Context
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -34,7 +35,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -86,6 +90,8 @@ class PlaybackController(
     private var sources: List<LocalSource> = emptyList()
     private var sourceIndex = 0
     private var retries = 0
+    /** Diese Quelle hat seit dem Einschalten schon ein Bild geliefert. */
+    private var sourceWorked = false
     private var retryJob: Job? = null
     private var playingSince = 0L
     private var waitingSince = 0L
@@ -100,6 +106,11 @@ class PlaybackController(
             if (s.status != Status.IDLE && _state.value.casting && _state.value.item != null) _state.update {
                 it.copy(status = s.status, positionMs = s.positionMs, durationMs = s.durationMs, notice = s.notice, error = s.error)
             }
+        }.launchIn(scope)
+        // Beim Übertragen schläft das Handy ein; ohne Wecksperre würde der Schlummer-Timer verschlafen.
+        val lock = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeinPlayer:sleep").apply { setReferenceCounted(false) }
+        combine(_sleepAt, _state.map { it.casting }.distinctUntilChanged()) { at, casting -> at.takeIf { casting } }.onEach { at ->
+            if (at != null) lock.acquire((at - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 60_000) else if (lock.isHeld) lock.release()
         }.launchIn(scope)
         scope.launch {
             while (true) {
@@ -201,7 +212,19 @@ class PlaybackController(
     }
 
     fun pause() {
-        if (_state.value.casting) cast.setPlaying(false) else _local.value?.pause()
+        when {
+            _state.value.casting -> cast.setPlaying(false)
+            broken() -> park()
+            else -> _local.value?.pause()
+        }
+    }
+
+    private fun broken() = retryJob?.isActive == true || _local.value?.playerError != null
+
+    /** Pausiert, während die Verbindung weg ist: nicht heimlich weiter verbinden, Play macht an derselben Stelle weiter. */
+    private fun park() {
+        stopLocal()
+        _state.update { it.copy(status = Status.PAUSED, notice = null) }
     }
 
     fun seekTo(positionMs: Long) {
@@ -253,11 +276,10 @@ class PlaybackController(
     fun onBackground() {
         saveProgress()
         val s = _state.value
-        if (s.casting || s.item == null) return
+        if (s.casting || s.item == null || s.status == Status.ERROR) return
         backgrounded = s.status == Status.PLAYING || s.status == Status.LOADING
-        retryJob?.cancel()
         // Live-Verbindung ganz schließen, damit sie kein Datenvolumen und keinen Stream-Platz belegt.
-        if (s.item.isLive) { stopLocal(); _state.update { it.copy(status = Status.PAUSED) } } else _local.value?.pause()
+        if (s.item.isLive || broken()) park() else _local.value?.pause()
     }
 
     fun onForeground() {
@@ -300,14 +322,15 @@ class PlaybackController(
         sources = Sources.local(item, api, formats())
         sourceIndex = 0
         retries = 0
+        sourceWorked = false
         if (sources.isEmpty()) {
             _state.update { it.copy(status = Status.ERROR, error = "Dafür liefert der Anbieter keinen Stream.") }
             return
         }
-        prepare(startMs)
+        prepare(startMs, play = true)
     }
 
-    private fun prepare(startMs: Long) {
+    private fun prepare(startMs: Long, play: Boolean) {
         val item = _state.value.item ?: return
         val source = sources.getOrNull(sourceIndex) ?: return
         val player = ensurePlayer()
@@ -317,9 +340,9 @@ class PlaybackController(
                     .setArtworkUri(item.art?.let(android.net.Uri::parse)).build(),
             ).build()
         playingSince = 0
-        waitingSince = SystemClock.elapsedRealtime()
+        waitingSince = if (play) SystemClock.elapsedRealtime() else 0
         if (startMs > 0) player.setMediaItem(media, startMs) else player.setMediaItem(media)
-        player.playWhenReady = true
+        player.playWhenReady = play
         player.prepare()
     }
 
@@ -340,8 +363,10 @@ class PlaybackController(
             val now = SystemClock.elapsedRealtime()
             if (player.isPlaying) {
                 if (playingSince == 0L) playingSince = now
-                waitingSince = 0
-            } else if (player.playbackState == Player.STATE_BUFFERING && waitingSince == 0L) waitingSince = now
+                sourceWorked = true
+            }
+            val waiting = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
+            waitingSince = if (!waiting) 0 else if (waitingSince > 0) waitingSince else now
 
             if (player.playerError != null) return // onPlayerError entscheidet
             val status = when (player.playbackState) {
@@ -376,17 +401,17 @@ class PlaybackController(
             player.prepare()
             return
         }
+        if (!player.playWhenReady) return park()
         val now = SystemClock.elapsedRealtime()
-        val hadPicture = playingSince > 0
-        if (hadPicture && now - playingSince > 20_000) retries = 0
+        if (playingSince > 0 && now - playingSince > 20_000) retries = 0
         val http = generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val format = error != null && error.errorCode in 3000..5999
         val position = if (item.isLive) 0 else _state.value.positionMs
 
-        val sameSource = !format && retries < 3 && (hadPicture || !item.isLive && http == null)
+        val sameSource = !format && retries < 3 && (sourceWorked || !item.isLive && http == null)
         if (sameSource || sourceIndex + 1 < sources.size) {
-            if (sameSource) retries++ else { sourceIndex++; retries = 0 }
+            if (sameSource) retries++ else { sourceIndex++; retries = 0; sourceWorked = false }
             val source = sources[sourceIndex]
             _state.update { s ->
                 val live = s.item as? Playable.Live
@@ -400,7 +425,7 @@ class PlaybackController(
             retryJob = scope.launch {
                 delay(if (sameSource) 500L * retries * retries else 300)
                 retryJob = null
-                prepare(position)
+                prepare(position, play = _local.value?.playWhenReady != false)
             }
             return
         }
@@ -485,8 +510,12 @@ class PlaybackController(
                 saveProgress()
                 begin(s.item, if (s.item.isLive) 0 else s.positionMs)
             }
-            running != null -> _state.value = PlayState(restore(running), Status.LOADING, cast.device.value)
+            running != null -> onRemoteMedia(running)
         }
+    }
+
+    override fun onRemoteMedia(running: RemoteMedia) {
+        if (_state.value.item == null) _state.value = PlayState(restore(running), Status.LOADING, cast.device.value)
     }
 
     private fun restore(media: RemoteMedia): Playable {
@@ -508,6 +537,7 @@ class PlaybackController(
         if (s.item is Playable.External) {
             _state.value = PlayState()
             expanded.value = false
+            _sleepAt.value = null
             return
         }
         // Nicht ungefragt laut auf dem Handy loslegen – ein Tipp auf Play macht dort weiter.
@@ -520,9 +550,11 @@ class PlaybackController(
     override fun onFinished() = ended()
 
     override fun onStoppedOnDevice() {
+        startJob?.cancel()
         saveProgress()
         _state.value = PlayState()
         expanded.value = false
+        _sleepAt.value = null
     }
 
     override fun onSourceChosen(source: CastSource) {

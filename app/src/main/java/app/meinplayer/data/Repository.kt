@@ -102,17 +102,20 @@ class Repository(
         vault.clear()
         file.delete()
         epg.clear()
+        movieDetails.clear()
+        seriesDetails.clear()
         _catalog.value = null
         _account.value = null
         _load.value = LoadState()
         _session.value = SessionState.LoggedOut
     }
 
-    /** Beim Öffnen der App: Katalog höchstens alle zwölf Stunden neu laden. */
+    /** Beim Öffnen der App: Katalog höchstens alle zwölf Stunden neu laden, einen lückenhaften früher. */
     fun refreshIfStale() {
         if (refreshJob?.isActive == true) return
         val age = System.currentTimeMillis() - (_catalog.value?.loadedAt ?: 0)
-        if (age !in 0..MAX_AGE_MS) refresh() else if (_account.value == null) scope.launch { updateAccount() }
+        val maxAge = if (_catalog.value?.complete == false) RETRY_AGE_MS else MAX_AGE_MS
+        if (age !in 0..maxAge) refresh() else if (_account.value == null) scope.launch { updateAccount() }
     }
 
     fun refresh() {
@@ -157,7 +160,7 @@ class Repository(
     /** Programm, das jetzt und danach läuft. Fehlt es, ist die Liste leer – das ist bei vielen Sendern normal. */
     suspend fun nowNext(channel: LiveChannel): List<Program> {
         val api = api ?: return emptyList()
-        val id = channel.variants.first().streamId
+        val id = channel.epgVariant.streamId
         fun fresh(): List<Program>? = epg[id]?.takeIf { it.validUntil > now() }?.programs?.filter { it.end > now() }
         fresh()?.let { return it }
         return epgSlots.withPermit {
@@ -174,7 +177,7 @@ class Repository(
 
     @Throws(XtreamException::class)
     suspend fun guide(channel: LiveChannel): List<Program> =
-        api?.fullEpg((channel.archive ?: channel.variants.first()).streamId).orEmpty()
+        api?.fullEpg((channel.archive ?: channel.epgVariant).streamId).orEmpty()
 
     private fun now() = System.currentTimeMillis() / 1000
 
@@ -197,5 +200,6 @@ class Repository(
 
     private companion object {
         const val MAX_AGE_MS = 12 * 60 * 60_000L
+        const val RETRY_AGE_MS = 45 * 60_000L
     }
 }

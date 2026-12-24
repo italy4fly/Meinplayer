@@ -83,8 +83,11 @@ class TsSegmenter(private val targetSeconds: Double = 4.0, private val onSegment
             if (keyframe) begin(pts)
             return
         }
-        val elapsed = ((pts - startPts) and PTS_MASK) / 90_000.0
-        val jumped = elapsed > MAX_SECONDS
+        // Vorzeichenrichtig über den 33-Bit-Überlauf: B-Bilder direkt nach dem Schlüsselbild liegen zeitlich knapp davor.
+        var ticks = (pts - startPts) and PTS_MASK
+        if (ticks > PTS_MASK / 2) ticks -= PTS_MASK + 1
+        val elapsed = ticks / 90_000.0
+        val jumped = elapsed > MAX_SECONDS || elapsed < -10
         // Ohne erkennbare Schlüsselbilder trotzdem irgendwann schneiden, sonst startet nie etwas.
         if (jumped || (keyframe && elapsed >= targetSeconds) || elapsed >= FORCE_SECONDS) {
             finish(if (jumped) targetSeconds else elapsed)

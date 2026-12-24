@@ -27,13 +27,15 @@ class RelayService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            // Reihenfolge ist egal: stop() beendet über die Cast-Steuerung auch diesen Dienst.
             graph.player.stop()
             stopSelf()
             return START_NOT_STICKY
         }
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
         ServiceCompat.startForeground(this, ID, notification(intent?.getStringExtra(EXTRA_DEVICE) ?: "TV"), type)
-        acquire()
+        pending = (pending - 1).coerceAtLeast(0)
+        if (stopRequested && pending == 0) stopSelf() else acquire()
         return START_NOT_STICKY
     }
 
@@ -76,16 +78,25 @@ class RelayService : Service() {
         private const val ACTION_STOP = "app.meinplayer.STOP_RELAY"
         private const val EXTRA_DEVICE = "device"
 
+        /*
+         * Android beendet die App, wenn ein angeforderter Vordergrunddienst gestoppt wird, bevor er sich gemeldet hat.
+         * Deshalb wartet ein Stopp, bis alle Starts angekommen sind. Alles läuft auf dem Hauptthread.
+         */
+        private var pending = 0
+        private var stopRequested = false
+
         fun start(context: Context, device: String?) {
+            stopRequested = false
             try {
                 context.startForegroundService(Intent(context, RelayService::class.java).putExtra(EXTRA_DEVICE, device))
+                pending++
             } catch (_: IllegalStateException) {
                 // Aus dem Hintergrund verboten (Android 12+). Das Relay läuft trotzdem, solange der Prozess lebt.
             }
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, RelayService::class.java))
+            if (pending > 0) stopRequested = true else context.stopService(Intent(context, RelayService::class.java))
         }
     }
 }

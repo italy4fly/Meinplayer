@@ -29,7 +29,7 @@ object GermanFilter {
         Regex("""(?<!\p{L})(german|germany|deutsch|deutsche[rsnm]?|deutschland|deutschsprachig\w*|allemagne|alemania|germania|almanya|austria|österreich|oesterreich|schweiz|switzerland|swiss)(?!\p{L})""", RegexOption.IGNORE_CASE)
 
     private val weakGerman =
-        Regex("""(?<!\p{L})(bundesliga|dfb|kinder|kinderfilme|spielfilme|dokus?|dokumentation(en)?|nachrichten|komödien?|abenteuer|krimis?|familie|familienfilme|liebesfilme|zeichentrick|weihnachten|weihnachtsfilme|heimatfilme?|kriegsfilme|neuheiten|neueste|öffentlich|regionalsender|vollprogramm|hörspiele)(?!\p{L})""", RegexOption.IGNORE_CASE)
+        Regex("""(?<!\p{L})(bundesliga|dfb|kinder|kinderfilme|spielfilme|dokus?|dokumentation(en)?|nachrichten|komödien?|abenteuer|krimis?|familie|familienfilme|liebesfilme|zeichentrick|weihnachten|weihnachtsfilme|heimatfilme?|kriegsfilme|kino|kinofilme?|serien|neuheiten|neueste|öffentlich|regionalsender|vollprogramm|hörspiele)(?!\p{L})""", RegexOption.IGNORE_CASE)
 
     private val foreignWords =
         Regex("""(?<!\p{L})(english|british|england|scotland|ireland|irish|american?|america|united kingdom|united states|canada|canadian|australian?|french|france|français|francais|italian?|italiano|italy|spanish|spain|españa|espana|español|espanol|castellano|latino|latin|portugal|portuguese|portugu[eê]s|brazil|brasil|dutch|netherlands?|nederlands?|holland|belgium|belgi[eë]|belgique|denmark|danish|dansk|sweden|swedish|svensk[at]?|norway|norwegian|norsk|finland|finnish|suomi|nordic|scandinavian?|poland|polish|polska|polskie|czech|slovak(ia)?|hungary|hungarian|magyar|romanian?|rom[âa]nia|bulgarian?|greek|greece|turkish|turkey|türkiye|turkiye|türkisch|türk|turk|albanian?|shqip|kosov[ao]|macedonian?|serbian?|srbija|croatian?|hrvatska|bosnian?|slovenian?|balkan|ex-?yu|yugoslavia|russian?|ukrain(e|ian)|georgian?|armenian?|arab(ic|ia|isch)?|persian|iran(ian)?|farsi|israel|hebrew|egypt|morocco|maroc|algerian?|tunisian?|iraq|syrian?|lebanon|kurd(ish|istan)?|indian?|hindi|punjabi|tamil|telugu|malayalam|bangla|bollywood|pakistan|urdu|afghan(istan)?|africa|african|somali|china|chinese|japan|japanese|korean?|thai(land)?|vietnam|philippines|pinoy|asian?|mexico|argentina|colombia|chile|peru)(?!\p{L})""", RegexOption.IGNORE_CASE)
@@ -40,7 +40,7 @@ object GermanFilter {
 
     private val swissNotGerman = Regex("""(?<!\p{L})(rts|rsi|canal ?\+|la ?(1|2)|léman bleu|teleticino)(?!\p{L})""", RegexOption.IGNORE_CASE)
 
-    private val adult = Regex("""(?<!\p{L})(xxx|adults?|erwachsene|erotik|erotic|porno?|18\s?\+|\+\s?18|for adults|playboy|hustler|brazzers)(?!\p{L})""", RegexOption.IGNORE_CASE)
+    private val adult = Regex("""(?<!\p{L})((xxx|adults?(?!\s+swim)|erwachsene|erotik\p{L}*|erotic\p{L}*|porn\p{L}*|sexfilme?|playboy|hustler|brazzers)(?!\p{L})|(fsk|ab)\s*-?\s*18(?!\s*frei)(?!\d)|18\s?\+|\+\s?18)""", RegexOption.IGNORE_CASE)
 
     private const val DELIMS = """[|:\-–—•★☆●◉┃│▎❘\]\)\}»>/\\_~]"""
     private val leadDelimited = Regex("""^([A-Za-z]{1,6}|[Ee][Xx][- ]?[Yy][Uu]|D-A-CH)\s*$DELIMS""")
@@ -48,13 +48,22 @@ object GermanFilter {
     private val trailing = Regex("""[\s|:\-–—•\(\[\{/]([A-Z]{2,5})\s*[\)\]\}|]*\s*$""")
     private val inner = Regex("""[|\(\[\{:/•★\-]\s*([A-Z]{2,5})\s*[|\)\]\}:/•★\-]""")
 
+    /** "VOD | DE ACTION": Kennung hinter einem neutralen Vorspann, danach nur ein Leerzeichen. */
+    private val innerSpaced = Regex("""[|:\-–—•★/]\s*(DE|GER|DEU)\s""")
+    private val liveLeadWord = Regex("""^(german|germany|deutsch|deutschland)\s*$DELIMS""", RegexOption.IGNORE_CASE)
+    private val liveLeadSpaced = Regex("""^(DE|GER|DEU)\s""")
+    /** Die Kürzel bedeuten sonst Brasilien und Kroatien. */
+    private val publicRegional = Regex("""^(br|hr)\s*[\-|:]?\s*fernsehen""", RegexOption.IGNORE_CASE)
+
     fun isAdult(name: String) = adult.containsMatchIn(name)
 
     /** @param item true für einzelne Sender/Filme: Titel sind freier formuliert, daher strenger prüfen. */
-    fun classify(rawName: String, item: Boolean = false): Language {
+    fun classify(rawName: String, item: Boolean = false, live: Boolean = false): Language {
         flagLanguage(rawName)?.let { return it }
         val name = Names.normalize(rawName).trimStart { !it.isLetterOrDigit() }
         if (name.isEmpty()) return Language.UNKNOWN
+        if (publicRegional.containsMatchIn(name)) return Language.GERMAN
+        if (item && live && (liveLeadWord.containsMatchIn(name) || liveLeadSpaced.containsMatchIn(name))) return Language.GERMAN
 
         val lead = leadDelimited.find(name)?.groupValues?.get(1)?.uppercase()?.replace(" ", "")
         // "Es: Kapitel 2" oder "It - …" sind Filmtitel, keine Länderkennung – Kennungen stehen in Großbuchstaben.
@@ -71,7 +80,7 @@ object GermanFilter {
                 if (code in foreignCodes && code !in ambiguousCodes && !strongGerman.containsMatchIn(name)) return Language.FOREIGN
             }
         }
-        if (!item && strongGerman.containsMatchIn(name)) return Language.GERMAN
+        if (!item && (strongGerman.containsMatchIn(name) || innerSpaced.containsMatchIn(name))) return Language.GERMAN
 
         val codes = buildList {
             inner.findAll(name).forEach { add(it.groupValues[1]) }
@@ -83,6 +92,8 @@ object GermanFilter {
         }
         if (codes.any { it in germanCodes }) return Language.GERMAN
         if (codes.any { it in foreignCodes }) return Language.FOREIGN
+        // "MTV DE HD": Die Qualität am Ende verdeckt die Kennung. Hier zählt nur ein deutscher Fund.
+        if (item && live && trailing.find(Names.stripQuality(name))?.groupValues?.get(1).let { it == "DE" || it == "GER" }) return Language.GERMAN
         if (item) return Language.UNKNOWN
 
         if (foreignWords.containsMatchIn(name)) return Language.FOREIGN
@@ -100,7 +111,7 @@ object GermanFilter {
         // Bei Filmen und Serien ist die Kategorie verlässlich, Titel wie "IT: …" sind es nicht.
         if (type != ContentType.LIVE && categoryLanguage != Language.UNKNOWN) return categoryLanguage == Language.GERMAN
 
-        val itemLanguage = classify(itemName, item = true)
+        val itemLanguage = classify(itemName, item = true, live = type == ContentType.LIVE)
         if (type == ContentType.LIVE && itemLanguage != Language.FOREIGN && swissNotGerman.containsMatchIn(Names.clean(itemName)) &&
             leadCode(itemName) == "CH"
         ) return false
@@ -118,11 +129,21 @@ object GermanFilter {
     private fun leadCode(rawName: String): String? =
         leadDelimited.find(Names.normalize(rawName).trimStart { !it.isLetterOrDigit() })?.groupValues?.get(1)?.uppercase()
 
+    /** Österreichische und Schweizer Ausgaben eines Senders zeigen oft ein anderes Programm. */
+    fun country(rawName: String): String {
+        val flags = flagCodes(rawName)
+        val code = flags.firstOrNull() ?: leadCode(rawName) ?: trailing.find(Names.stripQuality(Names.normalize(rawName)))?.groupValues?.get(1)
+        return if (code == "AT" || code == "CH") code else "DE"
+    }
+
     /** Flaggen-Emojis (🇩🇪) bestehen aus zwei "Regional Indicator"-Zeichen. */
-    private fun flagLanguage(name: String): Language? {
+    private fun flagCodes(name: String): List<String> {
         val letters = name.codePoints().toArray().filter { it in 0x1F1E6..0x1F1FF }.map { 'A' + (it - 0x1F1E6) }
-        if (letters.size < 2) return null
-        val codes = letters.chunked(2).map { it.joinToString("") }
+        return letters.chunked(2).filter { it.size == 2 }.map { it.joinToString("") }
+    }
+
+    private fun flagLanguage(name: String): Language? {
+        val codes = flagCodes(name).ifEmpty { return null }
         return if (codes.any { it == "DE" || it == "AT" || it == "CH" }) Language.GERMAN else Language.FOREIGN
     }
 }

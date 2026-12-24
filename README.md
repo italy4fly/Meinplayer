@@ -14,7 +14,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert. Sie gehören 
 
 - **Nur Deutsch:** erkennt deutsche Kategorien und Sender an Kennungen wie `DE |`, `[DE]`, 🇩🇪, `GERMANY`, auch AT und CH. Einstellungen → Kategorien erlaubt Ausnahmen.
 - **Ein Sender statt fünf:** `RTL HD`, `RTL FHD`, `RTL HEVC` … werden zu einem Eintrag mit Qualitätsauswahl; fällt eine Variante aus, springt die nächste ein.
-- **Programm:** laufende und nächste Sendung, Programmübersicht (Sender lang drücken), Rückblick bei Sendern mit Archiv.
+- **Programm:** laufende und nächste Sendung, Programmübersicht (Uhr-Symbol neben dem Sender), Rückblick bei Sendern mit Archiv.
 - **Weiterschauen,** Favoriten, Suche über alles, nächste Folge automatisch, Schlummer-Timer, Bild im Bild, Ton- und Untertitelwahl.
 - **Gesten im Player:** links wischen = Helligkeit, rechts = Lautstärke, doppelt tippen = 10 s spulen.
 - **Jugendschutz:** Erwachsenen-Inhalte sind ab Werk ausgeblendet.

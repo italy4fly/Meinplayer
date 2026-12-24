@@ -49,6 +49,7 @@ data class LiveVariant(
     val quality: Quality,
     val hevc: Boolean = false,
     val archiveDays: Int = 0,
+    val hasEpg: Boolean = false,
 ) {
     val label: String get() = quality.label + if (hevc) " · HEVC" else ""
 }
@@ -64,6 +65,8 @@ data class LiveChannel(
     val variants: List<LiveVariant>,
     val adult: Boolean = false,
 ) {
+    /** Variante mit Programmdaten – oft hat nur eine der Qualitäten welche. */
+    val epgVariant: LiveVariant get() = variants.firstOrNull { it.hasEpg } ?: variants.first()
     val archive: LiveVariant? get() = variants.firstOrNull { it.archiveDays > 0 }
 }
 
@@ -103,6 +106,8 @@ data class Catalog(
     val movies: List<Movie> = emptyList(),
     val series: List<Series> = emptyList(),
     val loadedAt: Long = 0,
+    /** false, wenn der Anbieter einen Teil nicht geliefert hat – dann bald noch einmal versuchen. */
+    val complete: Boolean = true,
 ) {
     val isEmpty get() = channels.isEmpty() && movies.isEmpty() && series.isEmpty()
     fun categories(type: ContentType) = when (type) {

@@ -63,6 +63,7 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
     fun relayUrl(host: String, url: String): String = "http://${bracket(host)}:$port${relayPath(url)}"
 
     /** Startet das Zerlegen eines .ts-Live-Streams. Es läuft immer nur einer – mehr Verbindungen erlaubt kaum ein Anbieter. */
+    @Synchronized
     fun startLive(host: String, tsUrl: String): LiveSession {
         stopLive()
         val session = LiveSession(tsUrl)
@@ -72,9 +73,13 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
         return session
     }
 
-    fun stopLive() {
-        live?.close()
+    /** @return true, wenn tatsächlich eine Verbindung zum Anbieter offen war */
+    @Synchronized
+    fun stopLive(): Boolean {
+        val running = live ?: return false
+        running.close()
         live = null
+        return true
     }
 
     @Synchronized
@@ -141,6 +146,11 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
             val isPlaylist = r.isSuccessful && (type.contains("mpegurl", true) ||
                 target.encodedPath.endsWith(".m3u8", true) || finalUrl.encodedPath.endsWith(".m3u8", true))
             if (isPlaylist) {
+                if (method != "HEAD") {
+                    // Manche Panels liefern unter .m3u8 einen endlosen TS-Strom – den darf man nicht komplett einlesen.
+                    val start = r.peekBody(1024).string().trimStart('\uFEFF', ' ', '\r', '\n')
+                    if (!start.startsWith("#EXTM3U") || r.body.source().request(MAX_PLAYLIST + 1)) return respond(out, 502, "Bad Gateway", emptyMap(), null)
+                }
                 val body = if (method == "HEAD") null else rewritePlaylist(r.body.string(), finalUrl).toByteArray()
                 return respond(out, 200, "OK", mapOf("Content-Type" to HLS, "Cache-Control" to "no-store"), body)
             }
@@ -175,6 +185,8 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
         val session = live?.takeIf { it.id == id } ?: return notFound(out)
         if (file == "index.m3u8") {
             session.awaitReady(15_000)
+            // 404 statt einer eingefrorenen Playlist: Dann merkt der Fernseher den Ausfall und die App lädt neu.
+            if (session.failed) return notFound(out)
             val playlist = session.playlist() ?: return respond(out, 503, "Not Ready", emptyMap(), null)
             return respond(out, 200, "OK", mapOf("Content-Type" to HLS, "Cache-Control" to "no-store"), playlist.toByteArray(), method == "HEAD")
         }
@@ -232,6 +244,8 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
         private var droppedDiscontinuities = 0
         private var targetDuration = 5
         @Volatile private var closed = false
+        @Volatile internal var failed = false
+            private set
         @Volatile private var call: okhttp3.Call? = null
 
         internal fun start() {
@@ -244,7 +258,9 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
             val segmenter = TsSegmenter(onSegment = ::add)
             val buffer = ByteArray(1 shl 16)
             var failures = 0
-            while (!closed && failures < 8) {
+            var lastData = System.nanoTime()
+            // Vor dem ersten Bild schnell aufgeben (anderer Weg klappt vielleicht), danach Ausfälle geduldig überbrücken.
+            while (!closed && if (sequence == 0L) failures < 5 else System.nanoTime() - lastData < GIVE_UP_NANOS) {
                 try {
                     val c = client.newCall(Request.Builder().url(tsUrl).build())
                     call = c
@@ -255,7 +271,7 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
                         while (!closed) {
                             val n = stream.read(buffer)
                             if (n < 0) break
-                            if (n > 0) { failures = 0; segmenter.feed(buffer, 0, n) }
+                            if (n > 0) { failures = 0; lastData = System.nanoTime(); segmenter.feed(buffer, 0, n) }
                         }
                     }
                 } catch (_: IOException) {
@@ -265,6 +281,8 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
                 segmenter.reset()
                 if (!closed) runCatching { Thread.sleep(minOf(4_000L, 400L * failures)) }
             }
+            failed = true
+            lock.withLock { changed.signalAll() }
         }
 
         private fun add(segment: TsSegmenter.Segment) {
@@ -285,7 +303,7 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
         /** Wartet, bis genug Material für einen ruckelfreien Start da ist. */
         fun awaitReady(timeoutMs: Long): Boolean = lock.withLock {
             var left = TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-            while (entries.size < READY && !closed && left > 0) left = changed.awaitNanos(left)
+            while (entries.size < READY && !closed && !failed && left > 0) left = changed.awaitNanos(left)
             entries.size >= READY
         }
 
@@ -318,6 +336,8 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
         const val WINDOW = 6
         const val KEEP = 12
         const val READY = 3
+        const val MAX_PLAYLIST = 2L shl 20
+        const val GIVE_UP_NANOS = 5 * 60 * 1_000_000_000L
         val URI_ATTRIBUTE = Regex("URI=\"([^\"]+)\"")
         val MIME = mapOf(
             "ts" to "video/mp2t", "mp4" to "video/mp4", "m4v" to "video/mp4", "mkv" to "video/x-matroska", "webm" to "video/webm",

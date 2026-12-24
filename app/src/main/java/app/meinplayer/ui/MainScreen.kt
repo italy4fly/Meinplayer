@@ -54,14 +54,16 @@ fun Root(inPip: Boolean) {
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (session) {
-            SessionState.Starting -> Unit
+            SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             SessionState.LoggedOut -> LoginScreen()
             is SessionState.LoggedIn -> {
                 val showPlayer = expanded && play.item != null
-                if (!inPip) MainScreen(play)
+                // Bleibt auch unter dem Player bestehen, sonst wären alle Listen danach wieder oben.
+                MainScreen(play, showPlayer)
                 if (showPlayer) {
-                    PlayerScreen(play, inPip)
+                    // Vor dem Player, damit dessen eigene Zurück-Behandlung (Sperre, Senderliste) Vorrang hat.
                     BackHandler { graph.player.collapse() }
+                    PlayerScreen(play, inPip)
                 }
             }
         }
@@ -70,13 +72,13 @@ fun Root(inPip: Boolean) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(play: PlayState, nav: NavViewModel = viewModel()) {
+fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel()) {
     val graph = LocalContext.current.graph
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val load by graph.repository.load.collectAsStateWithLifecycle()
     val screen = nav.stack.lastOrNull()
     val pages = rememberSaveableStateHolder()
-    BackHandler(nav.canGoBack) { nav.back() }
+    BackHandler(nav.canGoBack && !covered) { nav.back() }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -111,7 +113,7 @@ fun MainScreen(play: PlayState, nav: NavViewModel = viewModel()) {
                 when {
                     screen == Screen.Settings -> SettingsScreen(nav)
                     screen is Screen.Categories -> CategoriesScreen(screen.type)
-                    lib == null || lib.isEmpty -> EmptyLibrary(load, nav)
+                    lib == null || lib.isEmpty -> EmptyLibrary(load, ready = lib != null, nav)
                     screen != null -> Detail(screen, lib)
                     else -> when (nav.tab) {
                         Tab.HOME -> HomeScreen(lib, nav)
@@ -146,14 +148,14 @@ private fun Detail(screen: Screen, library: Library) {
 }
 
 @Composable
-private fun EmptyLibrary(load: LoadState, nav: NavViewModel) {
+private fun EmptyLibrary(load: LoadState, ready: Boolean, nav: NavViewModel) {
     val graph = LocalContext.current.graph
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
-            load.loading -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            load.loading || load.error == null && !ready -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 CircularProgressIndicator()
-                Text(load.step.orEmpty(), style = MaterialTheme.typography.titleMedium)
-                Text("Beim ersten Mal kann das eine Minute dauern.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(load.step ?: "Inhalte werden vorbereitet …", style = MaterialTheme.typography.titleMedium)
+                if (load.loading) Text("Beim ersten Mal kann das eine Minute dauern.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             load.error != null -> Message(R.drawable.ic_error, "Laden hat nicht geklappt", load.error, action = "Nochmal versuchen") { graph.repository.refresh() }
             else -> Message(

@@ -63,7 +63,11 @@ fun LoginScreen() {
 
     fun fill(c: Credentials) { server = c.server; username = c.username; password = c.password }
 
+    /** Ein von Hand ins Server-Feld getippter Playlist-Link enthält alles; zerlegt wird er erst beim Anmelden. */
+    val link = remember(server) { CredentialsParser.parse(server) }
+
     fun login() {
+        if (link != null) fill(link)
         val address = CredentialsParser.normalizeServer(server)
         if (address == null) { error = "Die Server-Adresse sieht nicht richtig aus."; return }
         focus.clearFocus()
@@ -81,9 +85,10 @@ fun LoginScreen() {
     }
 
     /** Wer in irgendein Feld den ganzen Textblock einfügt, bekommt trotzdem alle Felder ausgefüllt. */
-    fun typed(text: String, set: (String) -> Unit) {
+    fun typed(old: String, text: String, set: (String) -> Unit) {
         error = null
-        val parsed = if (text.length > 20) CredentialsParser.parse(text) else null
+        // Nur beim Einfügen aufteilen – beim Tippen wäre der Text schon beim ersten Zeichen des Passworts "vollständig".
+        val parsed = if (text.length > old.length + 15) CredentialsParser.parse(text) else null
         if (parsed != null) fill(parsed) else set(text.replace("\n", ""))
     }
 
@@ -115,16 +120,16 @@ fun LoginScreen() {
             Text("oder selbst eintippen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             OutlinedTextField(
-                server, { typed(it) { v -> server = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Server") },
+                server, { typed(server, it) { v -> server = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Server") },
                 placeholder = { Text("http://beispiel.tv:8080") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
             )
             OutlinedTextField(
-                username, { typed(it) { v -> username = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Benutzername") }, singleLine = true,
+                username, { typed(username, it) { v -> username = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Benutzername") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
             )
             OutlinedTextField(
-                password, { typed(it) { v -> password = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Passwort") }, singleLine = true,
+                password, { typed(password, it) { v -> password = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Passwort") }, singleLine = true,
                 visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
                     ActionIcon(
@@ -138,7 +143,7 @@ fun LoginScreen() {
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
             Button(
                 ::login, Modifier.fillMaxWidth().height(52.dp),
-                enabled = !busy && server.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
+                enabled = !busy && (link != null || server.isNotBlank() && username.isNotBlank() && password.isNotBlank()),
             ) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text("Anmelden") }
             Text(
                 "Die Zugangsdaten bleiben verschlüsselt auf diesem Gerät.", style = MaterialTheme.typography.bodySmall,

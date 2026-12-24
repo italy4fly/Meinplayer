@@ -88,6 +88,13 @@ class AppTest {
         shot("01-login")
     }
 
+    @Test fun linkTypedByHandLogsIn() {
+        waitFor("Willkommen")
+        "${server.address}/get.php?username=anna&password=geheim".forEach { ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput(it.toString()) }
+        ui.onNodeWithText("Anmelden").performScrollTo().performClick()
+        ui.waitUntil(10_000) { graph.repository.library.value?.isEmpty == false }
+    }
+
     @Test fun browse() {
         login()
         ui.runOnUiThread {

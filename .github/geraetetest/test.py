@@ -62,7 +62,7 @@ shell("am start -W -n app.meinplayer/.MainActivity")
 
 until("Anmeldung", lambda: find("Willkommen", False))
 tap_node(next(n for n in screen() if n.get("class") == "android.widget.EditText"))
-shell("input text 'http://10.0.2.2:18080/get.php?username=anna\\&password=geheim'")
+shell("input text 'http://10.0.2.2:18080/get.php?username=anna&password=geheim'")
 shell("input keyevent 111")
 shot("1-login")
 tap("Anmelden")

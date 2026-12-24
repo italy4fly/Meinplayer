@@ -59,7 +59,7 @@ def pinned():
     return any("app.meinplayer" in l and "pinned" in l for l in s.splitlines()) or re.search(r"Stack #4:(?:(?!Stack #).)*app\.meinplayer", s, re.S)
 
 def sound():
-    uid = re.search(r"userId=(\d+)", shell("dumpsys package app.meinplayer")).group(1)
+    uid = re.search(r"(?:userId|appId)=(\d+)", shell("dumpsys package app.meinplayer")).group(1)
     return any("state:started" in l and f"/{uid}/" not in l and (f"u/pid:{uid}/" in l) for l in shell("dumpsys audio").splitlines())
 
 def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if "app.meinplayer" in l]

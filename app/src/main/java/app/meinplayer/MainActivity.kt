@@ -5,12 +5,14 @@ import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.WindowManager
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,7 +49,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Die App ist immer dunkel, also auch bei hellem Systemthema helle Symbole in der Statusleiste.
+        SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         setContent { MeinPlayerTheme { Root(inPip) } }
 
         addOnPictureInPictureModeChangedListener(Consumer<PictureInPictureModeChangedInfo> { info ->

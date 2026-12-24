@@ -1,0 +1,115 @@
+"""Bedient die fertige APK auf einem echten Android (Emulator) wie ein Mensch. Aufruf: test.py <apk> <Ausgabeordner> <Server-Log>"""
+import base64, os, re, subprocess, sys, time
+import xml.etree.ElementTree as ET
+
+APK, OUT, LOG = sys.argv[1:4]
+os.makedirs(OUT, exist_ok=True)
+
+def adb(*a, check=False, raw=False):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=120, check=check)
+    return r.stdout if raw else r.stdout.decode(errors="replace")
+
+def shell(cmd): return adb("shell", cmd)
+
+def screen():
+    shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
+    xml = adb("exec-out", "cat", "/sdcard/u.xml")
+    return list(ET.fromstring(xml).iter("node")) if xml.startswith("<?xml") else []
+
+def find(text, exact=True):
+    for n in screen():
+        if any((v == text) if exact else (text in v) for v in (n.get("text"), n.get("content-desc"))): return n
+
+def until(what, probe, secs=40):
+    end = time.time() + secs
+    while time.time() < end:
+        r = probe()
+        if r: print("ok  ", what, flush=True); return r
+        time.sleep(1)
+    shot("fehler"); print("\n".join(sorted({n.get("text") or n.get("content-desc") for n in screen()} - {""})))
+    raise SystemExit("FEHLT: " + what)
+
+def tap_node(n):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
+    shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
+
+def tap(text, exact=True): tap_node(until(f"„{text}“ zu sehen", lambda: find(text, exact)))
+
+def shot(name):
+    open(f"{OUT}/{name}.png", "wb").write(adb("exec-out", "screencap", "-p", raw=True))
+    small = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale='if(gt(iw,ih),640,300)':-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
+    print(f"BILD {name} {base64.b64encode(small).decode()}", flush=True)
+
+def playing():
+    """Läuft wirklich etwas? Die Medien-Sitzung meldet Zustand 3 (PLAYING) und das System gibt Ton der App aus."""
+    s = shell("dumpsys media_session")
+    s = s[s.find("app.meinplayer"):] if "app.meinplayer" in s else ""
+    return re.search(r"state=(PLAYING\(3\)|3)\b|state=PLAYING", s) is not None
+
+def sound():
+    uid = re.search(r"userId=(\d+)", shell("dumpsys package app.meinplayer")).group(1)
+    return any("state:started" in l and f"/{uid}/" not in l and (f"u/pid:{uid}/" in l) for l in shell("dumpsys audio").splitlines())
+
+def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if "app.meinplayer" in l]
+
+def requests(part): return [l for l in open(LOG) if part in l]
+
+shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put global hide_error_dialogs 1")
+adb("logcat", "-c")
+print(adb("install", "-r", APK))
+shell("am start -W -n app.meinplayer/.MainActivity")
+
+until("Anmeldung", lambda: find("Willkommen", False))
+tap_node(next(n for n in screen() if n.get("class") == "android.widget.EditText"))
+shell("input text 'http://10.0.2.2:18080/get.php?username=anna\\&password=geheim'")
+shell("input keyevent 111")
+shot("1-login")
+tap("Anmelden")
+until("Startseite mit Sendern", lambda: find("Das Erste"))
+until("Programm", lambda: find("Tatort: Borowski"))
+shot("2-start")
+
+tap("Live-TV")
+until("Senderliste", lambda: find("ZDF"))
+assert not find("BBC", False), "Fremdsprachiger Sender sichtbar"
+shot("3-live")
+tap("Das Erste")
+until("Sender läuft", playing)
+until("Ton (MP2)", sound)
+time.sleep(12)
+assert playing(), "Wiedergabe ist stehen geblieben"
+shot("4-player")
+
+shell("input keyevent 3")
+until("Bild im Bild", lambda: "app.meinplayer" in "".join(re.findall(r".*(?:mode=pinned|windowingMode=2|pinned).*", shell("dumpsys activity activities"))))
+time.sleep(2)
+assert playing(), "Bild im Bild spielt nicht weiter"
+shot("5-bild-im-bild")
+shell("am start -W -n app.meinplayer/.MainActivity")
+time.sleep(3)
+shell("input keyevent 4")
+until("Zurück beendet die Wiedergabe", lambda: not playing())
+
+tap("RTL")
+until("Ausweichen auf andere Qualität", lambda: playing() and requests("/21.ts") and requests("/20.ts"))
+shell("input keyevent 4")
+
+tap("Filme")
+tap("Das Boot")
+tap("Abspielen", False)
+until("Film läuft", playing)
+until("Ton (AC-3)", sound)
+time.sleep(45)
+assert playing(), "Film ist stehen geblieben"
+shot("6-film")
+shell("input keyevent 4")
+until("Fortsetzen angeboten", lambda: find("Weiterschauen", False) or find("Fortsetzen", False))
+shot("7-fortsetzen")
+
+shell("am force-stop app.meinplayer; am start -W -n app.meinplayer/.MainActivity")
+until("Nach Neustart noch angemeldet, mit Weiterschauen", lambda: find("Weiterschauen"))
+shot("8-neustart")
+
+print("\n".join(crashes()))
+assert not crashes(), "Abstürze im Protokoll"
+print("ALLES OK")

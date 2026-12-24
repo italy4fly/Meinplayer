@@ -1,0 +1,45 @@
+"""Simulierter Xtream-Anbieter mit erfundenen Daten für den Gerätetest. Aufruf: server.py <Ordner mit live.ts und movie.mkv>"""
+import sys,http.server,json,time,base64,os,re
+from urllib.parse import urlparse,parse_qs
+D=sys.argv[1]; now=int(time.time()); b=lambda s:base64.b64encode(s.encode()).decode()
+CH="Das Erste,ZDF,RTL,SAT.1,ProSieben,VOX,kabel eins,RTLZWEI,3sat,ARTE,Tele 5,DMAX,ServusTV,ORF 1,SRF 1".split(',')
+MV="Der Schuh des Manitu (2001),Das Boot (1981),Good Bye Lenin (2003),Lola rennt (1998),Das Leben der Anderen (2006),Metropolis (1927),Nosferatu (1922),Victoria (2015),Systemsprenger (2019)".split(',')
+def api(q):
+    a=q.get('action',[None])[0]
+    if a is None: return {"user_info":{"auth":1,"status":"Active","exp_date":str(now+9000000),"max_connections":"1","active_cons":"0","allowed_output_formats":["m3u8","ts"]},"server_info":{}}
+    if a=='get_live_categories': return [{"category_id":"1","category_name":"|DE| VOLLPROGRAMM ★"},{"category_id":"2","category_name":"🇩🇪 DOKU"},{"category_id":"3","category_name":"UK | SPORTS"},{"category_id":"4","category_name":"ÖSTERREICH"}]
+    if a=='get_live_streams': return [{"num":i+1,"name":f"DE ★ {n} {t}","stream_id":i*10+k,"stream_icon":"","category_id":"4" if 'ORF' in n else "1" if i<8 else "2","tv_archive":0} for i,n in enumerate(CH) for k,t in enumerate(["ᴴᴰ","ᶠᴴᴰ"])]+[{"num":99,"name":"UK: BBC","stream_id":999,"category_id":"3"}]
+    if a=='get_vod_categories': return [{"category_id":"20","category_name":"DE - KLASSIKER"}]
+    if a=='get_vod_streams': return [{"name":"DE - "+n,"stream_id":i,"stream_icon":"","rating":"7.5","added":str(now-i),"category_id":"20","container_extension":"mkv"} for i,n in enumerate(MV)]
+    if a=='get_vod_info': return {"info":{"plot":"Ein Testfilm.","genre":"Komödie","duration_secs":300},"movie_data":{"container_extension":"mkv"}}
+    if a=='get_short_epg': return {"epg_listings":[{"title":b(t),"description":b("x"),"start_timestamp":str(now-900+i*3600),"stop_timestamp":str(now+2700+i*3600)} for i,t in enumerate(["Tatort: Borowski","Tagesthemen"])]}
+    return []
+class H(http.server.BaseHTTPRequestHandler):
+    protocol_version='HTTP/1.1'
+    def log_message(s,f,*a): print(time.strftime('%H:%M:%S'),a[0],a[1],s.headers.get('Range',''),flush=True)
+    def do_GET(s):
+        u=urlparse(s.path)
+        if u.path.endswith('player_api.php'):
+            d=json.dumps(api(parse_qs(u.query))).encode(); s.send_response(200); s.send_header('Content-Length',len(d)); s.end_headers(); s.wfile.write(d); return
+        if '/live/' in u.path:
+            # 21 = beste Qualität von RTL ist "offline": Die App muss auf die andere ausweichen.
+            if not u.path.endswith('.ts') or u.path.endswith('/21.ts'): s.send_response(404); s.send_header('Content-Length',0); s.end_headers(); return
+            s.send_response(200); s.send_header('Content-Type','video/mp2t'); s.send_header('Connection','close'); s.end_headers(); s.close_connection=True
+            d=open(D+'/live.ts','rb').read(); rate=len(d)/120; t=time.time(); n=0
+            try:
+                while n<len(d):
+                    s.wfile.write(d[n:n+18800]); n+=18800
+                    w=n/rate-5-(time.time()-t)
+                    if w>0: time.sleep(w)
+            except Exception: print('client closed',flush=True)
+            return
+        p=D+'/movie.mkv' if '/movie/' in u.path else D+'/'+os.path.basename(u.path)
+        if not os.path.isfile(p): s.send_response(404); s.send_header('Content-Length',0); s.end_headers(); return
+        d=open(p,'rb').read(); m=re.match(r'bytes=(\d+)-(\d*)',s.headers.get('Range',''))
+        a=int(m[1]) if m else 0; e=int(m[2]) if m and m[2] else len(d)-1
+        s.send_response(206 if m else 200); s.send_header('Content-Length',e-a+1); s.send_header('Accept-Ranges','bytes')
+        if m: s.send_header('Content-Range',f'bytes {a}-{e}/{len(d)}')
+        s.end_headers()
+        try: s.wfile.write(d[a:e+1])
+        except Exception: pass
+http.server.ThreadingHTTPServer(('0.0.0.0',18080),H).serve_forever()

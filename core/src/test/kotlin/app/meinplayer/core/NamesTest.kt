@@ -75,6 +75,9 @@ class NamesTest {
             listOf(raw(1, "DE: Sky Sport 1 HD", "1"), raw(2, "AT: Sky Sport 1 FHD", "1"), raw(3, "DE: ORF 1", "1"), raw(4, "AT: ORF 1 HD", "1"), raw(5, "CH: SRF 1", "1")),
         )
         assertEquals(listOf("Sky Sport 1", "Sky Sport 1 (AT)", "ORF 1", "SRF 1"), borders.map { it.name })
+        val merged = ChannelGrouping.group(listOf(raw(1, "DE: RTL HD", "1"), raw(2, "CH: RTL HD", "1"), raw(3, "RTL CH FHD", "1")))
+        assertEquals(setOf(1, 2, 3), merged.flatMap { c -> c.variants.map { it.streamId } }.toSet())
+        assertEquals(merged.size, merged.map { it.key }.distinct().size)
         assertEquals(listOf("skysport1", "skysport1at", "orf1", "srf1"), borders.map { it.key })
     }
 }

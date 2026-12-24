@@ -341,9 +341,10 @@ class CastManager(
             reason == MediaStatus.IDLE_REASON_CANCELED || reason == MediaStatus.IDLE_REASON_INTERRUPTED -> endedElsewhere()
             finished && !item.isLive -> {
                 current = null
-                releaseRelay()
                 _state.value = CastState(Status.ENDED, _state.value.durationMs, _state.value.durationMs)
                 listener?.onFinished()
+                // Folgt gleich die nächste Folge, muss der Dienst weiterlaufen: Aus dem Hintergrund ließe er sich nicht neu starten.
+                if (loading?.isActive != true) releaseRelay()
             }
             finished || reason == MediaStatus.IDLE_REASON_ERROR -> {
                 // Abgerissen: Ein paar Mal neu starten, bevor der Nutzer etwas davon merkt.

@@ -27,12 +27,18 @@ object ChannelGrouping {
             val key = Names.key(parsed.name).ifEmpty { "id${s.streamId}" }
             groups.getOrPut(key) { mutableListOf() }.add(Member(s, parsed, GermanFilter.country(s.name)))
         }
-        return groups.flatMap { (key, members) ->
+        // Zweite Runde, weil "RTL CH" und die Schweizer Ausgabe von "RTL" beim selben Schlüssel landen: zusammenlegen, nichts verlieren.
+        val editions = LinkedHashMap<String, Pair<String?, MutableList<Member>>>()
+        for ((key, members) in groups) {
             val byCountry = members.groupBy { it.country }
             // Nur trennen, wenn es wirklich mehrere Länder-Ausgaben gibt ("Sky Sport 1" in DE und AT).
-            if (byCountry.size == 1 || borderless.any(key::startsWith)) listOf(channel(key, null, members))
-            else byCountry.map { (country, part) -> if (country == "DE") channel(key, null, part) else channel(key + country.lowercase(), country, part) }
-        }.distinctBy { it.key }
+            val split = byCountry.size > 1 && borderless.none(key::startsWith)
+            for ((country, part) in if (split) byCountry else mapOf("DE" to members)) {
+                val suffix = country.takeIf { it != "DE" }
+                editions.getOrPut(key + suffix.orEmpty().lowercase()) { suffix to mutableListOf() }.second += part
+            }
+        }
+        return editions.map { (key, edition) -> channel(key, edition.first, edition.second) }
     }
 
     private fun channel(key: String, country: String?, members: List<Member>) = LiveChannel(

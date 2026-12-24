@@ -54,7 +54,7 @@ class MainActivity : FragmentActivity() {
             inPip = info.isInPictureInPictureMode
             // Bild-im-Bild weggewischt: Die Activity ist dann nur noch "erstellt".
             if (!inPip && !watching) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) player.stop()
+            if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !player.state.value.casting) player.stop()
         })
 
         lifecycleScope.launch {

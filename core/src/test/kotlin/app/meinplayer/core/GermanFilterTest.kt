@@ -57,6 +57,6 @@ class GermanFilterTest {
 
     @Test fun adult() {
         for (n in listOf("DE | XXX", "Erwachsene", "FOR ADULTS", "18+ Filme", "ADULT", "DE | Erotikfilme", "DE | PORNOS", "DE | FSK18", "FILME AB 18")) assertEquals(n, true, GermanFilter.isAdult(n))
-        for (n in listOf("DE | FSK 18 frei", "Young Adultery", "Sex and the City", "Action 2018", "DE: Adult Swim HD", "ab 1800")) assertEquals(n, false, GermanFilter.isAdult(n))
+        for (n in listOf("DE | FSK 18 frei", "Young Adultery", "Sex and the City", "Action 2018", "DE: Adult Swim HD", "ab 1800", "DE: Sky Sport Event ab 18:30 Uhr", "DAZN Event ab 18 Uhr", "Live ab 18.30")) assertEquals(n, false, GermanFilter.isAdult(n))
     }
 }

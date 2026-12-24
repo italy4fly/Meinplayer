@@ -40,7 +40,7 @@ object GermanFilter {
 
     private val swissNotGerman = Regex("""(?<!\p{L})(rts|rsi|canal ?\+|la ?(1|2)|léman bleu|teleticino)(?!\p{L})""", RegexOption.IGNORE_CASE)
 
-    private val adult = Regex("""(?<!\p{L})((xxx|adults?(?!\s+swim)|erwachsene|erotik\p{L}*|erotic\p{L}*|porn\p{L}*|sexfilme?|playboy|hustler|brazzers)(?!\p{L})|(fsk|ab)\s*-?\s*18(?!\s*frei)(?!\d)|18\s?\+|\+\s?18)""", RegexOption.IGNORE_CASE)
+    private val adult = Regex("""(?<!\p{L})((xxx|adults?(?!\s+swim)|erwachsene|erotik\p{L}*|erotic\p{L}*|porn\p{L}*|sexfilme?|playboy|hustler|brazzers)(?!\p{L})|(fsk|ab)\s*-?\s*18(?!\s*frei)(?!\d)(?!\s*[:.]\s*\d)(?!\s*(uhr|h)(?!\p{L}))|18\s?\+|\+\s?18)""", RegexOption.IGNORE_CASE)
 
     private const val DELIMS = """[|:\-–—•★☆●◉┃│▎❘\]\)\}»>/\\_~]"""
     private val leadDelimited = Regex("""^([A-Za-z]{1,6}|[Ee][Xx][- ]?[Yy][Uu]|D-A-CH)\s*$DELIMS""")

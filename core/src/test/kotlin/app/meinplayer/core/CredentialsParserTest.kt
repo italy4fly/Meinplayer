@@ -19,6 +19,8 @@ class CredentialsParserTest {
         check("Host: tv.example.com\nPort: 8080\nUsername: anna\nPassword: s3cret")
         check("*Username:* anna\n*Password:* s3cret\n*Server:* http://tv.example.com:8080")
         check("Benutzername:\nanna\nPasswort:\ns3cret\nServer:\nhttp://tv.example.com:8080")
+        assertEquals(Credentials("http://tv.example.com:8080", "user123", "pass123"), CredentialsParser.parse("Username: user123 Password: pass123 Host: tv.example.com:8080"))
+        assertEquals(Credentials("http://host.tv:8000", "login7", "pw1"), CredentialsParser.parse("User: login7 Pass: pw1 Server: host.tv Port: 8000"))
         assertNull(CredentialsParser.parse("Hallo Welt"))
     }
 

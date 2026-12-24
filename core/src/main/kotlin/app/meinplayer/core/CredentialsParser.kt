@@ -11,10 +11,10 @@ object CredentialsParser {
     private val url = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
     private const val LABEL = """benutzername|benutzer|nutzername|username|user ?name|user|login|passwort|password|kennwort|pass|pw|server|host|portal|url|dns|adresse|port"""
     /** Trennzeichen, erlaubt Fettschrift aus Messengern ("*User:* x"), und ein Wert, der nicht selbst schon die nächste Beschriftung ist. */
-    private const val VALUE = """[*_]*\s*[:=][*_]*\s*(?!(?:$LABEL)[^:=\n]{0,12}[:=]\s)(\S+)"""
+    private const val VALUE = """[*_]*\s*[:=][*_]*\s*(?!(?:$LABEL)[*_]*\s*[:=]\s)(\S+)"""
     private val user = Regex("""(?:benutzername|benutzer|username|user ?name|user|login|nutzername)$VALUE""", RegexOption.IGNORE_CASE)
     private val pass = Regex("""(?:passwort|password|kennwort|pass|pw)$VALUE""", RegexOption.IGNORE_CASE)
-    private val server = Regex("""(?:server|host|portal|url|dns|adresse)[^:=\n]{0,12}[:=][*_]*\s*(?!(?:$LABEL)[^:=\n]{0,12}[:=]\s)(\S+)""", RegexOption.IGNORE_CASE)
+    private val server = Regex("""(?:server|host|portal|url|dns|adresse)[^:=\n]{0,12}[:=][*_]*\s*(?!(?:$LABEL)[*_]*\s*[:=]\s)(\S+)""", RegexOption.IGNORE_CASE)
     private val port = Regex("""(?<!\p{L})port[*_]*\s*[:=][*_]*\s*(\d{2,5})""", RegexOption.IGNORE_CASE)
 
     fun parse(text: String): Credentials? {

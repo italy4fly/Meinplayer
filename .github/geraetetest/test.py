@@ -26,6 +26,8 @@ def until(what, probe, secs=40):
     while time.time() < end:
         r = probe()
         if r: print("ok  ", what, flush=True); return r
+        # Der Startbildschirm langsamer Emulatoren meldet sich gern als "reagiert nicht" – unsere App darf das nicht.
+        if find("Launcher isn't responding", False): tap_node(find("Wait") or find("Close app"))
         time.sleep(1)
     shot("fehler"); print("\n".join(sorted({n.get("text") or n.get("content-desc") for n in screen()} - {""})))
     raise SystemExit("FEHLT: " + what)
@@ -35,6 +37,10 @@ def tap_node(n):
     shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
 
 def tap(text, exact=True): tap_node(until(f"„{text}“ zu sehen", lambda: find(text, exact)))
+
+def open_app():
+    """Wie ein Tipp auf das App-Symbol. Ohne -W, das bleibt auf Android 8 aus dem Bild-im-Bild heraus hängen."""
+    shell("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n app.meinplayer/.MainActivity")
 
 def shot(name):
     open(f"{OUT}/{name}.png", "wb").write(adb("exec-out", "screencap", "-p", raw=True))
@@ -63,7 +69,7 @@ def requests(part): return [l for l in open(LOG) if part in l]
 shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed")
 adb("logcat", "-c")
 print(adb("install", "-r", APK))
-shell("am start -W -n app.meinplayer/.MainActivity")
+open_app()
 
 until("Anmeldung", lambda: find("Willkommen", False))
 tap_node(next(n for n in screen() if n.get("class") == "android.widget.EditText"))
@@ -98,7 +104,7 @@ until("Bild im Bild", pinned)
 time.sleep(2)
 assert playing(), "Bild im Bild spielt nicht weiter"
 shot("5-bild-im-bild")
-shell("am start -W -n app.meinplayer/.MainActivity")
+open_app()
 time.sleep(3)
 shell("input keyevent 4")
 until("Zurück beendet die Wiedergabe", lambda: not playing())
@@ -119,7 +125,8 @@ shell("input keyevent 4")
 until("Fortsetzen angeboten", lambda: find("Weiterschauen", False) or find("Fortsetzen", False))
 shot("7-fortsetzen")
 
-shell("am force-stop app.meinplayer; am start -W -n app.meinplayer/.MainActivity")
+shell("am force-stop app.meinplayer")
+open_app()
 until("Nach Neustart noch angemeldet, mit Weiterschauen", lambda: find("Weiterschauen"))
 shot("8-neustart")
 

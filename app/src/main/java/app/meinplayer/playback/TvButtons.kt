@@ -11,6 +11,7 @@ import app.meinplayer.core.TvProblem
 import app.meinplayer.data.Tv
 import app.meinplayer.data.TvControl
 import app.meinplayer.data.UserStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
@@ -83,44 +84,51 @@ class TvButtons(private val user: UserStore, private val cast: CastTarget, val l
     private var poweredAt = 0L
 
     // Kurz halten: Nach dem Loslassen soll die Lautstärke nicht weiterlaufen.
-    private val keys = Channel<suspend (TvLink) -> Unit>(3)
+    private class Action(val power: Boolean = false, val run: suspend (TvLink) -> Unit)
+    private val keys = Channel<Action>(3)
 
-    init { scope.launch { for (key in keys) run(key) } }
+    init { scope.launch { for (key in keys) { var next: Action? = key; while (next != null) next = run(next) } } }
 
-    fun press(key: TvKey) { keys.trySend { it.press(key) } }
+    fun press(key: TvKey) { keys.trySend(Action { it.press(key) }) }
 
     /** Zweimal kurz hintereinander hieße aus und gleich wieder an. */
     fun power(off: Boolean) {
         val now = System.nanoTime()
         if (poweredAt != 0L && now - poweredAt < 1_500_000_000) return
         poweredAt = now
-        scope.launch { keys.send { it.power(off) } }
+        scope.launch { keys.send(Action(true) { it.power(off) }) }
     }
 
     /** Im Ruhezustand keine Verbindung halten; das kostet nur Akku. */
-    fun rest() { if (link != null) scope.launch { keys.send { it.close() } } }
+    fun rest() { if (link != null) scope.launch { keys.send(Action { it.close() }) } }
 
-    private suspend fun run(action: suspend (TvLink) -> Unit) {
-        val control = control ?: return
+    /** Liefert, was trotz eines Fehlers noch zu tun ist. */
+    private suspend fun run(action: Action): Action? {
+        val control = control ?: return null
         try {
             try {
-                withContext(Dispatchers.IO) { action(open(control)) }
+                withContext(Dispatchers.IO) { action.run(open(control)) }
             } catch (e: TvProblem) {
                 if (e.reason != TvProblem.Reason.UNREACHABLE) throw e
                 // Der Router vergibt manchmal neue Adressen.
                 val moved = withContext(Dispatchers.IO) { relocate(control) } ?: throw e
                 user.family.value.tv?.let { user.setControl(it.id, moved) }
-                withContext(Dispatchers.IO) { action(open(moved)) }
+                withContext(Dispatchers.IO) { action.run(open(moved)) }
             }
-        } catch (e: TvProblem) {
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             close()
-            // Tasten, die sich inzwischen angestaut haben, würden nur dieselbe Meldung bringen.
-            while (keys.tryReceive().isSuccess) Unit
+            // Lautstärketasten, die sich inzwischen angestaut haben, würden nur dieselbe Meldung bringen. Einschalten kann aber helfen.
+            var power: Action? = null
+            while (true) { val waiting = keys.tryReceive().getOrNull() ?: break; if (waiting.power) power = waiting }
+            if (power != null) return power
             _problems.tryEmit(
-                if (e.reason == TvProblem.Reason.UNREACHABLE) "${control.name} antwortet nicht. Ist das Gerät an und im selben WLAN?"
+                if ((e as? TvProblem)?.reason != TvProblem.Reason.NOT_ALLOWED) "${control.name} antwortet nicht. Ist das Gerät an und im selben WLAN?"
                 else "${control.name} lässt die Fernbedienung nicht mehr zu. Richte „Lautstärke und Ausschalten“ in den Einstellungen neu ein.",
             )
         }
+        return null
     }
 
     private fun open(control: TvControl): TvLink {

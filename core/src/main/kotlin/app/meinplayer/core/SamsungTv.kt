@@ -44,6 +44,7 @@ class SamsungTv(
     @Volatile private var socket: WebSocket? = null
     @Volatile private var broken = false
     private var usedAt = 0L
+    private var wokenAt = 0L
 
     /** Fragt um Erlaubnis. Wartet, bis jemand am Fernseher „Zulassen“ gewählt hat. */
     suspend fun allow() { open(info(client, host, port) ?: throw TvProblem(TvProblem.Reason.UNREACHABLE)) }
@@ -57,9 +58,12 @@ class SamsungTv(
         when {
             info == null -> {
                 if (off || mac == null) throw TvProblem(TvProblem.Reason.UNREACHABLE)
+                wokenAt = System.nanoTime()
                 withContext(Dispatchers.IO) { wakeOnLan(mac, listOf("255.255.255.255", host.substringBeforeLast('.') + ".255", host)) }
             }
             off && info.on == false -> Unit
+            // Gerade geweckt und nun da: Ein ungeduldiger zweiter Druck soll ihn nicht wieder ausschalten.
+            !off && info.on != false && wokenAt != 0L && System.nanoTime() - wokenAt < 10_000_000_000 -> Unit
             info.frame && info.on != false -> { send("Press", "KEY_POWER", info); delay(3_500); send("Release", "KEY_POWER", info) }
             else -> send("Click", "KEY_POWER", info)
         }

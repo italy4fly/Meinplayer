@@ -79,7 +79,8 @@ private sealed interface Step {
     data object Search : Step
     data class Choose(val found: List<SamsungInfo>) : Step
     data class Allow(val name: String) : Step
-    data object ShowCode : Step
+    /** @param pairing der eingetippte Code wird noch geprüft; so lange muss die Verbindung offen bleiben */
+    data class ShowCode(val pairing: GoogleTvPairing? = null) : Step
     data class Code(val pairing: GoogleTvPairing, val error: String? = null) : Step
     data class Failed(val text: String) : Step
     data class Done(val name: String) : Step
@@ -101,7 +102,7 @@ private fun ControlSetup(later: String, onClose: () -> Unit) {
     val soft = MaterialTheme.colorScheme.onSurfaceVariant
 
     // Verlassen heißt auch: Der Code auf dem Fernseher verschwindet.
-    val pairing = (step as? Step.Code)?.pairing
+    val pairing = when (val s = step) { is Step.Code -> s.pairing; is Step.ShowCode -> s.pairing; else -> null }
     DisposableEffect(pairing) { onDispose { pairing?.close() } }
 
     fun attempt(block: suspend () -> Step) {
@@ -117,7 +118,7 @@ private fun ControlSetup(later: String, onClose: () -> Unit) {
     }
     fun save(control: TvControl): Step { graph.user.setControl(tv.id, control); return Step.Done(control.name) }
     fun samsung(info: SamsungInfo) { step = Step.Allow(info.name); attempt { save(links.allow(info)) } }
-    fun google() { val address = host ?: return; step = Step.ShowCode; attempt { Step.Code(links.pair(tv, address)) } }
+    fun google() { val address = host ?: return; step = Step.ShowCode(); attempt { Step.Code(links.pair(tv, address)) } }
 
     LaunchedEffect(search) { step = Step.Search; attempt { Step.Choose(links.samsungs()) } }
 
@@ -148,14 +149,14 @@ private fun ControlSetup(later: String, onClose: () -> Unit) {
             Google()
         }
         is Step.Allow -> Waiting("Schau auf den Fernseher und wähle dort „Zulassen“.")
-        Step.ShowCode -> Waiting("${tv.name} zeigt gleich einen Code …")
+        is Step.ShowCode -> Waiting(if (now.pairing != null) "Code wird geprüft …" else "${tv.name} zeigt gleich einen Code …")
         is Step.Code -> {
             var code by remember(now.pairing) { mutableStateOf("") }
             fun send() {
                 if (code.length != 6) return
                 val sent = code
                 // Ein Code gilt nur für einen Versuch.
-                step = Step.ShowCode
+                step = Step.ShowCode(now.pairing)
                 attempt {
                     try { save(now.pairing.finish(sent)) } catch (e: TvProblem) {
                         if (e.reason != TvProblem.Reason.WRONG_CODE) throw e

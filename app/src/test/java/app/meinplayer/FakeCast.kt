@@ -58,6 +58,7 @@ class FakeLinks : TvLinks {
     var samsungs = listOf<SamsungInfo>()
     var allowed = CompletableDeferred(true)
     var reachable = true
+    var hold: CompletableDeferred<Unit>? = null
     /** Was am Fernseher ankam. */
     val pressed = java.util.concurrent.CopyOnWriteArrayList<String>()
     val opened = java.util.concurrent.CopyOnWriteArrayList<TvControl>()
@@ -68,18 +69,22 @@ class FakeLinks : TvLinks {
         return TvControl(TvControl.Kind.SAMSUNG, info.id, info.name, info.host, info.mac, "schluessel")
     }
     override suspend fun pair(tv: Tv, host: String) = object : GoogleTvPairing {
+        private var closed = false
         override suspend fun finish(code: String): TvControl {
+            kotlinx.coroutines.delay(300)
+            if (closed) throw TvProblem(TvProblem.Reason.UNREACHABLE)
             if (code != "4F21AB") throw TvProblem(TvProblem.Reason.WRONG_CODE)
             return TvControl(TvControl.Kind.GOOGLE_TV, tv.id, tv.name, host)
         }
-        override fun close() = Unit
+        override fun close() { closed = true }
     }
     override fun open(control: TvControl, onToken: (String) -> Unit): TvLink {
         opened += control
         return object : TvLink {
             private fun arrive(what: String) { if (reachable && samsungs.none { it.id == control.id && it.host != control.host }) pressed += what else throw TvProblem(TvProblem.Reason.UNREACHABLE) }
-            override suspend fun press(key: TvKey) = arrive(key.name)
-            override suspend fun power(off: Boolean) = arrive(if (off) "OFF" else "POWER")
+            override suspend fun press(key: TvKey) { hold?.await(); arrive(key.name) }
+            // Wecken geht auch, wenn der Fernseher nicht antwortet.
+            override suspend fun power(off: Boolean) { if (off) arrive("OFF") else pressed += "POWER" }
             override fun close() = Unit
         }
     }

@@ -436,6 +436,12 @@ class RemoteTest : AppRobot() {
         links.reachable = false
         press("Lauter")
         waitFor("Samsung Q80 antwortet nicht")
+        // Einschalten geht nicht unter, auch wenn die Lautstärke davor noch hängt.
+        links.pressed.clear()
+        links.hold = kotlinx.coroutines.CompletableDeferred()
+        press("Lauter"); press("Lauter"); press("Ein oder aus")
+        links.hold!!.complete(Unit)
+        arrived("POWER")
     }
 
     @Test fun googleTvWithCodeWhenThereIsNoSamsung() {

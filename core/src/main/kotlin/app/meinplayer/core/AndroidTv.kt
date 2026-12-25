@@ -181,17 +181,17 @@ class AndroidTv(private val host: String, private val identity: TvIdentity, priv
             suspend fun start(host: String, identity: TvIdentity, port: Int = 6467): Pairing {
                 val socket = socket(host, port, identity)
                 val pairing = Pairing(socket, identity)
-                return withContext(Dispatchers.IO) {
-                    try {
+                try {
+                    withContext(Dispatchers.IO) {
                         socket.soTimeout = 10_000
                         pairing.step(11) { message(10) { text(1, "atvremote"); text(2, "Fernbedienung") } }
                         pairing.step(20) { message(20) { message(1) { number(1, 3); number(2, 6) }; number(3, 1) } }
                         pairing.step(31) { message(30) { message(1) { number(1, 3); number(2, 6) }; number(2, 1) } }
-                        pairing
-                    } catch (e: Throwable) {
-                        pairing.close()
-                        throw if (e is IOException && e !is TvProblem) TvProblem(TvProblem.Reason.UNREACHABLE, e) else e
                     }
+                    return pairing
+                } catch (e: Throwable) {
+                    pairing.close()
+                    throw if (e is IOException && e !is TvProblem) TvProblem(TvProblem.Reason.UNREACHABLE, e) else e
                 }
             }
         }

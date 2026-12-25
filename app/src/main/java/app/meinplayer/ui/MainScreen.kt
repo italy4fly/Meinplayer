@@ -72,7 +72,7 @@ fun Root(inPip: Boolean) {
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (session) {
-            SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
+            SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { PoweredBy() }
             SessionState.LoggedOut -> LoginScreen()
             is SessionState.LoggedIn -> if (graph.remote) RemoteRoot(play) else {
                 val showPlayer = expanded && play.item != null
@@ -100,14 +100,16 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     // Hinter der Tür für Eltern hat ein Kind nichts verloren, egal wie es dorthin geriete.
     val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
     val pages = rememberSaveableStateHolder()
-    var choosing by remember { mutableStateOf(false) }
+    var choosing by remember(nav.homes) { mutableStateOf(false) }
     val page = "${profile.id}/${screen?.toString() ?: nav.tab.name}"
     val showsTitle = screen is Screen.MovieDetail || screen is Screen.SeriesDetail || screen is Screen.Guide
     val glow = nav.glow?.takeIf { showsTitle || screen == null && nav.tab == Tab.HOME }
     val light by animateColorAsState(glow?.top?.copy(alpha = 0.55f) ?: Color.Transparent, tween(400), label = "Licht")
     // Liegt das Handy offen auf der Familienseite herum, fragt sie beim nächsten Öffnen wieder nach der PIN.
     var locked by remember { mutableStateOf(false) }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { if (screen?.behindPin == true && !graph.pin.managing) locked = true }
+    LaunchedEffect(screen) { if (screen?.behindPin != true) locked = false }
+    // Der wirkliche Stand: Beim Aufwachen kann die Fernbedienung schon zu den Tasten zurückgekehrt sein.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { if (nav.stack.lastOrNull()?.behindPin == true && !graph.pin.managing) locked = true }
     fun leave() = nav.leave(graph)
     val remote = graph.remote
     val keys = remote && screen == null && nav.tab == Tab.HOME
@@ -125,10 +127,13 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
         },
         containerColor = Color.Transparent,
         topBar = {
-            if (keys) RemoteTopBar(profile, play) { choosing = true }
+            if (keys) RemoteTopBar(profile, play, nav) { choosing = true }
             else TopAppBar(
                 title = { Text(if (screen == null && nav.tab == Tab.HOME) greeting(profile) else title(screen, nav.tab), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = { if (screen != null) ActionIcon(R.drawable.ic_back, "Zurück") { leave() } },
+                navigationIcon = {
+                    if (screen != null) ActionIcon(R.drawable.ic_back, "Zurück") { leave() }
+                    else if (nav.tab == Tab.HOME) BrandMark(Modifier.padding(start = 12.dp, end = 4.dp).size(30.dp))
+                },
                 actions = {
                     CastButton()
                     if (screen == null) IconButton({ choosing = true }, Modifier.padding(end = 4.dp).semantics { contentDescription = "Profil wechseln" }) { Avatar(profile, 36.dp) }

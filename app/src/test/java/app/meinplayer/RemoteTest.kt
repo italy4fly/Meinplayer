@@ -267,4 +267,77 @@ class RemoteTest : AppRobot() {
         waitFor("Tatort")
         shot("r14-klein-gross")
     }
+
+    @Test fun channelKeysWorkAfterASingleSearchHit() {
+        setUp()
+        ui.runOnUiThread { graph.repository.library.value!!.let { graph.player.playLive(it.channelByKey.getValue("vox"), listOf(it.channelByKey.getValue("vox"))) } }
+        play()
+        waitFor("Tatort")
+        press("Nächster Sender")
+        until { cast.loads.size == 2 }
+        assertEquals("kabel eins", loaded())
+    }
+
+    @Test fun offDropsAHalfTypedNumber() {
+        setUp()
+        press("Einschalten")
+        play()
+        waitFor("Tatort")
+        press("3")
+        press("Aus")
+        waitFor("Bereit")
+        repeat(30) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); ui.waitForIdle() }
+        assertNull(state.item)
+        assertEquals("Der Fernseher bleibt aus", 1, cast.selected.size)
+    }
+
+    @Test fun finishedMovieStartsOverAndCanBeRewound() {
+        setUp()
+        val movie = graph.repository.library.value!!.movieById.getValue(2)
+        ui.runOnUiThread { graph.player.playMovie(movie) }
+        ui.runOnUiThread { cast.connect(); cast.state.value = CastState(Status.ENDED, 8_000_000, 8_000_000); cast.listener?.onFinished() }
+        waitFor("Zu Ende")
+        press("10 Sekunden zurück")
+        ui.waitUntil(5_000) { cast.loads.size == 2 }
+        assertEquals(7_990_000, cast.loads.last().startMs)
+        ui.runOnUiThread { cast.state.value = CastState(Status.ENDED, 8_000_000, 8_000_000); cast.listener?.onFinished(); cast.drop(8_000_000) }
+        assertEquals(Status.ENDED, state.status)
+        press("Abspielen")
+        ui.runOnUiThread { cast.connect() }
+        ui.waitUntil(5_000) { cast.loads.size == 3 }
+        assertEquals(0, cast.loads.last().startMs)
+    }
+
+    @Test fun anotherTvAfterAnErrorTriesAgain() {
+        setUp()
+        press("Einschalten")
+        ui.runOnUiThread { cast.listener?.onConnectFailed("Wohnzimmer TV wurde nicht gefunden.") }
+        waitFor("wurde nicht gefunden")
+        ui.runOnUiThread { graph.player.chooseTv(bedroom) }
+        waitFor("Verbinde mit Schlafzimmer")
+        assertEquals(bedroom, cast.selected.last())
+    }
+
+    @Test fun reconnectingKeepsTheEpisode() {
+        setUp()
+        val library = graph.repository.library.value!!
+        val episodes = (1..3).map { app.meinplayer.core.Episode(100 + it, 1, it, "Folge $it", null, null, null, "mkv") }
+        ui.runOnUiThread { graph.player.playEpisode(Playable.Show(library.seriesById.getValue(1), episodes[0], episodes)) }
+        ui.runOnUiThread { cast.connect(); cast.state.value = CastState(Status.PLAYING, 60_000, 3_000_000) }
+        waitFor("FOLGE")
+        ui.runOnUiThread { cast.drop(60_000); cast.connect(RemoteMedia(state.item!!.key, "Dark", null, false, graph.user.active.id)) }
+        assertTrue(state.item is Playable.Show)
+        assertEquals(1, cast.loads.size)
+        press("Nächste Folge")
+        ui.waitUntil(5_000) { cast.loads.size == 2 }
+        assertEquals(102, (cast.loads.last().item as Playable.Show).episode.id)
+    }
+
+    @Test fun homeClosesOpenWindows() {
+        setUp()
+        press("Schlummer-Timer")
+        waitFor("30 Minuten")
+        ui.runOnUiThread { androidx.lifecycle.ViewModelProvider(ui.activity)[app.meinplayer.ui.NavViewModel::class.java].home(graph) }
+        until { ui.onAllNodesWithText("30 Minuten").fetchSemanticsNodes().isEmpty() }
+    }
 }

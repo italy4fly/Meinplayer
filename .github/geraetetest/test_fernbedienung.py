@@ -35,7 +35,7 @@ time.sleep(1)
 ok = find("Set as default") or find("Als Standard festlegen")
 if ok: tap_node(ok)
 until("Tasten", lambda: find("Bereit") and find("Einschalten"))
-until("Ist jetzt der Startbildschirm", lambda: PKG in shell("cmd role get-role-holders android.app.role.HOME"))
+until("Ist jetzt der Startbildschirm", lambda: PKG in shell("cmd package resolve-activity -a android.intent.action.MAIN -c android.intent.category.HOME"))
 time.sleep(2)
 shot("5-tasten")
 
@@ -66,6 +66,8 @@ until("Verständlicher Fehler ohne Fernseher", lambda: find("▶ versucht es noc
 shot("8-fehler")
 assert not requests("/live/"), "Auf dem Gerät selbst darf nichts abgespielt werden"
 
+# Das Absturzprotokoll übersteht den Neustart nicht.
+assert not crashes(), "\n".join(crashes())
 print(adb("reboot"))
 time.sleep(15); adb("wait-for-device")
 until_boot = time.time() + 240

@@ -15,8 +15,8 @@ android {
         applicationId = "app.meinplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 2
-        versionName = "2.0"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 3
+        versionName = "2.1"
     }
 
     // Zwei Apps aus demselben Code: die fürs Handy und die Fernbedienung für ein Gerät, das nur dafür da ist.

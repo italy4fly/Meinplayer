@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import java.lang.ref.WeakReference
 
 /** FragmentActivity, weil der Geräte-Auswahldialog von Google Cast ein Fragment ist. */
 class MainActivity : FragmentActivity() {
@@ -56,6 +57,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (graph.remote && !onlyHome()) return
         // Die App ist immer dunkel, also auch bei hellem Systemthema helle Symbole in der Statusleiste.
         SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         setContent { MeinPlayerTheme { Root(inPip) } }
@@ -84,6 +86,27 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /**
+     * Android führt den Startbildschirm in einem eigenen Stapel. Öffnet jemand die App anders (Benachrichtigung, Installation),
+     * gäbe es sie zweimal – mit zwei verschiedenen Ständen. Hier bleibt immer nur die eine übrig.
+     */
+    private fun onlyHome(): Boolean {
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) {
+            shown?.get()?.takeIf { it !== this && !it.isFinishing }?.finishAndRemoveTask()
+        } else if (HomeRole.held(this)) {
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finishAndRemoveTask()
+            return false
+        }
+        shown = WeakReference(this)
+        return true
+    }
+
+    private companion object {
+        var shown: WeakReference<MainActivity>? = null
+        var started = 0
+    }
+
     private fun onWatching(now: Boolean, active: Boolean) {
         val before = watching
         watching = now
@@ -100,6 +123,7 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         super.onStart()
         if (graph.remote) {
+            started++
             graph.cast.discover(true)
             // Wer die Fernbedienung nach einer Weile wieder in die Hand nimmt, will Tasten sehen und nicht die Liste von gestern.
             if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 120_000) nav.home(graph)
@@ -110,7 +134,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (graph.remote) graph.cast.discover(false)
+        if (graph.remote && --started == 0) graph.cast.discover(false)
         leftAt = SystemClock.elapsedRealtime()
         player.onBackground() // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
@@ -162,7 +186,10 @@ class MainActivity : FragmentActivity() {
     /** Die Lautstärketasten regeln beim Übertragen den Fernseher. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val step = volumeStep(keyCode) ?: return super.onKeyDown(keyCode, event)
-        if (graph.cast.device.value != null) graph.cast.volume += step
+        if (graph.cast.device.value != null) {
+            if (graph.remote && graph.cast.muted) graph.cast.muted = false
+            graph.cast.volume += step
+        }
         else if (event?.repeatCount == 0) Toast.makeText(this, "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft.", Toast.LENGTH_SHORT).show()
         return true
     }

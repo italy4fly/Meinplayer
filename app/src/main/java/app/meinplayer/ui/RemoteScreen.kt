@@ -89,11 +89,11 @@ fun TvButton(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun RemoteTopBar(profile: Profile, play: PlayState, onProfile: () -> Unit) {
+fun RemoteTopBar(profile: Profile, play: PlayState, nav: NavViewModel, onProfile: () -> Unit) {
     val graph = LocalContext.current.graph
     val family by graph.user.family.collectAsStateWithLifecycle()
     val device by graph.cast.device.collectAsStateWithLifecycle()
-    var choosing by remember { mutableStateOf(false) }
+    var choosing by remember(nav.homes) { mutableStateOf(false) }
     // Was ein anderes Profil eingeschaltet hat, darf ein Kind nicht abwürgen.
     val foreign = profile.child && (play.item as? Playable.External)?.private == true
     Row(
@@ -101,7 +101,7 @@ fun RemoteTopBar(profile: Profile, play: PlayState, onProfile: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val on = play.item != null || device != null
-        Key("Aus", Modifier.size(52.dp), CircleShape, enabled = on && !foreign, onPress = { graph.player.powerOff() }) { AppIcon(R.drawable.ic_power, null, tint = LiveRed) }
+        Key("Aus", Modifier.size(52.dp), CircleShape, enabled = on && !foreign, onPress = { nav.typed = ""; graph.player.powerOff() }) { AppIcon(R.drawable.ic_power, null, tint = LiveRed) }
         Row(
             Modifier.weight(1f).height(52.dp).pressable(CircleShape) { choosing = true }.background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, CircleShape).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -126,7 +126,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
     val user by graph.user.data.collectAsStateWithLifecycle()
     val device by cast.device.collectAsStateWithLifecycle()
     val sleepAt by player.sleepAt.collectAsStateWithLifecycle()
-    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var sheet by remember(nav.homes) { mutableStateOf<Sheet?>(null) }
     var pad by rememberSaveable { mutableStateOf(Pad.DIGITS) }
 
     val item = play.item
@@ -137,7 +137,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
     val standby = recent.firstOrNull() ?: library.channels.firstOrNull()
 
     // ---- Anzeige: Ziffern, Hinweise, Lautstärke ----
-    var typed by remember { mutableStateOf("") }
+    val typed = nav.typed
     var hint by remember { mutableStateOf<String?>(null) }
     var volume by remember(device) { mutableFloatStateOf(cast.volume) }
     var muted by remember(device) { mutableStateOf(cast.muted) }
@@ -156,13 +156,14 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
     LaunchedEffect(hint) { if (hint != null) { delay(2_200); hint = null } }
 
     fun tune(channel: LiveChannel, list: List<LiveChannel> = library.channels) {
+        nav.typed = ""
         // Immer der wirkliche Stand: Wer schnell tippt, ist der Anzeige manchmal einen Schritt voraus.
         val now = player.state.value
         if (channel.key != (now.item as? Playable.Live)?.channel?.key || now.status != Status.PLAYING && now.status != Status.LOADING) player.playLive(channel, list)
     }
     fun commit() {
-        val number = typed.toIntOrNull()
-        typed = ""
+        val number = nav.typed.toIntOrNull()
+        nav.typed = ""
         val channel = number?.let { library.channels.getOrNull(it - 1) }
         if (channel != null) tune(channel) else hint = "Sender $number gibt es nicht."
     }
@@ -172,7 +173,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
         delay(if ((typed.toIntOrNull() ?: 0) * 10 > library.channels.size) 700 else 1_800)
         commit()
     }
-    fun digit(d: Int) { hint = null; if (typed.length < 4 && !(typed.isEmpty() && d == 0)) typed += d }
+    fun digit(d: Int) { hint = null; if (nav.typed.length < 4 && !(nav.typed.isEmpty() && d == 0)) nav.typed += d }
 
     fun louder(by: Float) {
         if (device == null) { hint = "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft."; return }
@@ -181,12 +182,15 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
         volume = cast.volume
         volumeAt = System.nanoTime()
     }
+    // Beim Übergeben immer { ok() } statt ::ok schreiben: Verweise auf lokale Funktionen gelten als gleich, auch wenn sich der Stand darin geändert hat.
     fun ok() = when {
-        typed.isNotEmpty() -> commit()
+        nav.typed.isNotEmpty() -> commit()
         foreign -> Unit
         item == null || resting && item is Playable.Live -> standby?.let { tune(it) } ?: Unit
         else -> player.togglePlay()
     }
+    fun step(delta: Int) { nav.typed = ""; if (player.canStep(delta)) player.step(delta) else if (item !is Playable.Show) standby?.let { tune(it) } }
+    fun seek(ms: Long) { nav.typed = ""; player.seekBy(ms) }
     /** Der Sender davor; steht der Fernseher still, der zuletzt gesehene. */
     fun last() {
         val now = (player.state.value.item as? Playable.Live)?.channel?.key
@@ -202,7 +206,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
                 Arrangement.spacedBy(12.dp),
             ) {
                 Display(
-                    play, library, standby, typed, hint, if (volumeAt != 0L || muted && device != null) (if (muted) 0f else volume) else null, Modifier.weight(0.27f),
+                    play, library, standby, typed, hint, if (volumeAt != 0L) (if (muted) 0f else volume) else null, Modifier.weight(0.27f),
                     onQuality = if ((live?.channel?.variants?.size ?: 0) > 1) ({ sheet = Sheet.QUALITY }) else null,
                 )
                 Row(Modifier.weight(0.31f).fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
@@ -210,7 +214,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
                     Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                         val playing = play.status == Status.PLAYING && item != null
                         val label = when { typed.isNotEmpty() -> "OK"; item == null -> "Einschalten"; playing -> "Pause"; else -> "Abspielen" }
-                        Key(label, Modifier.weight(1f).aspectRatio(1f, true), CircleShape, primary = true, enabled = !foreign, onPress = ::ok) {
+                        Key(label, Modifier.weight(1f).aspectRatio(1f, true), CircleShape, primary = true, enabled = !foreign, onPress = { ok() }) {
                             if (typed.isNotEmpty()) Text("OK", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimary)
                             else if (play.status == Status.LOADING) CircularProgressIndicator(Modifier.size(34.dp), MaterialTheme.colorScheme.onPrimary, strokeWidth = 3.dp)
                             else AppIcon(if (playing) R.drawable.ic_pause else R.drawable.ic_play, null, Modifier.size(44.dp), MaterialTheme.colorScheme.onPrimary)
@@ -220,24 +224,25 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
                                 if (device == null) hint = "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft."
                                 else { muted = !cast.muted; cast.muted = muted; volumeAt = System.nanoTime() }
                             }) { AppIcon(R.drawable.ic_mute, null, tint = if (muted) LiveRed else LocalContentColor.current) }
-                            Key("Letzter Sender", Modifier.weight(1f).fillMaxHeight(), CircleShape, onPress = ::last) { AppIcon(R.drawable.ic_last, null) }
+                            Key("Letzter Sender", Modifier.weight(1f).fillMaxHeight(), CircleShape, onPress = { last() }) { AppIcon(R.drawable.ic_last, null) }
                         }
                     }
-                    when (item) {
-                        is Playable.Show -> Rocker("FOLGE", R.drawable.ic_up, "Nächste Folge", { player.step(1) }, R.drawable.ic_down, "Vorige Folge", { player.step(-1) }, player.canStep(1), player.canStep(-1))
-                        is Playable.Film, is Playable.CatchUp -> Rocker("SPULEN", R.drawable.ic_forward10, "10 Sekunden vor", { player.seekBy(10_000) }, R.drawable.ic_replay10, "10 Sekunden zurück", { player.seekBy(-10_000) }, play.canSeek, play.canSeek)
+                    val seekable = item is Playable.Film || item is Playable.CatchUp || item is Playable.External && !item.isLive && !item.private
+                    if (seekable) Rocker("SPULEN", R.drawable.ic_forward10, "10 Sekunden vor", { seek(10_000) }, R.drawable.ic_replay10, "10 Sekunden zurück", { seek(-10_000) }, play.canSeek, play.canSeek)
+                    else when (item) {
+                        is Playable.Show -> Rocker("FOLGE", R.drawable.ic_up, "Nächste Folge", { step(1) }, R.drawable.ic_down, "Vorige Folge", { step(-1) }, player.canStep(1), player.canStep(-1))
                         else -> Rocker(
-                            "SENDER", R.drawable.ic_up, "Nächster Sender", { if (player.canStep(1)) player.step(1) else standby?.let { tune(it) } },
-                            R.drawable.ic_down, "Voriger Sender", { if (player.canStep(-1)) player.step(-1) else standby?.let { tune(it) } },
+                            "SENDER", R.drawable.ic_up, "Nächster Sender", { step(1) },
+                            R.drawable.ic_down, "Voriger Sender", { step(-1) },
                         )
                     }
                 }
                 Pads(pad) { pad = it }
                 Box(Modifier.weight(0.38f).fillMaxWidth()) {
                     when (pad) {
-                        Pad.DIGITS -> Digits(::digit, sleepAt != null, live != null, { sheet = Sheet.SLEEP }) { live?.let { nav.open(Screen.Guide(it.channel.key)) } }
+                        Pad.DIGITS -> Digits({ digit(it) }, sleepAt != null, live != null, { sheet = Sheet.SLEEP }) { live?.let { nav.open(Screen.Guide(it.channel.key)) } }
                         Pad.FAVORITES -> Favorites(library, user.favorites, recent, live?.channel?.key, nav) { c, list -> tune(c, list) }
-                        Pad.RESUME -> Resuming(remember(library, user.progress, user.hiddenSeries) { resumeList(library, user) }, nav) { r -> r.movie?.let { player.playMovie(it) } ?: nav.open(r.screen) }
+                        Pad.RESUME -> Resuming(remember(library, user.progress, user.hiddenSeries) { resumeList(library, user) }, nav) { r -> nav.typed = ""; r.movie?.let { player.playMovie(it) } ?: nav.open(r.screen) }
                     }
                 }
             }
@@ -270,6 +275,7 @@ private fun Display(
             item == null -> Column(Modifier.fillMaxSize(), Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                 Text("Bereit", style = MaterialTheme.typography.headlineSmall)
                 Text(if (standby != null) "▶ schaltet ${standby.name} ein. Oder wähle unten, was laufen soll." else "Wähle unten, was laufen soll.", style = MaterialTheme.typography.bodyMedium, color = soft)
+                PoweredBy(Modifier.padding(top = 6.dp).height(42.dp))
             }
             else -> Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
                 Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,7 +314,7 @@ private fun Display(
                             Bar(current.progress(now), Modifier.weight(1f).clip(CircleShape), Color.White.copy(alpha = 0.25f))
                             Text(clock(current.end), style = MaterialTheme.typography.labelMedium)
                         }
-                        !item.isLive && item !is Playable.External -> SeekBar(play, LocalContext.current.graph.player) {}
+                        !item.isLive && (item as? Playable.External)?.private != true -> SeekBar(play, LocalContext.current.graph.player) {}
                     }
                 }
             }

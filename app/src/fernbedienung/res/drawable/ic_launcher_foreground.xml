@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Logo von Mascaro Intelligence. Keine freie Lizenz: gehört nicht zum GPL-Teil. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M48,26h12a7,7 0 0 1 7,7v42a7,7 0 0 1 -7,7h-12a7,7 0 0 1 -7,-7v-42a7,7 0 0 1 7,-7z" android:strokeColor="#F5B84B" android:strokeWidth="4" />
-    <path android:pathData="M54,38m-3,0a3,3 0 1,1 6,0a3,3 0 1,1 -6,0" android:fillColor="#FF6B5E" />
-    <path android:pathData="M54,52m-6,0a6,6 0 1,1 12,0a6,6 0 1,1 -12,0" android:fillColor="#F5B84B" />
-    <path android:pathData="M49,66h0.01M59,66h0.01M49,73h0.01M59,73h0.01" android:strokeColor="#F5B84B" android:strokeWidth="4.5" android:strokeLineCap="round" />
+    <group android:scaleX="0.07965" android:scaleY="0.07965" android:translateX="-27.5575" android:translateY="-15.2920">
+    <path android:fillColor="#F4F8FF" android:fillType="evenOdd" android:pathData="M684.8,608.5L789.7,680.5L789.7,553.3L1024.0,719.8L1258.3,553.3L1258.3,680.5L1363.2,608.5L1363.2,678.4L1024.0,920.1L684.8,678.4ZM849.1,667.8L849.1,724.0L1024.0,849.1L1198.9,724.0L1198.9,667.8L1024.0,790.8ZM684.8,764.3L743.1,805.6L743.1,936.0L789.7,965.7L789.7,1035.7L684.8,967.8ZM1363.2,764.3L1304.9,805.6L1304.9,936.0L1258.3,965.7L1258.3,1035.7L1363.2,967.8ZM789.7,784.4L847.0,825.8L847.0,856.5L789.7,815.2ZM1258.3,784.4L1201.0,825.8L1201.0,856.5L1258.3,815.2ZM938.1,964.6L996.4,1004.9L996.4,1098.2L1024.0,1116.2L1051.6,1098.2L1051.6,1004.9L1109.9,964.6L1109.9,1131.1L1024.0,1187.2L938.1,1131.1Z" />
+    <path android:fillColor="#00EFFF" android:pathData="M684.8,678.4L743.1,720.8L743.1,805.6L684.8,764.3ZM1363.2,678.4L1304.9,720.8L1304.9,805.6L1363.2,764.3ZM789.7,815.2L847.0,856.5L847.0,1073.8L789.7,1035.7ZM1258.3,815.2L1201.0,856.5L1201.0,1073.8L1258.3,1035.7ZM938.1,859.7L996.4,901.0L996.4,1004.9L938.1,964.6ZM1109.9,859.7L1051.6,901.0L1051.6,1004.9L1109.9,964.6Z" />
+    <path android:fillColor="#14B4CC" android:pathData="M684.8,678.4L743.1,720.8L743.1,749.4L684.8,708.1ZM1363.2,678.4L1304.9,720.8L1304.9,749.4L1363.2,708.1ZM938.1,859.7L996.4,901.0L996.4,929.7L938.1,888.3ZM1109.9,859.7L1051.6,901.0L1051.6,929.7L1109.9,888.3Z" />
+    </group>
 </vector>

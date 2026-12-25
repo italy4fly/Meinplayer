@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -98,6 +99,13 @@ fun AppIcon(@DrawableRes id: Int, description: String?, modifier: Modifier = Mod
 @Composable
 fun ActionIcon(@DrawableRes id: Int, description: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, enabled: Boolean = true, onClick: () -> Unit) =
     IconButton(onClick, modifier, enabled) { AppIcon(id, description, tint = if (enabled) tint else tint.copy(alpha = 0.3f)) }
+
+/** Das Zeichen von Mascaro Intelligence in seinen eigenen Farben. */
+@Composable
+fun BrandMark(modifier: Modifier = Modifier) = Image(painterResource(R.drawable.brand_mark), null, modifier)
+
+@Composable
+fun PoweredBy(modifier: Modifier = Modifier) = Image(painterResource(R.drawable.brand_powered), "Powered by Mascaro Intelligence", modifier.height(56.dp).aspectRatio(1940f / 680f))
 
 /** Der offizielle Google-Cast-Knopf: öffnet Geräteauswahl bzw. "Verbindung trennen". */
 @Composable

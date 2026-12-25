@@ -109,6 +109,7 @@ fun SettingsScreen(nav: NavViewModel) {
         Entry("Quellcode & Lizenz", "GPL-3.0 · github.com/italy4fly/Meinplayer") {
             runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/italy4fly/Meinplayer"))) }
         }
+        PoweredBy(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp))
     }
 
     if (confirmLogout) AlertDialog(

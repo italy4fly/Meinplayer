@@ -82,6 +82,7 @@ private fun SetupPage(icon: Int, title: String, text: String, content: @Composab
     Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     content()
+    PoweredBy()
 }
 
 @Composable
@@ -197,7 +198,7 @@ fun RemoteSettings() {
         if (home) "An – die Fernbedienung ist der Startbildschirm. Antippen, um wieder den normalen zu wählen." else "Aus – antippen, damit sie nach dem Entsperren von selbst erscheint",
     ) { if (home) HomeRole.openSettings(context) else request() }
     Entry("WLAN", "Muss dasselbe sein wie beim Fernseher") { HomeRole.open(context, Settings.ACTION_WIFI_SETTINGS) }
-    Entry("Bildschirmsperre", "Mit „Keine“ ist die Fernbedienung ohne Wischen und PIN sofort da") { HomeRole.open(context, android.app.admin.DevicePolicyManager.ACTION_SET_NEW_PASSWORD) }
+    Entry("Displaysperre", "Tippe dort auf „Displaysperre“ und wähle „Keine“: Dann ist die Fernbedienung ohne Wischen und PIN sofort da") { HomeRole.open(context, Settings.ACTION_SECURITY_SETTINGS) }
     Entry("Android-Einstellungen", null) { HomeRole.open(context, Settings.ACTION_SETTINGS) }
     if (choosing) TvSheet { choosing = false }
 }

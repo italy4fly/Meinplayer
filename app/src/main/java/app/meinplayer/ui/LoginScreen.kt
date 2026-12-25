@@ -99,7 +99,7 @@ fun LoginScreen() {
             Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            AppIcon(R.drawable.ic_live, null, Modifier.size(64.dp), MaterialTheme.colorScheme.primary)
+            BrandMark(Modifier.size(72.dp))
             Text(if (context.graph.remote) "Willkommen bei deiner Fernbedienung" else "Willkommen bei MeinPlayer", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(
                 "Kopiere die Nachricht deines Anbieters mit den Xtream-Zugangsdaten oder deinen Playlist-Link und tippe auf „Einfügen“.",
@@ -152,6 +152,7 @@ fun LoginScreen() {
                 "Die Zugangsdaten bleiben verschlüsselt auf diesem Gerät.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
+            PoweredBy()
         }
     }
 }

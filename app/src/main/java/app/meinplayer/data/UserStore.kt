@@ -17,13 +17,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import app.meinplayer.BuildConfig
 import java.util.UUID
+
+private val phone = if (BuildConfig.REMOTE) "die Fernbedienung" else "das Handy"
 
 @Serializable
 enum class CastMode(val label: String, val description: String) {
-    AUTO("Automatisch", "Direkt, und wenn das nicht klappt, über das Handy"),
-    DIRECT("Direkt", "Der Fernseher holt den Stream selbst; das Handy darf aus sein"),
-    PHONE("Über das Handy", "Hilft, wenn der Fernseher den Stream nicht direkt abspielt"),
+    AUTO("Automatisch", "Direkt, und wenn das nicht klappt, über $phone"),
+    DIRECT("Direkt", "Der Fernseher holt den Stream selbst; $phone darf aus sein"),
+    PHONE("Über $phone", "Hilft, wenn der Fernseher den Stream nicht direkt abspielt"),
 }
 
 @Serializable

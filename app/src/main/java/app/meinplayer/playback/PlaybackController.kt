@@ -114,6 +114,8 @@ class PlaybackController(
     private var checkJob: Job? = null
     /** Fernbedienung: Die Verbindung zum Fernseher wird für den gewählten Titel gerade aufgebaut. */
     private var connecting = false
+    /** Fernbedienung: Was vor einem Verbindungsabriss lief, mit allem, was die Meldung des Fernsehers nicht verrät. */
+    private var previous: Playable? = null
     private var viewing: Viewing? = null
     /** Vom Fernseher gemeldet, bevor die Inhalte geladen waren. */
     private var unresolved: RemoteMedia? = null
@@ -149,7 +151,9 @@ class PlaybackController(
 
     fun playLive(channel: LiveChannel, siblings: List<LiveChannel>, variant: LiveVariant? = null) {
         val chosen = variant ?: Sources.defaultVariant(channel, user.data.value.variants[channel.key])
-        val item = Playable.Live(channel, chosen, siblings.ifEmpty { listOf(channel) })
+        // Auf der Fernbedienung sollen die Sendertasten auch nach einem einzelnen Suchtreffer weiterschalten.
+        val list = if (remote && siblings.size < 2) repository.library.value?.channels.orEmpty() else siblings
+        val item = Playable.Live(channel, chosen, list.ifEmpty { listOf(channel) })
         if (refused(item)) return
         if (variant != null) user.update { it.copy(variants = it.variants + (channel.key to variant.streamId)) }
         user.addRecent(channel.key)
@@ -175,6 +179,7 @@ class PlaybackController(
         retryJob?.cancel()
         zapJob?.cancel()
         unresolved = null
+        previous = null
         blocked(item)?.let { return block(item, it) }
         if (needsGenre(item)) return check(item, startMs)
         val device = cast.device.value
@@ -224,7 +229,7 @@ class PlaybackController(
         if (same && !connecting) return
         if (cast.device.value != null) cast.disconnect()
         val now = _state.value
-        if (now.item != null && now.item !is Playable.External && (before.status == Status.PLAYING || before.status == Status.LOADING)) begin(now.item, if (now.item.isLive) 0 else now.positionMs)
+        if (now.item != null && now.item !is Playable.External && (before.status == Status.PLAYING || before.status == Status.LOADING || before.status == Status.ERROR && before.device == null)) begin(now.item, if (now.item.isLive) 0 else now.positionMs)
     }
 
     /** Aus-Taste: Wiedergabe beenden und den Fernseher wieder freigeben. */
@@ -398,6 +403,8 @@ class PlaybackController(
         val s = _state.value
         if (!s.canSeek) return
         val target = positionMs.coerceIn(0, s.durationMs)
+        // Der Film ist am Fernseher schon zu Ende: Zurückspulen heißt, ihn an dieser Stelle neu zu starten.
+        if (remote && s.status == Status.ENDED && s.item != null) return begin(s.item, target)
         _state.update { it.copy(positionMs = target) }
         if (s.casting) cast.seekTo(target) else _local.value?.seekTo(target)
     }
@@ -413,6 +420,7 @@ class PlaybackController(
         checkJob?.cancel()
         val casting = _state.value.casting || connecting
         connecting = false
+        previous = null
         _state.value = PlayState()
         expanded.value = false
         _sleepAt.value = null
@@ -695,7 +703,7 @@ class PlaybackController(
 
     override fun onConnected(running: RemoteMedia?) {
         // Von selbst wieder verbunden: übernehmen, was am Fernseher läuft, statt es neu zu starten.
-        if (remote && !connecting) { saveProgress(); _state.value = PlayState() }
+        if (remote && !connecting) { saveProgress(); previous = _state.value.item; _state.value = PlayState() }
         val s = _state.value
         when {
             // Eine Sperrmeldung darf nicht beenden, was am Fernseher schon läuft.
@@ -728,6 +736,7 @@ class PlaybackController(
         val profile = user.active
         val hidden = Playable.External("Auf dem Fernseher läuft etwas", null, media.isLive, private = true)
         if (media.owner != null && media.owner != profile.id) return hidden
+        previous?.takeIf { it.key == media.key && blocked(it) == null }?.let { return it }
         return when {
             library == null || library.profileId != profile.id -> null
             key.startsWith("live:") -> library.channelByKey[id]?.let { Playable.Live(it, Sources.defaultVariant(it, null), library.channels) }
@@ -747,6 +756,11 @@ class PlaybackController(
             _state.value = PlayState()
             expanded.value = false
             _sleepAt.value = null
+            return
+        }
+        // Zu Ende bleibt zu Ende: Play beginnt dann von vorn und nicht in der letzten Sekunde.
+        if (s.status == Status.ENDED) {
+            _state.value = s.copy(device = null, notice = null, error = null)
             return
         }
         // Nicht ungefragt laut auf dem Handy loslegen – ein Tipp auf Play macht dort weiter.

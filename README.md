@@ -1,5 +1,7 @@
 # MeinPlayer
 
+*Powered by Mascaro Intelligence*
+
 IPTV-App für Android: Live-TV, Filme und Serien vom eigenen Xtream-Codes-Zugang – nur deutsche Inhalte, mit Übertragung auf Chromecast und Google TV.
 
 ## Installieren
@@ -17,7 +19,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert. Sie gehören 
 1. Installieren und einmal mit den Zugangsdaten anmelden.
 2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
 3. **Als Startbildschirm festlegen** – danach erscheint die Fernbedienung von selbst, sobald das Gerät entsperrt oder eingeschaltet wird.
-4. Tipp: Bildschirmsperre auf „Keine“ stellen (Einstellungen der App → Bildschirmsperre).
+4. Tipp: Displaysperre auf „Keine“ stellen (Einstellungen der App → Displaysperre).
 
 Alles, was man auswählt, startet sofort auf dem Fernseher; auf dem Gerät selbst läuft nie etwas. Es gibt Tasten für Lautstärke, Stumm, Sender auf/ab, letzten Sender und Sendernummern, dazu Favoriten, Weiterschauen, Spulen und den Schlummer-Timer. Verbunden wird erst beim Auswählen, nicht schon beim Entsperren – sonst würde der Fernseher jedes Mal angehen.
 
@@ -62,6 +64,6 @@ GitHub Actions baut bei jedem Push. Ist das Secret `SIGNING_KEYSTORE` (Base64 ei
 
 ## Lizenz
 
-GPL-3.0, weil die App den [FFmpeg-Decoder von Jellyfin](https://github.com/jellyfin/jellyfin-androidx-media) enthält. Symbole: Material Icons, Apache 2.0.
+GPL-3.0, weil die App den [FFmpeg-Decoder von Jellyfin](https://github.com/jellyfin/jellyfin-androidx-media) enthält. Symbole: Material Icons, Apache 2.0. Name und Logo von Mascaro Intelligence (`brand_*.xml`, `ic_launcher_foreground.xml`) sind davon ausgenommen.
 
 `lernspiel/` ist ein eigenständiges Lernspiel und hat mit der App nichts zu tun.

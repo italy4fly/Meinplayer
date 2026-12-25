@@ -61,6 +61,7 @@ class NavViewModel : ViewModel() {
 
     /** Nochmal auf den offenen Reiter tippen führt wie gewohnt an den Anfang. */
     fun select(target: Tab) {
+        typed = ""
         origin = null
         if (tab == target && stack.isEmpty()) jump(target)
         stack.clear()
@@ -103,7 +104,15 @@ class NavViewModel : ViewModel() {
         if (screen is Screen.Access && screen.fromChild) { reset(); graph.switchProfile(screen.id) } else back()
     }
 
+    /** Halb getippte Sendernummer. Jede andere Taste verwirft sie. */
+    var typed by mutableStateOf("")
+
+    /** Zählt, wie oft es zurück zu den Tasten ging; offene Fenster schließen sich dabei. */
+    var homes by mutableIntStateOf(0)
+        private set
+
     fun home(graph: Graph) {
+        homes++
         if (stack.lastOrNull() is Screen.Access) leave(graph)
         select(Tab.HOME)
     }

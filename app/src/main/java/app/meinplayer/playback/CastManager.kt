@@ -155,7 +155,15 @@ class CastManager(
 
     private fun list() { _found.value = devices().map { it.second }.distinctBy { it.id }.sortedWith(compareBy({ it.audioOnly }, { it.name.lowercase() })) }
 
+    private var searching = false
+
     override fun discover(on: Boolean) {
+        searching = on
+        // Geht der Bildschirm mitten im Verbinden aus, wird trotzdem zu Ende gesucht.
+        if (on || selecting?.isActive != true) scan(on)
+    }
+
+    private fun scan(on: Boolean) {
         router.removeCallback(routes)
         // Erneutes Anmelden stößt auch die gründliche Suche wieder an; Android beendet sie sonst nach einer halben Minute.
         if (on) router.addCallback(selector, routes, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY or MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN)
@@ -178,10 +186,12 @@ class CastManager(
         if (selecting?.isActive == true && target?.id == tv.id) return
         cancelSelect()
         target = tv
+        // Jetzt, solange die App sichtbar ist: Wer nach dem Tippen gleich den Bildschirm ausschaltet, soll trotzdem ein Bild bekommen.
+        RelayService.start(context, tv.name)
         selecting = scope.launch {
             if (withTimeoutOrNull(8_000) { _available.first { it } } == null) return@launch failed("Google Cast ist auf diesem Gerät nicht verfügbar. Aktualisiere die Google-Play-Dienste und starte es neu.")
             if (LanAddress.find(context) == null) return@launch failed("Dieses Gerät ist nicht im WLAN. Verbinde es mit demselben WLAN wie ${tv.name}.")
-            discover(true)
+            scan(true)
             repeat(2) { attempt ->
                 val route = route(tv, if (attempt == 0) 15_000 else 5_000) ?: return@launch failed("${tv.name} wurde nicht gefunden. Ist das Gerät eingesteckt und im selben WLAN?")
                 val wait = CompletableDeferred<Boolean>().also { answer = it }
@@ -196,17 +206,23 @@ class CastManager(
         }
     }
 
-    private fun failed(reason: String) {
+    private fun selected() {
         selecting = null
         target = null
+        if (!searching) scan(false)
+    }
+
+    private fun failed(reason: String) {
+        selected()
+        releaseRelay()
         listener?.onConnectFailed(reason)
     }
 
     private fun cancelSelect() {
         if (selecting?.isActive != true) return
         selecting?.cancel()
-        selecting = null
-        target = null
+        selected()
+        releaseRelay()
         if (session == null && !router.selectedRoute.isDefault) router.unselect(MediaRouter.UNSELECT_REASON_STOPPED)
     }
 
@@ -226,8 +242,8 @@ class CastManager(
 
     private fun connected(s: CastSession) {
         answer?.complete(true)
-        selecting = null
-        target = null
+        val chosen = selecting != null
+        if (chosen) selected()
         val again = session === s
         session?.remoteMediaClient?.unregisterCallback(callback)
         session = s
@@ -238,6 +254,7 @@ class CastManager(
         adopted = running != null
         mayAdopt = running == null
         listener?.onConnected(running)
+        if (chosen && loading?.isActive != true) releaseRelay()
         update()
     }
 
@@ -329,7 +346,7 @@ class CastManager(
 
     private fun failureText(item: Playable, sources: List<CastSource>) = when {
         sources.isEmpty() -> "Für diesen Inhalt gibt es keinen Weg zum Fernseher."
-        LanAddress.find(context) == null -> "Handy und Fernseher müssen im selben WLAN sein."
+        LanAddress.find(context) == null -> (if (BuildConfig.REMOTE) "Fernbedienung" else "Handy") + " und Fernseher müssen im selben WLAN sein."
         item.isLive -> "Der Sender lässt sich auf diesem Gerät gerade nicht abspielen. Er ist vielleicht offline oder nutzt ein Format, das es nicht kennt."
         else -> "Dieses Gerät kann das Format der Datei nicht abspielen." + if (BuildConfig.REMOTE) "" else " Auf dem Handy läuft sie trotzdem."
     }

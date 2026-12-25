@@ -196,6 +196,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         if (library.series.isNotEmpty()) row("Neue Serien & Folgen", library.series.take(20), { it.id }, "Alle", { nav.seriesCategory = null; nav.browse(Tab.SERIES) }) {
             SeriesCard(it, Modifier.width(posterWidth)) { nav.open(Screen.SeriesDetail(it.id)) }
         }
+        item(key = "marke") { Box(Modifier.fillMaxWidth().padding(top = 32.dp), Alignment.Center) { PoweredBy() } }
     }
     options?.let { (title, action) -> ActionSheet(title, listOf(action)) { options = null } }
 }

@@ -12,6 +12,10 @@ class DemoServer {
     val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
     var maxConnections = 1
     @Volatile var epgDown = false
+    /** Der Anbieter antwortet, weiß aber zu keinem Sender etwas. */
+    @Volatile var epgEmpty = false
+    /** Die unabhängige Programmquelle: eine XMLTV-Datei. */
+    val guide get() = http.url("/programm.xml").toString()
 
     private val now = System.currentTimeMillis() / 1000
     private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
@@ -24,9 +28,11 @@ class DemoServer {
         http.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request.url.encodedPath + "?" + (request.url.queryParameter("action") ?: "")
+                if (request.url.encodedPath == "/programm.xml") return MockResponse(body = xmltv())
                 if (!request.url.encodedPath.endsWith("player_api.php")) return MockResponse(code = 404)
                 if (request.url.queryParameter("password") != "geheim") return MockResponse(body = """{"user_info":{"auth":0}}""")
                 if (epgDown && request.url.queryParameter("action") == "get_short_epg") return MockResponse(code = 500)
+                if (epgEmpty && request.url.queryParameter("action") in setOf("get_short_epg", "get_simple_data_table")) return MockResponse(body = """{"epg_listings":[]}""")
                 return MockResponse(body = answer(request))
             }
         }
@@ -38,6 +44,18 @@ class DemoServer {
     fun titleAt(secs: Long) = titles[(Math.floorDiv(secs - now + 1500, 3600L) + 3).mod(titles.size)]
 
     val address get() = http.url("/").toString()
+
+    private fun xmltv(): String {
+        val time = java.text.SimpleDateFormat("yyyyMMddHHmmss Z", java.util.Locale.ROOT)
+        val shows = listOf("Der Bergdoktor", "Quiz am Abend", "Spätnachrichten")
+        return channels.filter { it != "VOX" }.joinToString("", "<?xml version=\"1.0\"?><!DOCTYPE tv SYSTEM \"xmltv.dtd\"><tv>", "</tv>") { """<channel id="$it"><display-name>$it HD</display-name></channel>""" }
+            .replace("</tv>", channels.joinToString("") { c ->
+                (-2..40).joinToString("") { i ->
+                    val start = now - 1500 + i * 3600L
+                    """<programme start="${time.format(start * 1000)}" stop="${time.format((start + 3600) * 1000)}" channel="$c"><title>${shows[Math.floorMod(i, 3)]}</title><desc>Martin Gruber muss auf dem Berg eine schwere Entscheidung treffen.</desc></programme>"""
+                }
+            } + "</tv>")
+    }
 
     private fun answer(r: RecordedRequest): String = when (r.url.queryParameter("action")) {
         null -> """{"user_info":{"auth":1,"status":"Active","exp_date":"${now + 90 * 86400}","max_connections":"$maxConnections","active_cons":"0","allowed_output_formats":["m3u8","ts"]},"server_info":{"timezone":"Europe/Berlin"}}"""

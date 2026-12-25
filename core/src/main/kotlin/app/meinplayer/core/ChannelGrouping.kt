@@ -9,7 +9,7 @@ data class RawLive(
     val categoryIds: List<String>,
     val archiveDays: Int,
     val adult: Boolean,
-    val hasEpg: Boolean = false,
+    val epgId: String? = null,
 )
 
 object ChannelGrouping {
@@ -48,7 +48,7 @@ object ChannelGrouping {
         number = members.minOf { it.raw.number },
         categoryIds = members.flatMap { it.raw.categoryIds }.distinct(),
         variants = members.distinctBy { it.raw.streamId }
-            .map { LiveVariant(it.raw.streamId, it.raw.name, it.parsed.quality, it.parsed.hevc, it.raw.archiveDays, it.raw.hasEpg) }
+            .map { LiveVariant(it.raw.streamId, it.raw.name, it.parsed.quality, it.parsed.hevc, it.raw.archiveDays, it.raw.epgId != null, it.raw.epgId) }
             .sortedWith(compareByDescending<LiveVariant> { it.quality.rank }.thenBy { it.hevc }),
         adult = members.any { it.raw.adult },
     )

@@ -294,7 +294,7 @@ fun TvGuide(channel: LiveChannel, library: Library) {
         when {
             loaded is Loaded.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             loaded is Loaded.Failed -> TvMessage(R.drawable.ic_error, "Programm nicht verfügbar", loaded.message, "Nochmal versuchen", "live2") { retry++ }
-            programs.isEmpty() -> TvMessage(R.drawable.ic_schedule, "Kein Programm vorhanden", "Der Anbieter liefert für diesen Sender keine Sendezeiten.")
+            programs.isEmpty() -> TvMessage(R.drawable.ic_schedule, "Kein Programm vorhanden", "Für diesen Sender gibt es keine Sendezeiten.")
             else -> {
                 val rows = remember(programs) { programs.groupBy { day(it.start) }.flatMap { (d, l) -> listOf<Any>(d) + l } }
                 val state = rememberLazyListState((rows.indexOf(current as Any?) - 3).coerceAtLeast(0))

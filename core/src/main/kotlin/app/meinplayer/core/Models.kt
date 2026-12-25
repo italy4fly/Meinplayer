@@ -50,6 +50,8 @@ data class LiveVariant(
     val hevc: Boolean = false,
     val archiveDays: Int = 0,
     val hasEpg: Boolean = false,
+    /** Kennung des Senders beim Anbieter, z. B. "DasErste.de". */
+    val epgId: String? = null,
 ) {
     val label: String get() = quality.label + if (hevc) " · HEVC" else ""
 }

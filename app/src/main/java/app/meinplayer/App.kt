@@ -2,6 +2,7 @@ package app.meinplayer
 
 import android.app.Application
 import android.content.Context
+import app.meinplayer.core.ProgramGuide
 import app.meinplayer.core.StreamRelay
 import app.meinplayer.data.PinLock
 import app.meinplayer.data.Repository
@@ -59,7 +60,7 @@ class Graph(context: Context) {
     val remote = asRemote
 
     val user = UserStore(context.filesDir, scope)
-    val repository = Repository(context.filesDir, http, Vault(context), user, scope)
+    val repository = Repository(context.filesDir, http, Vault(context), user, scope, ProgramGuide(http, context.filesDir, guideSources))
     val relay = StreamRelay(streamHttp, context.cacheDir)
     val cast: CastTarget = castFactory(context, relay, scope)
     val player = PlaybackController(context, streamHttp, repository, user, cast, scope, remote)
@@ -81,6 +82,7 @@ class Graph(context: Context) {
         /** Nur Tests tauschen das aus. */
         internal var castFactory: (Context, StreamRelay, CoroutineScope) -> CastTarget = if (BuildConfig.TV) { _, _, _ -> NoCast } else ::CastManager
         internal var linksFactory: (Context, OkHttpClient) -> TvLinks = ::HomeTvLinks
+        internal var guideSources = ProgramGuide.SOURCES
         internal var asRemote = BuildConfig.REMOTE
         private const val USER_AGENT = "MeinPlayer/${BuildConfig.VERSION_NAME} (Android)"
     }

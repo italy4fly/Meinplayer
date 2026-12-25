@@ -303,7 +303,7 @@ fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>) {
                     val i = programs.indexOfFirst { it.end > now }
                     if (i > 0) state.scrollToItem(i + programs.take(i + 1).map { day(it.start) }.distinct().size - 1)
                 }
-                if (programs.isEmpty()) Message(R.drawable.ic_schedule, "Kein Programm vorhanden", "Der Anbieter liefert für diesen Sender keine Sendezeiten.")
+                if (programs.isEmpty()) Message(R.drawable.ic_schedule, "Kein Programm vorhanden", "Für diesen Sender gibt es keine Sendezeiten.")
                 else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 24.dp)) {
                     programs.groupBy { day(it.start) }.forEach { (label, list) ->
                         item(key = label) { Text(label, Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }

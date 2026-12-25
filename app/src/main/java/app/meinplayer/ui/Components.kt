@@ -89,7 +89,9 @@ import app.meinplayer.core.Program
 import app.meinplayer.graph
 import coil3.compose.AsyncImage
 import com.google.android.gms.cast.framework.CastButtonFactory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -279,6 +281,20 @@ fun PosterCard(
     }
 }
 
+/** Für die Einstellungen: Für wie viele Sender gibt es ein Programm, und wie frisch ist es? */
+@Composable
+fun rememberGuideInfo(library: app.meinplayer.data.Library?): String? {
+    val guide = LocalContext.current.graph.repository.programGuide
+    val state by guide.state.collectAsStateWithLifecycle()
+    // Nur zählen, wenn sich etwas geändert hat; das sind je nach Anbieter Hunderte Sender.
+    val known by produceState<Int?>(null, library, state.version) { value = withContext(Dispatchers.Default) { library?.channels?.count(guide::knows) } }
+    return when {
+        state.loading -> "Wird geladen …"
+        state.loadedAt == 0L -> if (state.failed) "Gerade nicht erreichbar, die App versucht es später wieder." else null
+        else -> "Für ${known ?: "…"} von ${library?.channels?.size ?: 0} Sendern · Stand: ${day(state.loadedAt)}, ${clock(state.loadedAt)} Uhr"
+    }
+}
+
 /** Laufende und nächste Sendung; lädt erst, wenn der Eintrag kurz sichtbar bleibt. */
 @Composable
 fun rememberPrograms(channel: LiveChannel): List<Program> = rememberKnownPrograms(channel).orEmpty()
@@ -290,8 +306,9 @@ fun rememberKnownPrograms(channel: LiveChannel): List<Program>? {
     val now = rememberNow()
     // key: Beim Umschalten darf nicht kurz das Programm des vorigen Senders stehen bleiben.
     return key(channel.key) {
-        val programs by produceState(repository.knownPrograms(channel), now / 60) {
-            if (value.isNullOrEmpty()) delay(250)
+        val guide by repository.programGuide.state.collectAsStateWithLifecycle()
+        val programs by produceState(repository.knownPrograms(channel), now / 60, guide.version) {
+            if (value.isNullOrEmpty() && !repository.hasGuide(channel)) delay(250)
             value = repository.nowNext(channel)
         }
         programs
@@ -304,8 +321,9 @@ fun rememberEvening(channel: LiveChannel, at: Long): List<Program>? {
     val repository = LocalContext.current.graph.repository
     val now = rememberNow()
     return key(channel.key, at) {
-        val programs by produceState(repository.knownEvening(channel, at), now / 60) {
-            if (value.isNullOrEmpty()) delay(250)
+        val guide by repository.programGuide.state.collectAsStateWithLifecycle()
+        val programs by produceState(repository.knownEvening(channel, at), now / 60, guide.version) {
+            if (value.isNullOrEmpty() && !repository.hasGuide(channel)) delay(250)
             value = repository.evening(channel, at)
         }
         programs

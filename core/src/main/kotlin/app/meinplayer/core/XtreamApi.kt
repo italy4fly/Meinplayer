@@ -90,7 +90,7 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
             RawLive(
                 streamId = id, name = name, logo = o.image("stream_icon"), number = o.int("num") ?: Int.MAX_VALUE, categoryIds = cats,
                 archiveDays = if (o.int("tv_archive") == 1) (o.int("tv_archive_duration") ?: 1).coerceAtLeast(1) else 0,
-                adult = o.int("is_adult") == 1 || GermanFilter.isAdult(name), hasEpg = o.str("epg_channel_id") != null,
+                adult = o.int("is_adult") == 1 || GermanFilter.isAdult(name), epgId = o.str("epg_channel_id"),
             )
         }
 

@@ -47,6 +47,7 @@ import app.meinplayer.ui.Screen
 import app.meinplayer.ui.clock
 import app.meinplayer.ui.date
 import app.meinplayer.ui.day
+import app.meinplayer.ui.rememberGuideInfo
 
 @Composable
 private fun Part(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -66,6 +67,7 @@ fun TvSettings(nav: NavViewModel) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = EdgeY)) {
                 Part("Inhalte")
                 TvEntry("neu", "Inhalte aktualisieren", load.step ?: load.error ?: library?.loadedAt?.takeIf { it > 0 }?.let { "Stand: ${day(it / 1000)}, ${clock(it / 1000)} Uhr" }) { graph.repository.refresh() }
+                rememberGuideInfo(library)?.let { TvEntry("programm", "Fernsehprogramm", it) { graph.repository.reloadGuide() } }
                 TvEntry("kategorien", "Kategorien", "Automatisch nur Deutsches. Hier blendest du einzelne ein oder aus.", trailing = { AppIcon(R.drawable.ic_chevron, null) }) { nav.open(Screen.Categories(ContentType.LIVE)) }
                 TvToggle("erwachsene", "Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", user.settings.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
                 Part("Wiedergabe")

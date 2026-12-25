@@ -10,18 +10,21 @@ import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.MovieDetails
 import app.meinplayer.core.PrimeTime
 import app.meinplayer.core.Program
+import app.meinplayer.core.ProgramGuide
 import app.meinplayer.core.SeriesDetails
 import app.meinplayer.core.XtreamApi
 import app.meinplayer.core.XtreamException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -29,6 +32,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
@@ -55,6 +59,8 @@ class Repository(
     private val vault: Vault,
     private val user: UserStore,
     private val scope: CoroutineScope,
+    /** Fernsehprogramm, unabhängig vom Anbieter. */
+    val programGuide: ProgramGuide,
 ) {
     private val file = File(dir, "catalog.json")
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -88,6 +94,7 @@ class Repository(
 
     init {
         scope.launch {
+            launch { programGuide.open() }
             val credentials = withContext(Dispatchers.IO) { vault.load() }
             if (credentials == null) {
                 _session.value = SessionState.LoggedOut
@@ -111,6 +118,7 @@ class Repository(
 
     fun logout() {
         refreshJob?.cancel()
+        guideJob?.cancel()
         vault.clear()
         file.delete()
         epg.clear()
@@ -125,6 +133,7 @@ class Repository(
 
     /** Beim Öffnen der App: Katalog höchstens alle zwölf Stunden neu laden, einen lückenhaften früher. */
     fun refreshIfStale() {
+        refreshGuide()
         if (refreshJob?.isActive == true) return
         val age = System.currentTimeMillis() - (_catalog.value?.loadedAt ?: 0)
         val maxAge = if (_catalog.value?.complete == false) RETRY_AGE_MS else MAX_AGE_MS
@@ -143,9 +152,28 @@ class Repository(
                 }
                 _catalog.value = result.catalog
                 _load.value = LoadState(warnings = result.warnings)
+                refreshGuide()
                 withContext(Dispatchers.IO) { writeCatalog(result.catalog) }
             } catch (e: XtreamException) {
                 _load.value = LoadState(error = e.message)
+            }
+        }
+    }
+
+    private var guideJob: Job? = null
+
+    fun reloadGuide() = refreshGuide(force = true)
+
+    private fun refreshGuide(force: Boolean = false) {
+        val channels = _catalog.value?.channels ?: return
+        if (api == null || programGuide.state.value.loading) return
+        guideJob?.cancel()
+        guideJob = scope.launch {
+            programGuide.refresh(channels, force)
+            // Bleibt die App lange offen, etwa am Fernseher, kommt das neue Programm von selbst. Was zu tun ist, entscheidet dort die Uhr.
+            while (true) {
+                delay(if (programGuide.state.value.failed) (ProgramGuide.RETRY + 5) * 1000 else 60 * 60_000)
+                _catalog.value?.channels?.let { programGuide.refresh(it) }
             }
         }
     }
@@ -170,6 +198,18 @@ class Repository(
     private val epg = ConcurrentHashMap<Int, Epg>()
     private val epgSlots = Semaphore(4)
 
+    /** Steht ohne Anfrage beim Anbieter bereit? */
+    fun hasGuide(channel: LiveChannel) = programGuide.knows(channel)
+
+    /** Aus der eigenen Programmquelle. Beim allerersten Mal wird kurz gewartet, statt den Anbieter mit Anfragen zu überhäufen. */
+    private suspend fun ownPrograms(channel: LiveChannel): List<Program> {
+        programGuide.state.first { it.opened }
+        if (!hasGuide(channel) && programGuide.state.value.let { it.loading && it.loadedAt == 0L }) {
+            withTimeoutOrNull(20_000) { programGuide.state.first { hasGuide(channel) || !it.loading } }
+        }
+        return if (hasGuide(channel)) programGuide.programs(channel) else emptyList()
+    }
+
     /** Der Anbieter war beim letzten Versuch nicht erreichbar – das heißt nicht, dass es kein Programm gibt. */
     fun programsFailed(channel: LiveChannel) = epg[channel.epgVariant.streamId]?.failed == true
 
@@ -183,6 +223,10 @@ class Repository(
         val id = channel.epgVariant.streamId
         fun fresh() = knownPrograms(channel)
         fresh()?.let { return it }
+        ownPrograms(channel).filter { it.end > now() }.take(4).takeIf { p -> p.any { it.start <= now() } }?.let {
+            epg[id] = Epg(it, it.first().end)
+            return it
+        }
         return epgSlots.withPermit {
             fresh() ?: try {
                 val programs = api.shortEpg(id).filter { it.end > now() }
@@ -199,6 +243,11 @@ class Repository(
 
     private val evenings = ConcurrentHashMap<Pair<Int, Long>, Epg>()
 
+    init {
+        // Neues Programm da: Was bisher als „nichts bekannt“ gemerkt war, stimmt vielleicht nicht mehr.
+        scope.launch { programGuide.state.map { it.version }.distinctUntilChanged().collect { epg.clear(); evenings.clear() } }
+    }
+
     fun eveningFailed(channel: LiveChannel, at: Long) = evenings[channel.epgVariant.streamId to at]?.failed == true
 
     /** Schon geladen und noch gültig? Sonst null. */
@@ -211,6 +260,10 @@ class Repository(
         val api = api ?: return emptyList()
         knownEvening(channel, at)?.let { return it }
         val id = channel.epgVariant.streamId
+        PrimeTime.pick(ownPrograms(channel), at).takeIf { it.isNotEmpty() }?.let {
+            evenings[id to at] = Epg(it, now() + 60 * 60)
+            return it
+        }
         return epgSlots.withPermit {
             knownEvening(channel, at) ?: try {
                 // So viele Sendungen, dass es üblicherweise bis zum Abend reicht. Nur wenn nicht, wird das ganze, viel größere Programm geladen.
@@ -234,8 +287,19 @@ class Repository(
     }
 
     @Throws(XtreamException::class)
-    suspend fun guide(channel: LiveChannel): List<Program> =
-        api?.fullEpg((channel.archive ?: channel.epgVariant).streamId).orEmpty()
+    suspend fun guide(channel: LiveChannel): List<Program> {
+        val own = ownPrograms(channel)
+        // Für den Rückblick braucht es die Zeiten des Anbieters; sonst genügt das eigene Programm und ist sofort da.
+        if (own.isNotEmpty() && channel.archive == null) return own
+        val theirs = try {
+            api?.fullEpg((channel.archive ?: channel.epgVariant).streamId).orEmpty()
+        } catch (e: XtreamException) {
+            if (own.isEmpty()) throw e else emptyList()
+        }
+        // Reicht das Programm des Anbieters nicht so weit, geht es mit dem eigenen weiter.
+        val last = theirs.maxOfOrNull { it.end } ?: 0
+        return theirs + own.filter { (it.start + it.end) / 2 >= last && it.start > (theirs.lastOrNull()?.start ?: 0) }
+    }
 
     private fun now() = System.currentTimeMillis() / 1000
 

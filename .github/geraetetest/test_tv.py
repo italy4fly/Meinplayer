@@ -45,7 +45,7 @@ assert "Fertig" in urllib.request.urlopen("http://127.0.0.1:8899/", form, timeou
 
 until("Startseite", lambda: find("Jetzt im Fernsehen"), 60)
 focus_on("Das Erste")
-until("Programm auf der Startseite", lambda: find("Tatort", False))
+until("Echtes Programm auf der Startseite, ohne den Anbieter", lambda: any(re.search(r"\d\d:\d\d – \d\d:\d\d", n.get("text")) for n in screen()), 90)
 shot("02-start")
 
 # Live-TV und Umschalten

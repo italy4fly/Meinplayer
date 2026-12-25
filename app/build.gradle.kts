@@ -15,7 +15,7 @@ android {
         applicationId = "app.meinplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 3
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 4
         versionName = "2.1"
     }
 
@@ -28,7 +28,7 @@ android {
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
-            versionName = "1.0"
+            versionName = "1.1"
             buildConfigField("boolean", "REMOTE", "true")
         }
     }

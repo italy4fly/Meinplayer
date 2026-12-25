@@ -18,12 +18,13 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert. Sie gehören 
 
 1. Installieren und einmal mit den Zugangsdaten anmelden.
 2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
-3. **Als Startbildschirm festlegen** – danach erscheint die Fernbedienung von selbst, sobald das Gerät entsperrt oder eingeschaltet wird.
-4. Tipp: Displaysperre auf „Keine“ stellen (Einstellungen der App → Displaysperre).
+3. **Lautstärke und Ausschalten** – Google Cast kann beides an vielen Fernsehern nicht. Darum spricht die App direkt mit dem Samsung-Fernseher (ab 2016, einmal am Fernseher „Zulassen“ wählen) oder mit Google TV (einmal einen Code eintippen).
+4. **Als Startbildschirm festlegen** – danach erscheint die Fernbedienung von selbst, sobald das Gerät entsperrt oder eingeschaltet wird.
+5. Tipp: Displaysperre auf „Keine“ stellen (Einstellungen der App → Displaysperre).
 
 Alles, was man auswählt, startet sofort auf dem Fernseher; auf dem Gerät selbst läuft nie etwas. Es gibt Tasten für Lautstärke, Stumm, Sender auf/ab, letzten Sender und Sendernummern, dazu Favoriten, Weiterschauen, Spulen und den Schlummer-Timer. Verbunden wird erst beim Auswählen, nicht schon beim Entsperren – sonst würde der Fernseher jedes Mal angehen.
 
-Grenzen von Google Cast: Einschalten klappt bei den meisten Fernsehern über HDMI-CEC, ganz ausschalten kann eine App sie nicht. Lautstärke und Stumm wirken, solange die Verbindung besteht. HDMI-Eingänge und andere Apps lassen sich nicht steuern.
+Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernseher lässt sich nicht ausschalten, Lautstärke und Stumm wirken nur, solange etwas übertragen wird, und an vielen Fernsehern gar nicht. HDMI-Eingänge und andere Apps lassen sich nicht steuern.
 
 **Zurück zum normalen Handy:** Profilbild → Einstellungen → Automatisch starten.
 

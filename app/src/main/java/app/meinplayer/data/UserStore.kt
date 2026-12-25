@@ -84,7 +84,13 @@ data class PinHash(val salt: String, val hash: String)
 
 /** Ein Google-Gerät im WLAN. @param audioOnly Lautsprecher ohne Bild */
 @Serializable
-data class Tv(val id: String, val name: String, val model: String? = null, val audioOnly: Boolean = false)
+data class Tv(val id: String, val name: String, val model: String? = null, val audioOnly: Boolean = false, val host: String? = null)
+
+/** Direkter Draht für Lautstärke und Ein/Aus: zum Samsung-Fernseher selbst oder zu Google TV. */
+@Serializable
+data class TvControl(val kind: Kind, val id: String, val name: String, val host: String, val mac: String? = null, val token: String? = null) {
+    enum class Kind { SAMSUNG, GOOGLE_TV }
+}
 
 /** Alle Profile dieses Handys. Kategorien und Übertragungsweg gelten für alle, der Rest gehört zum Profil. */
 @Serializable
@@ -102,6 +108,9 @@ data class Family(
     val tv: Tv? = null,
     /** Fernbedienung: Die Frage nach dem automatischen Start wurde beantwortet. */
     val startAsked: Boolean = false,
+    /** Zu jedem Cast-Gerät, womit sich dort Ton und Strom schalten lassen. */
+    val controls: Map<String, TvControl> = emptyMap(),
+    val controlAsked: Boolean = false,
 ) {
     val active: Profile get() = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
     val children: List<Profile> get() = profiles.filter { it.child }
@@ -224,6 +233,8 @@ class UserStore(dir: File, scope: CoroutineScope) {
     fun setPin(pin: PinHash) = commit { it.copy(pin = pin, pinFails = 0) }
     fun setPinFails(count: Int) = commit { it.copy(pinFails = count) }
     fun setTv(tv: Tv) = commit { it.copy(tv = tv) }
+    fun setControl(tvId: String, control: TvControl?) = commit { it.copy(controls = if (control == null) it.controls - tvId else it.controls + (tvId to control)) }
+    fun controlAsked() = commit { it.copy(controlAsked = true) }
     fun startAsked() = commit { it.copy(startAsked = true) }
     fun introSeen() = commit { it.copy(introSeen = true) }
 

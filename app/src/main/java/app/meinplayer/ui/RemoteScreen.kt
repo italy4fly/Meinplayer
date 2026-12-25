@@ -71,6 +71,7 @@ import app.meinplayer.R
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.data.Library
 import app.meinplayer.data.Profile
+import app.meinplayer.core.TvKey
 import app.meinplayer.graph
 import app.meinplayer.playback.PlayState
 import app.meinplayer.playback.Playable
@@ -96,12 +97,18 @@ fun RemoteTopBar(profile: Profile, play: PlayState, nav: NavViewModel, onProfile
     var choosing by remember(nav.homes) { mutableStateOf(false) }
     // Was ein anderes Profil eingeschaltet hat, darf ein Kind nicht abwürgen.
     val foreign = profile.child && (play.item as? Playable.External)?.private == true
+    val control = family.controls[family.tv?.id]
     Row(
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         val on = play.item != null || device != null
-        Key("Aus", Modifier.size(52.dp), CircleShape, enabled = on && !foreign, onPress = { nav.typed = ""; graph.player.powerOff() }) { AppIcon(R.drawable.ic_power, null, tint = LiveRed) }
+        Key(if (on || control == null) "Aus" else "Ein oder aus", Modifier.size(52.dp), CircleShape, enabled = (on || control != null) && !foreign, onPress = {
+            nav.typed = ""
+            // Erst dem Fernseher Bescheid geben: Er soll nicht noch kurz die Startseite von Google TV zeigen.
+            if (control != null) graph.buttons.power(off = on)
+            if (on) graph.player.powerOff()
+        }) { AppIcon(R.drawable.ic_power, null, tint = LiveRed) }
         Row(
             Modifier.weight(1f).height(52.dp).pressable(CircleShape) { choosing = true }.background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, CircleShape).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -153,7 +160,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
         }
     }
     LaunchedEffect(volumeAt) { if (volumeAt != 0L) { delay(1_800); volumeAt = 0 } }
-    LaunchedEffect(hint) { if (hint != null) { delay(2_200); hint = null } }
+    LaunchedEffect(hint) { if (hint != null) { delay(2_200L + 40L * hint!!.length); hint = null } }
 
     fun tune(channel: LiveChannel, list: List<LiveChannel> = library.channels) {
         nav.typed = ""
@@ -175,7 +182,13 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
     }
     fun digit(d: Int) { hint = null; if (nav.typed.length < 4 && !(nav.typed.isEmpty() && d == 0)) nav.typed += d }
 
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    val control = family.controls[family.tv?.id]
+    LaunchedEffect(Unit) { graph.buttons.problems.collect { hint = it } }
+
     fun louder(by: Float) {
+        // Der Fernseher zeigt seine Lautstärke dann selbst an.
+        if (control != null) { graph.buttons.press(if (by > 0) TvKey.VOLUME_UP else TvKey.VOLUME_DOWN); return }
         if (device == null) { hint = "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft."; return }
         if (cast.muted) { cast.muted = false; muted = false }
         cast.volume += by
@@ -220,10 +233,11 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
                             else AppIcon(if (playing) R.drawable.ic_pause else R.drawable.ic_play, null, Modifier.size(44.dp), MaterialTheme.colorScheme.onPrimary)
                         }
                         Row(Modifier.height(48.dp), Arrangement.spacedBy(10.dp)) {
-                            Key(if (muted) "Ton an" else "Stumm", Modifier.weight(1f).fillMaxHeight(), CircleShape, onPress = {
-                                if (device == null) hint = "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft."
+                            Key(if (muted && control == null) "Ton an" else "Stumm", Modifier.weight(1f).fillMaxHeight(), CircleShape, onPress = {
+                                if (control != null) graph.buttons.press(TvKey.MUTE)
+                                else if (device == null) hint = "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft."
                                 else { muted = !cast.muted; cast.muted = muted; volumeAt = System.nanoTime() }
-                            }) { AppIcon(R.drawable.ic_mute, null, tint = if (muted) LiveRed else LocalContentColor.current) }
+                            }) { AppIcon(R.drawable.ic_mute, null, tint = if (muted && control == null) LiveRed else LocalContentColor.current) }
                             Key("Letzter Sender", Modifier.weight(1f).fillMaxHeight(), CircleShape, onPress = { last() }) { AppIcon(R.drawable.ic_last, null) }
                         }
                     }

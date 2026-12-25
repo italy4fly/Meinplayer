@@ -1,6 +1,14 @@
 package app.meinplayer
 
+import app.meinplayer.core.SamsungInfo
+import app.meinplayer.core.TvKey
+import app.meinplayer.core.TvLink
+import app.meinplayer.core.TvProblem
 import app.meinplayer.data.Tv
+import app.meinplayer.data.TvControl
+import app.meinplayer.playback.GoogleTvPairing
+import app.meinplayer.playback.TvLinks
+import kotlinx.coroutines.CompletableDeferred
 import app.meinplayer.playback.CastSource
 import app.meinplayer.playback.CastState
 import app.meinplayer.playback.CastTarget
@@ -43,4 +51,36 @@ class FakeCast : CastTarget {
     override fun stop() { stopped++; state.value = CastState() }
     override fun disconnect() { if (device.value != null) drop(state.value.positionMs) }
     override fun refreshPosition() = Unit
+}
+
+/** Fernseher im Heimnetz, die auf direkte Tasten hören. */
+class FakeLinks : TvLinks {
+    var samsungs = listOf<SamsungInfo>()
+    var allowed = CompletableDeferred(true)
+    var reachable = true
+    /** Was am Fernseher ankam. */
+    val pressed = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val opened = java.util.concurrent.CopyOnWriteArrayList<TvControl>()
+
+    override suspend fun samsungs() = samsungs
+    override suspend fun allow(info: SamsungInfo): TvControl {
+        if (!allowed.await()) throw TvProblem(TvProblem.Reason.NOT_ALLOWED)
+        return TvControl(TvControl.Kind.SAMSUNG, info.id, info.name, info.host, info.mac, "schluessel")
+    }
+    override suspend fun pair(tv: Tv, host: String) = object : GoogleTvPairing {
+        override suspend fun finish(code: String): TvControl {
+            if (code != "4F21AB") throw TvProblem(TvProblem.Reason.WRONG_CODE)
+            return TvControl(TvControl.Kind.GOOGLE_TV, tv.id, tv.name, host)
+        }
+        override fun close() = Unit
+    }
+    override fun open(control: TvControl, onToken: (String) -> Unit): TvLink {
+        opened += control
+        return object : TvLink {
+            private fun arrive(what: String) { if (reachable && samsungs.none { it.id == control.id && it.host != control.host }) pressed += what else throw TvProblem(TvProblem.Reason.UNREACHABLE) }
+            override suspend fun press(key: TvKey) = arrive(key.name)
+            override suspend fun power(off: Boolean) = arrive(if (off) "OFF" else "POWER")
+            override fun close() = Unit
+        }
+    }
 }

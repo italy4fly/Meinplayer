@@ -60,6 +60,7 @@ fun RemoteRoot(play: PlayState) {
     BackHandler(home) { }
     when {
         family.tv == null -> ChooseTvScreen()
+        !family.controlAsked && family.tv?.audioOnly == false -> ControlScreen()
         !family.startAsked && !home -> AutoStartScreen()
         else -> MainScreen(play, covered = false)
     }
@@ -74,7 +75,7 @@ private fun rememberHomeRole(): Boolean {
 }
 
 @Composable
-private fun SetupPage(icon: Int, title: String, text: String, content: @Composable () -> Unit) = Column(
+internal fun SetupPage(icon: Int, title: String, text: String, content: @Composable () -> Unit) = Column(
     Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
 ) {
@@ -119,7 +120,7 @@ private fun TvList(selected: Tv?, onSelect: (Tv) -> Unit) {
                 AppIcon(if (tv.audioOnly) R.drawable.ic_volume else R.drawable.ic_tv, null, tint = MaterialTheme.colorScheme.primary)
                 Column(Modifier.weight(1f)) {
                     Text(tv.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val detail = when { tv !in found && chosen -> "Gerade nicht gefunden"; tv.audioOnly -> "Lautsprecher, nur Ton"; else -> tv.model }
+                    val detail = when { chosen && found.none { it.id == tv.id } -> "Gerade nicht gefunden"; tv.audioOnly -> "Lautsprecher, nur Ton"; else -> tv.model }
                     if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (chosen) AppIcon(R.drawable.ic_check, "Ausgewählt", tint = MaterialTheme.colorScheme.primary)
@@ -191,8 +192,13 @@ fun RemoteSettings() {
     val home = rememberHomeRole()
     val request = rememberHomeRequest()
     var choosing by remember { mutableStateOf(false) }
+    var linking by remember { mutableStateOf(false) }
+    val control = family.controls[family.tv?.id]
     Group("Fernbedienung")
     Entry("Fernseher", family.tv?.name ?: "Noch keiner gewählt") { choosing = true }
+    if (family.tv != null) Entry(
+        "Lautstärke und Ausschalten", if (control != null) "Eingerichtet über ${control.name}" else "Antippen, um sie direkt am Fernseher zu steuern",
+    ) { linking = true }
     Entry(
         "Automatisch starten",
         if (home) "An – die Fernbedienung ist der Startbildschirm. Antippen, um wieder den normalen zu wählen." else "Aus – antippen, damit sie nach dem Entsperren von selbst erscheint",
@@ -201,4 +207,5 @@ fun RemoteSettings() {
     Entry("Displaysperre", "Tippe dort auf „Displaysperre“ und wähle „Keine“: Dann ist die Fernbedienung ohne Wischen und PIN sofort da") { HomeRole.open(context, Settings.ACTION_SECURITY_SETTINGS) }
     Entry("Android-Einstellungen", null) { HomeRole.open(context, Settings.ACTION_SETTINGS) }
     if (choosing) TvSheet { choosing = false }
+    if (linking) ControlSheet { linking = false }
 }

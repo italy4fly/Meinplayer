@@ -150,7 +150,7 @@ class CastManager(
 
     private fun devices(): List<Pair<MediaRouter.RouteInfo, Tv>> = router.routes.filter { !it.isDefault && it.isEnabled && it.matchesSelector(selector) }.map { r ->
         val device = CastDevice.getFromBundle(r.extras)
-        r to Tv(device?.deviceId ?: r.id, r.name, device?.modelName?.takeIf { it.isNotBlank() && it != r.name }, device?.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT) == false)
+        r to Tv(device?.deviceId ?: r.id, r.name, device?.modelName?.takeIf { it.isNotBlank() && it != r.name }, device?.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT) == false, device?.inetAddress?.hostAddress)
     }
 
     private fun list() { _found.value = devices().map { it.second }.distinctBy { it.id }.sortedWith(compareBy({ it.audioOnly }, { it.name.lowercase() })) }

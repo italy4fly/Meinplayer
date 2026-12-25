@@ -32,9 +32,10 @@ import java.time.Duration
 abstract class AppRobot {
     protected val server = DemoServer()
     protected val cast = FakeCast()
+    protected val links = FakeLinks()
     protected open val remote = false
     @get:Rule(order = 0) val fakes = object : ExternalResource() {
-        override fun before() { Graph.castFactory = { _, _, _ -> cast }; Graph.asRemote = remote }
+        override fun before() { Graph.castFactory = { _, _, _ -> cast }; Graph.asRemote = remote; Graph.linksFactory = { _, _ -> links } }
     }
     @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
     protected val graph get() = ui.activity.graph

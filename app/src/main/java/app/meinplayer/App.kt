@@ -9,7 +9,10 @@ import app.meinplayer.data.UserStore
 import app.meinplayer.data.Vault
 import app.meinplayer.playback.CastManager
 import app.meinplayer.playback.CastTarget
+import app.meinplayer.playback.HomeTvLinks
 import app.meinplayer.playback.PlaybackController
+import app.meinplayer.playback.TvButtons
+import app.meinplayer.playback.TvLinks
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -60,6 +63,9 @@ class Graph(context: Context) {
     val cast: CastTarget = castFactory(context, relay, scope)
     val player = PlaybackController(context, streamHttp, repository, user, cast, scope, remote)
 
+    /** Ton und Strom am Fernseher, wo Google Cast nicht hinkommt. */
+    val buttons = TvButtons(user, cast, linksFactory(context, http), scope)
+
     val pin = PinLock(user)
 
     /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */
@@ -73,6 +79,7 @@ class Graph(context: Context) {
     companion object {
         /** Nur Tests tauschen das aus. */
         internal var castFactory: (Context, StreamRelay, CoroutineScope) -> CastTarget = ::CastManager
+        internal var linksFactory: (Context, OkHttpClient) -> TvLinks = ::HomeTvLinks
         internal var asRemote = BuildConfig.REMOTE
         private const val USER_AGENT = "MeinPlayer/${BuildConfig.VERSION_NAME} (Android)"
     }

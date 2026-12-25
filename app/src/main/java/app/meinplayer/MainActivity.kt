@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import app.meinplayer.core.TvKey
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
 
@@ -134,7 +135,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (graph.remote && --started == 0) graph.cast.discover(false)
+        if (graph.remote && --started == 0) { graph.cast.discover(false); graph.buttons.rest() }
         leftAt = SystemClock.elapsedRealtime()
         player.onBackground() // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
@@ -186,7 +187,8 @@ class MainActivity : FragmentActivity() {
     /** Die Lautstärketasten regeln beim Übertragen den Fernseher. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val step = volumeStep(keyCode) ?: return super.onKeyDown(keyCode, event)
-        if (graph.cast.device.value != null) {
+        if (graph.remote && graph.buttons.control != null) graph.buttons.press(if (step > 0) TvKey.VOLUME_UP else TvKey.VOLUME_DOWN)
+        else if (graph.cast.device.value != null) {
             if (graph.remote && graph.cast.muted) graph.cast.muted = false
             graph.cast.volume += step
         }

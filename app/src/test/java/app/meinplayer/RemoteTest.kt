@@ -10,6 +10,9 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Progress
 import app.meinplayer.data.Tv
@@ -40,8 +43,10 @@ class RemoteTest : AppRobot() {
         ui.runOnUiThread { cast.found.value = listOf(tv, bedroom) }
         waitFor("Schlafzimmer")
         tap("Wohnzimmer TV")
+        waitFor("Kein Samsung-Fernseher gefunden")
+        ui.onNodeWithText("Später").performScrollTo().performClick()
         waitFor("Immer gleich da")
-        tap("Später")
+        ui.onNodeWithText("Später").performScrollTo().performClick()
         waitFor("Bereit")
         ui.waitUntil(10_000) { graph.repository.library.value?.isEmpty == false }
         waitFor("schaltet Das Erste ein")
@@ -57,6 +62,8 @@ class RemoteTest : AppRobot() {
         waitFor("Lautsprecher, nur Ton")
         shot("r01-fernseher-waehlen")
         tap("Wohnzimmer TV")
+        waitFor("Kein Samsung-Fernseher gefunden")
+        tap("Später")
         waitFor("Immer gleich da")
         shot("r02-automatisch")
         tap("Später")
@@ -252,6 +259,8 @@ class RemoteTest : AppRobot() {
         waitFor("Welcher Fernseher?")
         ui.runOnUiThread { cast.found.value = listOf(tv) }
         tap("Wohnzimmer TV")
+        waitFor("Kein Samsung-Fernseher gefunden")
+        tap("Später")
         press("Profil wechseln")
         waitFor("Wer schaut?")
         tap("Einstellungen")
@@ -355,5 +364,102 @@ class RemoteTest : AppRobot() {
         waitFor("30 Minuten")
         ui.runOnUiThread { androidx.lifecycle.ViewModelProvider(ui.activity)[app.meinplayer.ui.NavViewModel::class.java].home(graph) }
         until { ui.onAllNodesWithText("30 Minuten").fetchSemanticsNodes().isEmpty() }
+    }
+
+    private val samsung = app.meinplayer.core.SamsungInfo("uuid:1", "Samsung Q80", "QE55Q80", "192.168.1.20", "aa:bb:cc:dd:ee:ff", true, false, true)
+    private val streamer = Tv("id-4", "Stube", "Google TV Streamer", host = "192.168.1.30")
+    private fun startLinking(tv: Tv) {
+        enterCredentials()
+        waitFor("Welcher Fernseher?")
+        ui.runOnUiThread { cast.found.value = listOf(tv) }
+        waitFor(tv.name)
+        tap(tv.name)
+        waitFor("Lautstärke und Ausschalten")
+    }
+    private fun withSamsung() {
+        links.samsungs = listOf(samsung)
+        startLinking(streamer)
+        waitFor("Samsung Q80")
+        tap("Samsung Q80")
+        waitFor("Klappt, fertig")
+        tap("Klappt, fertig")
+        waitFor("Immer gleich da")
+        tap("Später")
+        waitFor("schaltet Das Erste ein")
+    }
+    private fun arrived(vararg keys: String) { until { links.pressed.size >= keys.size }; assertEquals(keys.toList(), links.pressed.toList()) }
+
+    @Test fun samsungIsAllowedOnceAndTriedOut() {
+        links.samsungs = listOf(samsung)
+        links.allowed = kotlinx.coroutines.CompletableDeferred()
+        startLinking(streamer)
+        waitFor("Samsung Q80")
+        shot("r15-samsung")
+        tap("Samsung Q80")
+        waitFor("wähle dort „Zulassen“")
+        shot("r16-zulassen")
+        links.allowed.complete(true)
+        waitFor("Probier es gleich aus")
+        shot("r17-ausprobieren")
+        tap("Lauter")
+        arrived("VOLUME_UP")
+        tap("Klappt, fertig")
+        waitFor("Immer gleich da")
+        assertEquals("schluessel", graph.buttons.control?.token)
+    }
+
+    @Test fun volumeAndPowerGoStraightToTheSamsung() {
+        withSamsung()
+        // Auch wenn über Cast gerade nichts verbunden ist
+        press("Lauter"); arrived("VOLUME_UP")
+        press("Leiser"); arrived("VOLUME_UP", "VOLUME_DOWN")
+        press("Stumm"); arrived("VOLUME_UP", "VOLUME_DOWN", "MUTE")
+        ui.activity.onKeyDown(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP))
+        arrived("VOLUME_UP", "VOLUME_DOWN", "MUTE", "VOLUME_UP")
+        links.pressed.clear()
+        press("Ein oder aus"); press("Ein oder aus"); arrived("POWER")
+        Thread.sleep(1_600)
+        press("Einschalten")
+        play()
+        waitFor("Tatort")
+        press("Aus"); arrived("POWER", "OFF")
+        waitFor("Bereit")
+        assertNull(cast.device.value)
+        assertEquals("Google Cast bleibt unberührt", 0.5f, cast.volume)
+    }
+
+    @Test fun newAddressAndMissingTv() {
+        withSamsung()
+        links.samsungs = listOf(samsung.copy(host = "192.168.1.77"))
+        press("Lauter"); arrived("VOLUME_UP")
+        assertEquals("192.168.1.77", graph.buttons.control?.host)
+        links.reachable = false
+        press("Lauter")
+        waitFor("Samsung Q80 antwortet nicht")
+    }
+
+    @Test fun googleTvWithCodeWhenThereIsNoSamsung() {
+        startLinking(streamer)
+        waitFor("Kein Samsung-Fernseher gefunden")
+        shot("r18-kein-samsung")
+        tap("Über Stube mit Code verbinden")
+        waitFor("Tippe den Code ein")
+        fun type(code: String) { ui.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput(code); ui.waitForIdle(); tap("Verbinden") }
+        type("123456")
+        waitFor("nicht der richtige Code")
+        shot("r19-code")
+        type("4f 21 ab")
+        waitFor("Verbunden mit Stube")
+        assertEquals("192.168.1.30", graph.buttons.control?.host)
+    }
+
+    @Test fun refusalIsExplainedAndSettingsOfferItAgain() {
+        links.samsungs = listOf(samsung)
+        links.allowed = kotlinx.coroutines.CompletableDeferred(false)
+        startLinking(streamer)
+        waitFor("Samsung Q80")
+        tap("Samsung Q80")
+        waitFor("hat nicht zugestimmt")
+        shot("r20-abgelehnt")
     }
 }

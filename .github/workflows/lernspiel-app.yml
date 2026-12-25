@@ -54,13 +54,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Android 12 wie bei Auslieferung des Nokia T10, Android 13 nach dem Update, in beiden
-        # denkbaren Anzeigedichten. Auf dem Android-14-Abbild stürzt der Emulator selbst ab,
-        # sobald eine Webansicht startet; deshalb fehlt es hier.
+        # Android 12 wie bei Auslieferung des Nokia T10, Android 14 nach den Updates,
+        # in beiden denkbaren Anzeigedichten.
         include:
           - api: 31
             density: 213
-          - api: 33
+          - api: 34
             density: 240
     steps:
       - uses: actions/checkout@v4
@@ -79,6 +78,8 @@ jobs:
           profile: Nexus 7
           cores: 4
           ram-size: 3072M
+          # Ohne Vulkan: Sonst stürzen neuere Emulator-Abbilder ab, sobald eine Webansicht startet.
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -feature -Vulkan
           script: DENSITY=${{ matrix.density }} lernspiel/android/geraetetest.sh Sternenreise.apk geraetetest
       - uses: actions/upload-artifact@v4
         if: always()

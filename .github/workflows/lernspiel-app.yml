@@ -55,12 +55,12 @@ jobs:
       fail-fast: false
       matrix:
         # Android 12 wie bei Auslieferung des Nokia T10 in beiden denkbaren Anzeigedichten,
-        # dazu Android 14 nach den Updates.
+        # dazu Android 14 nach den Updates. Android 14 zeichnet im Emulator selbst (gpu guest):
+        # Mit der üblichen Einstellung stürzt der Emulator ab, sobald eine Webansicht startet.
         include:
-          - {name: a12-213, api: 31, density: 213, target: google_apis, gpu: swiftshader_indirect}
-          - {name: a12-240, api: 31, density: 240, target: google_apis, gpu: swiftshader_indirect}
-          - {name: a14-aosp, api: 34, density: 240, target: default, gpu: swiftshader_indirect}
-          - {name: a14-guest, api: 34, density: 240, target: google_apis, gpu: guest}
+          - {name: Android-12-Dichte-213, api: 31, density: 213, gpu: swiftshader_indirect}
+          - {name: Android-12-Dichte-240, api: 31, density: 240, gpu: swiftshader_indirect}
+          - {name: Android-14-Dichte-240, api: 34, density: 240, gpu: guest}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -73,7 +73,7 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: ${{ matrix.target }}
+          target: google_apis
           arch: x86_64
           profile: Nexus 7
           cores: 4

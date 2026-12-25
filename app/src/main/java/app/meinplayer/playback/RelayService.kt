@@ -1,5 +1,6 @@
 package app.meinplayer.playback
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -25,6 +26,8 @@ class RelayService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    // Der Typ steht im Manifest. Der TV-App fehlt der Dienst ganz, weil sie nichts überträgt – das hält Lint dort für einen Fehler.
+    @SuppressLint("ForegroundServiceType")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             // Reihenfolge ist egal: stop() beendet über die Cast-Steuerung auch diesen Dienst.

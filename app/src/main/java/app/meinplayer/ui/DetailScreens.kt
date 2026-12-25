@@ -66,7 +66,7 @@ import app.meinplayer.data.Progress
 import app.meinplayer.graph
 import app.meinplayer.playback.Playable
 
-private sealed interface Loaded<out T> {
+internal sealed interface Loaded<out T> {
     data object Loading : Loaded<Nothing>
     data class Ready<T>(val value: T) : Loaded<T>
     data class Failed(val message: String) : Loaded<Nothing>
@@ -74,7 +74,7 @@ private sealed interface Loaded<out T> {
 
 /** Lädt Details; [retry] hochzählen lädt neu. */
 @Composable
-private fun <T : Any> load(key: Any, retry: Int, block: suspend () -> T?): Loaded<T> {
+internal fun <T : Any> load(key: Any, retry: Int, block: suspend () -> T?): Loaded<T> {
     val result by produceState<Loaded<T>>(Loaded.Loading, key, retry) {
         value = Loaded.Loading
         value = try {

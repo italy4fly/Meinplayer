@@ -1,0 +1,245 @@
+package app.meinplayer.tv
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.meinplayer.Graph
+import app.meinplayer.R
+import app.meinplayer.core.ContentType
+import app.meinplayer.data.Library
+import app.meinplayer.data.LoadState
+import app.meinplayer.data.SessionState
+import app.meinplayer.graph
+import app.meinplayer.ui.AppIcon
+import app.meinplayer.ui.Avatar
+import app.meinplayer.ui.BrandMark
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.PoweredBy
+import app.meinplayer.ui.Screen
+import app.meinplayer.ui.Tab
+
+val RailWidth = 84.dp
+
+/** Überlebt, was auf dem Bildschirm kommt und geht. */
+class TvHub : ViewModel() {
+    private val pages = HashMap<String, Spots>()
+    fun spots(page: String) = pages.getOrPut(page) { Spots() }
+
+    /** "Wer schaut?" füllt gerade den Bildschirm. */
+    var choosing by mutableStateOf(false)
+    /** Nach dem Einschalten zählt noch kein Profil als gewählt: Erst fragen, dann zeigen. */
+    var fresh by mutableStateOf(true)
+
+    fun askAgain(graph: Graph) { if (graph.user.family.value.profiles.size > 1 && graph.player.state.value.item == null) { fresh = true; choosing = true } }
+    fun forget() = pages.clear()
+}
+
+@Composable
+fun TvRoot(hub: TvHub = viewModel()) {
+    val graph = LocalContext.current.graph
+    val session by graph.repository.session.collectAsStateWithLifecycle()
+    val play by graph.player.state.collectAsStateWithLifecycle()
+    val expanded by graph.player.expanded.collectAsStateWithLifecycle()
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        when (session) {
+            SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { PoweredBy(Modifier.height(80.dp)) }
+            SessionState.LoggedOut -> TvLogin()
+            is SessionState.LoggedIn -> {
+                remember { if (hub.fresh) { if (graph.user.family.value.profiles.size > 1) hub.choosing = true else hub.fresh = false }; true }
+                val covered = expanded && play.item != null
+                TvMain(covered, hub)
+                if (covered) TvPlayer(play)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()) {
+    val graph = LocalContext.current.graph
+    val library by graph.repository.library.collectAsStateWithLifecycle()
+    val load by graph.repository.load.collectAsStateWithLifecycle()
+    val catalog by graph.repository.catalog.collectAsStateWithLifecycle()
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    val profile = family.active
+    val pages = rememberSaveableStateHolder()
+
+    if (hub.choosing) { TvProfiles(nav, hub); return }
+
+    // Hinter der Tür für Eltern hat ein Kind nichts verloren, egal wie es dorthin geriete.
+    val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
+    val page = "${profile.id}/${screen?.toString() ?: nav.tab.name}"
+    val spots = hub.spots(page)
+    val rail = remember { Spots() }
+    val here = if (Screen.Settings in nav.stack) "einstellungen" else nav.tab.name
+    var inside by remember { mutableStateOf(false) }
+    var onRail by remember { mutableStateOf(false) }
+
+    // Nach jedem Seitenwechsel und nach dem Player steht der Fokus wieder dort, wo man war.
+    LaunchedEffect(page, covered) { if (!covered) spots.settle { inside } }
+
+    BackHandler(!covered && !(onRail && nav.stack.isEmpty() && nav.tab == Tab.HOME)) {
+        when {
+            nav.stack.isNotEmpty() -> nav.leave(graph)
+            !onRail && rail.go(here) -> Unit
+            else -> nav.select(Tab.HOME)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
+        CompositionLocalProvider(LocalSpots provides spots) {
+            Box(
+                Modifier.fillMaxSize().onFocusChanged { inside = it.hasFocus }
+                    .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Right) spots.go(spots.last) } }.focusGroup(),
+            ) {
+                // Beim Profilwechsel kommt der Katalog einen Moment später: Nie den des Vorgängers zeigen.
+                val lib = library?.takeIf { it.profileId == profile.id }
+                pages.SaveableStateProvider(page) {
+                    val fade = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) { fade.animateTo(1f, tween(200)) }
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) { Page(screen, lib, load, catalog?.isEmpty == false && profile.child, nav, hub, covered) }
+                }
+            }
+        }
+        Rail(rail, here, profile.child, onLeave = { spots.go(spots.last) || spots.go(spots.entry) }, onFocus = { onRail = it }, onProfile = { hub.choosing = true }, onSettings = { nav.select(nav.tab); nav.open(Screen.Settings) }) { nav.select(it) }
+        if (load.loading && library?.isEmpty == false) Row(Modifier.align(Alignment.BottomEnd).padding(end = EdgeX, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            Text(load.step.orEmpty(), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun Page(screen: Screen?, lib: Library?, load: LoadState, nothingForKids: Boolean, nav: NavViewModel, hub: TvHub, covered: Boolean) {
+    val graph = LocalContext.current.graph
+    val gone = @Composable { TvMessage(R.drawable.ic_error, "Nicht mehr verfügbar", "Der Anbieter hat diesen Inhalt entfernt.", "Zurück") { nav.back() } }
+    when {
+        screen == Screen.Settings -> TvSettings(nav)
+        screen is Screen.Categories -> TvCategories(screen.type)
+        screen == Screen.Family -> TvFamily(nav)
+        screen is Screen.EditProfile -> TvEditProfile(screen.id, nav)
+        screen is Screen.Access -> TvAccess(screen.id) { nav.leave(graph) }
+        lib != null && lib.isEmpty && nothingForKids -> TvKidsEmpty(nav, hub)
+        lib == null || lib.isEmpty -> Empty(load, lib != null, nav)
+        screen is Screen.MovieDetail -> lib.movieById[screen.id]?.let { TvMovie(it) } ?: gone()
+        screen is Screen.SeriesDetail -> lib.seriesById[screen.id]?.let { TvSeries(it) } ?: gone()
+        screen is Screen.Guide -> lib.channelByKey[screen.channelKey]?.let { TvGuide(it, lib) } ?: gone()
+        else -> when (nav.tab) {
+            Tab.HOME -> TvHome(lib, nav, covered)
+            Tab.LIVE -> TvLive(lib, nav, covered)
+            Tab.MOVIES -> TvMovies(lib, nav)
+            Tab.SERIES -> TvSeriesList(lib, nav)
+            Tab.SEARCH -> TvSearch(lib, nav)
+        }
+    }
+}
+
+@Composable
+private fun Empty(load: LoadState, ready: Boolean, nav: NavViewModel) {
+    val graph = LocalContext.current.graph
+    when {
+        load.loading || load.error == null && !ready -> Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            CircularProgressIndicator()
+            Text(load.step ?: "Inhalte werden vorbereitet …", style = MaterialTheme.typography.titleLarge)
+            if (load.loading) Text("Beim ersten Mal kann das eine Minute dauern.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        load.error != null -> TvMessage(R.drawable.ic_error, "Laden hat nicht geklappt", load.error, "Nochmal versuchen") { graph.repository.refresh() }
+        else -> TvMessage(
+            R.drawable.ic_filter, "Keine deutschen Inhalte erkannt", "Dein Anbieter benennt sie vielleicht ungewöhnlich. Schalte die passenden Kategorien selbst frei.", "Kategorien öffnen",
+        ) { nav.open(Screen.Categories(ContentType.LIVE)) }
+    }
+}
+
+/** Die Leiste links: schmal, solange man schaut; mit Namen, sobald man hineingeht. */
+@Composable
+private fun Rail(spots: Spots, here: String, child: Boolean, onLeave: () -> Boolean, onFocus: (Boolean) -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
+    val profile = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.active
+    var open by remember { mutableStateOf(false) }
+    val width by animateDpAsState(if (open) 230.dp else RailWidth, tween(180), label = "Leiste")
+    val shade by animateFloatAsState(if (open) 1f else 0f, tween(180), label = "Schatten")
+    CompositionLocalProvider(LocalSpots provides spots) {
+        Box(Modifier.fillMaxHeight().width(460.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to Color(0xFF070A10), 0.5f to Color(0xF2070A10), 1f to Color.Transparent)))
+        Column(
+            Modifier.fillMaxHeight().width(width).onFocusChanged { open = it.hasFocus; onFocus(it.hasFocus) }
+                .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) spots.go(here) } }
+                // Ausgeklappt verdeckt die Leiste den Anfang der Reihen. Nach rechts geht es deshalb ausdrücklich dorthin, wo man herkam.
+                .onKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && onLeave() }.focusGroup()
+                .padding(start = 16.dp, top = EdgeY, bottom = EdgeY, end = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            RailItem("profil", profile.name, false, open, onProfile) { Avatar(profile, 32.dp) }
+            Spacer(Modifier.weight(1f))
+            Tab.entries.forEach { t -> RailItem(t.name, t.label, here == t.name, open, { onSelect(t) }) { AppIcon(t.icon, null, Modifier.size(24.dp)) } }
+            Spacer(Modifier.weight(1f))
+            if (!child) RailItem("einstellungen", "Einstellungen", here == "einstellungen", open, onSettings) { AppIcon(R.drawable.ic_settings, null, Modifier.size(24.dp)) }
+            else BrandMark(Modifier.padding(start = 12.dp).size(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun RailItem(id: String, label: String, active: Boolean, open: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val color = if (focused) OnHere else if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f)
+    Row(
+        Modifier.fillMaxWidth().spot(id).clip(CircleShape).background(if (focused) Here else Color.Transparent).press(source, onClick = onClick).height(48.dp).padding(horizontal = 10.dp).semantics(true) { contentDescription = label },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(32.dp), Alignment.Center) { CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides color) { icon() } }
+        if (open) Text(label, Modifier.padding(start = 14.dp), color = color, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
+    }
+}

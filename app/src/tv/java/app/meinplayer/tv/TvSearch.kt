@@ -1,0 +1,187 @@
+package app.meinplayer.tv
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.R
+import app.meinplayer.core.LiveChannel
+import app.meinplayer.core.Movie
+import app.meinplayer.core.Series
+import app.meinplayer.data.Keys
+import app.meinplayer.data.Library
+import app.meinplayer.graph
+import app.meinplayer.ui.AppIcon
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.Screen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** Eigene Tasten statt der Systemtastatur: Die verdeckt am Fernseher den halben Bildschirm und liegt auf jeder Box anders. */
+@Composable
+private fun RowScope.KeyCap(id: String, label: String, weight: Float = 1f, icon: Int? = null, on: Boolean = false, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val color = if (focused) OnHere else if (on) MaterialTheme.colorScheme.primary else Color.White
+    Box(
+        Modifier.weight(weight).height(40.dp).spot(id).clip(RoundedCornerShape(10.dp)).background(if (focused) Here else Color.White.copy(alpha = 0.08f)).press(source, onClick = onClick).semantics { contentDescription = label }, Alignment.Center,
+    ) { if (icon != null) AppIcon(icon, null, Modifier.size(20.dp), color) else Text(label, color = color, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
+}
+
+/** Auch eine angeschlossene Tastatur oder die Tippfunktion einer Fernbedienungs-App schreibt hier hinein. */
+@Composable
+private fun Modifier.typing(onChar: (Char) -> Unit, onErase: () -> Unit): Modifier {
+    val char by rememberUpdatedState(onChar)
+    val erase by rememberUpdatedState(onErase)
+    return onPreviewKeyEvent {
+        val c = it.utf16CodePoint
+        when {
+            it.key == Key.Backspace -> { if (it.type == KeyEventType.KeyDown) erase(); true }
+            it.key in okKeys || c < 32 || c > 0xFFFF || c == 127 -> false
+            // Taste und Fernbedienung melden Loslassen getrennt; geschrieben wird beim Drücken.
+            else -> { if (it.type == KeyEventType.KeyDown) char(c.toChar()); true }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TvSearch(library: Library, nav: NavViewModel) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val user by graph.user.data.collectAsStateWithLifecycle()
+    val query = nav.query
+    var menu by remember { mutableStateOf<LiveChannel?>(null) }
+    val hits by produceState<Pair<String, Library.Hits>?>(null, library, query) {
+        if (query.isBlank()) { value = null; return@produceState }
+        delay(150)
+        value = query to withContext(Dispatchers.Default) { library.search(query) }
+    }
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { nav.query = it }
+    }
+    val listen = remember { Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE") }
+    val canListen = remember { listen.resolveActivity(context.packageManager) != null }
+    fun add(c: Char) { if (nav.query.length < 40 && !(c == ' ' && (nav.query.isEmpty() || nav.query.endsWith(' ')))) nav.query += c.lowercaseChar() }
+    fun erase() { nav.query = nav.query.dropLast(1) }
+
+    Entry("t/a")
+    val keys = remember { Group() }.apply { entry = "t/a" }
+    val found = remember { Group() }
+    Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
+        FocusArea(keys) { area ->
+            Column(area.width(280.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().height(48.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(R.drawable.ic_search, null, Modifier.padding(end = 10.dp).size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(query.ifEmpty { "Sender, Filme, Serien" }, style = MaterialTheme.typography.titleMedium, color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                }
+                "abcdefghijklmnopqrstuvwxyz1234567890".chunked(6).forEach { line -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { line.forEach { c -> KeyCap("t/$c", c.uppercase()) { add(c) } } } }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    KeyCap("t/leer", "Leerzeichen", 2f) { add(' ') }
+                    KeyCap("t/weg", "Löschen", icon = R.drawable.ic_backspace) { erase() }
+                    KeyCap("t/alles", "Alles löschen", icon = R.drawable.ic_close) { nav.query = "" }
+                }
+                if (canListen) Row { KeyCap("t/sprechen", "Sprechen") { try { speech.launch(listen) } catch (_: ActivityNotFoundException) { } } }
+            }
+        }
+        val h = hits?.second
+        when {
+            h == null -> TvMessage(R.drawable.ic_search, "Wonach ist dir heute?", "Die Suche findet Sender, Filme und Serien gleichzeitig. Zwei, drei Buchstaben genügen meist.")
+            h.isEmpty -> TvMessage(R.drawable.ic_search, "Nichts gefunden für „$query“", "Versuche es mit weniger Buchstaben.")
+            else -> key(hits?.first) {
+                val pivot = with(LocalDensity.current) { remember { Pivot(60.dp.toPx()) } }
+                found.entry = h.channels.firstOrNull()?.let { "Sender/${it.key}" } ?: h.movies.firstOrNull()?.let { "Filme/${it.id}" } ?: h.series.firstOrNull()?.let { "Serien/${it.id}" }
+                CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        if (h.channels.isNotEmpty()) item("sender") { TvRow("Sender", h.channels, LiveChannel::key, 8.dp) { c, id -> NowCard(c, id, { }, { menu = c }) { graph.player.playLive(c, h.channels) } } }
+                        if (h.movies.isNotEmpty()) item("filme") { TvRow("Filme", h.movies, Movie::id, 8.dp) { m, id -> TvPoster(id, m.name, m.poster, 112.dp, progress = user.progress[Keys.movie(m.id)]?.fraction, caption = m.year?.toString() ?: "") { nav.open(Screen.MovieDetail(m.id)) } } }
+                        if (h.series.isNotEmpty()) item("serien") { TvRow("Serien", h.series, Series::id, 8.dp) { s, id -> TvPoster(id, s.name, s.poster, 112.dp, caption = s.year?.toString() ?: "") { nav.open(Screen.SeriesDetail(s.id)) } } }
+                    }
+                }
+            }
+        }
+    }
+    menu?.let { c -> TvMenu(c.name, channelActions(c, user.favorites, graph, nav)) { menu = null } }
+}
+
+/** Ein Textfeld als eigenes Fenster: oben, was schon dasteht, darunter die Tasten. */
+@Composable
+fun TvTextDialog(title: String, initial: String, onClose: () -> Unit, secret: Boolean = false, max: Int = 200, address: Boolean = false, done: String = "Fertig", onDone: (String) -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    var upper by remember { mutableStateOf(!secret && !address && initial.isEmpty()) }
+    var signs by remember { mutableStateOf(false) }
+    fun add(s: String) { if (text.length + s.length <= max) text += s; if (!secret) upper = false }
+    TvDialog("t/q", onClose, 620.dp) {
+        Column(Modifier.typing({ add(if (upper) it.uppercase() else it.toString()) }) { text = text.dropLast(1) }, Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            // Bewusst lesbar: Mit der Fernbedienung vertippt man sich, und Punkte helfen niemandem.
+            Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(50.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp), Alignment.CenterStart) {
+                Text(text + "│", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.semantics { contentDescription = "Eingabe: $text" })
+            }
+            val rows = if (signs) listOf("1234567890", "!@#$%&*()=", "+-_/\\?:;'\"", ".,<>[]{}|~") else listOf("1234567890", "qwertzuiop", "asdfghjklö", "yxcvbnmäü.")
+            rows.forEachIndexed { y, line ->
+                // Feste Namen nach Platz: Beim Umschalten auf Zeichen oder Grossbuchstaben bleibt der Fokus stehen.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { line.forEachIndexed { x, c -> val s = if (upper) c.uppercase() else c.toString(); KeyCap(if (y == 1 && x == 0) "t/q" else "t/$y$x", s) { add(s) } } }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                KeyCap("t/gross", "ABC", 1.4f, on = upper) { upper = !upper; signs = false }
+                KeyCap("t/zeichen", if (signs) "abc" else "?!#", 1.4f, on = signs) { signs = !signs }
+                if (address) { KeyCap("t/:", ":") { add(":") }; KeyCap("t//", "/") { add("/") }; KeyCap("t/http", "http://", 2f) { add("http://") } } else KeyCap("t/leer", "Leerzeichen", 3f) { add(" ") }
+                KeyCap("t/weg", "Löschen", 1.4f, R.drawable.ic_backspace) { text = text.dropLast(1) }
+            }
+            TvButton(done, "fertig", Modifier.fillMaxWidth().padding(top = 10.dp), enabled = text.isNotBlank()) { onDone(text.trim()) }
+        }
+    }
+}

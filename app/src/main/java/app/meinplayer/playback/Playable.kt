@@ -70,9 +70,13 @@ data class CastSource(val url: String, val mime: String, val route: Route, val s
 object Sources {
     private const val HLS = "application/x-mpegURL"
 
-    /** Auf dem Handy: gute Qualität, aber nicht ungefragt 4K oder HEVC (Datenvolumen, Akku, ältere Geräte). */
-    fun defaultVariant(channel: LiveChannel, preferredId: Int?): LiveVariant =
+    /**
+     * Auf dem Handy: gute Qualität, aber nicht ungefragt 4K oder HEVC (Datenvolumen, Akku, ältere Geräte).
+     * @param big nur am Fernseher: das Beste, was die Box abspielt; true = auch 4K
+     */
+    fun defaultVariant(channel: LiveChannel, preferredId: Int?, big: Boolean? = null): LiveVariant =
         channel.variants.firstOrNull { it.streamId == preferredId }
+            ?: big?.let { uhd -> channel.variants.firstOrNull { uhd || it.quality != Quality.UHD } }
             ?: channel.variants.firstOrNull { it.quality != Quality.UHD && !it.hevc }
             ?: channel.variants.firstOrNull { it.quality != Quality.UHD }
             ?: channel.variants.first()

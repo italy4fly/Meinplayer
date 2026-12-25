@@ -15,21 +15,30 @@ android {
         applicationId = "app.meinplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 4
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 5
         versionName = "2.1"
     }
 
-    // Zwei Apps aus demselben Code: die fürs Handy und die Fernbedienung für ein Gerät, das nur dafür da ist.
+    // Drei Apps aus demselben Code: fürs Handy, als Fernbedienung und für die Box am Fernseher.
     flavorDimensions += "app"
     productFlavors {
         create("handy") {
             isDefault = true
             buildConfigField("boolean", "REMOTE", "false")
+            buildConfigField("boolean", "TV", "false")
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
             versionName = "1.1"
             buildConfigField("boolean", "REMOTE", "true")
+            buildConfigField("boolean", "TV", "false")
+        }
+        // Für Google TV: eigene Oberfläche fürs Steuerkreuz in src/tv, Wiedergabe und Daten wie auf dem Handy.
+        create("tv") {
+            applicationId = "app.meinplayer.tv"
+            versionName = "1.0"
+            buildConfigField("boolean", "REMOTE", "false")
+            buildConfigField("boolean", "TV", "true")
         }
     }
 
@@ -59,6 +68,8 @@ android {
         isIncludeAndroidResources = true
         all {
             it.maxParallelForks = 3 // die Testklassen laufen nebeneinander
+            // Die übrigen Tests bedienen die Handy-Oberfläche, die es auf dem Fernseher nicht gibt.
+            if ("Tv" in it.name) it.filter.includeTestsMatching("app.meinplayer.tv.*")
             it.systemProperty("roborazzi.test.record", "true")
             it.systemProperty("robolectric.dependency.repo.id", "mirror")
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
@@ -91,6 +102,7 @@ dependencies {
     implementation(libs.coil.okhttp)
     implementation(libs.cast.framework)
     implementation(libs.mediarouter)
+    "tvImplementation"(libs.zxing)
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.junit)

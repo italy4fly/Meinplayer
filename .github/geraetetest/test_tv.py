@@ -1,0 +1,94 @@
+"""Bedient die TV-App im Android-TV-Emulator nur mit Tasten, wie mit der Fernbedienung der Box."""
+import re, time, urllib.parse, urllib.request
+from handgriffe import *
+
+KEYS = dict(hoch=19, runter=20, links=21, rechts=22, ok=23, zurueck=4, programm_hoch=166, play=85)
+
+def press(*names):
+    for n in names: shell(f"input keyevent {KEYS[n]}"); time.sleep(0.35)
+
+def label(nodes, n):
+    """Text der gewählten Stelle samt allem, was darin liegt."""
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", n["bounds"]))
+    out = []
+    for m in nodes:
+        a, b, c, d = map(int, re.findall(r"\d+", m["bounds"]))
+        if a >= x1 and b >= y1 and c <= x2 and d <= y2: out += [m.get("text", ""), m.get("content-desc", "")]
+    return " ".join(t for t in out if t)
+
+def focus():
+    nodes = screen()
+    f = [n for n in nodes if n.get("focused") == "true" and "ComposeView" not in n.get("class", "")]
+    return label(nodes, f[-1]) if f else ""
+
+def focus_on(text): until(f"Fokus auf „{text}“", lambda: text in focus())
+
+def move(key, text):
+    def probe():
+        if text in focus(): return True
+        press(key)
+    until(f"mit {key} zu „{text}“", probe)
+
+def number(kind): return len(requests(f"/{kind}/"))
+
+install()
+assert "app.meinplayer.tv" in shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER"), "fehlt auf dem TV-Startbildschirm"
+shell("am start -W -n app.meinplayer.tv/app.meinplayer.tv.TvActivity")
+
+# Anmelden wie vom Handy aus: Code ablesen, Nachricht des Anbieters einfügen
+code = until("Code zum Anmelden", lambda: next((n["text"] for n in screen() if re.fullmatch(r"Code: \d{4}", n.get("text", ""))), None))[-4:]
+shot("01-anmelden")
+adb("forward", "tcp:8899", "tcp:8899")
+assert "Fernseher anmelden" in urllib.request.urlopen(f"http://127.0.0.1:8899/?code={code}").read().decode()
+form = urllib.parse.urlencode({"code": code, "text": "Benutzername: anna\nPasswort: geheim\nServer: http://10.0.2.2:18080"}).encode()
+assert "Fertig" in urllib.request.urlopen("http://127.0.0.1:8899/", form, timeout=40).read().decode()
+
+until("Startseite", lambda: find("Jetzt im Fernsehen"), 60)
+focus_on("Das Erste")
+until("Programm auf der Startseite", lambda: find("Tatort", False))
+shot("02-start")
+
+# Live-TV und Umschalten
+press("links"); move("runter", "Live-TV"); press("ok")
+until("Senderliste", lambda: find("Alle Sender"))
+focus_on("Das Erste")
+shot("03-live")
+press("ok")
+until("Stream läuft", lambda: number("live") > 0)
+time.sleep(6); shot("04-player")
+assert not find("Nochmal versuchen"), "Live-Bild startet nicht"
+press("programm_hoch"); until("ZDF", lambda: find("ZDF"))
+# RTL ist in bester Qualität offline, die App weicht von selbst aus.
+press("hoch"); until("RTL", lambda: find("RTL")); time.sleep(6)
+assert not find("Nochmal versuchen"), "Ausweichen auf die andere Qualität klappt nicht"
+press("links"); focus_on("RTL"); shot("05-senderliste")
+press("runter", "ok"); until("SAT.1", lambda: find("SAT.1"))
+press("ok"); focus_on("Senderliste"); shot("06-bedienung")
+press("zurueck"); time.sleep(1); press("zurueck")
+until("zurück in der Liste", lambda: find("Alle Sender"))
+focus_on("Das Erste")
+
+# Film: abspielen, spulen, verlassen, weiterschauen
+press("links", "links"); move("runter", "Filme"); press("ok")
+until("Filme", lambda: find("Alle Filme"))
+focus_on("Manitu"); press("ok")
+focus_on("Abspielen"); shot("07-film")
+press("ok")
+until("Film läuft", lambda: number("movie") > 0); time.sleep(5)
+press("rechts", "rechts", "rechts", "rechts"); shot("08-spulen"); time.sleep(4)
+press("ok"); focus_on("Abspielen"); shot("09-pause")
+press("ok"); time.sleep(3)
+until("Film verlassen", lambda: find("Merken") or press("zurueck"))
+until("Weiterschauen gemerkt", lambda: find("Weiterschauen ab", False)); shot("10-weiterschauen")
+press("zurueck"); focus_on("Manitu")
+
+# Suche mit den Tasten auf dem Bildschirm
+press("links", "links"); move("runter", "Suche"); press("ok"); focus_on("A")
+press("rechts", "rechts", "rechts", "ok"); until("Treffer", lambda: find("Das Boot")); shot("11-suche")
+
+# Fernseher aus: kein Stream läuft weiter, und beim Wiederkommen ist alles noch da
+shell("input keyevent 3"); time.sleep(3)
+shell("am start -W -n app.meinplayer.tv/app.meinplayer.tv.TvActivity")
+until("Suche noch offen", lambda: find("Das Boot"))
+assert not crashes(), "\n".join(crashes())
+print("ALLES OK")

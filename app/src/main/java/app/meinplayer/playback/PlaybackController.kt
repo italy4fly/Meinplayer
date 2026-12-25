@@ -23,6 +23,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.session.MediaSession
+import app.meinplayer.BuildConfig
 import app.meinplayer.core.Catalog
 import app.meinplayer.core.ChannelView
 import app.meinplayer.core.KidsAccess
@@ -150,7 +151,7 @@ class PlaybackController(
     // ---- Starten ----
 
     fun playLive(channel: LiveChannel, siblings: List<LiveChannel>, variant: LiveVariant? = null) {
-        val chosen = variant ?: Sources.defaultVariant(channel, user.data.value.variants[channel.key])
+        val chosen = variant ?: variantOf(channel)
         // Auf der Fernbedienung sollen die Sendertasten auch nach einem einzelnen Suchtreffer weiterschalten.
         val list = if (remote && siblings.size < 2) repository.library.value?.channels.orEmpty() else siblings
         val item = Playable.Live(channel, chosen, list.ifEmpty { listOf(channel) })
@@ -159,6 +160,9 @@ class PlaybackController(
         user.addRecent(channel.key)
         play(item)
     }
+
+    private fun variantOf(channel: LiveChannel) =
+        Sources.defaultVariant(channel, user.data.value.variants[channel.key], if (BuildConfig.TV) user.family.value.uhd else null)
 
     fun playCatchUp(channel: LiveChannel, program: Program) = play(Playable.CatchUp(channel, program))
     fun playMovie(movie: Movie, fromStart: Boolean = false) = play(Playable.Film(movie), if (fromStart) 0 else null)
@@ -349,7 +353,7 @@ class PlaybackController(
                 startJob?.cancel()
                 // Sofort zeigen, wohin es geht; der alte Stream macht schon Platz.
                 stopLocal()
-                val variant = Sources.defaultVariant(target, user.data.value.variants[target.key])
+                val variant = variantOf(target)
                 _state.update { PlayState(Playable.Live(target, variant, list), Status.LOADING, it.device) }
                 zapJob = scope.launch {
                     delay(ZAP_DELAY_MS)
@@ -464,7 +468,8 @@ class PlaybackController(
         if (s.casting || s.item == null || s.status == Status.ERROR) return
         backgrounded = s.status == Status.PLAYING || s.status == Status.LOADING
         // Live-Verbindung ganz schließen, damit sie kein Datenvolumen und keinen Stream-Platz belegt.
-        if (s.item.isLive || checking || broken()) park() else _local.value?.pause()
+        // Am Fernseher auch bei Filmen: Der Anbieter zählt offene Verbindungen, und die Box steht oft stundenlang so.
+        if (s.item.isLive || checking || broken() || BuildConfig.TV) park() else _local.value?.pause()
     }
 
     fun onForeground() {
@@ -487,7 +492,8 @@ class PlaybackController(
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http), extractors))
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_000, 2_500).build())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
-            .setHandleAudioBecomingNoisy(true)
+            // Am Fernseher meldet schon der Wechsel der Bildfrequenz "Ton weg" – das ist kein gezogener Kopfhörer.
+            .setHandleAudioBecomingNoisy(!BuildConfig.TV)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
@@ -625,7 +631,7 @@ class PlaybackController(
                 "Der Anbieter lehnt den Stream ab." + if (max != null) " Dein Zugang erlaubt $max gleichzeitige${if (max == 1) "n Stream" else " Streams"} – läuft er noch woanders?" else " Läuft er noch auf einem anderen Gerät?"
             http == 404 || http == 410 -> if (item.isLive) "Dieser Sender ist beim Anbieter gerade offline." else "Diese Datei gibt es beim Anbieter nicht mehr."
             http != null -> "Der Server des Anbieters hat gerade ein Problem (Fehler $http)."
-            format -> "Dieses Format kann dein Handy nicht abspielen."
+            format -> "Dieses Format kann ${if (BuildConfig.TV) "deine Box" else "dein Handy"} nicht abspielen."
             item.isLive -> "Der Sender sendet gerade nichts oder deine Verbindung ist zu langsam."
             else -> "Keine Verbindung. Prüfe dein Internet und versuche es erneut."
         }

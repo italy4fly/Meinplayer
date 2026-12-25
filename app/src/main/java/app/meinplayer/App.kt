@@ -10,6 +10,7 @@ import app.meinplayer.data.Vault
 import app.meinplayer.playback.CastManager
 import app.meinplayer.playback.CastTarget
 import app.meinplayer.playback.HomeTvLinks
+import app.meinplayer.playback.NoCast
 import app.meinplayer.playback.PlaybackController
 import app.meinplayer.playback.TvButtons
 import app.meinplayer.playback.TvLinks
@@ -78,7 +79,7 @@ class Graph(context: Context) {
 
     companion object {
         /** Nur Tests tauschen das aus. */
-        internal var castFactory: (Context, StreamRelay, CoroutineScope) -> CastTarget = ::CastManager
+        internal var castFactory: (Context, StreamRelay, CoroutineScope) -> CastTarget = if (BuildConfig.TV) { _, _, _ -> NoCast } else ::CastManager
         internal var linksFactory: (Context, OkHttpClient) -> TvLinks = ::HomeTvLinks
         internal var asRemote = BuildConfig.REMOTE
         private const val USER_AGENT = "MeinPlayer/${BuildConfig.VERSION_NAME} (Android)"

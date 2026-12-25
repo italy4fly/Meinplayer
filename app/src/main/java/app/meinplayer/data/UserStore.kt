@@ -111,6 +111,12 @@ data class Family(
     /** Zu jedem Cast-Gerät, womit sich dort Ton und Strom schalten lassen. */
     val controls: Map<String, TvControl> = emptyMap(),
     val controlAsked: Boolean = false,
+    /** Fernseher: 4K von selbst wählen, wenn ein Sender es anbietet. */
+    val uhd: Boolean = false,
+    /** Fernseher: Bildwechsel des Fernsehers an die Sendung anpassen, damit Schwenks nicht ruckeln. */
+    val matchRate: Boolean = true,
+    /** Fernseher: Steht im Wohnzimmer, also braucht auch das Öffnen eines Erwachsenen-Profils die PIN. */
+    val lockAdults: Boolean = true,
 ) {
     val active: Profile get() = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
     val children: List<Profile> get() = profiles.filter { it.child }
@@ -236,6 +242,9 @@ class UserStore(dir: File, scope: CoroutineScope) {
     fun setControl(tvId: String, control: TvControl?) = commit { it.copy(controls = if (control == null) it.controls - tvId else it.controls + (tvId to control)) }
     fun controlAsked() = commit { it.copy(controlAsked = true) }
     fun startAsked() = commit { it.copy(startAsked = true) }
+    /** Was am Fernseher für alle Profile gilt. */
+    fun bigScreen(uhd: Boolean = family.value.uhd, matchRate: Boolean = family.value.matchRate, lockAdults: Boolean = family.value.lockAdults) =
+        commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults) }
     fun introSeen() = commit { it.copy(introSeen = true) }
 
     // ---- Datei ----

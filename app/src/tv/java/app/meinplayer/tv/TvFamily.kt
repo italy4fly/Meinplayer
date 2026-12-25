@@ -1,0 +1,397 @@
+package app.meinplayer.tv
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.R
+import app.meinplayer.core.ContentType
+import app.meinplayer.core.KidsPolicy
+import app.meinplayer.data.Family
+import app.meinplayer.data.Profile
+import app.meinplayer.graph
+import app.meinplayer.ui.AccessEntry
+import app.meinplayer.ui.AppIcon
+import app.meinplayer.ui.Avatar
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.PinStep
+import app.meinplayer.ui.PoweredBy
+import app.meinplayer.ui.Screen
+import app.meinplayer.ui.entries
+import app.meinplayer.ui.profileColors
+import app.meinplayer.ui.rememberPinEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Fragt nur dann nach der PIN, wenn es nötig ist, und macht danach weiter. */
+@Composable
+fun rememberTvGate(): (() -> Unit) -> Unit {
+    val pin = LocalContext.current.graph.pin
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    pending?.let { action -> TvPin("Eltern-PIN", { pending = null }) { pending = null; action() } }
+    return { action -> if (pin.managing) action() else pending = action }
+}
+
+/** Vier Ziffern: mit dem Steuerkreuz oder den Zifferntasten der Fernbedienung. */
+@Composable
+fun TvPin(title: String, onClose: () -> Unit, change: Boolean = false, onDone: () -> Unit) {
+    val entry = rememberPinEntry(onDone, change) { }
+    var typing by remember { mutableStateOf(false) }
+    if (typing) {
+        TvTextDialog("Passwort des TV-Zugangs", "", { typing = false }, secret = true, done = "Weiter") { typing = false; entry.password(it) }
+        return
+    }
+    TvDialog(if (entry.step == PinStep.PASSWORD) "passwort" else "5", onClose, 380.dp) {
+        Column(
+            Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                val c = e.utf16CodePoint
+                if (e.key == Key.Backspace) { if (e.type == KeyEventType.KeyDown) entry.erase(); true }
+                else if (c in '0'.code..'9'.code) { if (e.type == KeyEventType.KeyDown) entry.press(c.toChar()); true } else false
+            },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(entry.heading(title), style = MaterialTheme.typography.headlineSmall)
+            Text(entry.hint, textAlign = TextAlign.Center, minLines = 2, color = if (entry.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            if (entry.step == PinStep.PASSWORD) {
+                if (entry.busy) CircularProgressIndicator()
+                TvButton("Passwort eintippen", "passwort", Modifier.padding(top = 8.dp)) { typing = true }
+                return@Column
+            }
+            Row(Modifier.height(26.dp).semantics { contentDescription = "${entry.digits.length} von 4 Ziffern eingegeben" }, Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
+                if (entry.busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                else repeat(4) { i -> Box(Modifier.size(15.dp).background(if (i < entry.digits.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)) }
+            }
+            listOf("123", "456", "789", " 0<").forEach { line ->
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    line.forEach { c ->
+                        if (c == ' ') Spacer(Modifier.size(56.dp)) else {
+                            val source = remember { MutableInteractionSource() }
+                            val focused by source.collectIsFocusedAsState()
+                            // Bleibt auch während des Prüfens anwählbar, sonst verlöre der Fokus seinen Platz.
+                            Box(
+                                Modifier.size(56.dp).graphicsLayer { alpha = if (entry.enabled) 1f else 0.4f }.spot(c.toString()).clip(CircleShape).background(if (focused) Here else MaterialTheme.colorScheme.surfaceContainerHighest)
+                                    .press(source) { if (c == '<') entry.erase() else entry.press(c) }.semantics { contentDescription = if (c == '<') "Ziffer löschen" else c.toString() }, Alignment.Center,
+                            ) {
+                                val color = if (focused) OnHere else Color.White
+                                if (c == '<') AppIcon(R.drawable.ic_backspace, null, Modifier.size(24.dp), color) else Text(c.toString(), style = MaterialTheme.typography.titleLarge, color = color)
+                            }
+                        }
+                    }
+                }
+            }
+            if (entry.step == PinStep.ENTER) TvButton("PIN vergessen?", "vergessen", Modifier.padding(top = 6.dp)) { entry.forgotten() }
+        }
+    }
+}
+
+// ---- Wer schaut? ----
+
+@Composable
+fun TvProfiles(nav: NavViewModel, hub: TvHub) {
+    val graph = LocalContext.current.graph
+    val activity = LocalActivity.current
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    val active = family.active
+    val spots = remember { Spots() }
+    var asking by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    val gate = rememberTvGate()
+
+    fun enter(p: Profile) {
+        if (p.id != active.id) { nav.reset(); hub.forget(); graph.switchProfile(p.id) }
+        hub.fresh = false
+        hub.choosing = false
+    }
+    fun choose(p: Profile) {
+        // Der Fernseher steht im Wohnzimmer: Ein Kind soll nicht einfach das Profil der Eltern öffnen können.
+        val locked = !p.child && family.pin != null && (active.child || hub.fresh && family.lockAdults)
+        if (locked) asking = "Eltern-PIN für ${p.name}" to { enter(p) } else enter(p)
+    }
+    // Beim Einschalten führt Zurück aus der App hinaus, nicht an der Frage vorbei.
+    BackHandler { if (hub.fresh) activity?.moveTaskToBack(true) else hub.choosing = false }
+
+    CompositionLocalProvider(LocalSpots provides spots) {
+        Entry("p/${active.id}")
+        LaunchedEffect(Unit) { spots.settle { spots.last != null } }
+        Column(Modifier.fillMaxSize().padding(EdgeX, EdgeY), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.weight(1f))
+            Text("Wer schaut?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Row(Modifier.padding(top = 36.dp), Arrangement.spacedBy(20.dp)) {
+                family.profiles.forEach { p -> Person("p/${p.id}", p.name, { Avatar(p, 104.dp) }) { choose(p) } }
+                if (!active.child && !hub.fresh && family.profiles.size < Family.MAX_PROFILES) Person("neu", "Hinzufügen", {
+                    Box(Modifier.size(104.dp).background(Color.White.copy(alpha = 0.1f), CircleShape), Alignment.Center) { AppIcon(R.drawable.ic_add, null, Modifier.size(44.dp), Color.White) }
+                }) { gate { hub.choosing = false; nav.open(Screen.EditProfile(null)) } }
+            }
+            if (!active.child && !hub.fresh) TvButton(if (family.profiles.size > 1) "Familie verwalten" else "Mein Profil bearbeiten", "familie", Modifier.padding(top = 32.dp), R.drawable.ic_settings) {
+                gate { hub.choosing = false; nav.open(if (family.profiles.size > 1) Screen.Family else Screen.EditProfile(active.id)) }
+            }
+            if (active.child) Text("Zum Wechseln braucht es die Eltern-PIN.", Modifier.padding(top = 28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(1f))
+            PoweredBy()
+        }
+    }
+    asking?.let { (title, action) -> TvPin(title, { asking = null }) { asking = null; action() } }
+}
+
+@Composable
+private fun Person(id: String, name: String, picture: @Composable () -> Unit, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    Column(Modifier.width(132.dp).spot(id).press(source, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.border(4.dp, if (focused) Here else Color.Transparent, CircleShape).padding(9.dp)) { picture() }
+        Text(name, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleLarge, color = if (focused) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+// ---- Familie verwalten ----
+
+/** Seite mit Titel und einer Liste, wie sie Einstellungen, Familie und Freigaben gemeinsam haben. */
+@Composable
+internal fun Sheetlike(title: String, content: @Composable () -> Unit) = Column(Modifier.fillMaxHeight().padding(start = RailWidth + 12.dp, top = EdgeY).width(600.dp)) {
+    Text(title, Modifier.padding(start = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineMedium)
+    content()
+}
+
+@Composable
+fun TvFamily(nav: NavViewModel) {
+    val graph = LocalContext.current.graph
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    var changePin by remember { mutableStateOf(false) }
+    ParentsOnly(nav) {
+        Entry("f/${family.active.id}")
+        Sheetlike("Familie") {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = EdgeY)) {
+                family.profiles.forEach { p ->
+                    TvLine("f/${p.id}", onClick = { nav.open(Screen.EditProfile(p.id)) }) {
+                        Avatar(p, 44.dp)
+                        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                            Text(p.name, style = MaterialTheme.typography.titleMedium)
+                            Text(if (p.child) "Kind" else "Erwachsen", style = MaterialTheme.typography.bodyMedium, color = dim())
+                        }
+                        AppIcon(R.drawable.ic_chevron, null)
+                    }
+                }
+                if (family.profiles.size < Family.MAX_PROFILES) TvEntry("neu", "Profil hinzufügen", icon = R.drawable.ic_add) { nav.open(Screen.EditProfile(null)) }
+                if (family.pin != null) {
+                    TvToggle("sperre", "PIN vor Erwachsenen-Profilen", "Beim Einschalten kommt ein Kind so nur in sein eigenes Profil", family.lockAdults) { graph.user.bigScreen(lockAdults = it) }
+                    TvEntry("pin", "Eltern-PIN ändern", icon = R.drawable.ic_lock) { changePin = true }
+                }
+                Text("Diese Profile gelten nur auf diesem Fernseher. Auf dem Handy hast du eigene.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+    if (changePin) TvPin("", { changePin = false }, change = true) { changePin = false }
+}
+
+/** Kommt man nach einer Pause auf eine Elternseite zurück, fragt sie wieder nach der PIN. */
+@Composable
+private fun ParentsOnly(nav: NavViewModel, content: @Composable () -> Unit) {
+    val graph = LocalContext.current.graph
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var open by remember { mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START, owner) { if (!graph.pin.managing) open = false }
+    if (open) content() else TvPin("Eltern-PIN", { val s = nav.stack.lastOrNull(); if (s is Screen.Access && s.fromChild) nav.leave(graph) else nav.stack.removeAll { it.behindPin } }) { open = true }
+}
+
+// ---- Profil anlegen oder ändern ----
+
+@Composable
+fun TvEditProfile(id: String?, nav: NavViewModel) {
+    val graph = LocalContext.current.graph
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    val existing = remember(id) { family.profiles.firstOrNull { it.id == id } }
+    var name by remember(id) { mutableStateOf(existing?.name?.takeIf { it != Family.DEFAULT_NAME }.orEmpty()) }
+    var color by remember(id) { mutableStateOf(existing?.color ?: (profileColors.indices.firstOrNull { c -> family.profiles.none { it.color == c } } ?: 0)) }
+    var child by remember(id) { mutableStateOf(existing?.child) }
+    var typing by remember { mutableStateOf(false) }
+    var createPin by remember { mutableStateOf(false) }
+    var delete by remember { mutableStateOf(false) }
+
+    fun save() {
+        if (existing != null) {
+            graph.user.editProfile(existing.id) { it.copy(name = name, color = color) }
+            nav.back()
+        } else {
+            val created = graph.user.addProfile(name, color, child == true)
+            nav.back()
+            nav.open(if (child == true) Screen.Access(created) else Screen.Family)
+        }
+    }
+    ParentsOnly(nav) {
+        Entry("name")
+        Row(Modifier.fillMaxSize().padding(end = EdgeX), Arrangement.spacedBy(40.dp)) {
+            Sheetlike(if (existing == null) "Neues Profil" else "Profil") {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = EdgeY), Arrangement.spacedBy(6.dp)) {
+                    TvEntry("name", name.ifEmpty { "Name" }, if (name.isEmpty()) "OK zum Eintippen" else "Name ändern", icon = R.drawable.ic_person) { typing = true }
+                    val group = remember { Group() }
+                    group.entry = "farbe/$color"; group.last = "farbe/$color"
+                    FocusArea(group) { area ->
+                        Row(area.padding(horizontal = 10.dp, vertical = 6.dp), Arrangement.spacedBy(12.dp)) {
+                            profileColors.forEachIndexed { i, c ->
+                                val source = remember { MutableInteractionSource() }
+                                val focused by source.collectIsFocusedAsState()
+                                Box(
+                                    Modifier.size(58.dp).spot("farbe/$i").press(source) { color = i }.semantics { contentDescription = "Farbe ${i + 1}" }.border(3.dp, if (focused) Here else Color.Transparent, CircleShape).padding(8.dp).background(c, CircleShape), Alignment.Center,
+                                ) { if (color == i) AppIcon(R.drawable.ic_check, "Ausgewählt", Modifier.size(24.dp), OnHere) }
+                            }
+                        }
+                    }
+                    if (existing == null) {
+                        TvEntry("gross", "Erwachsen", "Alles, mit eigenen Vorschlägen", icon = R.drawable.ic_person, selected = child == false, trailing = { if (child == false) AppIcon(R.drawable.ic_check, "Ausgewählt") }) { child = false }
+                        TvEntry("klein", "Kind", "Nur, was du freigibst", icon = R.drawable.ic_star, selected = child == true, trailing = { if (child == true) AppIcon(R.drawable.ic_check, "Ausgewählt") }) { child = true }
+                    }
+                    if (existing?.child == true) TvEntry("freigaben", "Was darf ${existing.name} sehen?", icon = R.drawable.ic_star) { nav.open(Screen.Access(existing.id)) }
+                    if (existing != null && existing.id != family.active.id) TvEntry("loeschen", "Profil löschen", icon = R.drawable.ic_close) { delete = true }
+                    TvButton(if (existing == null) "Weiter" else "Speichern", "speichern", Modifier.padding(start = 12.dp, top = 10.dp), enabled = name.isNotEmpty() && child != null) {
+                        if (existing == null && child == true && !graph.pin.exists) createPin = true else save()
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { Avatar(Profile("", name.ifEmpty { Family.DEFAULT_NAME }, color, child == true), 150.dp) }
+        }
+    }
+    if (typing) TvTextDialog("Name", name, { typing = false }, max = 14) { name = it; typing = false }
+    if (createPin) TvPin("Eltern-PIN", { createPin = false }) { createPin = false; save() }
+    if (delete && existing != null) TvConfirm("${existing.name} löschen?", "Verlauf, Merkliste und Freigaben dieses Profils sind dann weg.", "Löschen", { delete = false }) { nav.back(); graph.user.removeProfile(existing.id) }
+}
+
+// ---- Was darf ein Kind sehen? ----
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TvAccess(id: String, onDone: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val nav = androidx.lifecycle.viewmodel.compose.viewModel<NavViewModel>()
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    val catalog = graph.repository.catalog.collectAsStateWithLifecycle().value
+    val profile = family.profiles.firstOrNull { it.id == id && it.child }
+    if (profile == null || catalog == null) return TvMessage(R.drawable.ic_schedule, "Inhalte werden noch geladen", "Schau gleich nochmal vorbei.", "Zurück") { onDone() }
+    var draft by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access)) }
+    var type by remember { mutableStateOf(ContentType.LIVE) }
+    var query by remember { mutableStateOf("") }
+    var opened by remember { mutableStateOf<String?>(null) }
+    var typing by remember { mutableStateOf(false) }
+    val found by produceState(emptyList<AccessEntry>(), catalog, draft, type, query, opened) { value = withContext(Dispatchers.Default) { entries(catalog, draft, type, query, opened) } }
+    fun save() { graph.user.editProfile(profile.id) { it.copy(access = draft.copy(confirmed = true)) }; onDone() }
+
+    @Composable
+    fun Choice(e: AccessEntry) = TvToggle("a/${e.id}", e.name, e.note, e.allowed) { on -> draft = draft.withItem(e.id, e.name, on) }
+    ParentsOnly(nav) {
+        Entry("fertig")
+        Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp, end = EdgeX), Arrangement.spacedBy(28.dp)) {
+            val left = remember { Group() }.apply { entry = "fertig" }
+            FocusArea(left) { area ->
+                Column(area.width(270.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Avatar(profile, 52.dp); Text("Was darf ${profile.name} sehen?", Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleLarge) }
+                    Text(
+                        if (profile.access.confirmed) "${profile.name} sieht nur, was hier eingeschaltet ist." else "Ein Vorschlag ist schon eingeschaltet. Dein Anbieter liefert keine verlässlichen Altersangaben: Schau kurz hinein, bevor du freigibst.",
+                        Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    listOf(ContentType.LIVE to "Sender", ContentType.MOVIE to "Filme", ContentType.SERIES to "Serien").forEach { (t, label) -> TvEntry("art/$t", label, selected = type == t) { type = t; opened = null } }
+                    TvEntry("suche", if (query.isEmpty()) "Suchen" else "Suche: $query", icon = R.drawable.ic_search) { if (query.isEmpty()) typing = true else query = "" }
+                    Spacer(Modifier.weight(1f))
+                    TvButton(if (profile.access.confirmed) "Speichern" else "Freigeben", "fertig", Modifier.fillMaxWidth(), R.drawable.ic_check) { save() }
+                }
+            }
+            val categories = remember(catalog, type) { catalog.categories(type).filter { !it.adult }.sortedByDescending(KidsPolicy::suggests) }
+            val right = remember { Group() }
+            right.entry = if (type == ContentType.LIVE && query.isBlank()) "zeit" else if (query.isNotBlank()) found.firstOrNull()?.let { "a/${it.id}" } else categories.firstOrNull()?.let { "k${it.id}" }
+            // Andere Art oder Suche: wieder von oben.
+            val list = remember(type, query) { right.last = null; LazyListState() }
+            CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) {
+                FocusArea(right) { area ->
+                    LazyColumn(area.fillMaxSize(), list, PaddingValues(vertical = EdgeY), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        if (type == ContentType.LIVE) {
+                            if (query.isBlank()) item("zeit") { TvToggle("zeit", "Sender nur von 6 bis 20 Uhr", "Abends zeigen manche Kindersender Programm für Erwachsene.", draft.daytimeOnly) { draft = draft.copy(daytimeOnly = it) } }
+                            items(found, key = { it.id }) { Choice(it) }
+                        } else if (query.isNotBlank()) items(found, key = { it.id }) { Choice(it) }
+                        else categories.forEach { c ->
+                            item("k${c.id}") {
+                                val on = draft.categories.any { it.id == KidsPolicy.categoryId(type, c.id) && it.name == c.rawName }
+                                // OK öffnet die Kategorie; geschaltet wird sie in der ersten Zeile darin.
+                                TvEntry("k${c.id}", c.name, if (opened == c.id) "Titel ausblenden" else if (on) "Freigegeben – OK zum Ansehen" else "OK zum Ansehen", selected = opened == c.id, trailing = { Switch(on, null, enabled = false) }) { opened = if (opened == c.id) null else c.id }
+                            }
+                            if (opened == c.id) {
+                                item("g${c.id}") {
+                                    val on = draft.categories.any { it.id == KidsPolicy.categoryId(type, c.id) && it.name == c.rawName }
+                                    TvToggle("g${c.id}", "Alles in „${c.name}“ freigeben", null, on, Modifier.padding(start = 20.dp)) { draft = draft.withCategory(type, c, it) }
+                                }
+                                items(found, key = { it.id }) { Box(Modifier.padding(start = 20.dp)) { Choice(it) } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (typing) TvTextDialog(if (type == ContentType.LIVE) "Sender suchen" else "Titel suchen", "", { typing = false }, done = "Suchen") { query = it; typing = false }
+}
+
+/** Kinderprofil, in dem noch nichts freigegeben ist. */
+@Composable
+fun TvKidsEmpty(nav: NavViewModel, hub: TvHub) {
+    val graph = LocalContext.current.graph
+    var asking by remember { mutableStateOf(false) }
+    TvMessage(R.drawable.ic_star, "Hier ist noch nichts freigegeben.", "Frag Mama oder Papa.", "Für Eltern") { asking = true }
+    if (asking) TvPin("Eltern-PIN", { asking = false }) {
+        asking = false
+        val kid = graph.user.active.id
+        val parent = graph.user.family.value.profiles.firstOrNull { !it.child } ?: return@TvPin
+        hub.forget()
+        nav.reset(Screen.Access(kid, fromChild = true))
+        graph.switchProfile(parent.id)
+    }
+}

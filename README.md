@@ -28,6 +28,25 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 
 **Zurück zum normalen Handy:** Profilbild → Einstellungen → Automatisch starten.
 
+## Für den Fernseher (Google TV Streamer)
+
+`MeinPlayer-TV.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
+
+1. Auf der Box: Einstellungen → System → Info → siebenmal auf **Android TV OS-Build** drücken. Das schaltet die Entwickleroptionen frei.
+2. Die App **Send files to TV** auf Box und Handy installieren und die APK vom Handy an die Box schicken.
+3. Auf der Box die Datei öffnen, „Unbekannte Apps installieren“ für diese App erlauben und installieren.
+4. MeinPlayer öffnen, den QR-Code mit dem Handy scannen, die Nachricht des Anbieters einfügen. Fertig.
+
+| Taste beim Fernsehen | Wirkung |
+|---|---|
+| ▲ ▼ | Sender umschalten |
+| ◀ | Senderliste |
+| OK oder ▶ | Bedienung: Favorit, letzter Sender, Qualität, Ton, Timer |
+| Zahlen | direkt zum Sender (falls die Fernbedienung welche hat) |
+| Zurück | schliessen |
+
+Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK die Optionen. Profile und Favoriten gelten nur auf der Box, sie werden nicht mit dem Handy abgeglichen.
+
 ## Was die App kann
 
 - **Nur Deutsch:** erkennt deutsche Kategorien und Sender an Kennungen wie `DE |`, `[DE]`, 🇩🇪, `GERMANY`, auch AT und CH. Einstellungen → Kategorien erlaubt Ausnahmen.
@@ -53,13 +72,14 @@ Codecs, die das Gerät nicht kennt (z. B. HEVC auf älteren Chromecasts, AC-3-To
 ## Entwickeln
 
 ```
-./gradlew :core:test :app:testHandyDebugUnitTest   # Tests, Bildschirmfotos in app/build/outputs/roborazzi
-./gradlew :app:assembleRelease                     # beide APKs
+./gradlew :core:test :app:testHandyDebugUnitTest :app:testTvDebugUnitTest   # Tests, Bildschirmfotos in app/build/outputs/roborazzi
+./gradlew :app:assembleRelease                     # alle drei APKs
 ```
 
 - `core/` – reines Kotlin: Xtream-Client, Deutsch-Filter, Sendergruppierung, Cast-Relay
 - `app/` – Oberfläche (Compose), Wiedergabe (Media3/ExoPlayer), Google Cast
 - `app/src/fernbedienung/` – was die Fernbedienung anders macht: Name, Symbol, Startbildschirm. Der Rest hängt an `Graph.remote`.
+- `app/src/tv/` – Oberfläche für Google TV; Daten und Wiedergabe kommen aus `app/src/main/`.
 
 GitHub Actions baut bei jedem Push. Ist das Secret `SIGNING_KEYSTORE` (Base64 eines PKCS12-Schlüssels, Alias und Passwort `meinplayer`) gesetzt, entsteht auf `main` zusätzlich ein Release mit gleichbleibender Signatur, das sich als Update installieren lässt.
 

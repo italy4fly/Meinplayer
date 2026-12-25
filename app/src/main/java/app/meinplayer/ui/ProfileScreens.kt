@@ -51,9 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -90,7 +88,6 @@ import app.meinplayer.data.Keys
 import app.meinplayer.data.Profile
 import app.meinplayer.graph
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -186,108 +183,61 @@ private fun Line(icon: Int, text: String, onClick: () -> Unit) = Row(
 
 // ---- PIN ----
 
-private enum class PinStep { ENTER, PASSWORD, CREATE, REPEAT }
-
 /** Fragt die Eltern-PIN ab oder legt sie fest, falls es noch keine gibt. */
 @Composable
 fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
     val graph = LocalContext.current.graph
     val scope = rememberCoroutineScope()
     val haptic = rememberHaptic()
-    // Kinderprofil ohne PIN gibt es nur nach einem Datenschaden: Dann hilft allein das TV-Passwort.
-    var step by remember { mutableStateOf(if (graph.pin.exists) PinStep.ENTER else if (graph.user.active.child) PinStep.PASSWORD else PinStep.CREATE) }
-    var digits by remember { mutableStateOf("") }
-    var first by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var wait by remember { mutableLongStateOf(graph.pin.waitMs) }
     val shake = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { while (true) { wait = graph.pin.waitMs; delay(500) } }
-
-    fun wrong(text: String) {
-        error = text
-        digits = ""
-        wait = graph.pin.waitMs
+    val entry = rememberPinEntry(onDone) {
         haptic(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
         scope.launch { repeat(3) { shake.animateTo(8f, tween(45)); shake.animateTo(-8f, tween(45)) }; shake.animateTo(0f, tween(45)) }
     }
-    fun complete(pin: String) {
-        when (step) {
-            PinStep.ENTER -> { busy = true; scope.launch { val right = graph.pin.check(pin); busy = false; if (right) onDone() else wrong("Das war nicht die richtige PIN.") } }
-            PinStep.CREATE -> { first = pin; digits = ""; error = null; step = PinStep.REPEAT }
-            PinStep.REPEAT -> if (pin == first) { busy = true; scope.launch { graph.pin.set(pin); busy = false; onDone() } } else { step = PinStep.CREATE; wrong("Die PINs sind verschieden. Nochmal bitte.") }
-            PinStep.PASSWORD -> Unit
-        }
-    }
-    fun press(d: Char) {
-        if (busy || digits.length >= 4) return
-        haptic(HapticFeedbackConstants.KEYBOARD_TAP)
-        error = null
-        digits += d
-        if (digits.length == 4) complete(digits)
-    }
+    val step = entry.step
 
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                when (step) { PinStep.ENTER -> title; PinStep.PASSWORD -> "PIN vergessen?"; PinStep.CREATE -> "Eltern-PIN festlegen"; PinStep.REPEAT -> "PIN wiederholen" },
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            val hint = when {
-                wait > 0 && step in listOf(PinStep.ENTER, PinStep.PASSWORD) -> "Bitte warte noch ${(wait + 999) / 1000} Sekunden."
-                error != null -> error!!
-                step == PinStep.PASSWORD -> "Gib das Passwort deines TV-Zugangs ein. Danach legst du eine neue PIN fest."
-                step == PinStep.CREATE -> "Damit bleiben Kinder in ihrem Bereich."
-                step == PinStep.REPEAT -> "Zur Sicherheit noch einmal dieselben vier Ziffern."
-                else -> "Vier Ziffern"
-            }
-            Text(hint, textAlign = TextAlign.Center, minLines = 2, color = if (error != null || wait > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(entry.heading(title), style = MaterialTheme.typography.headlineSmall)
+            Text(entry.hint, textAlign = TextAlign.Center, minLines = 2, color = if (entry.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 
             if (step == PinStep.PASSWORD) {
                 var password by remember { mutableStateOf("") }
-                fun send() {
-                    if (busy || wait > 0 || password.isBlank()) return
-                    busy = true
-                    scope.launch {
-                        val right = graph.pin.attempt { graph.repository.isPassword(password) }
-                        busy = false
-                        if (right) { error = null; digits = ""; step = PinStep.CREATE } else wrong("Das ist nicht das Passwort deines TV-Zugangs.")
-                    }
-                }
+                fun send() = entry.password(password)
                 OutlinedTextField(
                     password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Passwort des TV-Zugangs") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { send() }),
                 )
-                Button(::send, Modifier.fillMaxWidth().height(52.dp), enabled = password.isNotBlank() && wait == 0L && !busy) { Text("Weiter") }
+                Button(::send, Modifier.fillMaxWidth().height(52.dp), enabled = password.isNotBlank() && entry.wait == 0L && !entry.busy) { Text("Weiter") }
                 return@Column
             }
 
             Row(
-                Modifier.offset(x = shake.value.dp).height(24.dp).semantics { contentDescription = "${digits.length} von 4 Ziffern eingegeben" },
+                Modifier.offset(x = shake.value.dp).height(24.dp).semantics { contentDescription = "${entry.digits.length} von 4 Ziffern eingegeben" },
                 Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
             ) {
-                if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                else repeat(4) { i -> Box(Modifier.size(14.dp).background(if (i < digits.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)) }
+                if (entry.busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                else repeat(4) { i -> Box(Modifier.size(14.dp).background(if (i < entry.digits.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)) }
             }
-            val enabled = !busy && (wait == 0L || step != PinStep.ENTER)
+            val enabled = entry.enabled
             listOf("123", "456", "789", " 0<").forEach { line ->
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     line.forEach { c ->
                         when (c) {
                             ' ' -> Spacer(Modifier.size(72.dp))
-                            '<' -> Box(Modifier.size(72.dp).clip(CircleShape).clickable(enabled) { digits = digits.dropLast(1) }, Alignment.Center) { AppIcon(R.drawable.ic_backspace, "Ziffer löschen") }
+                            '<' -> Box(Modifier.size(72.dp).clip(CircleShape).clickable(enabled) { entry.erase() }, Alignment.Center) { AppIcon(R.drawable.ic_backspace, "Ziffer löschen") }
                             else -> Box(
-                                Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled, role = Role.Button) { press(c) }, Alignment.Center,
+                                Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled, role = Role.Button) { haptic(HapticFeedbackConstants.KEYBOARD_TAP); entry.press(c) }, Alignment.Center,
                             ) { Text(c.toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.35f)) }
                         }
                     }
                 }
             }
-            if (step == PinStep.ENTER) TextButton({ error = null; step = PinStep.PASSWORD }) { Text("PIN vergessen?") }
+            if (step == PinStep.ENTER) TextButton({ entry.forgotten() }) { Text("PIN vergessen?") }
         }
     }
 }
@@ -420,7 +370,7 @@ private fun Kind(star: Boolean, selected: Boolean, title: String, text: String, 
 
 // ---- Was darf ein Kind sehen? ----
 
-private class Entry(val id: String, val name: String, val note: String?, val allowed: Boolean)
+internal class AccessEntry(val id: String, val name: String, val note: String?, val allowed: Boolean)
 
 @Composable
 fun AccessScreen(id: String, onDone: () -> Unit) {
@@ -453,10 +403,10 @@ fun AccessScreen(id: String, onDone: () -> Unit) {
             query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), singleLine = true, shape = CircleShape,
             placeholder = { Text(if (type == ContentType.LIVE) "Sender suchen" else "Titel suchen") }, leadingIcon = { AppIcon(R.drawable.ic_search, null) },
         )
-        val found by produceState(emptyList<Entry>(), catalog, draft, type, query, opened) {
+        val found by produceState(emptyList<AccessEntry>(), catalog, draft, type, query, opened) {
             value = withContext(Dispatchers.Default) { entries(catalog, draft, type, query, opened) }
         }
-        val toggle = { e: Entry, on: Boolean -> draft = draft.withItem(e.id, e.name, on) }
+        val toggle = { e: AccessEntry, on: Boolean -> draft = draft.withItem(e.id, e.name, on) }
         // Andere Art oder Suche: wieder von oben.
         val list = remember(type, query) { LazyListState() }
         LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = 16.dp)) {
@@ -489,7 +439,7 @@ fun AccessScreen(id: String, onDone: () -> Unit) {
 }
 
 /** Was in der Liste steht, mit dem Ergebnis, das wirklich gilt – nicht nur mit dem, was angetippt wurde. */
-private fun entries(catalog: Catalog, draft: KidsAccess, type: ContentType, query: String, category: String?): List<Entry> {
+internal fun entries(catalog: Catalog, draft: KidsAccess, type: ContentType, query: String, category: String?): List<AccessEntry> {
     val policy = KidsPolicy(draft, catalog)
     val words = Names.searchable(query).split(' ').filter { it.isNotEmpty() }
     fun hit(name: String) = words.isEmpty() || Names.searchable(name).let { n -> words.all { it in n } }
@@ -498,15 +448,15 @@ private fun entries(catalog: Catalog, draft: KidsAccess, type: ContentType, quer
     return when (type) {
         ContentType.LIVE -> catalog.channels.filter { !it.adult && hit(it.name) }
             .sortedByDescending { if (KidsPolicy.suggests(it)) 2 else if (KidsPolicy.mightSuit(it)) 1 else 0 }
-            .map { Entry(Keys.live(it.key), it.name, if (KidsPolicy.suggests(it)) "Kindersender" else if (KidsPolicy.mightSuit(it)) "Abends auch Programm für Erwachsene" else null, policy.allows(it)) }
+            .map { AccessEntry(Keys.live(it.key), it.name, if (KidsPolicy.suggests(it)) "Kindersender" else if (KidsPolicy.mightSuit(it)) "Abends auch Programm für Erwachsene" else null, policy.allows(it)) }
         ContentType.MOVIE -> catalog.movies.asSequence().filter { !it.adult && (if (words.isEmpty()) category in it.categoryIds else hit(it.name)) }.take(limit)
-            .map { Entry(Keys.movie(it.id), it.name, it.year?.toString(), policy.allows(it)) }.toList()
+            .map { AccessEntry(Keys.movie(it.id), it.name, it.year?.toString(), policy.allows(it)) }.toList()
         ContentType.SERIES -> catalog.series.asSequence().filter { !it.adult && (if (words.isEmpty()) category in it.categoryIds else hit(it.name)) }.take(limit)
-            .map { Entry(Keys.series(it.id), it.name, it.year?.toString(), policy.allows(it)) }.toList()
+            .map { AccessEntry(Keys.series(it.id), it.name, it.year?.toString(), policy.allows(it)) }.toList()
     }
 }
 
-private fun LazyListScope.titles(list: List<Entry>, onChange: (Entry, Boolean) -> Unit) =
+private fun LazyListScope.titles(list: List<AccessEntry>, onChange: (AccessEntry, Boolean) -> Unit) =
     items(list, key = { it.id }) { e -> Choice(e.name, e.note, e.allowed) { onChange(e, it) } }
 
 @Composable

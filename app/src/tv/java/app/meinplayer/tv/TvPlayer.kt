@@ -1,0 +1,429 @@
+@file:kotlin.OptIn(ExperimentalFoundationApi::class)
+
+package app.meinplayer.tv
+
+import android.view.ViewGroup
+import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import app.meinplayer.R
+import app.meinplayer.data.Keys
+import app.meinplayer.graph
+import app.meinplayer.playback.PlayState
+import app.meinplayer.playback.Playable
+import app.meinplayer.playback.PlaybackController
+import app.meinplayer.playback.Status
+import app.meinplayer.ui.AppIcon
+import app.meinplayer.ui.Bar
+import app.meinplayer.ui.ChannelLogo
+import app.meinplayer.ui.LiveBadge
+import app.meinplayer.ui.choices
+import app.meinplayer.ui.clock
+import app.meinplayer.ui.duration
+import app.meinplayer.ui.rememberNow
+import app.meinplayer.ui.rememberPrograms
+import app.meinplayer.ui.surround
+import app.meinplayer.ui.trackLabel
+import kotlinx.coroutines.delay
+
+/** Was gerade über dem Bild liegt. */
+private enum class Layer { NONE, INFO, CONTROLS, CHANNELS }
+private enum class Sheet { QUALITY, TRACKS, SLEEP, MORE }
+
+@OptIn(UnstableApi::class)
+private enum class Aspect(val label: String, val mode: Int) {
+    FIT("Original", AspectRatioFrameLayout.RESIZE_MODE_FIT), ZOOM("Zoom", AspectRatioFrameLayout.RESIZE_MODE_ZOOM), FILL("Gestreckt", AspectRatioFrameLayout.RESIZE_MODE_FILL),
+}
+
+private val digits = listOf(Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine)
+private val padDigits = listOf(Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad3, Key.NumPad4, Key.NumPad5, Key.NumPad6, Key.NumPad7, Key.NumPad8, Key.NumPad9)
+
+/**
+ * Bild ohne alles, bis man eine Taste drückt.
+ * Live: hoch/runter schaltet um, links öffnet die Senderliste, OK die Bedienung. Film: OK hält an, links/rechts spult.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+fun TvPlayer(state: PlayState) {
+    val graph = LocalContext.current.graph
+    val controller = graph.player
+    val player by controller.local.collectAsStateWithLifecycle()
+    val library by graph.repository.library.collectAsStateWithLifecycle()
+    val item = state.item ?: return
+    val live = item as? Playable.Live
+    val spots = remember { Spots() }
+    val root = remember { FocusRequester() }
+    var layer by remember { mutableStateOf(Layer.INFO) }
+    var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var touched by remember { mutableLongStateOf(0L) }
+    var aspect by remember { mutableStateOf(Aspect.FIT) }
+    var typed by remember { mutableStateOf("") }
+    /** Ziel beim Spulen; gesprungen wird erst, wenn man kurz loslässt. */
+    var target by remember { mutableStateOf<Long?>(null) }
+    /** Der Sender davor, für den Sprung zurück. */
+    var before by remember { mutableStateOf<Playable.Live?>(null) }
+    var now by remember { mutableStateOf(live) }
+    var held by remember { mutableStateOf<Key?>(null) }
+    val current by rememberUpdatedState(state)
+
+    fun touch() { touched = System.nanoTime() }
+    fun show(l: Layer) { layer = l; touch() }
+    fun zap(delta: Int) { controller.step(delta); show(Layer.INFO) }
+    fun scrub(delta: Long, repeat: Int) {
+        val s = current
+        if (!s.canSeek) return
+        // Je länger man hält, desto grösser die Schritte.
+        val speed = when { repeat < 6 -> 1; repeat < 20 -> 3; else -> 6 }
+        target = ((target ?: s.positionMs) + delta * speed).coerceIn(0, s.durationMs)
+        if (layer != Layer.CONTROLS) show(Layer.CONTROLS) else touch()
+    }
+    fun commit() { target?.let { controller.seekTo(it) }; target = null }
+
+    LaunchedEffect(live?.channel?.key) {
+        if (live != null && now != null && now?.channel?.key != live.channel.key) { before = now; if (layer == Layer.NONE) show(Layer.INFO) }
+        now = live
+    }
+    LaunchedEffect(item.key) { target = null; touch() }
+    LaunchedEffect(target) { if (target != null) { delay(700); commit() } }
+    LaunchedEffect(typed) {
+        if (typed.isEmpty()) return@LaunchedEffect
+        delay(if (typed.length >= 4) 300 else 1_600)
+        library?.let { lib -> lib.channels.getOrNull((typed.toIntOrNull() ?: 0) - 1)?.let { controller.playLive(it, lib.channels) } }
+        typed = ""
+        show(Layer.INFO)
+    }
+    // Zu Ende: zurück dorthin, wo man den Film ausgesucht hat.
+    LaunchedEffect(state.status == Status.ENDED) { if (state.status == Status.ENDED) { delay(1_200); controller.collapse() } }
+    LaunchedEffect(layer, touched, state.status, sheet) {
+        if (sheet != null || state.status == Status.ERROR) return@LaunchedEffect
+        val wait = when (layer) { Layer.NONE, Layer.CHANNELS -> return@LaunchedEffect; Layer.INFO -> 5_000L; Layer.CONTROLS -> 6_000L }
+        if (state.status == Status.PLAYING) { delay(wait); layer = Layer.NONE }
+    }
+    val broken = state.status == Status.ERROR
+    LaunchedEffect(layer, broken) {
+        spots.last = null
+        when {
+            broken && layer != Layer.CHANNELS -> spots.settle { spots.last != null }
+            layer == Layer.CONTROLS || layer == Layer.CHANNELS -> spots.settle { spots.last != null }
+            else -> { spots.wanted = null; repeat(20) { if (root.tryFocus()) return@LaunchedEffect; delay(30) } }
+        }
+    }
+    // Erst schliesst Zurück, was über dem Bild liegt, dann den Player.
+    BackHandler {
+        target = null
+        if (layer == Layer.CHANNELS || layer == Layer.CONTROLS && !broken) layer = Layer.NONE else controller.collapse()
+    }
+
+    fun digit(k: Key) = digits.indexOf(k).takeIf { it >= 0 } ?: padDigits.indexOf(k)
+
+    /** @return true, wenn die Taste hier schon alles getan hat */
+    fun down(e: KeyEvent): Boolean {
+        val repeat = e.nativeKeyEvent.repeatCount
+        touch()
+        when (e.key) {
+            Key.MediaPlayPause, Key.Spacebar -> { if (repeat == 0) { commit(); controller.togglePlay(); if (live == null) show(Layer.CONTROLS) }; return true }
+            Key.MediaPlay -> { if (current.status != Status.PLAYING) controller.togglePlay(); return true }
+            Key.MediaPause -> { controller.pause(); show(Layer.CONTROLS); return true }
+            Key.MediaStop -> { controller.collapse(); return true }
+            Key.ChannelUp, Key.PageUp -> { if (live != null) zap(1); return true }
+            Key.ChannelDown, Key.PageDown -> { if (live != null) zap(-1); return true }
+            Key.MediaNext -> { controller.step(1); show(Layer.INFO); return true }
+            Key.MediaPrevious -> { controller.step(-1); show(Layer.INFO); return true }
+            Key.MediaFastForward -> { scrub(30_000, repeat); return true }
+            Key.MediaRewind -> { scrub(-30_000, repeat); return true }
+            Key.Guide -> { if (live != null) show(Layer.CHANNELS); return true }
+            Key.Info, Key.Menu -> { show(Layer.CONTROLS); return true }
+        }
+        if (live != null && digit(e.key) >= 0 && layer != Layer.CHANNELS) {
+            if (repeat == 0 && typed.length < 4) typed += digit(e.key)
+            return true
+        }
+        if (layer == Layer.CONTROLS || layer == Layer.CHANNELS || broken) return false
+        if (live != null) when (e.key) {
+            Key.DirectionUp -> zap(1)
+            Key.DirectionDown -> zap(-1)
+            Key.DirectionLeft -> show(Layer.CHANNELS)
+            Key.DirectionRight -> show(Layer.CONTROLS)
+            in okKeys -> show(Layer.CONTROLS)
+            else -> return false
+        } else when (e.key) {
+            Key.DirectionLeft -> scrub(-10_000, repeat)
+            Key.DirectionRight -> scrub(10_000, repeat)
+            Key.DirectionUp, Key.DirectionDown -> show(Layer.CONTROLS)
+            in okKeys -> { if (repeat == 0) controller.togglePlay(); show(Layer.CONTROLS) }
+            else -> return false
+        }
+        return true
+    }
+
+    CompositionLocalProvider(LocalSpots provides spots, LocalContentColor provides Color.White) {
+        Box(
+            Modifier.fillMaxSize().background(Color.Black)
+                // Dahinter wartet noch die Seite, von der man kam: Der Fokus darf nicht dorthin entwischen.
+                .focusProperties { onExit = { if (requestedFocusDirection != FocusDirection.Enter && requestedFocusDirection != FocusDirection.Exit) cancelFocusChange() } }
+                .onPreviewKeyEvent { e ->
+                    when {
+                        // Eine Taste, die hier gewirkt hat, gehört bis zum Loslassen hierher und löst nicht noch den Knopf aus, der eben erschien.
+                        e.type == KeyEventType.KeyUp -> if (held == e.key) { held = null; true } else false
+                        e.type != KeyEventType.KeyDown -> false
+                        held == e.key && e.nativeKeyEvent.repeatCount > 0 && e.key in okKeys -> true
+                        down(e) -> { held = e.key; true }
+                        else -> held == e.key && e.nativeKeyEvent.repeatCount > 0
+                    }
+                }.focusGroup(),
+        ) {
+            // Hält den Fokus, solange nur das Bild da ist. Daneben statt darum herum: Sonst verschluckte Compose ein Zurück, um vom Knopf hierher zu springen.
+            Box(Modifier.fillMaxSize().focusRequester(root).focusable())
+            AndroidView(
+                factory = { c ->
+                    PlayerView(c).apply {
+                        useController = false
+                        isFocusable = false
+                        descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                        setShutterBackgroundColor(android.graphics.Color.BLACK)
+                    }
+                },
+                update = { it.player = player; it.resizeMode = aspect.mode }, onRelease = { it.player = null }, modifier = Modifier.fillMaxSize().semantics { contentDescription = "Video" },
+            )
+
+            if (state.status == Status.LOADING) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                CircularProgressIndicator(color = Color.White)
+                state.notice?.let { Text(it, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleMedium) }
+            }
+            if (state.status == Status.PAUSED && layer == Layer.NONE) AppIcon(R.drawable.ic_pause, "Angehalten", Modifier.align(Alignment.Center).size(72.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(14.dp))
+
+            AnimatedVisibility(!broken && (layer == Layer.INFO || layer == Layer.CONTROLS), Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
+                Overlay(state, layer == Layer.CONTROLS, target, before, controller, onScrub = ::scrub, onChannels = { show(Layer.CHANNELS) }, onSheet = { sheet = it })
+            }
+            if (broken && layer != Layer.CHANNELS) Problem(state, controller) { show(Layer.CHANNELS) }
+
+            AnimatedVisibility(layer == Layer.CHANNELS && live != null, Modifier.fillMaxHeight(), slideInHorizontally { -it }, slideOutHorizontally { -it }) {
+                val lib = library
+                if (lib != null && live != null) {
+                    var category by remember { mutableStateOf<String?>(null) }
+                    Row(Modifier.fillMaxHeight().background(Color(0xF20B0F17)).padding(start = 24.dp, end = 20.dp), Arrangement.spacedBy(12.dp)) {
+                        ChannelColumns(lib, category, { category = it }, item.key, live.channel, onLong = { graph.user.toggleFavorite(Keys.live(it.key)) }) { c, list -> show(Layer.INFO); if (c.key != live.channel.key || broken) controller.playLive(c, list) }
+                    }
+                }
+            }
+
+            if (typed.isNotEmpty()) Row(Modifier.align(Alignment.TopEnd).padding(EdgeX, EdgeY).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(24.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(typed, style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
+                Text(library?.channels?.getOrNull((typed.toIntOrNull() ?: 0) - 1)?.name ?: "–", Modifier.padding(start = 20.dp).widthIn(max = 260.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        sheet?.let { s -> Options(s, state, controller, aspect, { aspect = it }, { sheet = it }) { if (sheet == s) sheet = null; touch() } }
+    }
+}
+
+@Composable
+private fun Overlay(
+    state: PlayState, controls: Boolean, target: Long?, before: Playable.Live?, controller: PlaybackController, onScrub: (Long, Int) -> Unit, onChannels: () -> Unit, onSheet: (Sheet) -> Unit,
+) {
+    val graph = LocalContext.current.graph
+    val item = state.item ?: return
+    val live = item as? Playable.Live
+    val library by graph.repository.library.collectAsStateWithLifecycle()
+    val user by graph.user.data.collectAsStateWithLifecycle()
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = if (controls) 0.65f else 0.35f), 0.25f to Color.Transparent, 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.94f)))) {
+        Clock(Modifier.align(Alignment.TopEnd).padding(EdgeX, EdgeY))
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = EdgeX, end = EdgeX, bottom = if (controls) 14.dp else EdgeY)) {
+            if (live != null) NowNext(live, library?.channelNumber?.get(live.channel.key)) else {
+                Text(item.title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                item.subtitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                SeekLine(state, target, controls, onScrub)
+            }
+            if (controls) {
+                val playing = state.status == Status.PLAYING || state.status == Status.LOADING
+                Entry(if (live != null) "sender" else "play")
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(6.dp)) {
+                    if (live == null) {
+                        TvIcon(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause" else "Abspielen", "play") { if (state.status == Status.LOADING) controller.pause() else controller.togglePlay() }
+                        if (item is Playable.Show) {
+                            TvIcon(R.drawable.ic_previous, "Vorige Folge", "zurueck", enabled = controller.canStep(-1)) { controller.step(-1) }
+                            TvIcon(R.drawable.ic_next, "Nächste Folge", "weiter", enabled = controller.canStep(1)) { controller.step(1) }
+                        }
+                        TvIcon(R.drawable.ic_replay, "Von vorn", "vorn", enabled = state.canSeek) { controller.seekTo(0) }
+                    } else {
+                        TvIcon(R.drawable.ic_list, "Senderliste", "sender", onClick = onChannels)
+                        if (before != null) TvIcon(R.drawable.ic_last, before.title, "davor") { controller.playLive(before.channel, before.siblings) }
+                        val key = Keys.live(live.channel.key)
+                        TvIcon(if (key in user.favorites) R.drawable.ic_favorite else R.drawable.ic_favorite_border, "Favorit", "favorit", on = key in user.favorites) { graph.user.toggleFavorite(key) }
+                        TvIcon(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause" else "Abspielen", "play") { if (state.status == Status.LOADING) controller.pause() else controller.togglePlay() }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (live != null && live.channel.variants.size > 1) TvIcon(R.drawable.ic_quality, "Qualität", "qualitaet") { onSheet(Sheet.QUALITY) }
+                    TvIcon(R.drawable.ic_audio, "Ton & Text", "ton") { onSheet(Sheet.TRACKS) }
+                    TvIcon(R.drawable.ic_aspect, "Bildformat", "format") { onSheet(Sheet.MORE) }
+                    TvIcon(R.drawable.ic_timer, "Timer", "timer", on = controller.sleepAt.collectAsStateWithLifecycle().value != null) { onSheet(Sheet.SLEEP) }
+                }
+            } else if (live != null) Text("▲▼ umschalten     ◀ Senderliste     OK Bedienung", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))
+        }
+    }
+}
+
+@Composable
+private fun NowNext(item: Playable.Live, number: Int?) {
+    val programs = rememberPrograms(item.channel)
+    val now = rememberNow()
+    val current = programs.firstOrNull { now in it.start until it.end }
+    val next = programs.firstOrNull { it.start > now }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ChannelLogo(item.channel, Modifier.size(120.dp, 76.dp))
+        Column(Modifier.weight(1f).padding(start = 20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (number != null) Text("$number", Modifier.padding(end = 10.dp), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                Text(item.title, Modifier.weight(1f, false), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                LiveBadge(Modifier.padding(start = 12.dp))
+                Text(item.variant.label, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
+            }
+            if (current != null) {
+                Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(current.title, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${clock(current.start)} – ${clock(current.end)}", Modifier.padding(start = 16.dp), style = MaterialTheme.typography.titleSmall)
+                }
+                Bar(current.progress(now), Modifier.padding(vertical = 8.dp).clip(CircleShape), Color.White.copy(alpha = 0.25f))
+            }
+            if (next != null) Text("Danach ${clock(next.start)}  ${next.title}", style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Mit den Pfeilen links und rechts spulen; das Ziel steht gross über dem Balken. */
+@Composable
+private fun SeekLine(state: PlayState, target: Long?, active: Boolean, onScrub: (Long, Int) -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val max = state.durationMs.coerceAtLeast(1)
+    val shown = target ?: state.positionMs
+    val scrub by rememberUpdatedState(onScrub)
+    Row(
+        Modifier.fillMaxWidth().padding(top = 10.dp).then(
+            if (active) Modifier.spot("balken").focusProperties { canFocus = state.canSeek }.onPreviewKeyEvent { e ->
+                val delta = when (e.key) { Key.DirectionLeft -> -10_000L; Key.DirectionRight -> 10_000L; else -> return@onPreviewKeyEvent false }
+                if (e.type == KeyEventType.KeyDown) scrub(delta, e.nativeKeyEvent.repeatCount)
+                true
+            }.focusable(interactionSource = source) else Modifier,
+        ).semantics { contentDescription = "Position ${duration(shown)}" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(duration(shown), Modifier.width(76.dp), style = if (target != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall, color = if (target != null) MaterialTheme.colorScheme.primary else Color.White)
+        Box(Modifier.weight(1f).height(22.dp), Alignment.CenterStart) {
+            val fraction = (shown.toFloat() / max).coerceIn(0f, 1f)
+            Box(Modifier.fillMaxWidth().height(if (focused || target != null) 8.dp else 5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(MaterialTheme.colorScheme.primary))
+            }
+            if (focused || target != null) Box(Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)), Alignment.CenterEnd) { Box(Modifier.size(20.dp).background(Here, CircleShape)) }
+        }
+        Text(if (state.durationMs > 0) "−" + duration(state.durationMs - shown) else "--:--", Modifier.width(84.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+    }
+}
+
+@Composable
+private fun Problem(state: PlayState, controller: PlaybackController, onChannels: () -> Unit) {
+    Entry("nochmal")
+    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+        AppIcon(R.drawable.ic_error, null, Modifier.size(48.dp))
+        Text(state.item?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
+        Text(state.error.orEmpty(), Modifier.width(560.dp), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center)
+        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
+            TvButton("Nochmal versuchen", "nochmal", icon = R.drawable.ic_refresh) { controller.retry() }
+            if (state.item is Playable.Live) TvButton("Senderliste", "sender", icon = R.drawable.ic_list, onClick = onChannels)
+            TvButton("Zurück", "zurueck") { controller.collapse() }
+        }
+    }
+}
+
+@Composable
+private fun Options(sheet: Sheet, state: PlayState, controller: PlaybackController, aspect: Aspect, onAspect: (Aspect) -> Unit, onSheet: (Sheet) -> Unit, onClose: () -> Unit) {
+    val item = state.item
+    when (sheet) {
+        Sheet.QUALITY -> if (item is Playable.Live) TvMenu(
+            "Qualität", item.channel.variants.map { v -> TvAction(null, v.label, v.rawName, v.streamId == item.variant.streamId) { controller.playLive(item.channel, item.siblings, v) } }, onClose,
+        ) else onClose()
+        Sheet.MORE -> TvMenu("Bildformat", Aspect.entries.map { a -> TvAction(null, a.label, selected = a == aspect) { onAspect(a) } }, onClose)
+        Sheet.SLEEP -> {
+            val at by controller.sleepAt.collectAsStateWithLifecycle()
+            val left = at?.let { ((it - android.os.SystemClock.elapsedRealtime()) / 60_000 + 1).coerceAtLeast(1) }
+            TvMenu(
+                "Schlummer-Timer",
+                listOfNotNull(left?.let { TvAction(R.drawable.ic_close, "Timer ausschalten", "Stoppt in etwa $it Min.") { controller.setSleepTimer(null) } }) + listOf(15, 30, 45, 60, 90, 120).map { m -> TvAction(null, "$m Minuten") { controller.setSleepTimer(m) } }, onClose,
+            )
+        }
+        Sheet.TRACKS -> {
+            val tracks by controller.tracks.collectAsStateWithLifecycle()
+            val audio = tracks.choices(C.TRACK_TYPE_AUDIO)
+            val text = tracks.choices(C.TRACK_TYPE_TEXT)
+            val sound = audio.mapIndexed { n, (g, i) -> TvAction(R.drawable.ic_audio, trackLabel(g, i, n + 1), surround(g, i), g.isTrackSelected(i)) { controller.selectTrack(g, i) } }
+            val titles = if (text.isEmpty()) emptyList() else listOf(TvAction(R.drawable.ic_list, "Untertitel aus") { controller.disableSubtitles() }) +
+                text.mapIndexed { n, (g, i) -> TvAction(R.drawable.ic_list, "Untertitel: ${trackLabel(g, i, n + 1)}", null, g.isTrackSelected(i)) { controller.selectTrack(g, i) } }
+            TvMenu("Ton und Untertitel", (sound + titles).ifEmpty { listOf(TvAction(null, "Keine Auswahl verfügbar") { }) }, onClose)
+        }
+    }
+}

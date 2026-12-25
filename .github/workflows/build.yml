@@ -36,10 +36,11 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:lintHandyDebug :app:lintFernbedienungDebug :app:assembleRelease
+      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testTvDebugUnitTest :app:lintHandyDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease
       - run: |
           mv app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer.apk
           mv app/build/outputs/apk/fernbedienung/release/app-fernbedienung-release.apk Fernbedienung.apk
+          mv app/build/outputs/apk/tv/release/app-tv-release.apk MeinPlayer-TV.apk
       - uses: actions/upload-artifact@v4
         with:
           name: MeinPlayer
@@ -60,10 +61,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 26, target: default, app: MeinPlayer, test: test.py }
-          - { api: 35, target: google_apis, app: MeinPlayer, test: test.py }
+          - { api: 26, target: default, arch: x86_64, profile: pixel_5, app: MeinPlayer, test: test.py }
+          - { api: 35, target: google_apis, arch: x86_64, profile: pixel_5, app: MeinPlayer, test: test.py }
           # Neuestes Android auf dem Pixel 4
-          - { api: 33, target: google_apis, app: Fernbedienung, test: test_fernbedienung.py }
+          - { api: 33, target: google_apis, arch: x86_64, profile: pixel_5, app: Fernbedienung, test: test_fernbedienung.py }
+          # Android TV 14, wie auf dem Google TV Streamer; das gibt es für den Emulator nur mit 32 Bit
+          - { api: 34, target: android-tv, arch: x86, profile: tv_1080p, app: MeinPlayer-TV, test: test_tv.py }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -78,8 +81,8 @@ jobs:
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
-          arch: x86_64
-          profile: pixel_5
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
           cores: 4
           ram-size: 4096M
           script: .github/geraetetest/start.sh ${{ matrix.app }}.apk geraetetest ${{ matrix.test }}
@@ -101,6 +104,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: MeinPlayer
-      - run: gh release create "v1.${{ github.run_number }}" MeinPlayer.apk Fernbedienung.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+      - run: gh release create "v1.${{ github.run_number }}" MeinPlayer.apk Fernbedienung.apk MeinPlayer-TV.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

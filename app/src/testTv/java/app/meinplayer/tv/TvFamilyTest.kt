@@ -1,0 +1,54 @@
+package app.meinplayer.tv
+
+import app.meinplayer.graph
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi-notouch-dpad")
+class TvFamilyTest : TvRobot() {
+    @Test fun childNeedsPinToLeave() {
+        login()
+        until("Fokus") { focus().isNotEmpty() }
+        left(8); up(6); focusOn("Ich"); ok()
+        see("Wer schaut?")
+        shot("60-wer-schaut")
+        right(); focusOn("Hinzufügen"); ok()
+        focusOn("Name"); ok()
+        type("mia"); down(5); focusOn("Fertig"); ok()
+        focusOn("Mia"); shot("62-profil")
+        down(3); focusOn("Kind"); ok(); down(); focusOn("Weiter"); ok()
+        see("Eltern-PIN")
+        shot("61-pin")
+        type("2580"); see("wiederholen"); type("2580")
+        see("Was darf Mia sehen?")
+        focusOn("Freigeben")
+        shot("63-freigaben")
+        up(3); focusOn("Filme"); ok(); right(); ok()
+        shot("64-freigaben-filme")
+        left(); down(3); focusOn("Freigeben"); ok()
+        until("Kind angelegt") { graph.user.family.value.children.singleOrNull()?.access?.confirmed == true }
+        shot("65-familie")
+        ui.runOnUiThread { graph.pin.lock() }
+        // Zum Kind wechseln
+        until("Leiste") { if ("Ich" in focus() && !sees("Familie")) true else { back(); left(3); up(6); false } }
+        ok(); see("Wer schaut?"); right(); focusOn("Mia"); ok()
+        until("Mia aktiv") { graph.user.active.name == "Mia" }
+        until("Fokus beim Kind") { focus().isNotEmpty() }
+        shot("66-kinder")
+        // Und zurück: nur mit PIN
+        until("Leiste") { left(3); up(6); "Mia" in focus() }
+        ok(); see("Wer schaut?"); left(); ok()
+        see("Eltern-PIN für")
+        type("1111")
+        see("nicht die richtige PIN")
+        assertEquals("Mia", graph.user.active.name)
+        type("2580")
+        until("wieder erwachsen") { !graph.user.active.child }
+    }
+}

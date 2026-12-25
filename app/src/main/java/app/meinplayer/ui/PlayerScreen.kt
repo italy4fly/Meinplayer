@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -471,29 +470,31 @@ private fun Option(title: String, detail: String?, selected: Boolean, onClick: (
     }
 }
 
+internal fun Tracks.choices(type: Int): List<Pair<Tracks.Group, Int>> =
+    groups.filter { it.type == type }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it, true) }.map { g to it } }
+
+internal fun trackLabel(group: Tracks.Group, index: Int, number: Int): String {
+    val f = group.getTrackFormat(index)
+    val language = f.language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.GERMAN).replaceFirstChar(Char::uppercase) }
+    return listOfNotNull(language, f.label?.takeIf { !it.equals(language, true) }).joinToString(" · ").ifEmpty { "Spur $number" }
+}
+
+internal fun surround(group: Tracks.Group, index: Int) = when (group.getTrackFormat(index).channelCount) { 6 -> "5.1"; 8 -> "7.1"; else -> null }
+
 @Composable
 private fun TrackOptions(controller: PlaybackController, onClose: () -> Unit) {
     val tracks by controller.tracks.collectAsStateWithLifecycle()
-    fun groups(type: Int): List<Pair<Tracks.Group, Int>> =
-        tracks.groups.filter { it.type == type }.flatMap { g -> (0 until g.length).filter { g.isTrackSupported(it, true) }.map { g to it } }
-
-    fun label(group: Tracks.Group, index: Int, number: Int): String {
-        val f = group.getTrackFormat(index)
-        val language = f.language?.takeIf { it != "und" }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.GERMAN).replaceFirstChar(Char::uppercase) }
-        return listOfNotNull(language, f.label?.takeIf { !it.equals(language, true) }).joinToString(" · ").ifEmpty { "Spur $number" }
-    }
-
-    val audio = groups(C.TRACK_TYPE_AUDIO)
-    val text = groups(C.TRACK_TYPE_TEXT)
+    val audio = tracks.choices(C.TRACK_TYPE_AUDIO)
+    val text = tracks.choices(C.TRACK_TYPE_TEXT)
     SheetTitle("Ton")
     if (audio.isEmpty()) Option("Keine Auswahl verfügbar", null, false, onClose)
     audio.forEachIndexed { n, (g, i) ->
-        Option(label(g, i, n + 1), when (g.getTrackFormat(i).channelCount) { 6 -> "5.1"; 8 -> "7.1"; else -> null }, g.isTrackSelected(i)) { onClose(); controller.selectTrack(g, i) }
+        Option(trackLabel(g, i, n + 1), surround(g, i), g.isTrackSelected(i)) { onClose(); controller.selectTrack(g, i) }
     }
     if (text.isNotEmpty()) {
         SheetTitle("Untertitel")
         Option("Aus", null, text.none { (g, i) -> g.isTrackSelected(i) }) { onClose(); controller.disableSubtitles() }
-        text.forEachIndexed { n, (g, i) -> Option(label(g, i, n + 1), null, g.isTrackSelected(i)) { onClose(); controller.selectTrack(g, i) } }
+        text.forEachIndexed { n, (g, i) -> Option(trackLabel(g, i, n + 1), null, g.isTrackSelected(i)) { onClose(); controller.selectTrack(g, i) } }
     }
 }
 

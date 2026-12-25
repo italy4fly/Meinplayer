@@ -291,12 +291,28 @@ class RemoteTest : AppRobot() {
         assertEquals("Der Fernseher bleibt aus", 1, cast.selected.size)
     }
 
+    @Test fun openingTheGuideDropsAHalfTypedNumber() {
+        setUp()
+        press("Einschalten")
+        play()
+        waitFor("Tatort")
+        press("3")
+        press("Programm")
+        ui.waitForIdle()
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        repeat(30) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); ui.waitForIdle() }
+        assertEquals(1, cast.loads.size)
+    }
+
     @Test fun finishedMovieStartsOverAndCanBeRewound() {
         setUp()
         val movie = graph.repository.library.value!!.movieById.getValue(2)
         ui.runOnUiThread { graph.player.playMovie(movie) }
         ui.runOnUiThread { cast.connect(); cast.state.value = CastState(Status.ENDED, 8_000_000, 8_000_000); cast.listener?.onFinished() }
         waitFor("Zu Ende")
+        press("10 Sekunden vor")
+        ui.waitForIdle()
+        assertEquals(1, cast.loads.size)
         press("10 Sekunden zurück")
         ui.waitUntil(5_000) { cast.loads.size == 2 }
         assertEquals(7_990_000, cast.loads.last().startMs)

@@ -77,7 +77,7 @@ class NavViewModel : ViewModel() {
 
     private fun jump(target: Tab) { jumps[target] = (jumps[target] ?: 0) + 1 }
 
-    fun open(screen: Screen) { if (stack.lastOrNull() != screen) stack.add(screen) }
+    fun open(screen: Screen) { typed = ""; if (stack.lastOrNull() != screen) stack.add(screen) }
     fun back() {
         val from = origin
         when {
@@ -120,6 +120,7 @@ class NavViewModel : ViewModel() {
     /** Anderes Profil, frische App: nichts vom Vorgänger bleibt stehen. */
     fun reset(vararg screens: Screen) {
         origin = null
+        typed = ""
         stack.clear()
         stack.addAll(screens)
         tab = Tab.HOME

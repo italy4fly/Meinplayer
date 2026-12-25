@@ -92,7 +92,7 @@ class MainActivity : FragmentActivity() {
      */
     private fun onlyHome(): Boolean {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
-            shown?.get()?.takeIf { it !== this && !it.isFinishing }?.finishAndRemoveTask()
+            shown?.get()?.takeIf { it !== this && !it.isFinishing && !it.isDestroyed }?.finishAndRemoveTask()
         } else if (HomeRole.held(this)) {
             startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finishAndRemoveTask()

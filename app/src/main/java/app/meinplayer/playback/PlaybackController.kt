@@ -403,8 +403,11 @@ class PlaybackController(
         val s = _state.value
         if (!s.canSeek) return
         val target = positionMs.coerceIn(0, s.durationMs)
-        // Der Film ist am Fernseher schon zu Ende: Zurückspulen heißt, ihn an dieser Stelle neu zu starten.
-        if (remote && s.status == Status.ENDED && s.item != null) return begin(s.item, target)
+        // Der Film ist am Fernseher schon zu Ende: Zurückspulen heißt, ihn an dieser Stelle neu zu starten. Vorspulen heißt dann nichts mehr.
+        if (s.status == Status.ENDED && s.item != null && _local.value == null) {
+            if (target < s.durationMs - 1_000) begin(s.item, target)
+            return
+        }
         _state.update { it.copy(positionMs = target) }
         if (s.casting) cast.seekTo(target) else _local.value?.seekTo(target)
     }

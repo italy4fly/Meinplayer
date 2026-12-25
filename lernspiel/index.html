@@ -113,8 +113,8 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 
 .card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
-  min-height: 150px;
-  padding: 16px;
+  min-height: clamp(96px, 20vh, 150px);
+  padding: clamp(10px, 2.4vh, 16px) 16px;
   text-align: left;
   border-radius: var(--radius);
   border: 3px solid var(--night-3);
@@ -146,6 +146,30 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
   .home-head .pill-btn { min-height: 48px; padding: 6px 16px; font-size: 1rem; }
   .group { gap: 8px; }
 }
+/* small tablets held sideways: the whole start page stays on one screen */
+@media (orientation: landscape) and (min-height: 481px) and (max-height: 580px) {
+  #s-home { gap: 10px; }
+  #s-home .group { gap: 8px; }
+  #s-home .card { min-height: 92px; gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  #s-home .card .glyph { font-size: 1.6rem; }
+  #s-home .today { padding: 6px 18px; }
+  #s-home .pill-btn { min-height: 52px; }
+}
+
+/* today's plan: one star per round */
+.today {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 10px 18px; border-radius: var(--radius);
+  background: var(--night-2); border: 3px solid var(--night-3);
+}
+.today b { font-family: var(--font-display); font-size: 1.2rem; }
+.today-stars { display: flex; gap: 8px; font-size: 1.7rem; line-height: 1; color: var(--star); }
+.today-stars .open { color: var(--night-3); }
+.today-note { color: var(--muted); }
+.card.off { opacity: 0.35; }
+.today-stars .more { font-family: var(--font-display); font-size: 1.1rem; align-self: center; }
+.pill-btn:disabled { opacity: 0.4; cursor: default; }
+
 .home-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: auto; }
 .parent-btn { position: relative; overflow: hidden; font-size: 0.95rem; color: var(--muted); min-height: 52px; font-weight: 400; }
 .parent-btn .fill { position: absolute; inset: 0; background: var(--night-3); transform: scaleX(0); transform-origin: left; z-index: 0; }
@@ -313,6 +337,8 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
   .group h2, .home-head h1 { font-size: 1.25rem; }
   .pill-btn { min-height: 48px; padding: 6px 18px; font-size: 1rem; }
   .parent-btn { min-height: 44px; }
+  .today { padding: 4px 14px; gap: 10px; }
+  .today-stars { font-size: 1.3rem; }
 }
 
 @keyframes nudge { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-6px); } 65% { transform: translateX(6px); } }
@@ -396,6 +422,10 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
   border: 3px solid var(--night-3); background: var(--night); max-width: 100%;
 }
 .danger { border-color: var(--math); color: var(--math); }
+.report { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 18px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.report span:nth-child(3n+2), .report span:nth-child(3n) { color: var(--muted); text-align: right; }
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
+.calm .breath { transform: scale(0.9); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -411,6 +441,12 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
     <h1>Hallo <span id="hello-name">Alessandro</span>!</h1>
     <button class="pill-btn album-btn" id="btn-album" type="button">Sticker <b id="album-count">0</b></button>
   </header>
+
+  <div class="today" id="today" hidden>
+    <b>Heute</b>
+    <span class="today-stars" id="today-stars" aria-hidden="true"></span>
+    <span class="today-note" id="today-note"></span>
+  </div>
 
   <div class="group read">
     <h2>Lesen</h2>
@@ -521,6 +557,17 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
     <label class="field" for="set-explain">Spiel vor jeder Runde erklären <input type="checkbox" id="set-explain"></label>
     <label class="field" for="set-auto">Nach richtiger Antwort von selbst weiter <input type="checkbox" id="set-auto"></label>
     <label class="field" for="set-caps">Nur GROSSBUCHSTABEN <input type="checkbox" id="set-caps"></label>
+    <label class="field" for="set-slow">Langsam sprechen <input type="checkbox" id="set-slow"></label>
+    <label class="field" for="set-calm">Ruhige Darstellung ohne Bewegung <input type="checkbox" id="set-calm"></label>
+    <label class="field" for="set-theme">Lieblingsthema für Zählbilder und die ersten Sticker
+      <select id="set-theme">
+        <option value="mix">Gemischt</option>
+        <option value="animals">Tiere</option>
+        <option value="vehicles">Fahrzeuge</option>
+        <option value="space">Weltraum</option>
+        <option value="food">Essen</option>
+      </select>
+    </label>
     <label class="field" for="set-len">Aufgaben pro Runde
       <select id="set-len">
         <option value="3">3 (sehr kurz)</option>
@@ -528,6 +575,42 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
         <option value="8">8</option>
       </select>
     </label>
+  </div>
+
+  <div class="panel">
+    <h2>Tagesplan</h2>
+    <p>Die Sterne auf der Startseite zeigen, wie viele Runden heute geplant sind. So ist von Anfang an sichtbar, wann Schluss ist.</p>
+    <label class="field" for="set-plan">Runden pro Tag
+      <select id="set-plan">
+        <option value="0">Kein Tagesplan</option>
+        <option value="3">3 Runden</option>
+        <option value="4">4 Runden</option>
+        <option value="5">5 Runden</option>
+        <option value="6">6 Runden</option>
+      </select>
+    </label>
+    <label class="field" for="set-stop">Nach dem Tagesplan ist Schluss für heute <input type="checkbox" id="set-stop"></label>
+    <p id="plan-status"></p>
+    <div class="row" style="justify-content:flex-start">
+      <button class="pill-btn" id="btn-extra" type="button">Heute eine Runde mehr erlauben</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Fortschritt</h2>
+    <p>Die Prozentzahl zeigt, wie viele Aufgaben beim ersten Antippen richtig waren.</p>
+    <div class="report" id="report"></div>
+  </div>
+
+  <div class="panel" id="app-panel" hidden>
+    <h2>Tablet</h2>
+    <p id="app-voice"></p>
+    <div class="row" style="justify-content:flex-start">
+      <button class="pill-btn" id="btn-voice-install" type="button">Deutsche Stimme installieren</button>
+      <button class="pill-btn" id="btn-pin" type="button">App fixieren</button>
+    </div>
+    <p>Fixiert bleibt das Tablet in dieser App. Android fragt beim Fixieren einmal nach. Zum Lösen hier auf «Fixierung lösen» tippen. Falls das nicht geht: vom Bildschirmrand wischen, bis die Tasten erscheinen, dann «Zurück» und «Übersicht» gleichzeitig gedrückt halten; bei Gestensteuerung vom unteren Rand nach oben wischen und halten.</p>
+    <p id="app-version"></p>
   </div>
 
   <div class="panel">
@@ -586,6 +669,15 @@ const PLAIN_WORDS = new Set(["Bus", "Hut", "Oma", "Opa", "Ufo", "Wal", "Zug", "D
 const SAME_SOUND = { K: ["C", "Q"], F: ["V"], Z: ["C"], W: ["V"], S: ["C"], J: ["Y"], I: ["J", "Y"] };
 const SOUND_TWINS = { B: "P", P: "B", D: "T", T: "D", G: "K", K: "G", M: "N", N: "M", F: "W", W: "F", S: "Z", Z: "S" };
 const COUNT_THINGS = ["🍎", "🐟", "⭐", "🚗", "🐞", "🌸", "🍓", "⚽", "🦆", "🎈"];
+// Things to count and favourite stickers for each theme parents can choose.
+const THEMES = {
+  mix: { things: COUNT_THINGS, stickers: [] },
+  animals: { things: ["🐟", "🐞", "🦆", "🐝", "🐢", "🦋", "🐠", "🐌", "🐸", "🐭"], stickers: ["🦊", "🐼", "🐬", "🦖", "🐙", "🦋", "🐢", "🦜", "🐳", "🦁", "🐨", "🦉", "🐝", "🐞", "🦀", "🐠", "🦔", "🐘", "🦒"] },
+  vehicles: { things: ["🚗", "🚌", "🚂", "🚀", "🚁", "🚒", "⛵", "🚲", "🚜", "🛸"], stickers: ["🚂", "🚒", "🚁", "⛵", "🚀", "🛸"] },
+  space: { things: ["⭐", "🚀", "🪐", "🌙", "🛸", "☀️", "🌟"], stickers: ["🚀", "🛸", "🪐", "🌟"] },
+  food: { things: ["🍎", "🍓", "🍌", "🍋", "🍅", "🍕", "🥚", "🍦", "🧀", "🍞"], stickers: ["🍓", "🍉"] }
+};
+const countThing = () => pick((THEMES[store.settings.theme] || THEMES.mix).things);
 const STICKERS = ["🦊", "🐼", "🦄", "🐬", "🦖", "🐙", "🦋", "🐢", "🦜", "🐳", "🦁", "🐨", "🦉", "🐝", "🐞", "🦀",
   "🐠", "🦔", "🐘", "🦒", "🚀", "🛸", "🪐", "🌈", "🌟", "🚂", "🚒", "🚁", "⛵", "🏰", "🎈", "🎸", "⚽", "🍓", "🍉", "🌻"];
 const PRAISE = ["Super!", "Genau!", "Richtig!", "Toll gemacht!", "Prima!", "Ja, stimmt!"];
@@ -629,14 +721,15 @@ const STORE_KEY = "sternenreise-v1";
 
 function freshStore() {
   const games = {};
-  GAMES.forEach(g => { games[g.id] = { level: 1, good: 0, rounds: 0 }; });
+  GAMES.forEach(g => { games[g.id] = { level: 1, good: 0, rounds: 0, hist: [] }; });
   return {
     v: 1,
     name: "Alessandro",
-    settings: { voice: true, sound: true, auto: true, capsOnly: false, adapt: true, explain: false, len: 5 },
+    settings: { voice: true, sound: true, auto: true, capsOnly: false, adapt: true, explain: false, slow: false, calm: false, len: 5, plan: 4, planStop: false, theme: "mix" },
     games,
     stickers: [],
     seen: [],          // explanations that have been shown once
+    day: { date: "", rounds: 0, extra: 0 },   // today's plan
     stars: 0
   };
 }
@@ -646,10 +739,12 @@ function mergeStore(saved) {
   if (!saved || typeof saved !== "object") return base;
   if (typeof saved.name === "string" && saved.name.trim()) base.name = saved.name.trim().slice(0, 20);
   if (saved.settings && typeof saved.settings === "object") {
-    for (const key of ["voice", "sound", "auto", "capsOnly", "adapt", "explain"]) {
+    for (const key of ["voice", "sound", "auto", "capsOnly", "adapt", "explain", "slow", "calm", "planStop"]) {
       if (typeof saved.settings[key] === "boolean") base.settings[key] = saved.settings[key];
     }
     if ([3, 5, 8].includes(saved.settings.len)) base.settings.len = saved.settings.len;
+    if ([0, 3, 4, 5, 6].includes(saved.settings.plan)) base.settings.plan = saved.settings.plan;
+    if (Object.prototype.hasOwnProperty.call(THEMES, saved.settings.theme)) base.settings.theme = saved.settings.theme;
   }
   if (saved.games && typeof saved.games === "object") {
     GAMES.forEach(g => {
@@ -658,23 +753,47 @@ function mergeStore(saved) {
       if ([1, 2, 3].includes(s.level)) base.games[g.id].level = s.level;
       if (Number.isFinite(s.good)) base.games[g.id].good = s.good;
       if (Number.isFinite(s.rounds)) base.games[g.id].rounds = s.rounds;
+      if (Array.isArray(s.hist)) base.games[g.id].hist = s.hist.filter(x => Number.isFinite(x)).slice(-8);
     });
   }
   if (Array.isArray(saved.stickers)) base.stickers = saved.stickers.filter(s => STICKERS.includes(s));
   if (Array.isArray(saved.seen)) base.seen = saved.seen.filter(k => typeof k === "string").slice(0, 40);
   if (Number.isFinite(saved.stars)) base.stars = saved.stars;
+  if (saved.day && typeof saved.day.date === "string") {
+    const count = (x, max) => Number.isInteger(x) && x >= 0 ? Math.min(x, max) : 0;
+    base.day = { date: saved.day.date, rounds: count(saved.day.rounds, 99), extra: count(saved.day.extra, 20) };
+  }
   return base;
 }
 
 let store = freshStore();
 
+/* ----- today's plan ----- */
+function todayKey() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+// Starts a fresh day when the date has changed. Returns the day record.
+function today() {
+  if (store.day.date !== todayKey()) store.day = { date: todayKey(), rounds: 0, extra: 0 };
+  return store.day;
+}
+const planReached = () => store.settings.plan > 0 && today().rounds >= store.settings.plan + today().extra;
+const planStopped = () => store.settings.planStop && planReached();
+
+// The tablet app offers a few native helpers (voice, storage, pinning) as window.Android.
+const native = window.Android || null;
+
 function loadStore(hotData) {
   let saved = null;
-  try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { saved = null; }
+  if (native) { try { saved = JSON.parse(native.load() || "null"); } catch (e) { saved = null; } }
+  if (!saved) { try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { saved = null; } }
   if (!saved && hotData && hotData.v) saved = hotData;
   store = mergeStore(saved);
 }
 function saveStore() {
+  if (window.__noSave) return;          // set by the device self-test
+  if (native) { try { native.save(JSON.stringify(store)); } catch (e) { /* keep playing */ } }
   try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* play on without saving */ }
 }
 
@@ -707,22 +826,42 @@ if (synth) {
 
 // True when it is worth trying to speak.
 function canSpeak() {
+  if (native) return store.settings.voice && native.voiceState() === "ready";
   return !!synth && store.settings.voice && !(voicesKnown && !germanVoice);
 }
 // True when a task may rely on the ear alone: the voice has been heard to start.
 function byEar() {
-  return canSpeak() && heard;
+  return canSpeak() && (native ? voiceFailures < 2 : heard);
 }
 
 function stopSpeaking() {
   speakId++;
+  if (native) { try { native.stopSpeaking(); } catch (e) { /* ignore */ } return; }
   if (synth) { try { synth.cancel(); } catch (e) { /* ignore */ } }
 }
 
 // Speaks German text. Resolves when the voice has finished (or cannot speak).
+const nativeWaiting = {};     // utterance id -> function to call when it has been spoken
+let voiceFailures = 0;        // sentences in a row the tablet could not speak
+window.__voice = (id, what) => {
+  if (what === "start") { heard = true; voiceFailures = 0; return; }
+  if (what === "error") voiceFailures++;
+  const done = nativeWaiting[id];
+  if (done) { delete nativeWaiting[id]; done(); }
+};
+
 function speak(text) {
   if (!canSpeak() || !text) return Promise.resolve();
   const mine = ++speakId;
+  if (native) {
+    return new Promise(resolve => {
+      let finished = false;
+      const finish = () => { if (!finished) { finished = true; delete nativeWaiting[mine]; resolve(); } };
+      nativeWaiting[mine] = finish;
+      try { native.speak(text, mine, store.settings.slow ? 0.75 : 0.92); } catch (e) { finish(); }
+      setTimeout(finish, 2500 + text.length * 110);
+    });
+  }
   return new Promise(resolve => {
     let finished = false;
     const finish = () => { if (!finished) { finished = true; resolve(); } };
@@ -731,7 +870,7 @@ function speak(text) {
       const u = new SpeechSynthesisUtterance(text);
       u.lang = germanVoice ? germanVoice.lang : "de-DE";
       if (germanVoice) u.voice = germanVoice;
-      u.rate = 0.85;
+      u.rate = store.settings.slow ? 0.7 : 0.85;
       u.pitch = 1.05;
       u.onstart = () => { heard = true; unheard = 0; $("voice-note").hidden = true; };
       u.onend = finish;
@@ -938,7 +1077,7 @@ const MAKERS = {
       options: numberChoices(n, level === 1 ? 3 : 4, 1, max),
       text: "Wie viele sind es?",
       say: "Wie viele sind es?",
-      stage: objsHTML(n, pick(COUNT_THINGS), n > 10),
+      stage: objsHTML(n, countThing(), n > 10),
       after: n === 1 ? "Es ist eins." : `Es sind ${n}.`
     };
   },
@@ -961,7 +1100,7 @@ const MAKERS = {
         after: less ? `${correct} ist kleiner als ${Math.max(a, b)}.` : `${correct} ist größer als ${Math.min(a, b)}.`
       };
     }
-    const thing = pick(COUNT_THINGS);
+    const thing = countThing();
     return {
       key: a + "|" + b + less, kind: "group", correct,
       options: [a, b].map(v => ({ value: v, html: objsHTML(v, thing, true), label: v + " Stück" })),
@@ -1156,6 +1295,9 @@ function renderHome() {
   $("hello-name").textContent = store.name;
   document.title = /[sxzß]$/i.test(store.name) ? store.name + "’ Sternenreise" : store.name + "s Sternenreise";
   $("album-count").textContent = store.stickers.length;
+  document.documentElement.classList.toggle("calm", store.settings.calm);
+  drawToday();
+  const stopped = planStopped();
   for (const group of ["read", "math"]) {
     const box = $("cards-" + group);
     box.innerHTML = "";
@@ -1167,10 +1309,43 @@ function renderHome() {
       card.setAttribute("aria-label", `${g.name}, Stufe ${level}`);
       card.innerHTML = `<span class="glyph" aria-hidden="true">${g.glyph}</span><span class="name">${g.name}</span>` +
         `<span class="level" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= level ? "on" : ""}"></i>`).join("")}</span>`;
-      card.addEventListener("click", () => startGame(g.id));
+      card.classList.toggle("off", stopped);
+      card.setAttribute("aria-disabled", String(stopped));
+      card.addEventListener("click", () => {
+        // After the plan the cards explain themselves instead of staying silent.
+        if (planStopped()) { speak(planSentence()); return; }
+        startGame(g.id);
+      });
       box.appendChild(card);
     });
   }
+}
+
+// The plan strip: one star per planned round, filled when the round is done.
+function drawToday() {
+  const plan = store.settings.plan;
+  $("today").hidden = plan === 0;
+  if (plan === 0) return;
+  const day = today();
+  const total = plan + day.extra;
+  let stars = "";
+  const shown = Math.min(Math.max(total, day.rounds), 10);
+  for (let i = 0; i < shown; i++) stars += i < day.rounds ? "<span>★</span>" : '<span class="open">★</span>';
+  if (day.rounds > 10) stars += `<span class="more">+${day.rounds - 10}</span>`;
+  $("today-stars").innerHTML = stars;
+  const left = total - day.rounds;
+  $("today-note").textContent = left > 1 ? `Noch ${left} Runden` : left === 1 ? "Noch 1 Runde"
+    : planStopped() ? "Für heute bist du fertig. Morgen geht es weiter." : "Für heute geschafft!";
+}
+
+// What the voice says about the plan.
+function planSentence() {
+  if (store.settings.plan === 0) return "";
+  const day = today();
+  const left = store.settings.plan + day.extra - day.rounds;
+  if (left > 1) return `Heute sind es noch ${left} Runden.`;
+  if (left === 1) return "Heute ist es noch eine Runde.";
+  return planStopped() ? "Für heute bist du fertig. Morgen geht es weiter." : "Dein Plan für heute ist geschafft.";
 }
 
 /* =====================================================================
@@ -1181,6 +1356,7 @@ let round = null;
 let task = null;
 
 function startGame(id) {
+  if (planStopped()) { renderHome(); return; }
   const level = store.games[id].level;
   round = {
     id, level, len: store.settings.len, done: 0, first: 0, recent: [], recorded: false,
@@ -1418,6 +1594,9 @@ function recordRound() {
   const share = round.first / round.len;
   round.levelUp = false;
   g.rounds++;
+  g.hist.push(Math.round(share * 100));
+  if (g.hist.length > 8) g.hist.shift();
+  today().rounds++;
   if (store.settings.adapt) {
     if (share >= 0.8) {
       g.good++;
@@ -1430,7 +1609,8 @@ function recordRound() {
   store.stars += round.len;
   const missing = STICKERS.filter(s => !store.stickers.includes(s));
   round.newSticker = missing.length > 0;
-  round.sticker = missing.length ? pick(missing) : pick(STICKERS);
+  const favourite = missing.filter(s => (THEMES[store.settings.theme] || THEMES.mix).stickers.includes(s));
+  round.sticker = favourite.length ? pick(favourite) : missing.length ? pick(missing) : pick(STICKERS);
   if (missing.length) store.stickers.push(round.sticker);
   saveStore();
   session.rounds++;
@@ -1440,16 +1620,23 @@ function finishRound() {
   recordRound();
   $("done-stars").textContent = "★".repeat(round.len);
   $("done-sticker").textContent = round.sticker;
-  const takeBreak = session.rounds % 3 === 0;
-  let note = round.newSticker ? "Ein neuer Sticker für dein Album." : "Du hast schon alle Sticker.";
-  if (round.levelUp) note += " Du kommst in die nächste Stufe.";
-  if (takeBreak) note += " Möchtest du eine Pause machen?";
-  $("done-note").textContent = note;
+  const stopped = planStopped();
+  const reached = planReached();
+  const takeBreak = !reached && session.rounds % 3 === 0;
+  const stickerNote = round.newSticker ? "Ein neuer Sticker für dein Album." : "Du hast schon alle Sticker.";
+  const levelNote = round.levelUp ? "Du kommst in die nächste Stufe." : "";
+  const plan = planSentence();
+  $("done-note").textContent = [stickerNote, levelNote, plan, takeBreak ? "Möchtest du eine Pause machen?" : ""].filter(Boolean).join(" ");
+  $("btn-again").hidden = stopped;
+  // When the plan is done, the way back to the start page is the main button.
+  $("btn-other").textContent = reached ? "Zur Übersicht" : "Anderes Spiel";
+  $("btn-other").classList.toggle("primary", reached);
   $("btn-done-break").classList.toggle("primary", takeBreak);
-  $("btn-again").classList.toggle("primary", !takeBreak);
+  $("btn-again").classList.toggle("primary", !takeBreak && !reached);
   show("done");
   sfx("done");
-  speak("Geschafft! " + note);
+  // Spoken part stays short: praise, one piece of news, the plan.
+  speak([`Geschafft, ${store.name}!`, levelNote || stickerNote, plan].filter(Boolean).join(" "));
 }
 
 /* =====================================================================
@@ -1505,6 +1692,22 @@ function openParents() {
   $("set-adapt").checked = store.settings.adapt;
   $("set-explain").checked = store.settings.explain;
   $("set-len").value = String(store.settings.len);
+  $("set-slow").checked = store.settings.slow;
+  $("set-calm").checked = store.settings.calm;
+  $("set-theme").value = store.settings.theme;
+  $("set-plan").value = String(store.settings.plan);
+  $("set-stop").checked = store.settings.planStop;
+  drawPlanControls();
+  $("report").innerHTML = GAMES.map(g => {
+    const st = store.games[g.id];
+    const last = st.hist.slice(-5);
+    const avg = last.length ? Math.round(last.reduce((a, b) => a + b, 0) / last.length) : null;
+    const result = avg === null ? (st.rounds ? "noch keine Auswertung" : "noch nicht gespielt")
+      : `letzte ${last.length === 1 ? "Runde" : last.length + " Runden"}: ${avg} % sofort richtig`;
+    return `<span>${g.name}</span><span>Stufe ${st.level}, ${st.rounds} ${st.rounds === 1 ? "Runde" : "Runden"}</span>` +
+      `<span>${result}</span>`;
+  }).join("");
+  drawAppPanel();
   $("level-fields").innerHTML = GAMES.map(g =>
     `<label class="field" for="lvl-${g.id}">${g.name}
       <select id="lvl-${g.id}" data-level="${g.id}">
@@ -1516,7 +1719,68 @@ function openParents() {
   show("parents");
 }
 
+// The plan controls only make sense while a plan is set.
+function drawPlanControls() {
+  const plan = store.settings.plan;
+  $("btn-extra").disabled = plan === 0;
+  $("set-stop").disabled = plan === 0;
+  const total = plan + today().extra;
+  const played = today().rounds;
+  $("plan-status").textContent = plan === 0 ? "Heute ohne Tagesplan."
+    : `Heute geplant: ${total} ${total === 1 ? "Runde" : "Runden"}, gespielt: ${played}.`;
+}
+
+// Tablet app only: state of the reading voice, pinning, version.
+let pinShown = false;
+function drawAppPanel() {
+  $("app-panel").hidden = !native;
+  if (!native) return;
+  const state = native.voiceState();
+  pinShown = native.isPinned();
+  $("app-voice").textContent = state === "ready"
+    ? (voiceFailures >= 2 ? "Die Vorlesestimme meldet Fehler. Bitte in den Tablet-Einstellungen unter Sprachausgabe prüfen." : "Deutsche Vorlesestimme: bereit.")
+    : state === "loading" ? "Die Vorlesestimme wird geladen."
+    : "Auf diesem Tablet fehlt die deutsche Vorlesestimme. Mit dem Knopf unten lässt sie sich installieren (braucht einmal Internet)."
+      + (pinShown ? " Zum Installieren zuerst die Fixierung lösen." : "");
+  $("btn-voice-install").hidden = state === "ready" || state === "loading" || pinShown;
+  $("btn-pin").textContent = pinShown ? "Fixierung lösen" : "App fixieren";
+  $("app-version").textContent = "Version " + native.version();
+}
+
 let resetArmed = false;
+let greeted = false;
+
+// Tablet app: a short spoken welcome once the voice is ready.
+function greet() {
+  if (!native || greeted || current !== "home" || !canSpeak()) return;
+  greeted = true;
+  const rest = planStopped() ? planSentence()
+    : planReached() ? "Dein Plan für heute ist geschafft. Du darfst noch spielen, wenn du möchtest."
+    : (planSentence() + " Was möchtest du spielen?").trim();
+  speak(`Hallo ${store.name}! ${rest}`);
+}
+// The voice became ready (or was found missing): catch up on what should have been spoken.
+window.__voiceReady = () => {
+  if (current === "parents") drawAppPanel();
+  else if (current === "intro") {
+    $("btn-intro-again").hidden = !canSpeak();
+    speak(forVoice($("intro-text").textContent));
+  } else if (current === "game" && task && !task.solved) speak(task.say);
+  greet();
+};
+// The app window got the focus back, for example after Android's question about pinning.
+window.__appState = () => { if (current === "parents") drawAppPanel(); };
+
+// Tablet app: the back button leads to the start page and never out of the app.
+window.__back = () => { if (current !== "home") goHome(); };
+// Tablet app: the tablet was put aside or picked up again.
+window.__pause = () => { runId++; stopSpeaking(); if (current === "break") goHome(); };
+window.__resume = () => {
+  if (current === "home") renderHome();
+  else if (current === "game" && task && !task.solved) speak(task.say);
+  else if (current === "game" && task && task.solved && !$("btn-next").hidden) { /* waits for Weiter */ }
+  else if (current === "game") nextTask();
+};
 
 function wireUp() {
   $("btn-album").addEventListener("click", openAlbum);
@@ -1554,7 +1818,8 @@ function wireUp() {
 
   // Settings save as they change.
   $("set-name").addEventListener("input", e => { store.name = e.target.value.trim().slice(0, 20) || "Alessandro"; saveStore(); });
-  const flags = { "set-voice": "voice", "set-sound": "sound", "set-auto": "auto", "set-caps": "capsOnly", "set-adapt": "adapt", "set-explain": "explain" };
+  const flags = { "set-voice": "voice", "set-sound": "sound", "set-auto": "auto", "set-caps": "capsOnly", "set-adapt": "adapt", "set-explain": "explain",
+    "set-slow": "slow", "set-calm": "calm", "set-stop": "planStop" };
   Object.keys(flags).forEach(id => $(id).addEventListener("change", e => {
     store.settings[flags[id]] = e.target.checked;
     if (id === "set-voice" && !e.target.checked) stopSpeaking();
@@ -1568,6 +1833,22 @@ function wireUp() {
     store.games[id].good = 0;
     saveStore();
   });
+  $("set-theme").addEventListener("change", e => { store.settings.theme = e.target.value; saveStore(); });
+  $("set-plan").addEventListener("change", e => { store.settings.plan = Number(e.target.value); saveStore(); drawPlanControls(); });
+  $("btn-extra").addEventListener("click", () => {
+    if (store.settings.plan === 0 || today().extra >= 20) return;
+    today().extra++;
+    saveStore();
+    drawPlanControls();
+  });
+  $("btn-voice-install").addEventListener("click", () => { if (native) native.installVoice(); });
+  $("btn-pin").addEventListener("click", () => {
+    if (!native) return;
+    // Act on what the button says: Android may have pinned the app after the label was drawn.
+    if (pinShown !== native.isPinned()) { drawAppPanel(); return; }
+    if (pinShown) native.unpin(); else native.pin();
+    setTimeout(drawAppPanel, 1500);
+  });
   $("btn-reset").addEventListener("click", () => {
     if (!resetArmed) {
       resetArmed = true;
@@ -1580,7 +1861,10 @@ function wireUp() {
   });
 
   window.addEventListener("pagehide", stopSpeaking);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stopSpeaking(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopSpeaking();
+    else if (!native && current === "home") renderHome();    // a new day may have started
+  });
 }
 
 /* =====================================================================
@@ -1592,6 +1876,7 @@ function start(hotData) {
   wireUp();
   renderHome();
   show("home");
+  greet();
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => store);
 }

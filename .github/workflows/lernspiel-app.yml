@@ -1,0 +1,103 @@
+name: Sternenreise-App bauen
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["lernspiel/**", ".github/workflows/lernspiel-app.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      SIGNING_KEYSTORE: ${{ secrets.SIGNING_KEYSTORE }}
+    outputs:
+      signed: ${{ steps.key.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Signaturschlüssel bereitstellen
+        id: key
+        if: env.SIGNING_KEYSTORE != ''
+        run: |
+          echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Hinweis ohne Signaturschlüssel
+        if: steps.key.outputs.signed != 'true'
+        run: echo "::warning::Kein Signaturschlüssel hinterlegt. Diese APK lässt sich später nicht durch eine neuere ersetzen, ohne die App zu deinstallieren."
+      - name: App bauen und prüfen
+        working-directory: lernspiel/android
+        run: ./gradlew lintRelease assembleRelease
+      - run: mv lernspiel/android/app/build/outputs/apk/release/app-release.apk Sternenreise.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sternenreise
+          path: Sternenreise.apk
+
+  # Die fertige App spielt auf einem Tablet in der Grösse des Nokia T10 alle Spiele einmal selbst durch.
+  geraetetest:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Android 12 wie bei Auslieferung des Nokia T10 in beiden denkbaren Anzeigedichten,
+        # dazu Android 14 nach den Updates. Android 14 zeichnet im Emulator selbst (gpu guest):
+        # Mit der üblichen Einstellung stürzt der Emulator ab, sobald eine Webansicht startet.
+        include:
+          - {name: Android-12-Dichte-213, api: 31, density: 213, gpu: swiftshader_indirect}
+          - {name: Android-12-Dichte-240, api: 31, density: 240, gpu: swiftshader_indirect}
+          - {name: Android-14-Dichte-240, api: 34, density: 240, gpu: guest}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sternenreise
+      - name: Hardware-Beschleunigung erlauben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: Nexus 7
+          cores: 4
+          ram-size: 3072M
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim
+          script: DENSITY=${{ matrix.density }} lernspiel/android/geraetetest.sh Sternenreise.apk geraetetest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Geraetetest-${{ matrix.name }}
+          path: geraetetest
+          if-no-files-found: ignore
+
+  # Nur dauerhaft gleich signierte Builds veröffentlichen, sonst lassen sich Updates nicht installieren.
+  release:
+    needs: [build, geraetetest]
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Sternenreise
+      - run: gh release create "sternenreise-v1.${{ github.run_number }}" Sternenreise.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Sternenreise 1.${{ github.run_number }}" --notes "Lernspiel-App für Android-Tablets. Die Datei Sternenreise.apk auf dem Tablet öffnen und installieren."
+        env:
+          GH_TOKEN: ${{ github.token }}

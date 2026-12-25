@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur der Spielstand wird gesichert, damit Sticker und Stufen einen Tablet-Wechsel überstehen. -->
+<full-backup-content>
+    <include domain="sharedpref" path="spielstand.xml" />
+</full-backup-content>

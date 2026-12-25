@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- kleine Sterne im Hintergrund -->
+    <path android:fillColor="#66FFFFFF" android:pathData="M30,34 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 M78,30 m-1.2,0 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0 M80,74 m-1.5,0 a1.5,1.5 0 1,0 3,0 a1.5,1.5 0 1,0 -3,0 M32,76 m-1.2,0 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0" />
+    <path android:fillColor="@color/star" android:strokeColor="@color/star" android:strokeWidth="3" android:strokeLineJoin="round" android:pathData="M54.00,30.00 L60.17,46.51 L77.78,47.27 L63.99,58.24 L68.69,75.23 L54.00,65.50 L39.31,75.23 L44.01,58.24 L30.22,47.27 L47.83,46.51 Z" />
+</vector>

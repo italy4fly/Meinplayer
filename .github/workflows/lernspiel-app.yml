@@ -54,13 +54,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Android 12 wie bei Auslieferung des Nokia T10, Android 14 nach den Updates,
-        # in beiden denkbaren Anzeigedichten.
+        # Android 12 wie bei Auslieferung des Nokia T10 in beiden denkbaren Anzeigedichten,
+        # dazu Android 14 nach den Updates.
         include:
-          - api: 31
-            density: 213
-          - api: 34
-            density: 240
+          - {name: a12-213, api: 31, density: 213, target: google_apis, gpu: swiftshader_indirect}
+          - {name: a12-240, api: 31, density: 240, target: google_apis, gpu: swiftshader_indirect}
+          - {name: a14-aosp, api: 34, density: 240, target: default, gpu: swiftshader_indirect}
+          - {name: a14-guest, api: 34, density: 240, target: google_apis, gpu: guest}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -73,18 +73,17 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
+          target: ${{ matrix.target }}
           arch: x86_64
           profile: Nexus 7
           cores: 4
           ram-size: 3072M
-          # Ohne Vulkan: Sonst stürzen neuere Emulator-Abbilder ab, sobald eine Webansicht startet.
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -feature -Vulkan
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim
           script: DENSITY=${{ matrix.density }} lernspiel/android/geraetetest.sh Sternenreise.apk geraetetest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Geraetetest-Android-API-${{ matrix.api }}
+          name: Geraetetest-${{ matrix.name }}
           path: geraetetest
           if-no-files-found: ignore
 

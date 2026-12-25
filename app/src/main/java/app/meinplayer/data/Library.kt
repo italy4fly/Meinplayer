@@ -22,6 +22,9 @@ class Library(catalog: Catalog, hideAdult: Boolean, kids: KidsPolicy? = null, va
     /** Für Vorschläge; Jugendschutz-Titel gehören nie dorthin. */
     val titles: List<Title> by lazy { movies.filter { !it.adult }.map(::Title) + series.filter { !it.adult }.map(::Title) }
 
+    /** Sendernummern der Fernbedienung: die Reihenfolge der Senderliste, ab 1. */
+    val channelNumber: Map<String, Int> by lazy { channels.withIndex().associate { (i, c) -> c.key to i + 1 } }
+
     val channelByKey = channels.associateBy { it.key }
     val movieById = movies.associateBy { it.id }
     val seriesById = series.associateBy { it.id }

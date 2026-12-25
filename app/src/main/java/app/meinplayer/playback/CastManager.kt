@@ -2,7 +2,14 @@ package app.meinplayer.playback
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
+import androidx.mediarouter.media.MediaRouteSelector
+import androidx.mediarouter.media.MediaRouter
+import app.meinplayer.BuildConfig
 import app.meinplayer.core.StreamRelay
+import app.meinplayer.data.Tv
+import com.google.android.gms.cast.CastDevice
+import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.HlsSegmentFormat
 import com.google.android.gms.cast.HlsVideoSegmentFormat
 import com.google.android.gms.cast.MediaInfo
@@ -15,6 +22,7 @@ import com.google.android.gms.cast.framework.CastSession
 import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.images.WebImage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -22,6 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -52,6 +61,8 @@ interface CastTarget {
         fun onFinished()
         fun onStoppedOnDevice()
         fun onSourceChosen(source: CastSource)
+        /** [CastTarget.select] hat es nicht geschafft. @param reason verständlich für den Nutzer */
+        fun onConnectFailed(reason: String)
     }
 
     var listener: Listener?
@@ -60,6 +71,12 @@ interface CastTarget {
     val state: StateFlow<CastState>
     val workedRoute: Route?
 
+    /** Fernseher und andere Google-Geräte im WLAN, solange [discover] eingeschaltet ist. */
+    val found: StateFlow<List<Tv>>
+    fun discover(on: Boolean)
+    /** Ohne Auswahldialog mit diesem Gerät verbinden. Meldet sich über onConnected oder onConnectFailed. */
+    fun select(tv: Tv)
+
     fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String)
     fun setPlaying(play: Boolean)
     fun seekTo(positionMs: Long)
@@ -67,6 +84,7 @@ interface CastTarget {
     fun disconnect()
     fun refreshPosition()
     var volume: Float
+    var muted: Boolean
 }
 
 class CastManager(
@@ -112,14 +130,94 @@ class CastManager(
         }
     }
 
+    // ---- Geräte finden und verbinden ----
+
+    private val _found = MutableStateFlow<List<Tv>>(emptyList())
+    override val found = _found.asStateFlow()
+    private val router by lazy { MediaRouter.getInstance(context) }
+    private val selector by lazy {
+        MediaRouteSelector.Builder().addControlCategory(CastMediaControlIntent.categoryForCast(CastMediaControlIntent.DEFAULT_MEDIA_RECEIVER_APPLICATION_ID)).build()
+    }
+    private val routes = object : MediaRouter.Callback() {
+        override fun onRouteAdded(router: MediaRouter, route: MediaRouter.RouteInfo) = list()
+        override fun onRouteRemoved(router: MediaRouter, route: MediaRouter.RouteInfo) = list()
+        override fun onRouteChanged(router: MediaRouter, route: MediaRouter.RouteInfo) = list()
+    }
+    private var selecting: Job? = null
+    private var target: Tv? = null
+    /** Wartet auf die Antwort des Geräts: verbunden oder abgelehnt. */
+    private var answer: CompletableDeferred<Boolean>? = null
+
+    private fun devices(): List<Pair<MediaRouter.RouteInfo, Tv>> = router.routes.filter { !it.isDefault && it.isEnabled && it.matchesSelector(selector) }.map { r ->
+        val device = CastDevice.getFromBundle(r.extras)
+        r to Tv(device?.deviceId ?: r.id, r.name, device?.modelName?.takeIf { it.isNotBlank() && it != r.name }, device?.hasCapability(CastDevice.CAPABILITY_VIDEO_OUT) == false)
+    }
+
+    private fun list() { _found.value = devices().map { it.second }.distinctBy { it.id }.sortedWith(compareBy({ it.audioOnly }, { it.name.lowercase() })) }
+
+    override fun discover(on: Boolean) {
+        router.removeCallback(routes)
+        // Erneutes Anmelden stößt auch die gründliche Suche wieder an; Android beendet sie sonst nach einer halben Minute.
+        if (on) router.addCallback(selector, routes, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY or MediaRouter.CALLBACK_FLAG_PERFORM_ACTIVE_SCAN)
+        list()
+    }
+
+    private suspend fun route(tv: Tv, waitMs: Long): MediaRouter.RouteInfo? = withTimeoutOrNull(waitMs) {
+        var route: MediaRouter.RouteInfo? = null
+        while (route == null) {
+            val all = devices()
+            // Nach dem Zurücksetzen hat ein Gerät eine neue Kennung, heißt aber meist noch gleich.
+            route = all.firstOrNull { it.second.id == tv.id }?.first ?: all.filter { it.second.name == tv.name }.singleOrNull()?.first
+            if (route == null) delay(250)
+        }
+        route
+    }
+
+    override fun select(tv: Tv) {
+        if (session?.isConnected == true && session?.castDevice?.deviceId == tv.id) return
+        if (selecting?.isActive == true && target?.id == tv.id) return
+        cancelSelect()
+        target = tv
+        selecting = scope.launch {
+            if (withTimeoutOrNull(8_000) { _available.first { it } } == null) return@launch failed("Google Cast ist auf diesem Gerät nicht verfügbar. Aktualisiere die Google-Play-Dienste und starte es neu.")
+            if (LanAddress.find(context) == null) return@launch failed("Dieses Gerät ist nicht im WLAN. Verbinde es mit demselben WLAN wie ${tv.name}.")
+            discover(true)
+            repeat(2) { attempt ->
+                val route = route(tv, if (attempt == 0) 15_000 else 5_000) ?: return@launch failed("${tv.name} wurde nicht gefunden. Ist das Gerät eingesteckt und im selben WLAN?")
+                val wait = CompletableDeferred<Boolean>().also { answer = it }
+                // Noch von einer abgerissenen Verbindung ausgewählt: Erst lösen, sonst passiert nichts.
+                if (route.isSelected) { router.unselect(MediaRouter.UNSELECT_REASON_STOPPED); delay(300) }
+                router.selectRoute(route)
+                if (withTimeoutOrNull(15_000) { wait.await() } == true) return@launch
+                router.unselect(MediaRouter.UNSELECT_REASON_STOPPED)
+                delay(800)
+            }
+            failed("${tv.name} antwortet nicht. Zieh notfalls kurz den Stecker des Geräts und versuche es erneut.")
+        }
+    }
+
+    private fun failed(reason: String) {
+        selecting = null
+        target = null
+        listener?.onConnectFailed(reason)
+    }
+
+    private fun cancelSelect() {
+        if (selecting?.isActive != true) return
+        selecting?.cancel()
+        selecting = null
+        target = null
+        if (session == null && !router.selectedRoute.isDefault) router.unselect(MediaRouter.UNSELECT_REASON_STOPPED)
+    }
+
     // ---- Verbindung ----
 
     private val sessions = object : SessionManagerListener<CastSession> {
         override fun onSessionStarted(session: CastSession, sessionId: String) = connected(session)
         override fun onSessionResumed(session: CastSession, wasSuspended: Boolean) = connected(session)
-        override fun onSessionEnded(session: CastSession, error: Int) = disconnected()
-        override fun onSessionStartFailed(session: CastSession, error: Int) = disconnected()
-        override fun onSessionResumeFailed(session: CastSession, error: Int) = disconnected()
+        override fun onSessionEnded(session: CastSession, error: Int) = disconnected(session)
+        override fun onSessionStartFailed(session: CastSession, error: Int) { answer?.complete(false); disconnected(session) }
+        override fun onSessionResumeFailed(session: CastSession, error: Int) = disconnected(session)
         override fun onSessionStarting(session: CastSession) = Unit
         override fun onSessionEnding(session: CastSession) { refreshPosition() }
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
@@ -127,6 +225,9 @@ class CastManager(
     }
 
     private fun connected(s: CastSession) {
+        answer?.complete(true)
+        selecting = null
+        target = null
         val again = session === s
         session?.remoteMediaClient?.unregisterCallback(callback)
         session = s
@@ -151,6 +252,9 @@ class CastManager(
             )
         }
 
+    /** Beim Wechsel des Fernsehers meldet sich der alte manchmal erst ab, wenn der neue schon verbunden ist. */
+    private fun disconnected(ended: CastSession) { if (session === ended) disconnected() }
+
     private fun disconnected() {
         if (session == null) return
         val position = _state.value.positionMs
@@ -162,6 +266,7 @@ class CastManager(
         mayAdopt = false
         workedRoute = null
         releaseRelay()
+        wantedAt = 0
         _device.value = null
         _state.value = CastState()
         listener?.onDisconnected(position)
@@ -226,7 +331,7 @@ class CastManager(
         sources.isEmpty() -> "Für diesen Inhalt gibt es keinen Weg zum Fernseher."
         LanAddress.find(context) == null -> "Handy und Fernseher müssen im selben WLAN sein."
         item.isLive -> "Der Sender lässt sich auf diesem Gerät gerade nicht abspielen. Er ist vielleicht offline oder nutzt ein Format, das es nicht kennt."
-        else -> "Dieses Gerät kann das Format der Datei nicht abspielen. Auf dem Handy läuft sie trotzdem."
+        else -> "Dieses Gerät kann das Format der Datei nicht abspielen." + if (BuildConfig.REMOTE) "" else " Auf dem Handy läuft sie trotzdem."
     }
 
     /** Liefert die Adresse, die der Fernseher aufrufen soll, und startet dafür nötigenfalls das Relay. */
@@ -380,6 +485,7 @@ class CastManager(
     }
 
     override fun stop() {
+        cancelSelect()
         loading?.cancel()
         current = null
         adopted = false
@@ -390,16 +496,29 @@ class CastManager(
     }
 
     override fun disconnect() {
+        cancelSelect()
+        refreshPosition()
         try {
             CastContext.getSharedInstance()?.sessionManager?.endCurrentSession(true)
         } catch (_: IllegalStateException) {
             // Verbindung ist schon weg.
         }
+        disconnected()
     }
 
+    /** Der Fernseher bestätigt erst nach einem Moment; schnelle Tastendrücke sollen sich trotzdem addieren. */
+    private var wanted = 0f
+    private var wantedAt = 0L
+
     override var volume: Float
-        get() = try { session?.volume?.toFloat() ?: 0f } catch (_: IllegalStateException) { 0f }
+        get() = if (SystemClock.elapsedRealtime() - wantedAt < 1_500) wanted else try { session?.volume?.toFloat() ?: 0f } catch (_: IllegalStateException) { 0f }
         set(value) {
-            try { session?.volume = value.coerceIn(0f, 1f).toDouble() } catch (_: Exception) { /* Verbindung gerade weg */ }
+            wanted = value.coerceIn(0f, 1f)
+            wantedAt = SystemClock.elapsedRealtime()
+            try { session?.volume = wanted.toDouble() } catch (_: Exception) { /* Verbindung gerade weg */ }
         }
+
+    override var muted: Boolean
+        get() = try { session?.isMute == true } catch (_: IllegalStateException) { false }
+        set(value) { try { session?.isMute = value } catch (_: Exception) { /* Verbindung gerade weg */ } }
 }

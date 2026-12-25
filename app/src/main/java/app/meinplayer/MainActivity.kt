@@ -2,20 +2,24 @@ package app.meinplayer
 
 import android.Manifest
 import android.app.PictureInPictureParams
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,6 +34,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.meinplayer.playback.Status
 import app.meinplayer.ui.MeinPlayerTheme
+import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Root
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -41,6 +46,8 @@ import kotlinx.coroutines.launch
 class MainActivity : FragmentActivity() {
     private var inPip by mutableStateOf(false)
     private val player get() = graph.player
+    private val nav: NavViewModel by viewModels()
+    private var leftAt = 0L
 
     /** Läuft gerade ein Bild auf dem Handy, das Vollbild und Bild-im-Bild rechtfertigt? */
     private var watching = false
@@ -62,7 +69,7 @@ class MainActivity : FragmentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                launch {
+                if (!graph.remote) launch {
                     combine(player.state, player.expanded) { s, expanded ->
                         (expanded && s.item != null && !s.casting) to (s.status == Status.PLAYING || s.status == Status.LOADING)
                     }.distinctUntilChanged().collect { (watching, active) -> onWatching(watching, active) }
@@ -92,14 +99,27 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (graph.remote) {
+            graph.cast.discover(true)
+            // Wer die Fernbedienung nach einer Weile wieder in die Hand nimmt, will Tasten sehen und nicht die Liste von gestern.
+            if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 120_000) nav.home(graph)
+        }
         player.onForeground()
         graph.repository.refreshIfStale()
     }
 
     override fun onStop() {
         super.onStop()
+        if (graph.remote) graph.cast.discover(false)
+        leftAt = SystemClock.elapsedRealtime()
         player.onBackground() // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
+    }
+
+    /** Home-Taste, wenn die App der Startbildschirm ist: zurück zu den Tasten. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (graph.remote && intent.hasCategory(Intent.CATEGORY_HOME)) nav.home(graph)
     }
 
     // ---- Bild im Bild ----
@@ -142,14 +162,15 @@ class MainActivity : FragmentActivity() {
     /** Die Lautstärketasten regeln beim Übertragen den Fernseher. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val step = volumeStep(keyCode) ?: return super.onKeyDown(keyCode, event)
-        graph.cast.volume += step
+        if (graph.cast.device.value != null) graph.cast.volume += step
+        else if (event?.repeatCount == 0) Toast.makeText(this, "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft.", Toast.LENGTH_SHORT).show()
         return true
     }
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean = volumeStep(keyCode) != null || super.onKeyUp(keyCode, event)
 
     private fun volumeStep(keyCode: Int): Float? = when {
-        graph.cast.device.value == null -> null
+        graph.cast.device.value == null && !graph.remote -> null
         keyCode == KeyEvent.KEYCODE_VOLUME_UP -> 0.05f
         keyCode == KeyEvent.KEYCODE_VOLUME_DOWN -> -0.05f
         else -> null

@@ -7,4 +7,4 @@ ffmpeg -v error $bild -c:a mp2 -t 150 "$media/live.ts" & ffmpeg -v error $bild -
 python3 -u "$here/server.py" "$media" > "$media/server.log" 2>&1 & server=$!
 trap 'kill $server; adb logcat -d -s AndroidRuntime:E ExoPlayerImplInternal:E MeinPlayer:V | tail -60; tail -30 "$media/server.log"' EXIT
 sleep 1
-python3 -u "$here/test.py" "$1" "$2" "$media/server.log"
+python3 -u "$here/${3:-test.py}" "$1" "$2" "$media/server.log"

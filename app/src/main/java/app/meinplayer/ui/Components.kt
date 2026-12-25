@@ -103,6 +103,7 @@ fun ActionIcon(@DrawableRes id: Int, description: String, modifier: Modifier = M
 @Composable
 fun CastButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    if (context.graph.remote) return TvButton(modifier)
     val available by context.graph.cast.available.collectAsStateWithLifecycle()
     if (!available || LocalInspectionMode.current) return
     AndroidView(
@@ -296,7 +297,7 @@ fun rememberNow(): Long {
 }
 
 @Composable
-fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavorite: () -> Unit, onGuide: (() -> Unit)?, onClick: () -> Unit) {
+fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavorite: () -> Unit, onGuide: (() -> Unit)?, number: Int? = null, onClick: () -> Unit) {
     val programs = rememberPrograms(channel)
     val now = rememberNow()
     val current = programs.firstOrNull { now in it.start until it.end }
@@ -309,7 +310,10 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
     ) {
         ChannelLogo(channel, Modifier.size(width = 76.dp, height = 50.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(channel.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row {
+                if (number != null) Text("$number", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text(channel.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             val upcoming = programs.firstOrNull { it.start > now }
             when {
                 current != null -> {

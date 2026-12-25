@@ -96,7 +96,7 @@ import app.meinplayer.playback.Status
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-private enum class Sheet { QUALITY, TRACKS, SLEEP }
+internal enum class Sheet { QUALITY, TRACKS, SLEEP }
 
 private enum class Aspect(val label: String, val mode: Int) {
     @OptIn(UnstableApi::class) FIT("Original", AspectRatioFrameLayout.RESIZE_MODE_FIT),
@@ -350,7 +350,7 @@ private fun BigIcon(icon: Int, description: String, enabled: Boolean, onClick: (
 }
 
 @Composable
-private fun SeekBar(state: PlayState, controller: PlaybackController, onTouch: () -> Unit) {
+internal fun SeekBar(state: PlayState, controller: PlaybackController, onTouch: () -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val max = state.durationMs.coerceAtLeast(1)
     val shown = dragging?.let { (it * max).toLong() } ?: state.positionMs
@@ -432,7 +432,7 @@ private fun ChannelPanel(visible: Boolean, state: PlayState, controller: Playbac
 // ---- Auswahl-Fenster ----
 
 @Composable
-private fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackController, onClose: () -> Unit) {
+internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackController, onClose: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             when (sheet) {

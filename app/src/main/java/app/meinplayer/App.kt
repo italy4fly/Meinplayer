@@ -51,11 +51,14 @@ class Graph(context: Context) {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
+    /** Als Fernbedienung läuft nichts auf diesem Gerät: Alles geht sofort an den eingestellten Fernseher. */
+    val remote = asRemote
+
     val user = UserStore(context.filesDir, scope)
     val repository = Repository(context.filesDir, http, Vault(context), user, scope)
     val relay = StreamRelay(streamHttp, context.cacheDir)
     val cast: CastTarget = castFactory(context, relay, scope)
-    val player = PlaybackController(context, streamHttp, repository, user, cast, scope)
+    val player = PlaybackController(context, streamHttp, repository, user, cast, scope, remote)
 
     val pin = PinLock(user)
 
@@ -70,6 +73,7 @@ class Graph(context: Context) {
     companion object {
         /** Nur Tests tauschen das aus. */
         internal var castFactory: (Context, StreamRelay, CoroutineScope) -> CastTarget = ::CastManager
+        internal var asRemote = BuildConfig.REMOTE
         private const val USER_AGENT = "MeinPlayer/${BuildConfig.VERSION_NAME} (Android)"
     }
 }

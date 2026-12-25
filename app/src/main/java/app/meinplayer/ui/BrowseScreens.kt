@@ -112,7 +112,7 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
             items(channels, key = { it.key }) { c ->
                 ChannelRow(
                     c, Keys.live(c.key) in user.favorites, playing = play.item?.key == Keys.live(c.key),
-                    onFavorite = { graph.user.toggleFavorite(Keys.live(c.key)) }, onGuide = { nav.open(Screen.Guide(c.key)) },
+                    onFavorite = { graph.user.toggleFavorite(Keys.live(c.key)) }, onGuide = { nav.open(Screen.Guide(c.key)) }, number = if (graph.remote) library.channelNumber[c.key] else null,
                 ) { graph.player.playLive(c, channels) }
             }
         }

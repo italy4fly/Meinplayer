@@ -77,14 +77,14 @@ fun greeting(profile: Profile, hour: Int = LocalTime.now().hour): String {
     return if (profile.name == Family.DEFAULT_NAME) hello else "$hello, ${profile.name}"
 }
 
-private data class Resume(val key: String, val progress: Progress, val movie: Movie?, val series: Series?) {
+internal data class Resume(val key: String, val progress: Progress, val movie: Movie?, val series: Series?) {
     val name get() = movie?.name ?: series!!.name
     val remaining get() = "noch ${minutes(((progress.durationMs - progress.positionMs) / 1000).toInt().coerceAtLeast(60))}"
     val screen get() = movie?.let { Screen.MovieDetail(it.id) } ?: Screen.SeriesDetail(series!!.id)
 }
 
 /** Angefangene Filme und je Serie die zuletzt gesehene Folge. */
-private fun resumeList(library: Library, user: UserData): List<Resume> = user.progress.entries
+internal fun resumeList(library: Library, user: UserData): List<Resume> = user.progress.entries
     .sortedByDescending { it.value.updatedAt }
     .mapNotNull { (key, p) ->
         val seriesId = p.seriesId

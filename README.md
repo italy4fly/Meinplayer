@@ -10,6 +10,21 @@ IPTV-App für Android: Live-TV, Filme und Serien vom eigenen Xtream-Codes-Zugang
 
 Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert. Sie gehören nie in dieses öffentliche Repository oder in eine gebaute APK.
 
+## Fernbedienung für ein eigenes Gerät
+
+`Fernbedienung.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
+
+1. Installieren und einmal mit den Zugangsdaten anmelden.
+2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
+3. **Als Startbildschirm festlegen** – danach erscheint die Fernbedienung von selbst, sobald das Gerät entsperrt oder eingeschaltet wird.
+4. Tipp: Bildschirmsperre auf „Keine“ stellen (Einstellungen der App → Bildschirmsperre).
+
+Alles, was man auswählt, startet sofort auf dem Fernseher; auf dem Gerät selbst läuft nie etwas. Es gibt Tasten für Lautstärke, Stumm, Sender auf/ab, letzten Sender und Sendernummern, dazu Favoriten, Weiterschauen, Spulen und den Schlummer-Timer. Verbunden wird erst beim Auswählen, nicht schon beim Entsperren – sonst würde der Fernseher jedes Mal angehen.
+
+Grenzen von Google Cast: Einschalten klappt bei den meisten Fernsehern über HDMI-CEC, ganz ausschalten kann eine App sie nicht. Lautstärke und Stumm wirken, solange die Verbindung besteht. HDMI-Eingänge und andere Apps lassen sich nicht steuern.
+
+**Zurück zum normalen Handy:** Profilbild → Einstellungen → Automatisch starten.
+
 ## Was die App kann
 
 - **Nur Deutsch:** erkennt deutsche Kategorien und Sender an Kennungen wie `DE |`, `[DE]`, 🇩🇪, `GERMANY`, auch AT und CH. Einstellungen → Kategorien erlaubt Ausnahmen.
@@ -35,12 +50,13 @@ Codecs, die das Gerät nicht kennt (z. B. HEVC auf älteren Chromecasts, AC-3-To
 ## Entwickeln
 
 ```
-./gradlew :core:test :app:testDebugUnitTest   # Tests, Bildschirmfotos in app/build/outputs/roborazzi
-./gradlew :app:assembleRelease                # APK
+./gradlew :core:test :app:testHandyDebugUnitTest   # Tests, Bildschirmfotos in app/build/outputs/roborazzi
+./gradlew :app:assembleRelease                     # beide APKs
 ```
 
 - `core/` – reines Kotlin: Xtream-Client, Deutsch-Filter, Sendergruppierung, Cast-Relay
 - `app/` – Oberfläche (Compose), Wiedergabe (Media3/ExoPlayer), Google Cast
+- `app/src/fernbedienung/` – was die Fernbedienung anders macht: Name, Symbol, Startbildschirm. Der Rest hängt an `Graph.remote`.
 
 GitHub Actions baut bei jedem Push. Ist das Secret `SIGNING_KEYSTORE` (Base64 eines PKCS12-Schlüssels, Alias und Passwort `meinplayer`) gesetzt, entsteht auf `main` zusätzlich ein Release mit gleichbleibender Signatur, das sich als Update installieren lässt.
 

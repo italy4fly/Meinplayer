@@ -32,8 +32,9 @@ import java.time.Duration
 abstract class AppRobot {
     protected val server = DemoServer()
     protected val cast = FakeCast()
+    protected open val remote = false
     @get:Rule(order = 0) val fakes = object : ExternalResource() {
-        override fun before() { Graph.castFactory = { _, _, _ -> cast } }
+        override fun before() { Graph.castFactory = { _, _, _ -> cast }; Graph.asRemote = remote }
     }
     @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
     protected val graph get() = ui.activity.graph
@@ -63,12 +64,16 @@ abstract class AppRobot {
     protected fun typePin(pin: String) = pin.forEach { ui.onAllNodesWithText(it.toString()).onLast().performClick() }
 
     protected fun login() {
+        enterCredentials()
+        waitFor("Live-TV")
+        ui.waitUntil(10_000) { graph.repository.library.value?.isEmpty == false }
+    }
+
+    protected fun enterCredentials() {
         waitFor("Willkommen")
         // Der komplette Text des Anbieters, in ein einziges Feld eingefügt
         ui.onAllNodes(hasSetTextAction()).onFirst()
             .performTextInput("Xtream Codes Zugriff\n\nBenutzername: anna\nPasswort: geheim\nServer: ${server.address}")
         ui.onNodeWithText("Anmelden").performScrollTo().performClick()
-        waitFor("Live-TV")
-        ui.waitUntil(10_000) { graph.repository.library.value?.isEmpty == false }
     }
 }

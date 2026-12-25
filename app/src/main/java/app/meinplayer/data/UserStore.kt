@@ -79,6 +79,10 @@ data class Profile(
 @Serializable
 data class PinHash(val salt: String, val hash: String)
 
+/** Ein Google-Gerät im WLAN. @param audioOnly Lautsprecher ohne Bild */
+@Serializable
+data class Tv(val id: String, val name: String, val model: String? = null, val audioOnly: Boolean = false)
+
 /** Alle Profile dieses Handys. Kategorien und Übertragungsweg gelten für alle, der Rest gehört zum Profil. */
 @Serializable
 data class Family(
@@ -91,6 +95,10 @@ data class Family(
     val pinFails: Int = 0,
     /** Der Hinweis auf die Profile wurde gesehen oder ist überflüssig. */
     val introSeen: Boolean = false,
+    /** Fernbedienung: der eingestellte Fernseher. */
+    val tv: Tv? = null,
+    /** Fernbedienung: Die Frage nach dem automatischen Start wurde beantwortet. */
+    val startAsked: Boolean = false,
 ) {
     val active: Profile get() = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
     val children: List<Profile> get() = profiles.filter { it.child }
@@ -212,6 +220,8 @@ class UserStore(dir: File, scope: CoroutineScope) {
 
     fun setPin(pin: PinHash) = commit { it.copy(pin = pin, pinFails = 0) }
     fun setPinFails(count: Int) = commit { it.copy(pinFails = count) }
+    fun setTv(tv: Tv) = commit { it.copy(tv = tv) }
+    fun startAsked() = commit { it.copy(startAsked = true) }
     fun introSeen() = commit { it.copy(introSeen = true) }
 
     // ---- Datei ----

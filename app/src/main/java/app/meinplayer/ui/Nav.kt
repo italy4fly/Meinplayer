@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import app.meinplayer.Graph
 import app.meinplayer.R
 import app.meinplayer.core.ContentType
 import app.meinplayer.data.HomePicks
@@ -60,6 +61,7 @@ class NavViewModel : ViewModel() {
 
     /** Nochmal auf den offenen Reiter tippen führt wie gewohnt an den Anfang. */
     fun select(target: Tab) {
+        origin = null
         if (tab == target && stack.isEmpty()) jump(target)
         stack.clear()
         tab = target
@@ -76,11 +78,39 @@ class NavViewModel : ViewModel() {
 
     fun open(screen: Screen) { if (stack.lastOrNull() != screen) stack.add(screen) }
     fun back() {
-        if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) else tab = Tab.HOME
+        val from = origin
+        when {
+            stack.isNotEmpty() -> stack.removeAt(stack.lastIndex)
+            from != null -> { origin = null; tab = from.first; stack.addAll(from.second) }
+            else -> tab = Tab.HOME
+        }
+    }
+
+    /** Fernbedienung: Woher der eben gestartete Titel kam. Zurück führt wieder dorthin. */
+    private var origin by mutableStateOf<Pair<Tab, List<Screen>>?>(null)
+
+    /** Nach dem Auswählen gleich die Tasten zeigen. */
+    fun showRemote() {
+        if (tab == Tab.HOME && stack.isEmpty()) return
+        origin = tab to stack.toList()
+        stack.clear()
+        tab = Tab.HOME
+    }
+
+    /** Die aktuelle Seite verlassen. Wer aus dem Kinderprofil kam, landet wieder dort. */
+    fun leave(graph: Graph) {
+        val screen = stack.lastOrNull()
+        if (screen is Screen.Access && screen.fromChild) { reset(); graph.switchProfile(screen.id) } else back()
+    }
+
+    fun home(graph: Graph) {
+        if (stack.lastOrNull() is Screen.Access) leave(graph)
+        select(Tab.HOME)
     }
 
     /** Anderes Profil, frische App: nichts vom Vorgänger bleibt stehen. */
     fun reset(vararg screens: Screen) {
+        origin = null
         stack.clear()
         stack.addAll(screens)
         tab = Tab.HOME
@@ -91,5 +121,5 @@ class NavViewModel : ViewModel() {
         glow = null
     }
 
-    val canGoBack get() = stack.isNotEmpty() || tab != Tab.HOME
+    val canGoBack get() = stack.isNotEmpty() || origin != null || tab != Tab.HOME
 }

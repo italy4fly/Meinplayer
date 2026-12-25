@@ -1,5 +1,6 @@
 package app.meinplayer
 
+import app.meinplayer.data.Tv
 import app.meinplayer.playback.CastSource
 import app.meinplayer.playback.CastState
 import app.meinplayer.playback.CastTarget
@@ -22,7 +23,15 @@ class FakeCast : CastTarget {
     val loads = mutableListOf<Load>()
     var stopped = 0
 
-    fun connect(running: RemoteMedia? = null) { device.value = "Wohnzimmer TV"; listener?.onConnected(running) }
+    override var muted = false
+    override val found = MutableStateFlow<List<Tv>>(emptyList())
+    var searching = false
+    /** Das Gerät, mit dem sich die App verbinden will. */
+    val selected = mutableListOf<Tv>()
+    override fun discover(on: Boolean) { searching = on }
+    override fun select(tv: Tv) { selected += tv }
+
+    fun connect(running: RemoteMedia? = null, name: String = "Wohnzimmer TV") { device.value = name; listener?.onConnected(running) }
     fun drop(positionMs: Long) { device.value = null; state.value = CastState(); listener?.onDisconnected(positionMs) }
 
     override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String) {
@@ -32,6 +41,6 @@ class FakeCast : CastTarget {
     override fun setPlaying(play: Boolean) { state.value = state.value.copy(status = if (play) Status.PLAYING else Status.PAUSED) }
     override fun seekTo(positionMs: Long) { state.value = state.value.copy(positionMs = positionMs) }
     override fun stop() { stopped++; state.value = CastState() }
-    override fun disconnect() = drop(state.value.positionMs)
+    override fun disconnect() { if (device.value != null) drop(state.value.positionMs) }
     override fun refreshPosition() = Unit
 }

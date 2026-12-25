@@ -34,6 +34,7 @@ import app.meinplayer.core.Movie
 import app.meinplayer.core.XtreamException
 import app.meinplayer.data.Progress
 import app.meinplayer.data.Repository
+import app.meinplayer.data.Tv
 import app.meinplayer.data.UserStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -77,6 +78,7 @@ class PlaybackController(
     private val user: UserStore,
     private val cast: CastTarget,
     private val scope: CoroutineScope,
+    private val remote: Boolean = false,
 ) : CastTarget.Listener {
 
     private val _state = MutableStateFlow(PlayState())
@@ -110,6 +112,8 @@ class PlaybackController(
     private var zapJob: Job? = null
     /** Im Kinderprofil wird vor dem Start noch das Genre nachgeschlagen. */
     private var checkJob: Job? = null
+    /** Fernbedienung: Die Verbindung zum Fernseher wird für den gewählten Titel gerade aufgebaut. */
+    private var connecting = false
     private var viewing: Viewing? = null
     /** Vom Fernseher gemeldet, bevor die Inhalte geladen waren. */
     private var unresolved: RemoteMedia? = null
@@ -174,6 +178,8 @@ class PlaybackController(
         blocked(item)?.let { return block(item, it) }
         if (needsGenre(item)) return check(item, startMs)
         val device = cast.device.value
+        if (remote && device == null) return connect(item, startMs)
+        connecting = false
         val hadLocal = _local.value?.mediaItemCount?.let { it > 0 } == true
         _state.value = PlayState(item, Status.LOADING, device, startMs, _state.value.durationMs.takeIf { _state.value.item?.key == item.key } ?: 0)
         if (device == null) {
@@ -189,6 +195,46 @@ class PlaybackController(
             cast.load(item, list, startMs, user.active.id)
         }
     }
+
+    /** Fernbedienung: Erst jetzt verbinden – nicht schon beim Entsperren, das würde den Fernseher einschalten oder etwas anderes unterbrechen. */
+    private fun connect(item: Playable, startMs: Long) {
+        val tv = user.family.value.tv
+        if (tv == null) {
+            _state.value = PlayState(item, Status.ERROR, error = "Wähle zuerst einen Fernseher aus.")
+            return
+        }
+        connecting = true
+        _state.value = PlayState(item, Status.LOADING, tv.name, startMs, notice = "Verbinde mit ${tv.name} …")
+        cast.select(tv)
+    }
+
+    override fun onConnectFailed(reason: String) {
+        if (!connecting) return
+        connecting = false
+        zapJob?.cancel()
+        checkJob?.cancel()
+        _state.update { it.copy(status = Status.ERROR, device = null, notice = null, error = reason) }
+    }
+
+    /** Läuft gerade etwas, zieht es auf den neuen Fernseher um. */
+    fun chooseTv(tv: Tv) {
+        val before = _state.value
+        val same = user.family.value.tv?.id == tv.id
+        user.setTv(tv)
+        if (same && !connecting) return
+        if (cast.device.value != null) cast.disconnect()
+        val now = _state.value
+        if (now.item != null && now.item !is Playable.External && (before.status == Status.PLAYING || before.status == Status.LOADING)) begin(now.item, if (now.item.isLive) 0 else now.positionMs)
+    }
+
+    /** Aus-Taste: Wiedergabe beenden und den Fernseher wieder freigeben. */
+    fun powerOff() {
+        stop()
+        cast.disconnect()
+    }
+
+    /** Auf welchem Fernseher das landet, worum es gerade geht. */
+    private fun screenName() = cast.device.value ?: if (remote) user.family.value.tv?.name else null
 
     // ---- Kinder ----
 
@@ -236,7 +282,7 @@ class PlaybackController(
     /** Viele Listen nennen kein Genre. Ein Horrorfilm in der Kinder-Kategorie fällt erst in den Details auf. */
     private fun check(item: Playable, startMs: Long) {
         stopLocal()
-        _state.value = PlayState(item, Status.LOADING, cast.device.value, startMs)
+        _state.value = PlayState(item, Status.LOADING, screenName(), startMs)
         val profile = user.active.id
         checkJob = scope.launch {
             val known = try {
@@ -261,7 +307,8 @@ class PlaybackController(
     private fun block(item: Playable, reason: String) {
         stopLocal()
         val device = cast.device.value
-        if (device != null) cast.stop()
+        if (device != null || connecting) cast.stop()
+        connecting = false
         _state.value = PlayState(item, Status.ERROR, device, error = reason)
     }
 
@@ -364,7 +411,8 @@ class PlaybackController(
         viewing = null
         startJob?.cancel()
         checkJob?.cancel()
-        val casting = _state.value.casting
+        val casting = _state.value.casting || connecting
+        connecting = false
         _state.value = PlayState()
         expanded.value = false
         _sleepAt.value = null
@@ -646,6 +694,8 @@ class PlaybackController(
     // ---- Fernseher ----
 
     override fun onConnected(running: RemoteMedia?) {
+        // Von selbst wieder verbunden: übernehmen, was am Fernseher läuft, statt es neu zu starten.
+        if (remote && !connecting) { saveProgress(); _state.value = PlayState() }
         val s = _state.value
         when {
             // Eine Sperrmeldung darf nicht beenden, was am Fernseher schon läuft.

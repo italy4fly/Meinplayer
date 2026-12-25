@@ -77,6 +77,8 @@ fun SettingsScreen(nav: NavViewModel) {
         Entry("Kategorien", "Gilt für alle Profile. Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
         Toggle("Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", s.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
 
+        if (graph.remote) RemoteSettings()
+
         Group("Wiedergabe")
         Toggle("Nächste Folge automatisch starten", null, s.autoNext) { on -> graph.user.settings { it.copy(autoNext = on) } }
 
@@ -118,12 +120,12 @@ fun SettingsScreen(nav: NavViewModel) {
 }
 
 @Composable
-private fun Group(title: String) = Text(
+internal fun Group(title: String) = Text(
     title, Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
 )
 
 @Composable
-private fun Entry(title: String, text: String?, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 12.dp)) {
+internal fun Entry(title: String, text: String?, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 12.dp)) {
     Text(title, style = MaterialTheme.typography.bodyLarge)
     if (!text.isNullOrEmpty()) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

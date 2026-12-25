@@ -36,12 +36,14 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew :core:test :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-      - run: mv app/build/outputs/apk/release/app-release.apk MeinPlayer.apk
+      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:lintHandyDebug :app:lintFernbedienungDebug :app:assembleRelease
+      - run: |
+          mv app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer.apk
+          mv app/build/outputs/apk/fernbedienung/release/app-fernbedienung-release.apk Fernbedienung.apk
       - uses: actions/upload-artifact@v4
         with:
           name: MeinPlayer
-          path: MeinPlayer.apk
+          path: "*.apk"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,8 +60,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 26, target: default }
-          - { api: 35, target: google_apis }
+          - { api: 26, target: default, app: MeinPlayer, test: test.py }
+          - { api: 35, target: google_apis, app: MeinPlayer, test: test.py }
+          # Neuestes Android auf dem Pixel 4
+          - { api: 33, target: google_apis, app: Fernbedienung, test: test_fernbedienung.py }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -78,7 +82,7 @@ jobs:
           profile: pixel_5
           cores: 4
           ram-size: 4096M
-          script: .github/geraetetest/start.sh MeinPlayer.apk geraetetest
+          script: .github/geraetetest/start.sh ${{ matrix.app }}.apk geraetetest ${{ matrix.test }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -97,6 +101,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: MeinPlayer
-      - run: gh release create "v1.${{ github.run_number }}" MeinPlayer.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+      - run: gh release create "v1.${{ github.run_number }}" MeinPlayer.apk Fernbedienung.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

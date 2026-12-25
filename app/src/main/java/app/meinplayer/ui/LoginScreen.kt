@@ -24,6 +24,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import app.meinplayer.HomeRole
 import app.meinplayer.R
 import app.meinplayer.core.Credentials
 import app.meinplayer.core.CredentialsParser
@@ -98,7 +100,7 @@ fun LoginScreen() {
             verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             AppIcon(R.drawable.ic_live, null, Modifier.size(64.dp), MaterialTheme.colorScheme.primary)
-            Text("Willkommen bei MeinPlayer", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Text(if (context.graph.remote) "Willkommen bei deiner Fernbedienung" else "Willkommen bei MeinPlayer", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(
                 "Kopiere die Nachricht deines Anbieters mit den Xtream-Zugangsdaten oder deinen Playlist-Link und tippe auf „Einfügen“.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
@@ -145,6 +147,7 @@ fun LoginScreen() {
                 ::login, Modifier.fillMaxWidth().height(52.dp),
                 enabled = !busy && (link != null || server.isNotBlank() && username.isNotBlank() && password.isNotBlank()),
             ) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text("Anmelden") }
+            if (context.graph.remote) TextButton({ HomeRole.open(context, android.provider.Settings.ACTION_WIFI_SETTINGS) }) { Text("WLAN einstellen") }
             Text(
                 "Die Zugangsdaten bleiben verschlüsselt auf diesem Gerät.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,

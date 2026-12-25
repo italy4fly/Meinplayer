@@ -1,0 +1,270 @@
+package app.meinplayer
+
+import android.app.role.RoleManager
+import android.content.Intent
+import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import app.meinplayer.data.Keys
+import app.meinplayer.data.Progress
+import app.meinplayer.data.Tv
+import app.meinplayer.playback.CastState
+import app.meinplayer.playback.Playable
+import app.meinplayer.playback.RemoteMedia
+import app.meinplayer.playback.Status
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Die App als Fernbedienung. Bildschirm wie beim Pixel 4 abzüglich Status- und Navigationsleiste. */
+@Config(sdk = [33], qualifiers = "w393dp-h781dp-440dpi")
+class RemoteTest : AppRobot() {
+    override val remote = true
+    private val tv = Tv("id-1", "Wohnzimmer TV", "Chromecast")
+    private val bedroom = Tv("id-2", "Schlafzimmer", "Google TV Streamer")
+    private val state get() = graph.player.state.value
+
+    private fun press(label: String) = ui.onAllNodesWithContentDescription(label).onFirst().performClick()
+    private fun setUp() {
+        enterCredentials()
+        waitFor("Welcher Fernseher?")
+        ui.runOnUiThread { cast.found.value = listOf(tv, bedroom) }
+        waitFor("Schlafzimmer")
+        tap("Wohnzimmer TV")
+        waitFor("Immer gleich da")
+        tap("Später")
+        waitFor("Bereit")
+        ui.waitUntil(10_000) { graph.repository.library.value?.isEmpty == false }
+        waitFor("schaltet Das Erste ein")
+    }
+    private fun play() = ui.runOnUiThread { cast.connect(); cast.state.value = CastState(Status.PLAYING, 60_000, 0) }
+    private fun loaded() = (cast.loads.last().item as Playable.Live).channel.name
+
+    @Test fun firstStart() {
+        enterCredentials()
+        waitFor("Welcher Fernseher?")
+        assertTrue("Sucht von selbst", cast.searching)
+        ui.runOnUiThread { cast.found.value = listOf(tv, bedroom, Tv("id-3", "Küche", "Google Home Mini", audioOnly = true)) }
+        waitFor("Lautsprecher, nur Ton")
+        shot("r01-fernseher-waehlen")
+        tap("Wohnzimmer TV")
+        waitFor("Immer gleich da")
+        shot("r02-automatisch")
+        tap("Später")
+        waitFor("schaltet Das Erste ein")
+        shot("r03-bereit")
+        assertEquals(tv, graph.user.family.value.tv)
+        assertTrue("Einschalten allein verbindet nicht", cast.selected.isEmpty())
+    }
+
+    @Test fun selectingAStreamSendsItStraightToTheTv() {
+        setUp()
+        tap("Live-TV")
+        waitFor("Tatort")
+        shot("r04-sender")
+        tap("ZDF")
+        waitFor("Verbinde mit Wohnzimmer TV")
+        assertEquals(listOf(tv), cast.selected)
+        assertNull("Nichts läuft auf dem Pixel", graph.player.local.value)
+        shot("r05-verbinde")
+        play()
+        waitFor("Tatort")
+        assertEquals("ZDF", loaded())
+        assertEquals(1, cast.loads.size)
+        shot("r06-laeuft")
+        // Zurück führt in die Liste, aus der man kam
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("♥ Favoriten")
+        // Bei bestehender Verbindung geht es ohne Umweg
+        tap("VOX")
+        ui.waitUntil(5_000) { cast.loads.size == 2 }
+        assertEquals("VOX", loaded())
+        assertEquals(1, cast.selected.size)
+    }
+
+    @Test fun moviesGoToTheTvToo() {
+        setUp()
+        tap("Filme")
+        waitFor("Das Boot")
+        tap("Das Boot")
+        waitFor("Abspielen")
+        ui.onAllNodesWithText("Abspielen", substring = true).onFirst().performClick()
+        waitFor("Verbinde mit")
+        ui.runOnUiThread { cast.connect(); cast.state.value = CastState(Status.PLAYING, 600_000, 8_000_000) }
+        waitFor("Läuft")
+        shot("r07-film")
+        press("10 Sekunden vor")
+        ui.waitForIdle()
+        assertEquals(610_000, cast.state.value.positionMs)
+        press("Pause")
+        waitFor("Pausiert")
+        press("Abspielen")
+        waitFor("Läuft")
+    }
+
+    @Test fun unreachableTvExplainsItself() {
+        setUp()
+        press("Einschalten")
+        waitFor("Verbinde mit")
+        ui.runOnUiThread { cast.listener?.onConnectFailed("Wohnzimmer TV wurde nicht gefunden. Ist das Gerät eingesteckt und im selben WLAN?") }
+        waitFor("wurde nicht gefunden")
+        shot("r08-fehler")
+        press("Abspielen")
+        waitFor("Verbinde mit")
+        assertEquals(2, cast.selected.size)
+        play()
+        waitFor("Tatort")
+        assertEquals("Das Erste", loaded())
+    }
+
+    @Test fun keys() {
+        setUp()
+        press("3")
+        waitFor("RTL")
+        shot("r09-ziffern")
+        press("OK")
+        waitFor("Verbinde mit")
+        play()
+        waitFor("Tatort")
+        assertEquals("RTL", loaded())
+        press("Nächster Sender")
+        until { cast.loads.size == 2 }
+        assertEquals("SAT.1", loaded())
+        press("Letzter Sender")
+        until { cast.loads.size == 3 }
+        assertEquals("RTL", loaded())
+        // Zweistellig, ohne OK
+        press("1"); press("2")
+        until { cast.loads.size == 4 }
+        assertEquals("DMAX", loaded())
+        press("9"); press("9")
+        waitFor("Kein Sender")
+        until { ui.onAllNodesWithText("Sender 99 gibt es nicht.").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(4, cast.loads.size)
+
+        press("Lauter")
+        assertEquals(0.54f, cast.volume, 0.001f)
+        ui.runOnUiThread { ui.activity.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN)) }
+        assertEquals(0.49f, cast.volume, 0.001f)
+        press("Stumm")
+        assertTrue(cast.muted)
+        press("Lauter")
+        assertFalse(cast.muted)
+
+        press("Aus")
+        waitFor("Bereit")
+        assertNull(cast.device.value)
+        assertNull(state.item)
+        ui.onNodeWithContentDescription("Aus").assertIsNotEnabled()
+    }
+
+    @Test fun favoritesAndResuming() {
+        setUp()
+        ui.runOnUiThread {
+            listOf("vox", "arte", "zdf", "daserste").forEach { graph.user.toggleFavorite(Keys.live(it)) }
+            graph.user.saveProgress(Keys.movie(2), Progress(3_000_000, 8_000_000, 2))
+            graph.user.saveProgress(Keys.episode(101), Progress(1_000_000, 3_060_000, 1, 1, 1, 1, "Geheimnisse", "mkv"))
+        }
+        tap("Weiterschauen")
+        waitFor("Staffel 1, Folge 1")
+        shot("r10-weiterschauen")
+        tap("Favoriten")
+        waitFor("ARTE")
+        shot("r11-favoriten")
+        press("ARTE")
+        waitFor("Verbinde mit")
+        play()
+        ui.waitUntil(5_000) { cast.loads.size == 1 }
+        assertEquals("ARTE", loaded())
+        tap("Weiterschauen")
+        tap("Das Boot")
+        ui.waitUntil(5_000) { cast.loads.size == 2 }
+        assertTrue(cast.loads.last().item is Playable.Film)
+        assertEquals(2_997_000, cast.loads.last().startMs)
+    }
+
+    @Test fun changingTheTvMovesWhatIsPlaying() {
+        setUp()
+        press("Einschalten")
+        waitFor("Verbinde mit")
+        play()
+        waitFor("Tatort")
+        press("Fernseher wechseln")
+        waitFor("Auf welchem Fernseher?")
+        sheetShot("r12-wechseln")
+        ui.onAllNodesWithText("Schlafzimmer").onLast().performClick()
+        waitFor("Verbinde mit Schlafzimmer")
+        assertEquals(bedroom, cast.selected.last())
+        ui.runOnUiThread { cast.connect(name = "Schlafzimmer") }
+        ui.waitUntil(5_000) { cast.loads.size == 2 }
+        assertEquals("Das Erste", loaded())
+        assertEquals(bedroom, graph.user.family.value.tv)
+    }
+
+    @Test fun reconnectingAdoptsInsteadOfRestarting() {
+        setUp()
+        press("Einschalten")
+        waitFor("Verbinde mit")
+        play()
+        waitFor("Tatort")
+        ui.runOnUiThread { cast.drop(0) }
+        waitFor("Nicht verbunden")
+        ui.runOnUiThread { cast.connect(RemoteMedia(Keys.live("daserste"), "Das Erste", null, true, graph.user.active.id)); cast.state.value = CastState(Status.PLAYING, 0, 0) }
+        waitFor("Tatort")
+        assertEquals(1, cast.loads.size)
+        assertEquals("Das Erste", state.item?.title)
+    }
+
+    @Test fun switchingOffWhileConnecting() {
+        setUp()
+        press("Einschalten")
+        waitFor("Verbinde mit")
+        press("Aus")
+        waitFor("Bereit")
+        assertTrue("Verbindungsaufbau abgebrochen", cast.stopped > 0)
+        ui.runOnUiThread { cast.connect() }
+        ui.waitForIdle()
+        assertTrue(cast.loads.isEmpty())
+        assertNull(state.item)
+    }
+
+    @Test fun homeKeyLeadsBackToTheKeys() {
+        setUp()
+        tap("Filme")
+        tap("Das Boot")
+        waitFor("Abspielen")
+        ui.runOnUiThread { MainActivity::class.java.getDeclaredMethod("onNewIntent", Intent::class.java).invoke(ui.activity, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)) }
+        waitFor("Bereit")
+    }
+
+    @Test fun settingsShowTheWayOut() {
+        ui.runOnUiThread { shadowOf(ui.activity.getSystemService(RoleManager::class.java)).addHeldRole(RoleManager.ROLE_HOME) }
+        enterCredentials()
+        waitFor("Welcher Fernseher?")
+        ui.runOnUiThread { cast.found.value = listOf(tv) }
+        tap("Wohnzimmer TV")
+        press("Profil wechseln")
+        waitFor("Wer schaut?")
+        tap("Einstellungen")
+        waitFor("Automatisch starten")
+        shot("r13-einstellungen")
+    }
+
+    @Test @Config(qualifiers = "w360dp-h560dp-420dpi", fontScale = 1.3f)
+    fun smallScreenWithLargeFont() {
+        setUp()
+        press("Einschalten")
+        play()
+        waitFor("Tatort")
+        shot("r14-klein-gross")
+    }
+}

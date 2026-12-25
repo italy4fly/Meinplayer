@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Macht die App zum Startbildschirm: Sie ist nach dem Entsperren, nach dem Einschalten und nach jedem Druck auf „Home“ da. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait"
+            android:showWhenLocked="true"
+            android:stateNotNeeded="true"
+            android:supportsPictureInPicture="false"
+           
+            tools:ignore="DiscouragedApi,LockedOrientationActivity,UnusedAttribute"
+            tools:replace="android:supportsPictureInPicture">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

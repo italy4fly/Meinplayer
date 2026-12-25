@@ -74,7 +74,7 @@ fun Root(inPip: Boolean) {
         when (session) {
             SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
             SessionState.LoggedOut -> LoginScreen()
-            is SessionState.LoggedIn -> {
+            is SessionState.LoggedIn -> if (graph.remote) RemoteRoot(play) else {
                 val showPlayer = expanded && play.item != null
                 // Bleibt auch unter dem Player bestehen, sonst wären alle Listen danach wieder oben.
                 MainScreen(play, showPlayer)
@@ -108,10 +108,15 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     // Liegt das Handy offen auf der Familienseite herum, fragt sie beim nächsten Öffnen wieder nach der PIN.
     var locked by remember { mutableStateOf(false) }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { if (screen?.behindPin == true && !graph.pin.managing) locked = true }
-    fun leave() {
-        if (screen is Screen.Access && screen.fromChild) { nav.reset(); graph.switchProfile(screen.id) } else nav.back()
-    }
+    fun leave() = nav.leave(graph)
+    val remote = graph.remote
+    val keys = remote && screen == null && nav.tab == Tab.HOME
     BackHandler(nav.canGoBack && !covered) { leave() }
+    // Als Fernbedienung gibt es keinen großen Player: Ausgewähltes startet am Fernseher, hier erscheinen die Tasten.
+    if (remote) {
+        val expanded by graph.player.expanded.collectAsStateWithLifecycle()
+        LaunchedEffect(expanded) { if (expanded) { graph.player.expanded.value = false; nav.showRemote() } }
+    }
 
     Scaffold(
         // Das Licht des wichtigsten Titels fällt von oben in den Raum.
@@ -120,7 +125,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
         },
         containerColor = Color.Transparent,
         topBar = {
-            TopAppBar(
+            if (keys) RemoteTopBar(profile, play) { choosing = true }
+            else TopAppBar(
                 title = { Text(if (screen == null && nav.tab == Tab.HOME) greeting(profile) else title(screen, nav.tab), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = { if (screen != null) ActionIcon(R.drawable.ic_back, "Zurück") { leave() } },
                 actions = {
@@ -132,11 +138,11 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
         },
         bottomBar = {
             Column {
-                if (play.item != null) MiniPlayer(play)
+                if (play.item != null && !keys) MiniPlayer(play)
                 HorizontalDivider(thickness = 1.dp, color = Hairline)
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Tab.entries.forEach { t ->
-                        NavigationBarItem(nav.tab == t && screen == null, { if (screen is Screen.Access) leave(); nav.select(t) }, { AppIcon(t.icon, null) }, label = { Text(t.label, maxLines = 1) })
+                        NavigationBarItem(nav.tab == t && screen == null, { if (screen is Screen.Access) leave(); nav.select(t) }, { AppIcon(if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, null) }, label = { Text(if (remote && t == Tab.HOME) "Tasten" else t.label, maxLines = 1) })
                     }
                 }
             }
@@ -162,7 +168,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                         lib == null || lib.isEmpty -> EmptyLibrary(load, ready = lib != null, nav)
                         screen != null -> Detail(screen, lib, nav)
                         else -> when (nav.tab) {
-                            Tab.HOME -> HomeScreen(lib, nav, covered)
+                            Tab.HOME -> if (remote) RemoteScreen(lib, play, nav) else HomeScreen(lib, nav, covered)
                             Tab.LIVE -> LiveScreen(lib, nav)
                             Tab.MOVIES -> MoviesScreen(lib, nav)
                             Tab.SERIES -> SeriesScreen(lib, nav)
@@ -239,6 +245,7 @@ private fun MiniPlayer(play: PlayState) {
     val controller = LocalContext.current.graph.player
     val item = play.item ?: return
     val child = LocalContext.current.graph.user.active.child
+    val remote = LocalContext.current.graph.remote
     val hidden = (item as? Playable.External)?.private == true
     val shape = RoundedCornerShape(16.dp)
     Column(
@@ -255,6 +262,7 @@ private fun MiniPlayer(play: PlayState) {
                     when {
                         play.status == Status.ERROR -> "Fehler – antippen für Details"
                         play.device != null -> "Auf ${play.device}"
+                        remote -> "Nicht verbunden – antippen"
                         else -> "Auf dem Handy weiterschauen"
                     },
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,

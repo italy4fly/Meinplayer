@@ -19,6 +19,20 @@ android {
         versionName = "2.0"
     }
 
+    // Zwei Apps aus demselben Code: die fürs Handy und die Fernbedienung für ein Gerät, das nur dafür da ist.
+    flavorDimensions += "app"
+    productFlavors {
+        create("handy") {
+            isDefault = true
+            buildConfigField("boolean", "REMOTE", "false")
+        }
+        create("fernbedienung") {
+            applicationId = "app.meinplayer.fernbedienung"
+            versionName = "1.0"
+            buildConfigField("boolean", "REMOTE", "true")
+        }
+    }
+
     // Der Schlüssel liegt nicht im Repo. Ohne ihn wird mit dem lokalen Debug-Schlüssel signiert.
     val keystore = System.getenv("SIGNING_KEYSTORE_FILE")?.let(::file)?.takeIf { it.exists() }
     if (keystore != null) signingConfigs.create("personal") {

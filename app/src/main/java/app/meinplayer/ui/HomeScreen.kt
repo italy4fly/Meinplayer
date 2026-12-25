@@ -40,13 +40,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.meinplayer.R
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.Movie
@@ -116,8 +121,12 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         }
     }
     // Nur beim Öffnen und nach dem Schauen neu rechnen: Nichts soll unter dem Finger wegrutschen.
-    LaunchedEffect(library, covered) {
-        if (!covered) nav.picks = graph.user.data.value.let { data -> withContext(Dispatchers.Default) { Taste.picks(library, data) } }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(library, covered, owner) {
+        // Auch bei der Rückkehr in die App: Am Abend gilt etwas anderes als am Mittag.
+        if (!covered) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            nav.picks = graph.user.data.value.let { data -> withContext(Dispatchers.Default) { Taste.picks(library, data) } }
+        }
     }
     val picks = nav.picks
     fun List<Suggestion>.wanted() = filter { it.title.key !in user.dismissed }
@@ -278,7 +287,8 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
                         else {
                             // Bei sehr großer Schrift zählt das Wort mehr als das Symbol.
                             if (LocalDensity.current.fontScale < 1.3f) { AppIcon(R.drawable.ic_play, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)) }
-                            Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                     if (onNext != null) FilledTonalIconButton(
                         onNext, Modifier.size(52.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(Color.White.copy(alpha = 0.14f), Color.White),
@@ -297,7 +307,11 @@ private fun NowCard(channel: LiveChannel, onClick: () -> Unit) {
     var logo by remember(channel.logo) { mutableStateOf(false) }
     Column(Modifier.width(224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).ambience(remember(channel.name) { ambienceOf(channel.name) }).padding(14.dp), Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (channel.logo != null) Box(if (logo) Modifier.padding(end = 10.dp).size(44.dp, 28.dp) else Modifier.size(1.dp)) {
+            // Immer in voller Größe laden, aber erst Platz beanspruchen, wenn es das Logo wirklich gibt.
+            if (channel.logo != null) Box(Modifier.layout { image, _ ->
+                val p = image.measure(Constraints.fixed(44.dp.roundToPx(), 28.dp.roundToPx()))
+                if (logo) layout(p.width + 10.dp.roundToPx(), p.height) { p.place(0, 0) } else layout(0, 0) { p.place(0, 0) }
+            }) {
                 coil3.compose.AsyncImage(channel.logo, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onSuccess = { logo = true }, onError = { logo = false })
             }
             Text(channel.name, Modifier.weight(1f), style = if (current != null) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)

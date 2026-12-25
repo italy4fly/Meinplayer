@@ -49,7 +49,7 @@ class DemoServer {
             .plus("""{"name":"Le Père Noël","stream_id":99,"category_id":"22"}""").joinToString(",", "[", "]")
         "get_series_categories" -> cats("30" to "DE | SERIEN", "31" to "EN | SERIES")
         "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30","genre":"Drama"}""" }.joinToString(",", "[", "]")
-        "get_vod_info" -> """{"info":{"plot":"Zwei Blutsbrüder kämpfen im Wilden Westen um ihre Ehre, einen Schatz und gegen einen ziemlich gemeinen Schurken.","genre":"Komödie, Western","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":5220},"movie_data":{"container_extension":"mkv"}}"""
+        "get_vod_info" -> """{"info":{"plot":"Zwei Blutsbrüder kämpfen im Wilden Westen um ihre Ehre, einen Schatz und gegen einen ziemlich gemeinen Schurken.","genre":"${if (r.url.queryParameter("vod_id") == "51") "Psychothriller" else "Komödie, Western"}","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":5220},"movie_data":{"container_extension":"mkv"}}"""
         "get_series_info" -> """{"info":{"plot":"Ein verschwundenes Kind bringt die Geheimnisse von vier Familien ans Licht."},"episodes":{${(1..2).joinToString(",") { s ->
             "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":3060,"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"
         }}}}"""

@@ -110,7 +110,10 @@ data class Family(
         const val MAX_PROFILES = 6
 
         internal fun of(old: UserData) =
-            Family(activeId = "p1", profiles = listOf(Profile("p1", DEFAULT_NAME)), rules = old.rules, castMode = old.settings.castMode).with(old)
+            newId().let { id -> Family(activeId = id, profiles = listOf(Profile(id, DEFAULT_NAME)), rules = old.rules, castMode = old.settings.castMode).with(old) }
+
+        /** Auf jedem Handy anders: Daran erkennt die App, ob das auf dem Fernseher von hier kommt. */
+        internal fun newId() = "p" + UUID.randomUUID().toString().take(8)
     }
 }
 
@@ -130,6 +133,9 @@ class UserStore(dir: File, scope: CoroutineScope) {
     private val childMarker = File(dir, "child-active")
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
+    /** Eigene Sperre fürs Schreiben: Die Oberfläche soll nie auf den Speicher warten. */
+    private val fileLock = Any()
+
     private val _family = MutableStateFlow(read())
     val family: StateFlow<Family> = _family.asStateFlow()
     private val _data = MutableStateFlow(_family.value.view())
@@ -138,6 +144,7 @@ class UserStore(dir: File, scope: CoroutineScope) {
     val active: Profile get() = _family.value.active
 
     init {
+        if (!file.exists()) write() // die eben vergebene Kennung muss den Neustart überleben
         _family.drop(1).debounce(400).onEach { withContext(Dispatchers.IO) { write() } }.launchIn(scope)
     }
 
@@ -188,7 +195,7 @@ class UserStore(dir: File, scope: CoroutineScope) {
     fun activate(id: String) = commit { f -> if (f.profiles.any { it.id == id }) f.copy(activeId = id) else f }
 
     fun addProfile(name: String, color: Int, child: Boolean): String {
-        val id = "p" + UUID.randomUUID().toString().take(8)
+        val id = Family.newId()
         val profile = Profile(id, name, color, child, UserData(settings = Settings(autoNext = !child)))
         commit { it.copy(profiles = (it.profiles + profile).take(Family.MAX_PROFILES), introSeen = true) }
         return id
@@ -212,23 +219,31 @@ class UserStore(dir: File, scope: CoroutineScope) {
     private fun read(): Family {
         try {
             val family = json.decodeFromString<Family>(file.readText())
-            if (family.profiles.isNotEmpty()) return family
+            if (family.profiles.isNotEmpty()) {
+                // Bei vollem Speicher ließ sich der Wechsel ins Kinderprofil nicht sichern, die leere Markierung schon.
+                return if (childMarker.exists() && !family.active.child) lockedTo(family) else family
+            }
         } catch (_: Exception) {
             if (file.exists()) file.renameTo(File(file.path + ".defekt"))
         }
         val old = Family.of(try { json.decodeFromString<UserData>(oldFile.readText()) } catch (_: Exception) { UserData() })
         // Im Zweifel zu: ein leeres Kinderprofil, das nur mit dem Passwort des TV-Zugangs zu verlassen ist.
-        return if (childMarker.exists()) old.copy(profiles = old.profiles + Profile("kind", "Kind", 1, child = true), activeId = "kind") else old
+        return if (childMarker.exists()) lockedTo(old) else old
     }
 
-    @Synchronized
-    private fun write() {
+    private fun lockedTo(f: Family): Family {
+        val kid = f.children.firstOrNull() ?: Profile("kind", "Kind", 1, child = true)
+        return f.copy(profiles = if (kid in f.profiles) f.profiles else f.profiles + kid, activeId = kid.id)
+    }
+
+    private fun write() = synchronized(fileLock) {
         val family = _family.value
+        if (family.active.child) try { childMarker.createNewFile() } catch (_: java.io.IOException) { }
         try {
-            if (family.active.child) childMarker.createNewFile()
             val tmp = File(file.path + ".tmp")
             tmp.outputStream().use { it.write(json.encodeToString(family).toByteArray()); it.fd.sync() }
             if (tmp.renameTo(file) && !family.active.child) childMarker.delete()
+            Unit
         } catch (_: java.io.IOException) {
             // Speicher voll: Die App läuft weiter, nur ohne Merken.
         }

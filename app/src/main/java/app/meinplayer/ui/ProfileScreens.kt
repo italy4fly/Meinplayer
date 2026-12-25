@@ -4,6 +4,7 @@ package app.meinplayer.ui
 
 import android.os.Build
 import android.view.HapticFeedbackConstants
+import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -56,13 +58,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -345,11 +347,13 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
     val graph = LocalContext.current.graph
     val family by graph.user.family.collectAsStateWithLifecycle()
     val existing = remember(id) { family.profiles.firstOrNull { it.id == id } }
-    var name by rememberSaveable { mutableStateOf(existing?.name?.takeIf { it != Family.DEFAULT_NAME }.orEmpty()) }
-    var color by rememberSaveable { mutableStateOf(existing?.color ?: (profileColors.indices.firstOrNull { c -> family.profiles.none { it.color == c } } ?: 0)) }
-    var child by rememberSaveable { mutableStateOf(existing?.child) }
+    var name by remember(id) { mutableStateOf(existing?.name?.takeIf { it != Family.DEFAULT_NAME }.orEmpty()) }
+    var color by remember(id) { mutableStateOf(existing?.color ?: (profileColors.indices.firstOrNull { c -> family.profiles.none { it.color == c } } ?: 0)) }
+    var child by remember(id) { mutableStateOf(existing?.child) }
     var createPin by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
+    // Sonst springt nach der PIN-Eingabe die Tastatur wieder auf und verdeckt die Freigaben.
+    val focus = LocalFocusManager.current
     val clean = name.trim()
 
     fun save() {
@@ -381,10 +385,13 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
             Kind(false, child == false, "Erwachsen", "Alles, mit eigenen Vorschlägen") { child = false }
             Kind(true, child == true, "Kind", "Nur, was du freigibst") { child = true }
         }
-        Button({ if (existing == null && child == true && !graph.pin.exists) createPin = true else save() }, Modifier.fillMaxWidth().height(52.dp), enabled = clean.isNotEmpty() && child != null) {
+        Button({ focus.clearFocus(); if (existing == null && child == true && !graph.pin.exists) createPin = true else save() }, Modifier.fillMaxWidth().height(52.dp), enabled = clean.isNotEmpty() && child != null) {
             Text(if (existing == null) "Weiter" else "Speichern")
         }
-        if (existing?.child == true) OutlinedButton({ nav.open(Screen.Access(existing.id)) }, Modifier.fillMaxWidth().height(52.dp)) { Text("Was darf ${existing.name} sehen?") }
+        if (existing?.child == true) OutlinedButton({
+            if (clean.isNotEmpty()) graph.user.editProfile(existing.id) { it.copy(name = clean, color = color) }
+            nav.open(Screen.Access(existing.id))
+        }, Modifier.fillMaxWidth().height(52.dp)) { Text("Was darf ${existing.name} sehen?") }
         if (existing != null && existing.id != family.active.id) TextButton({ delete = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("Profil löschen", color = MaterialTheme.colorScheme.error) }
     }
     if (createPin) PinSheet("Eltern-PIN", { createPin = false }) { createPin = false; save() }
@@ -416,8 +423,9 @@ private fun Kind(star: Boolean, selected: Boolean, title: String, text: String, 
 private class Entry(val id: String, val name: String, val note: String?, val allowed: Boolean)
 
 @Composable
-fun AccessScreen(id: String, nav: NavViewModel) {
-    val graph = LocalContext.current.graph
+fun AccessScreen(id: String, onDone: () -> Unit) {
+    val context = LocalContext.current
+    val graph = context.graph
     val family by graph.user.family.collectAsStateWithLifecycle()
     val catalog = graph.repository.catalog.collectAsStateWithLifecycle().value
     val profile = family.profiles.firstOrNull { it.id == id && it.child }
@@ -425,7 +433,7 @@ fun AccessScreen(id: String, nav: NavViewModel) {
         Message(R.drawable.ic_schedule, "Inhalte werden noch geladen", "Schau gleich nochmal vorbei.")
         return
     }
-    var draft by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog)) }
+    var draft by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access)) }
     var type by remember { mutableStateOf(ContentType.LIVE) }
     var query by remember { mutableStateOf("") }
     var opened by remember { mutableStateOf<String?>(null) }
@@ -449,7 +457,9 @@ fun AccessScreen(id: String, nav: NavViewModel) {
             value = withContext(Dispatchers.Default) { entries(catalog, draft, type, query, opened) }
         }
         val toggle = { e: Entry, on: Boolean -> draft = draft.withItem(e.id, e.name, on) }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
+        // Andere Art oder Suche: wieder von oben.
+        val list = remember(type, query) { LazyListState() }
+        LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = 16.dp)) {
             if (type == ContentType.LIVE) {
                 if (query.isBlank()) item(key = "zeit") {
                     Choice("Sender nur von 6 bis 20 Uhr", "Abends zeigen manche Kindersender Programm für Erwachsene.", draft.daytimeOnly) { draft = draft.copy(daytimeOnly = it) }
@@ -470,7 +480,8 @@ fun AccessScreen(id: String, nav: NavViewModel) {
         Button(
             {
                 graph.user.editProfile(profile.id) { it.copy(access = draft.copy(confirmed = true)) }
-                nav.back()
+                if (!profile.access.confirmed) Toast.makeText(context, "${profile.name} kann loslegen. Oben rechts wechselst du das Profil.", Toast.LENGTH_LONG).show()
+                onDone()
             },
             Modifier.fillMaxWidth().padding(16.dp, 8.dp).height(52.dp),
         ) { Text(if (profile.access.confirmed) "Speichern" else "Freigeben") }
@@ -482,13 +493,15 @@ private fun entries(catalog: Catalog, draft: KidsAccess, type: ContentType, quer
     val policy = KidsPolicy(draft, catalog)
     val words = Names.searchable(query).split(' ').filter { it.isNotEmpty() }
     fun hit(name: String) = words.isEmpty() || Names.searchable(name).let { n -> words.all { it in n } }
+    // Eine geöffnete Kategorie zeigt alles, was mit ihr freigegeben würde.
+    val limit = if (words.isEmpty()) Int.MAX_VALUE else 200
     return when (type) {
         ContentType.LIVE -> catalog.channels.filter { !it.adult && hit(it.name) }
             .sortedByDescending { if (KidsPolicy.suggests(it)) 2 else if (KidsPolicy.mightSuit(it)) 1 else 0 }
             .map { Entry(Keys.live(it.key), it.name, if (KidsPolicy.suggests(it)) "Kindersender" else if (KidsPolicy.mightSuit(it)) "Abends auch Programm für Erwachsene" else null, policy.allows(it)) }
-        ContentType.MOVIE -> catalog.movies.asSequence().filter { !it.adult && (if (words.isEmpty()) category in it.categoryIds else hit(it.name)) }.take(200)
+        ContentType.MOVIE -> catalog.movies.asSequence().filter { !it.adult && (if (words.isEmpty()) category in it.categoryIds else hit(it.name)) }.take(limit)
             .map { Entry(Keys.movie(it.id), it.name, it.year?.toString(), policy.allows(it)) }.toList()
-        ContentType.SERIES -> catalog.series.asSequence().filter { !it.adult && (if (words.isEmpty()) category in it.categoryIds else hit(it.name)) }.take(200)
+        ContentType.SERIES -> catalog.series.asSequence().filter { !it.adult && (if (words.isEmpty()) category in it.categoryIds else hit(it.name)) }.take(limit)
             .map { Entry(Keys.series(it.id), it.name, it.year?.toString(), policy.allows(it)) }.toList()
     }
 }
@@ -547,7 +560,7 @@ fun KidsEmpty(nav: NavViewModel) {
         asking = false
         val kid = graph.user.active.id
         val parent = graph.user.family.value.profiles.firstOrNull { !it.child } ?: return@PinSheet
-        nav.reset(Screen.Access(kid))
+        nav.reset(Screen.Access(kid, fromChild = true))
         graph.switchProfile(parent.id)
     }
 }

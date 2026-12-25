@@ -66,6 +66,21 @@ class UserStoreTest {
         assertTrue(open().active.child)
     }
 
+    @Test fun fullStorageCannotOpenTheParentsProfile() {
+        val store = open()
+        store.addProfile("Mia", 1, child = true)
+        // Der Wechsel selbst ließ sich nicht mehr sichern, nur die leere Markierung
+        File(dir.root, "child-active").createNewFile()
+        assertEquals("Mia", open().active.name)
+    }
+
+    @Test fun everyPhoneHasItsOwnFirstProfile() {
+        val id = open().active.id
+        assertEquals("übersteht den Neustart", id, open().active.id)
+        val other = dir.newFolder()
+        assertTrue(UserStore(other, CoroutineScope(Dispatchers.Unconfined)).active.id != id)
+    }
+
     @Test fun damageWithoutChildFallsBackToTheOldData() {
         File(dir.root, "user.json").writeText("""{"favorites":["live:zdf"]}""")
         File(dir.root, "family.json").writeText("")

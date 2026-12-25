@@ -66,6 +66,20 @@ class RecommenderTest {
         assertTrue(perCategory.values.all { it.size <= 4 })
     }
 
+    @Test fun copiesOfTheSameFilmCountOnce() {
+        fun copy(id: Int, name: String) = Title(Movie(id, name, null, 8.0, 2021, 0, listOf("k0"), "mp4"))
+        val s = Recommender.suggest(titles + copy(300, "Dune") + copy(301, "Dune") + copy(302, "Heidi") + copy(303, "Heidi"), listOf(seen(300), seen(5), seen(10)), emptySet(), now)
+        val names = (s.items + s.similar).map { it.title.name }
+        assertFalse("Dune" in names)
+        assertEquals(1, names.count { it == "Heidi" })
+    }
+
+    @Test fun tomorrowBringsSomethingElse() {
+        val many = (1..300).map { movie(it, "k${it % 30}") }
+        fun day(n: Int) = Recommender.suggest(many, emptyList(), emptySet(), now + n * day).items.map { it.title.key }.toSet()
+        assertTrue((0..6).all { (day(it) intersect day(it + 1)).size < 10 })
+    }
+
     @Test fun habitsNeedThreeDaysAtTheSameTime() {
         val zone = ZoneId.of("Europe/Zurich")
         fun at(d: Int, h: Int) = ZonedDateTime.of(2026, 6, d, h, 10, 0, 0, zone).toEpochSecond()

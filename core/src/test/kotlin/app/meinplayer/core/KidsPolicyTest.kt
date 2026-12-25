@@ -45,6 +45,27 @@ class KidsPolicyTest {
         assertFalse(live.allows(channel("KiKA", cat = "2")))
     }
 
+    @Test fun findsHiddenWarnings() {
+        for (t in listOf("Der Psychothriller", "Nacht (FSK: 16)", "Nacht FSK-18", "Nacht ab 12", "Krimidinner")) assertTrue(t, KidsPolicy.unsuitable(t))
+        for (t in listOf("Mordsspaß im Zoo", "FSK 6", "Die 16 Freunde", "Abenteuer 12")) assertFalse(t, KidsPolicy.unsuitable(t))
+    }
+
+    @Test fun looksUpTheGenreOnlyWhereItMatters() {
+        val p = KidsPolicy(open.withItem("movie:9", "Einzeln", true), catalog)
+        assertTrue(p.needsGenre(movie(1, "Das Sams", "23")))
+        assertFalse(p.needsGenre(movie(1, "Das Sams", "23", genre = "")))
+        assertFalse(p.needsGenre(movie(9, "Einzeln", "25")))
+        assertFalse(p.needsGenre(movie(5, "Das Boot", "25")))
+    }
+
+    @Test fun suggestionKeepsEarlierDecisions() {
+        val own = KidsAccess().withItem("live:kika", "KiKA", false).withItem("movie:5", "Das Boot", true)
+        val p = KidsPolicy(KidsPolicy.suggestion(catalog, own), catalog)
+        assertFalse(p.allows(channel("KiKA")))
+        assertTrue(p.allows(movie(5, "Das Boot", "25")))
+        assertTrue(p.allows(movie(1, "Das Sams", "23")))
+    }
+
     @Test fun reusedNumbersCloseAgain() {
         val p = KidsPolicy(KidsAccess().withItem("movie:2", "Das Sams", true), catalog)
         assertFalse(p.allows(movie(2, "Etwas ganz anderes", "25")))

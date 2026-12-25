@@ -1,5 +1,7 @@
 package app.meinplayer
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import android.os.Looper
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -129,6 +131,16 @@ class AppTest : AppRobot() {
         waitFor("Danach")
         shot("11-player")
         assertEquals("daserste", (graph.player.state.value.item as Playable.Live).channel.key)
+    }
+
+    @Test fun playerFitsUpright() {
+        login()
+        val library = graph.repository.library.value!!
+        ui.runOnUiThread { graph.player.playLive(library.channels[0], library.channels) }
+        waitFor("Danach")
+        for (name in listOf("Senderliste", "Ton und Untertitel", "Qualität", "Bildformat", "Schlummer-Timer", "Bildschirm sperren", "Drehen"))
+            ui.onNodeWithContentDescription(name).assertIsDisplayed().assertWidthIsAtLeast(40.dp)
+        shot("11b-player-hochkant")
     }
 
     @Test fun castingMovesPlaybackAndKeepsProgress() {

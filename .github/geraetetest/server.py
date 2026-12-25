@@ -1,14 +1,20 @@
 """Simulierter Xtream-Anbieter mit erfundenen Daten für den Gerätetest. Aufruf: server.py <Ordner mit live.ts und movie.mkv>"""
-import sys,http.server,json,time,base64,os,re
+import sys,http.server,json,time,base64,os,re,struct,zlib
 from urllib.parse import urlparse,parse_qs
 D=sys.argv[1]; now=int(time.time()); b=lambda s:base64.b64encode(s.encode()).decode()
 CH="Das Erste,ZDF,RTL,SAT.1,ProSieben,VOX,kabel eins,RTLZWEI,3sat,ARTE,Tele 5,DMAX,ServusTV,ORF 1,SRF 1,KiKA".split(',')
 MV="Der Schuh des Manitu (2001),Das Boot (1981),Good Bye Lenin (2003),Lola rennt (1998),Das Leben der Anderen (2006),Metropolis (1927),Nosferatu (1922),Victoria (2015),Systemsprenger (2019)".split(',')
-def api(q):
+def logo(w=176,h=112):
+    """Scharfkantiges Karomuster: Wird es zu klein geladen und vergrößert, fällt das im Bild sofort auf."""
+    rows=b''.join(b'\0'+b''.join(b'\xff\xff\xff' if (x//16+y//16)%2 else b'\xff\x7a\x00' for x in range(w)) for y in range(h))
+    part=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
+    return b'\x89PNG\r\n\x1a\n'+part(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+part(b'IDAT',zlib.compress(rows))+part(b'IEND',b'')
+LOGO=logo()
+def api(q,host):
     a=q.get('action',[None])[0]
     if a is None: return {"user_info":{"auth":1,"status":"Active","exp_date":str(now+9000000),"max_connections":"1","active_cons":"0","allowed_output_formats":["m3u8","ts"]},"server_info":{}}
     if a=='get_live_categories': return [{"category_id":"1","category_name":"|DE| VOLLPROGRAMM ★"},{"category_id":"2","category_name":"🇩🇪 DOKU"},{"category_id":"3","category_name":"UK | SPORTS"},{"category_id":"4","category_name":"ÖSTERREICH"}]
-    if a=='get_live_streams': return [{"num":i+1,"name":f"DE ★ {n} {t}","stream_id":i*10+k,"stream_icon":"","category_id":"4" if 'ORF' in n else "1" if i<8 else "2","tv_archive":0} for i,n in enumerate(CH) for k,t in enumerate(["ᴴᴰ","ᶠᴴᴰ"])]+[{"num":99,"name":"UK: BBC","stream_id":999,"category_id":"3"}]
+    if a=='get_live_streams': return [{"num":i+1,"name":f"DE ★ {n} {t}","stream_id":i*10+k,"stream_icon":f"http://{host}/logo.png" if n in ("Das Erste","KiKA") else "","category_id":"4" if 'ORF' in n else "1" if i<8 else "2","tv_archive":0} for i,n in enumerate(CH) for k,t in enumerate(["ᴴᴰ","ᶠᴴᴰ"])]+[{"num":99,"name":"UK: BBC","stream_id":999,"category_id":"3"}]
     if a=='get_vod_categories': return [{"category_id":"20","category_name":"DE - KLASSIKER"},{"category_id":"23","category_name":"DE - KINDERFILME"}]
     if a=='get_vod_streams': return [{"name":"DE - "+n,"stream_id":i,"stream_icon":"","rating":"7.5","added":str(now-i),"category_id":"20","container_extension":"mkv"} for i,n in enumerate(MV)]+[{"name":"DE - Das Sams (2001)","stream_id":50,"stream_icon":"","rating":"7.0","added":str(now-999),"category_id":"23","container_extension":"mkv"}]
     if a=='get_vod_info': return {"info":{"plot":"Ein Testfilm.","genre":"Komödie","duration_secs":300},"movie_data":{"container_extension":"mkv"}}
@@ -20,7 +26,8 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_GET(s):
         u=urlparse(s.path)
         if u.path.endswith('player_api.php'):
-            d=json.dumps(api(parse_qs(u.query))).encode(); s.send_response(200); s.send_header('Content-Length',len(d)); s.end_headers(); s.wfile.write(d); return
+            d=json.dumps(api(parse_qs(u.query),s.headers['Host'])).encode(); s.send_response(200); s.send_header('Content-Length',len(d)); s.end_headers(); s.wfile.write(d); return
+        if u.path=='/logo.png': s.send_response(200); s.send_header('Content-Type','image/png'); s.send_header('Content-Length',len(LOGO)); s.end_headers(); s.wfile.write(LOGO); return
         if '/live/' in u.path:
             # 21 = beste Qualität von RTL ist "offline": Die App muss auf die andere ausweichen.
             if not u.path.endswith('.ts') or u.path.endswith('/21.ts'): s.send_response(404); s.send_header('Content-Length',0); s.end_headers(); return

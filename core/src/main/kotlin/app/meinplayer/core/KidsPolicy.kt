@@ -46,6 +46,10 @@ class KidsPolicy(access: KidsAccess, catalog: Catalog) {
     fun allows(m: Movie) = decide(ContentType.MOVIE, "movie:${m.id}", m.name, m.adult, m.categoryIds, m.genre)
     fun allows(s: Series) = decide(ContentType.SERIES, "series:${s.id}", s.name, s.adult, s.categoryIds, s.genre)
 
+    /** Nur wegen seiner Kategorie offen und ohne bekanntes Genre: Vor dem Abspielen lohnt ein Blick in die Details. */
+    fun needsGenre(m: Movie) = m.genre == null && allows(m) && !allows(m.copy(genre = "Horror"))
+    fun needsGenre(s: Series) = s.genre == null && allows(s) && !allows(s.copy(genre = "Horror"))
+
     private fun decide(type: ContentType, id: String, name: String, adult: Boolean, categoryIds: List<String>, genre: String?): Boolean {
         val own = categoryIds.mapNotNull { categories.getValue(type)[it] }
         return when {
@@ -62,7 +66,7 @@ class KidsPolicy(access: KidsAccess, catalog: Catalog) {
 
     companion object {
         private val stop = Regex(
-            """(?<!\p{L})(horror|thriller|erotik|krimi|krieg|true crime|slasher|splatter|mord(?!s))|(?<!\p{L})(fsk|ab) ?-?(12|16|18)(?!\d)""",
+            """horror|thriller|(?<!\p{L})(erotik|krimi|krieg|true crime|slasher|splatter|mord(?!s))|(?<!\p{L})(fsk|ab)[ :\-]*(12|16|18)(?!\d)""",
             RegexOption.IGNORE_CASE,
         )
         private val kidsCategory = Regex("""(?<!\p{L})(kinder|kids(?!\p{L})|zeichentrick|cartoon|märchen)""", RegexOption.IGNORE_CASE)
@@ -81,6 +85,13 @@ class KidsPolicy(access: KidsAccess, catalog: Catalog) {
             for (t in listOf(ContentType.MOVIE, ContentType.SERIES)) catalog.categories(t).filter(::suggests).forEach { a = a.withCategory(t, it, true) }
             catalog.channels.filter(::suggests).forEach { a = a.withItem("live:${it.key}", it.name, true) }
             return a
+        }
+
+        /** Der Vorschlag, aber was die Eltern schon einzeln entschieden haben, bleibt so. */
+        fun suggestion(catalog: Catalog, own: KidsAccess): KidsAccess {
+            val s = suggestion(catalog)
+            val decided = (own.allowed + own.blocked).mapTo(HashSet()) { it.id }
+            return s.copy(allowed = s.allowed.filter { it.id !in decided } + own.allowed, blocked = own.blocked)
         }
 
         /** Liegt die Sendung vollständig zwischen 6 und 20 Uhr? */

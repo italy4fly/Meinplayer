@@ -50,6 +50,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.meinplayer.R
@@ -103,7 +105,13 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val showsTitle = screen is Screen.MovieDetail || screen is Screen.SeriesDetail || screen is Screen.Guide
     val glow = nav.glow?.takeIf { showsTitle || screen == null && nav.tab == Tab.HOME }
     val light by animateColorAsState(glow?.top?.copy(alpha = 0.55f) ?: Color.Transparent, tween(400), label = "Licht")
-    BackHandler(nav.canGoBack && !covered) { nav.back() }
+    // Liegt das Handy offen auf der Familienseite herum, fragt sie beim nächsten Öffnen wieder nach der PIN.
+    var locked by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { if (screen?.behindPin == true && !graph.pin.managing) locked = true }
+    fun leave() {
+        if (screen is Screen.Access && screen.fromChild) { nav.reset(); graph.switchProfile(screen.id) } else nav.back()
+    }
+    BackHandler(nav.canGoBack && !covered) { leave() }
 
     Scaffold(
         // Das Licht des wichtigsten Titels fällt von oben in den Raum.
@@ -114,7 +122,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
         topBar = {
             TopAppBar(
                 title = { Text(if (screen == null && nav.tab == Tab.HOME) greeting(profile) else title(screen, nav.tab), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
-                navigationIcon = { if (screen != null) ActionIcon(R.drawable.ic_back, "Zurück") { nav.back() } },
+                navigationIcon = { if (screen != null) ActionIcon(R.drawable.ic_back, "Zurück") { leave() } },
                 actions = {
                     CastButton()
                     if (screen == null) IconButton({ choosing = true }, Modifier.padding(end = 4.dp).semantics { contentDescription = "Profil wechseln" }) { Avatar(profile, 36.dp) }
@@ -128,7 +136,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                 HorizontalDivider(thickness = 1.dp, color = Hairline)
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Tab.entries.forEach { t ->
-                        NavigationBarItem(nav.tab == t && screen == null, { nav.select(t) }, { AppIcon(t.icon, null) }, label = { Text(t.label, maxLines = 1) })
+                        NavigationBarItem(nav.tab == t && screen == null, { if (screen is Screen.Access) leave(); nav.select(t) }, { AppIcon(t.icon, null) }, label = { Text(t.label, maxLines = 1) })
                     }
                 }
             }
@@ -143,13 +151,13 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
             pages.SaveableStateProvider(page) {
                 val fade = remember { Animatable(0f) }
                 LaunchedEffect(Unit) { fade.animateTo(1f, tween(160)) }
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = fade.value }) {
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (locked) 0f else fade.value }) {
                     when {
                         screen == Screen.Settings -> SettingsScreen(nav)
                         screen is Screen.Categories -> CategoriesScreen(screen.type)
                         screen == Screen.Family -> FamilyScreen(nav)
                         screen is Screen.EditProfile -> EditProfileScreen(screen.id, nav)
-                        screen is Screen.Access -> AccessScreen(screen.id, nav)
+                        screen is Screen.Access -> AccessScreen(screen.id, ::leave)
                         lib != null && lib.isEmpty && profile.child && catalog?.isEmpty == false -> KidsEmpty(nav)
                         lib == null || lib.isEmpty -> EmptyLibrary(load, ready = lib != null, nav)
                         screen != null -> Detail(screen, lib, nav)
@@ -165,6 +173,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
             }
         }
     }
+    if (locked) PinSheet("Eltern-PIN", { locked = false; if (screen is Screen.Access && screen.fromChild) leave() else nav.stack.removeAll { it.behindPin } }) { locked = false }
     if (choosing) ProfileSheet(nav) { choosing = false }
 }
 

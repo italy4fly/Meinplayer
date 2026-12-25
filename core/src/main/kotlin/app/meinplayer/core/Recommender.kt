@@ -5,6 +5,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** Einmal Fernsehen: welcher Sender, seit wann (Epochensekunden), wie lange. */
 @Serializable
@@ -74,16 +75,20 @@ object Recommender {
                 best == affinity && liked.isNotEmpty() -> cause.getValue(liked[0].first).let { (c, s) -> if (s.favorite) "Passt zu „${c.name}“ auf deiner Liste" else "Weil du „${c.name}“ gesehen hast" }
                 best == decade && share >= 0.5 -> "Aus den ${(t.decade!! % 100).toString().padStart(2, '0')}ern, wie vieles bei dir"
                 best == fresh && fresh > 0 -> "Neu bei deinem Anbieter"
-                rated != null && rated >= 7 -> "Hoch bewertet: " + "%.1f".format(java.util.Locale.GERMANY, rated)
+                rated != null && rated >= 7 -> (rated * 10).roundToInt().let { "Hoch bewertet: ${it / 10},${it % 10}" }
                 fresh > 0 -> "Neu bei deinem Anbieter"
                 else -> t.year?.let { "Aus dem Jahr $it" } ?: "Zum Entdecken"
             }
             // Winziger Tageswürfel: gleich gute Titel wechseln sich ab, aber nicht unter dem Finger.
-            val dice = Math.floorMod((t.key + day).hashCode(), 1000) / 1000.0 * 0.03
+            val dice = Math.floorMod(mix(t.key.hashCode() xor day.toInt() * -0x61c88647), 1000) / 1000.0 * 0.03
             return affinity + rating + fresh + decade + dice to Suggestion(t, reason)
         }
 
-        val ranked = titles.filter { it.key !in seen }.map(::score).sortedByDescending { it.first }.map { it.second }
+        // Anbieter führen denselben Film oft mehrfach: Gesehenes nicht als Kopie vorschlagen und nichts doppelt.
+        fun same(t: Title) = Triple(t.movie != null, Names.key(t.name).ifEmpty { t.key }, t.year)
+        val seenTitles = seen.mapNotNullTo(HashSet()) { byKey[it]?.let(::same) }
+        val ranked = titles.filter { it.key !in seen && (seenTitles.isEmpty() || same(it) !in seenTitles) }.map(::score)
+            .sortedByDescending { it.first }.map { it.second }.distinctBy { same(it.title) }
 
         val seed = known.firstOrNull { (t, s) -> !s.favorite && s.weight >= 0.4 && telling(t).isNotEmpty() }?.first
         val seedFeatures = seed?.let(::telling)?.toSet().orEmpty()
@@ -98,6 +103,13 @@ object Recommender {
         val chosen = varied.toHashSet()
         val items = varied + if (varied.size < 6) rest.filter { it !in chosen }.take(count - varied.size) else emptyList()
         return Suggestions(items, personal, seed.takeIf { similar.isNotEmpty() }, similar)
+    }
+
+    /** Verwürfelt alle Bits, damit aus dem nächsten Tag wirklich eine andere Reihenfolge wird. */
+    private fun mix(seed: Int): Int {
+        var h = (seed xor (seed ushr 16)) * -0x7a143595
+        h = (h xor (h ushr 13)) * -0x3d4d51cb
+        return h xor (h ushr 16)
     }
 
     /** Sender, die jemand um diese Zeit gewohnheitsmäßig einschaltet: an mindestens drei Tagen in vier Wochen. */

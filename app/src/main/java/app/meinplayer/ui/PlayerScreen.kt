@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -69,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -199,7 +201,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                         hint(if (brightness) R.drawable.ic_brightness else R.drawable.ic_volume, "${Math.round(level * 100)} %")
                     }
                 }
-                .pointerInput(locked) { if (!locked) zapGesture { controller.step(it) } }
+                .pointerInput(locked) { if (!locked) zapGesture { if (current.item is Playable.Live) controller.step(it) } }
                 .semantics { contentDescription = "Video"; onClick("Bedienelemente anzeigen") { touch(); true } },
         )
 
@@ -283,16 +285,18 @@ private fun Controls(
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp)) {
             if (live != null) NowNext(live) else SeekBar(state, controller, onTouch)
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (live != null) LabeledIcon(R.drawable.ic_list, "Sender", "Senderliste", onChannels)
-                LabeledIcon(R.drawable.ic_audio, "Ton", "Ton und Untertitel") { onSheet(Sheet.TRACKS) }
+            BoxWithConstraints { val room = maxWidth; Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                // Hochkant reicht der Platz nur für die Symbole; "Drehen" muss erreichbar bleiben.
+                val labels = room >= 440.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                if (live != null) { if (labels) LabeledIcon(R.drawable.ic_list, "Sender", "Senderliste", onChannels) else ActionIcon(R.drawable.ic_list, "Senderliste", onClick = onChannels) }
+                if (labels) LabeledIcon(R.drawable.ic_audio, "Ton", "Ton und Untertitel") { onSheet(Sheet.TRACKS) } else ActionIcon(R.drawable.ic_audio, "Ton und Untertitel") { onSheet(Sheet.TRACKS) }
                 if (live != null && live.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität") { onSheet(Sheet.QUALITY) }
                 ActionIcon(R.drawable.ic_aspect, "Bildformat") { onTouch(); onAspect() }
                 ActionIcon(R.drawable.ic_timer, "Schlummer-Timer") { onSheet(Sheet.SLEEP) }
                 Spacer(Modifier.weight(1f))
                 ActionIcon(R.drawable.ic_lock, "Bildschirm sperren", onClick = onLock)
                 if (onRotate != null) ActionIcon(R.drawable.ic_rotate, "Drehen", onClick = onRotate)
-            }
+            } }
         }
     }
 }
@@ -524,7 +528,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             Artwork(
                 item.art, item.title,
                 Modifier.widthIn(max = 420.dp).fillMaxWidth(if (portraitArt) 0.52f else 0.75f).aspectRatio(if (portraitArt) 2f / 3f else 16f / 9f)
-                    .pointerInput(Unit) { zapGesture { controller.step(it) } }.clip(RoundedCornerShape(24.dp)).border(1.dp, Hairline, RoundedCornerShape(24.dp)),
+                    .pointerInput(Unit) { zapGesture { if (controller.state.value.item is Playable.Live) controller.step(it) } }.clip(RoundedCornerShape(24.dp)).border(1.dp, Hairline, RoundedCornerShape(24.dp)),
                 if (portraitArt) ContentScale.Crop else ContentScale.Fit, if (portraitArt) 0.dp else 24.dp,
             )
             Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

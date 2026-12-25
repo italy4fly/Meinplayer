@@ -29,10 +29,13 @@ sealed interface Screen {
     data object Family : Screen
     /** @param id null = neues Profil */
     data class EditProfile(val id: String?) : Screen
-    data class Access(val id: String) : Screen
+    /** @param fromChild aus dem Kinderprofil geöffnet; danach geht es dorthin zurück */
+    data class Access(val id: String, val fromChild: Boolean = false) : Screen
 
     /** Nur für Erwachsene. */
-    val parental get() = this is Settings || this is Categories || this is Family || this is EditProfile || this is Access
+    val parental get() = this is Settings || this is Categories || behindPin
+    /** Nur mit Eltern-PIN. */
+    val behindPin get() = this is Family || this is EditProfile || this is Access
 }
 
 /** Ein kleiner Stapel genügt: fünf Reiter, darüber Detailseiten. */

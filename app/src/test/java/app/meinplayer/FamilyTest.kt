@@ -90,6 +90,18 @@ class FamilyTest : AppRobot() {
         assertEquals(Status.ERROR, graph.player.state.value.status)
         assertNull(graph.player.local.value)
         ui.runOnUiThread { graph.player.stop() }
+
+        // Läuft etwas Erlaubtes, unterbricht ein Tipp auf Gesperrtes es nicht
+        ui.runOnUiThread { graph.player.playMovie(kids.movieById.getValue(52)) }
+        until { graph.player.local.value != null }
+        ui.runOnUiThread { graph.player.playMovie(all.movieById.getValue(2)) }
+        assertEquals(Keys.movie(52), graph.player.state.value.item?.key)
+        assertTrue(graph.player.state.value.status != Status.ERROR)
+        // Das Genre steht oft erst in den Details: Der Psychothriller aus der Kinder-Kategorie startet nicht
+        ui.runOnUiThread { graph.player.stop(); graph.player.playMovie(kids.movieById.getValue(51)) }
+        until { graph.player.state.value.status == Status.ERROR }
+        assertNull(graph.player.local.value)
+        ui.runOnUiThread { graph.player.stop() }
         // Einstellungen gibt es nicht
         ui.onNodeWithContentDescription("Profil wechseln").performClick()
         waitFor("Eltern-PIN")
@@ -140,6 +152,15 @@ class FamilyTest : AppRobot() {
         val ids = server.requests.filter { it.startsWith("/live/") }.map { it.substringAfterLast('/').substringBefore('.').toInt() }.toSet()
         val skipped = library.channels.subList(1, 5).flatMap { c -> c.variants.map { it.streamId } }.toSet()
         assertTrue(ids.intersect(skipped).isEmpty())
+    }
+
+    @Test fun swipingWithOneChannelChangesNothing() {
+        login()
+        val zdf = graph.repository.library.value!!.channelByKey.getValue("zdf")
+        ui.runOnUiThread { graph.player.playLive(zdf, listOf(zdf)) }
+        val before = graph.player.local.value
+        ui.runOnUiThread { graph.player.step(1) }
+        assertTrue(before != null && before === graph.player.local.value)
     }
 
     @Test @Config(qualifiers = "w360dp-h740dp-420dpi", fontScale = 1.5f)

@@ -4,6 +4,10 @@ import app.meinplayer.graph
 import app.meinplayer.playback.Playable
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import app.meinplayer.data.Progress
+import app.meinplayer.ui.Screen
+import app.meinplayer.ui.NavViewModel
+import androidx.lifecycle.ViewModelProvider
 import app.meinplayer.data.Keys
 import org.robolectric.shadows.ShadowDialog
 import android.view.KeyEvent
@@ -122,5 +126,16 @@ class TvBrowseTest : TvRobot() {
         focusOn("Das Boot")
         // OK auf dem schon offenen Punkt der Leiste führt zurück in den Inhalt.
         left(3); focusOn("Filme"); ok(); focusOn("Drama")
+    }
+
+    /** Mitten in Staffel 12: Der Weg über die Staffeln darf nicht auf Staffel 1 zurückwerfen. */
+    @Test fun manySeasons() {
+        login { graph.user.saveProgress(Keys.episode(1202), Progress(600_000, 3_060_000, 1, 6, 12, 2, "Lügen", "mkv")) }
+        ui.runOnUiThread { ViewModelProvider(ui.activity)[NavViewModel::class.java].open(Screen.SeriesDetail(6)) }
+        focusOn("S12 F2")
+        down(); focusOn("Staffel 12")
+        shot("22-viele-staffeln")
+        down(); focusOn("Folge 2")
+        up(); focusOn("Staffel 12"); right(); focusOn("Staffel 13")
     }
 }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -133,11 +134,13 @@ fun TvCategories(initial: ContentType) {
             }
         }
         val right = remember { Group() }
+        // Andere Art oder Suche: wieder von oben.
+        val state = remember(type, query) { right.last = null; LazyListState() }
         right.entry = list.firstOrNull()?.let { "kat/$type/${it.id}" }
         CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) {
             FocusArea(right) { area ->
                 if (list.isEmpty()) Box(Modifier.weight(1f)) { TvMessage(R.drawable.ic_filter, "Keine Kategorien", null) }
-                else LazyColumn(area.weight(1f).fillMaxHeight().fillMaxWidth(), contentPadding = PaddingValues(vertical = EdgeY), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                else LazyColumn(area.weight(1f).fillMaxHeight().fillMaxWidth(), state, contentPadding = PaddingValues(vertical = EdgeY), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(list, key = { "$type/${it.id}" }) { c ->
                         val hidden = c.adult && user.settings.hideAdult
                         val german = c.language == Language.GERMAN

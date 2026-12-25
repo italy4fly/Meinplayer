@@ -216,8 +216,12 @@ fun TvSeries(series: Series) {
                     if (seasons.size > 1) {
                         val group = remember { Group() }
                         group.entry = "staffel/$season"; group.last = "staffel/$season"
+                        // Die gewählte Staffel muss zu sehen sein, sonst spränge der Fokus auf die erste sichtbare und wechselte sie gleich mit.
+                        val at = seasons.indexOf(season ?: upNext?.season)
+                        val chips = rememberLazyListState(at.coerceAtLeast(0))
+                        LaunchedEffect(at) { if (at >= 0 && chips.layoutInfo.visibleItemsInfo.none { it.index == at }) chips.scrollToItem(at) }
                         FocusArea(group) { area ->
-                            LazyRow(area.padding(top = 6.dp), contentPadding = PaddingValues(start = Left, end = EdgeX, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(area.padding(top = 6.dp), chips, contentPadding = PaddingValues(start = Left, end = EdgeX, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(seasons) { s -> TvButton(if (s == 0) "Extras" else "Staffel $s", "staffel/$s", on = s == season, onFocus = { season = s; aimed = null }) { season = s } }
                             }
                         }

@@ -3,6 +3,12 @@ package app.meinplayer.tv
 import app.meinplayer.graph
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.Duration
+import org.robolectric.Shadows.shadowOf
+import android.os.Looper
+import app.meinplayer.ui.Screen
+import app.meinplayer.ui.NavViewModel
+import androidx.lifecycle.ViewModelProvider
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -34,6 +40,15 @@ class TvFamilyTest : TvRobot() {
         left(); down(3); focusOn("Freigeben"); ok()
         until("Kind angelegt") { graph.user.family.value.children.singleOrNull()?.access?.confirmed == true }
         shot("65-familie")
+        // Auf einer Elternseite weggegangen und wiedergekommen: erst die PIN, dann steht der Fokus wieder auf der Seite.
+        ui.runOnUiThread { ViewModelProvider(ui.activity)[NavViewModel::class.java].open(Screen.Family) }
+        see("PIN vor Erwachsenen"); focusOn("Ich")
+        ui.runOnUiThread { graph.pin.lock() }
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        see("Eltern-PIN")
+        repeat(140) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(60)); ui.mainClock.advanceTimeBy(60) }
+        type("2580"); focusOn("Erwachsen")
         ui.runOnUiThread { graph.pin.lock() }
         // Zum Kind wechseln
         until("Leiste") { if ("Ich" in focus() && !sees("Familie")) true else { back(); left(3); up(6); false } }

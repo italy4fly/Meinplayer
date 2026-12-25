@@ -242,9 +242,13 @@ fun TvFamily(nav: NavViewModel) {
 private fun ParentsOnly(nav: NavViewModel, content: @Composable () -> Unit) {
     val graph = LocalContext.current.graph
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val spots = LocalSpots.current
     var open by remember { mutableStateOf(true) }
+    var reopened by remember { mutableStateOf(false) }
+    // Beim Eintippen der PIN war die Seite weg; danach steht der Fokus wieder dort, wo er war.
+    LaunchedEffect(open, reopened) { if (open && reopened) { spots.settle { spots.current != null }; reopened = false } }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_START, owner) { if (!graph.pin.managing) open = false }
-    if (open) content() else TvPin("Eltern-PIN", { val s = nav.stack.lastOrNull(); if (s is Screen.Access && s.fromChild) nav.leave(graph) else nav.stack.removeAll { it.behindPin } }) { open = true }
+    if (open) content() else TvPin("Eltern-PIN", { val s = nav.stack.lastOrNull(); if (s is Screen.Access && s.fromChild) nav.leave(graph) else nav.stack.removeAll { it.behindPin } }) { reopened = true; open = true }
 }
 
 // ---- Profil anlegen oder ändern ----

@@ -7,25 +7,30 @@ APK=$1
 OUT=${2:-geraetetest}
 mkdir -p "$OUT"
 
-adb shell wm size 800x1280
-adb shell wm density 213
-adb install -r "$APK" || exit 1
-adb logcat -c
-adb shell am start -W -n app.sternenreise/.MainActivity --ez selftest true
+# Kein adb-Aufruf darf den Test aufhalten: Jeder bekommt eine Frist.
+a() { timeout 60 adb "$@"; }
+
+a shell wm size 800x1280
+a shell wm density 213
+timeout 180 adb install -r "$APK" || exit 1
+a logcat -c
+a shell am start -W -n app.sternenreise/.MainActivity --ez selftest true
 
 line=""
-for _ in $(seq 1 120); do
-  line=$(adb logcat -d -s Sternenreise:I | grep -m1 "SELFTEST " || true)
+for _ in $(seq 1 100); do
+  line=$(timeout 20 adb logcat -d -s Sternenreise:I 2>/dev/null | grep -m1 "SELFTEST " || true)
   [ -n "$line" ] && break
-  sleep 2
+  sleep 3
 done
 
-adb exec-out screencap -p > "$OUT/startseite.png"
-adb logcat -d -s Sternenreise > "$OUT/logcat.txt"
-adb logcat -d -s AndroidRuntime:E chromium:E > "$OUT/fehler.txt"
+timeout 30 adb exec-out screencap -p > "$OUT/startseite.png"
+timeout 30 adb logcat -d -s Sternenreise > "$OUT/logcat.txt"
+timeout 30 adb logcat -d -s AndroidRuntime:E chromium:E ActivityManager:E > "$OUT/fehler.txt"
 echo "${line:-Kein Ergebnis vom Selbsttest}"
 
 case "$line" in
   *"SELFTEST OK"*) exit 0 ;;
-  *) exit 1 ;;
 esac
+echo "--- Meldungen der App ---"; tail -n 40 "$OUT/logcat.txt"
+echo "--- Fehler des Systems ---"; tail -n 40 "$OUT/fehler.txt"
+exit 1

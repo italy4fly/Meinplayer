@@ -1,0 +1,4 @@
+/* Schriften liegen in der App: Andika (unverändert) und Baloo 2, beide unter der SIL Open Font License. */
+@font-face { font-family: "Andika"; font-weight: 400; font-display: block; src: url("Andika-Regular.ttf") format("truetype"); }
+@font-face { font-family: "Andika"; font-weight: 700; font-display: block; src: url("Andika-Bold.ttf") format("truetype"); }
+@font-face { font-family: "Baloo 2"; font-weight: 700; font-display: block; src: url("Baloo2-Bold.woff2") format("woff2"); }

@@ -4,8 +4,10 @@ import android.app.role.RoleManager
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -293,6 +295,29 @@ class RemoteTest : AppRobot() {
         play()
         until { cast.loads.isNotEmpty() }
         assertEquals("ZDF", loaded())
+    }
+
+    @Test fun eveningProgram() {
+        setUp()
+        tap("Live-TV")
+        waitFor("Danach")
+        val now = System.currentTimeMillis() / 1000
+        val evening = app.meinplayer.core.PrimeTime.evening(now)
+        ui.onNode(hasText("20:15", substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+        val running = evening + 300 in now - 1500 until now + 2100
+        until { ui.onAllNodesWithText(server.titleAt(evening + 300)).fetchSemanticsNodes().isNotEmpty() && (running || ui.onAllNodesWithText("noch ", substring = true).fetchSemanticsNodes().isEmpty()) }
+        shot("r25-abend")
+        if (!running) {
+            // Was noch nicht läuft, lässt sich nicht einschalten: Antippen führt zum ganzen Programm.
+            assertTrue(ui.onAllNodesWithContentDescription("ZDF einschalten").fetchSemanticsNodes().isEmpty())
+            tap("ZDF")
+            waitFor("Live ansehen")
+            assertTrue(cast.loads.isEmpty() && cast.selected.isEmpty())
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        }
+        waitFor("Jetzt")
+        tap("Jetzt")
+        waitFor("noch 35 Min.")
     }
 
     @Test fun unreachableProviderIsNotAMissingProgram() {

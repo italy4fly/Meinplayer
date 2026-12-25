@@ -43,6 +43,7 @@ import app.meinplayer.R
 import app.meinplayer.core.ContentType
 import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.Movie
+import app.meinplayer.core.PrimeTime
 import app.meinplayer.core.Series
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
@@ -89,6 +90,7 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
     val play by graph.player.state.collectAsStateWithLifecycle()
     val profile = graph.user.active
     val child = profile.child
+    val limited = child && profile.access.daytimeOnly
     val category = nav.liveCategory
     val channels = remember(library, category, if (category == FAVORITES) user.favorites else null) {
         when (category) {
@@ -100,8 +102,15 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
     val state = rememberLazyListState()
     ScrollToTopOnChange(category, nav.jumps[Tab.LIVE]) { state.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
+        // Wer nur bis zum Abend schauen darf, für den ist 20:15 kein Angebot.
+        val prime = PrimeTime.evening(rememberNow())
+        val evening = prime.takeIf { nav.evening && !limited }
+        if (!limited && library.channels.isNotEmpty()) Segments(
+            listOf(false to "Jetzt", true to (if (isToday(prime)) "" else "Morgen ") + clock(prime)),
+            evening != null, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
+        ) { nav.evening = it }
         CategoryChips(library.liveCategories, category, listOf(FAVORITES to "♥ Favoriten")) { nav.liveCategory = it }
-        if (child && profile.access.daytimeOnly && !KidsPolicy.daytime(rememberNow())) Text(
+        if (limited && !KidsPolicy.daytime(rememberNow())) Text(
             PlaybackController.BEDTIME, Modifier.fillMaxWidth().padding(16.dp, 12.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium,
         )
         if (channels.isEmpty()) {
@@ -111,7 +120,7 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
         } else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding) {
             items(channels, key = { it.key }) { c ->
                 ProgramCard(
-                    c, if (graph.remote) library.channelNumber[c.key] else null, Keys.live(c.key) in user.favorites, playing = play.item?.key == Keys.live(c.key),
+                    c, if (graph.remote) library.channelNumber[c.key] else null, Keys.live(c.key) in user.favorites, playing = play.item?.key == Keys.live(c.key), evening,
                     onFavorite = { graph.user.toggleFavorite(Keys.live(c.key)) }, onGuide = { nav.open(Screen.Guide(c.key)) },
                 ) { graph.player.playLive(c, channels) }
             }

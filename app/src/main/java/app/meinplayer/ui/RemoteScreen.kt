@@ -378,17 +378,8 @@ private fun Rocker(
 }
 
 @Composable
-private fun Pads(selected: Pad, onSelect: (Pad) -> Unit) = Row(
-    Modifier.fillMaxWidth().height(36.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape), verticalAlignment = Alignment.CenterVertically,
-) {
-    Pad.entries.forEach { p ->
-        val on = p == selected
-        Box(
-            Modifier.weight(if (p == Pad.RESUME) 1.25f else 1f).fillMaxHeight().clip(CircleShape).background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-                .clickable(role = Role.Tab) { onSelect(p) }.semantics { this.selected = on }, Alignment.Center,
-        ) { Text(p.label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
-    }
-}
+private fun Pads(selected: Pad, onSelect: (Pad) -> Unit) =
+    Segments(Pad.entries.map { it to it.label }, selected, weight = { if (it == Pad.RESUME) 1.25f else 1f }, onSelect = onSelect)
 
 @Composable
 private fun Digits(onDigit: (Int) -> Unit, sleeping: Boolean, guide: Boolean, onSleep: () -> Unit, onGuide: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {

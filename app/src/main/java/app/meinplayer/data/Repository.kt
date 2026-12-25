@@ -8,6 +8,7 @@ import app.meinplayer.core.KidsAccess
 import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.MovieDetails
+import app.meinplayer.core.PrimeTime
 import app.meinplayer.core.Program
 import app.meinplayer.core.SeriesDetails
 import app.meinplayer.core.XtreamApi
@@ -113,6 +114,7 @@ class Repository(
         vault.clear()
         file.delete()
         epg.clear()
+        evenings.clear()
         movieDetails.clear()
         seriesDetails.clear()
         _catalog.value = null
@@ -190,6 +192,42 @@ class Repository(
                 // Was schon bekannt war, stimmt weiterhin.
                 val programs = epg[id]?.programs.orEmpty().filter { it.end > now() }
                 epg[id] = Epg(programs, now() + 2 * 60, failed = true)
+                programs
+            }
+        }
+    }
+
+    private val evenings = ConcurrentHashMap<Pair<Int, Long>, Epg>()
+
+    fun eveningFailed(channel: LiveChannel, at: Long) = evenings[channel.epgVariant.streamId to at]?.failed == true
+
+    /** Schon geladen und noch gültig? Sonst null. */
+    fun knownEvening(channel: LiveChannel, at: Long): List<Program>? =
+        evenings[channel.epgVariant.streamId to at]?.takeIf { it.validUntil > now() }?.programs
+            ?: knownPrograms(channel)?.let { PrimeTime.pick(it, at) }?.takeIf { it.size == 2 }
+
+    /** Die Sendung um 20:15 und die danach. Leer, wenn der Anbieter nichts dazu weiß. */
+    suspend fun evening(channel: LiveChannel, at: Long): List<Program> {
+        val api = api ?: return emptyList()
+        knownEvening(channel, at)?.let { return it }
+        val id = channel.epgVariant.streamId
+        return epgSlots.withPermit {
+            knownEvening(channel, at) ?: try {
+                // So viele Sendungen, dass es üblicherweise bis zum Abend reicht. Nur wenn nicht, wird das ganze, viel größere Programm geladen.
+                val soon = api.shortEpg(id, limit = 6 + ((at - now()).coerceAtLeast(0) / 3600 * 3).toInt())
+                val part = PrimeTime.pick(soon, at)
+                val found = if (part.size == 2 || soon.isEmpty()) part else try {
+                    PrimeTime.pick(api.fullEpg(id), at).ifEmpty { part }
+                } catch (e: XtreamException) {
+                    part.ifEmpty { throw e }
+                }
+                // Ist die Sendung vorbei, lassen manche Anbieter sie weg. Was schon bekannt war, stimmt weiterhin.
+                val programs = found.ifEmpty { evenings[id to at]?.programs.orEmpty() }
+                evenings[id to at] = Epg(programs, now() + if (found.isEmpty()) 20 * 60 else 60 * 60)
+                programs
+            } catch (_: XtreamException) {
+                val programs = evenings[id to at]?.programs.orEmpty()
+                evenings[id to at] = Epg(programs, now() + 2 * 60, failed = true)
                 programs
             }
         }

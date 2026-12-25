@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -70,6 +71,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -295,6 +298,34 @@ fun rememberKnownPrograms(channel: LiveChannel): List<Program>? {
     }
 }
 
+/** Die Sendung um 20:15 und die danach; null, solange geladen wird. */
+@Composable
+fun rememberEvening(channel: LiveChannel, at: Long): List<Program>? {
+    val repository = LocalContext.current.graph.repository
+    val now = rememberNow()
+    return key(channel.key, at) {
+        val programs by produceState(repository.knownEvening(channel, at), now / 60) {
+            if (value.isNullOrEmpty()) delay(250)
+            value = repository.evening(channel, at)
+        }
+        programs
+    }
+}
+
+/** Zwei, drei Ansichten derselben Sache nebeneinander. */
+@Composable
+fun <T> Segments(entries: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, weight: (T) -> Float = { 1f }, onSelect: (T) -> Unit) = Row(
+    modifier.fillMaxWidth().height(36.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape), verticalAlignment = Alignment.CenterVertically,
+) {
+    entries.forEach { (id, label) ->
+        val on = id == selected
+        Box(
+            Modifier.weight(weight(id)).fillMaxHeight().clip(CircleShape).background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+                .clickable(role = Role.Tab) { onSelect(id) }.semantics { this.selected = on }, Alignment.Center,
+        ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+    }
+}
+
 /** Aktuelle Zeit in Epochensekunden, halbminütlich aktualisiert. */
 @Composable
 fun rememberNow(): Long {
@@ -398,6 +429,7 @@ private val dateFormat = DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERM
 private fun at(epochSecs: Long) = Instant.ofEpochSecond(epochSecs).atZone(ZoneId.systemDefault())
 
 fun clock(epochSecs: Long): String = clockFormat.format(at(epochSecs))
+fun isToday(epochSecs: Long) = at(epochSecs).toLocalDate() == java.time.LocalDate.now()
 fun date(epochSecs: Long): String = dateFormat.format(at(epochSecs))
 fun day(epochSecs: Long): String {
     val d = at(epochSecs).toLocalDate()

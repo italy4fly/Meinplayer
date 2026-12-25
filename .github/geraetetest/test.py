@@ -34,6 +34,12 @@ tap("Live-TV")
 until("Senderliste", lambda: find("ZDF"))
 assert not find("BBC", False), "Fremdsprachiger Sender sichtbar"
 shot("3-live")
+if time.gmtime().tm_hour not in (18, 19, 20, 21):  # sonst läuft um 20:15 im Testprogramm etwas anderes
+    tap("20:15", False)
+    until("Abendprogramm", lambda: find("Film am Abend"))
+    shot("3b-abend")
+    tap("Jetzt")
+    until("Wieder das laufende Programm", lambda: find("Tatort: Borowski"))
 tap("Das Erste")
 until("Sender läuft", playing)
 until("Ton (MP2)", sound)

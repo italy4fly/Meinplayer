@@ -57,7 +57,7 @@ Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK 
 - **Startseite, die dich kennt:** ein großer Vorschlag, laufendes Programm deiner Sender und Filme, die zu dir passen – jeweils mit dem wahren Grund („Weil du … gesehen hast“). Alles wird auf dem Handy berechnet, nichts geht ins Netz.
 - **Profile für die Familie:** eigener Verlauf, eigene Merkliste und eigene Vorschläge für bis zu sechs Personen (Kreis oben rechts).
 - **Kinderprofile:** Kinder sehen nur, was die Eltern freigegeben haben. Heraus geht es nur mit der Eltern-PIN, Sender laufen auf Wunsch nur von 6 bis 20 Uhr.
-- **Programmübersicht:** Live-TV zeigt zu jedem Sender, was gerade läuft, worum es geht, wie lange noch und was danach kommt. Antippen schaltet ein.
+- **Programmübersicht:** Live-TV zeigt zu jedem Sender, was gerade läuft, worum es geht, wie lange noch und was danach kommt. Antippen schaltet ein. Oben lässt sich auf das Abendprogramm um 20:15 umschalten (ab 22 Uhr das von morgen).
 - **Weiterschauen,** Favoriten, Suche über alles, nächste Folge automatisch, Schlummer-Timer, Bild im Bild, Ton- und Untertitelwahl.
 - **Gesten im Player:** links wischen = Helligkeit, rechts = Lautstärke, doppelt tippen = 10 s spulen, waagrecht wischen = Sender wechseln.
 - **Jugendschutz:** Erwachsenen-Inhalte sind ab Werk ausgeblendet.

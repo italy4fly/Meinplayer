@@ -18,7 +18,7 @@ def api(q,host):
     if a=='get_vod_categories': return [{"category_id":"20","category_name":"DE - KLASSIKER"},{"category_id":"23","category_name":"DE - KINDERFILME"}]
     if a=='get_vod_streams': return [{"name":"DE - "+n,"stream_id":i,"stream_icon":"","rating":"7.5","added":str(now-i),"category_id":"20","container_extension":"mkv"} for i,n in enumerate(MV)]+[{"name":"DE - Das Sams (2001)","stream_id":50,"stream_icon":"","rating":"7.0","added":str(now-999),"category_id":"23","container_extension":"mkv"}]
     if a=='get_vod_info': return {"info":{"plot":"Ein Testfilm.","genre":"Komödie","duration_secs":300},"movie_data":{"container_extension":"mkv"}}
-    if a=='get_short_epg': return {"epg_listings":[{"title":b(t),"description":b("x"),"start_timestamp":str(now-900+i*3600),"stop_timestamp":str(now+2700+i*3600)} for i,t in enumerate(["Tatort: Borowski","Tagesthemen"])]}
+    if a in ('get_short_epg','get_simple_data_table'): return {"epg_listings":[{"title":b(t),"description":b("x"),"start_timestamp":str(now-900+i*3600),"stop_timestamp":str(now+2700+i*3600)} for i,t in enumerate((["Tatort: Borowski","Tagesthemen"]+["Film am Abend"]*28)[:int(q.get("limit",["30"])[0])])]}
     return []
 class H(http.server.BaseHTTPRequestHandler):
     protocol_version='HTTP/1.1'

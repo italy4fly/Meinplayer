@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -32,19 +34,23 @@ import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.Program
 import app.meinplayer.graph
 
-/** Ein Sender in der Programmübersicht: was läuft, worum es geht, was danach kommt. Antippen schaltet ein. */
+/**
+ * Ein Sender in der Programmübersicht: was läuft, worum es geht, was danach kommt. Antippen schaltet ein.
+ * @param evening statt des laufenden das Programm um diese Zeit. Läuft es noch nicht, gibt es nichts einzuschalten; Antippen zeigt dann das ganze Programm.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: Boolean, onFavorite: () -> Unit, onGuide: () -> Unit, onPlay: () -> Unit) {
+fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: Boolean, evening: Long?, onFavorite: () -> Unit, onGuide: () -> Unit, onPlay: () -> Unit) {
     val repository = LocalContext.current.graph.repository
-    val programs = rememberKnownPrograms(channel)
+    val programs = if (evening != null) rememberEvening(channel, evening) else rememberKnownPrograms(channel)
     val now = rememberNow()
-    val current = programs?.firstOrNull { now in it.start until it.end }
-    val next = programs?.firstOrNull { it.start > now }
+    val current = if (evening != null) programs?.firstOrNull() else programs?.firstOrNull { now in it.start until it.end }
+    val next = if (evening != null) programs?.getOrNull(1) else programs?.firstOrNull { it.start > now }
+    val live = evening == null || if (current != null) now in current.start until current.end else now >= evening
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp))
-            .combinedClickable(onClickLabel = "Einschalten", onClick = onPlay, onLongClick = onGuide, onLongClickLabel = "Ganzes Programm"),
+            .combinedClickable(onClickLabel = if (live) "Einschalten" else "Ganzes Programm", onClick = if (live) onPlay else onGuide, onLongClick = onGuide, onLongClickLabel = "Ganzes Programm"),
         shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(if (playing) 2.dp else 1.dp, if (playing) MaterialTheme.colorScheme.primary else Hairline),
     ) {
@@ -61,7 +67,7 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
                 )
                 FavoriteButton(favorite, onFavorite)
             }
-            Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 4.dp).heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     when {
                         // Solange es lädt, steht alles schon leer da: Sonst rutschte einem die Liste unter dem Finger weg.
@@ -71,23 +77,27 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
                         }
                         current != null -> {
                             Text(current.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${clock(current.start)} – ${clock(current.end)}  ·  noch ${remaining(current.end - now)}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text("${clock(current.start)} – ${clock(current.end)}  ·  ${if (live) "noch ${length(current.end - now)}" else if (current.end <= now) "vorbei" else length(current.end - current.start)}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                         next != null -> Text("Ab ${clock(next.start)}: ${next.title}", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        else -> Text(if (repository.programsFailed(channel)) "Das Programm ist gerade nicht abrufbar." else "Für diesen Sender gibt es keine Programmangaben.", style = MaterialTheme.typography.bodyMedium, color = quiet)
+                        else -> Text(when {
+                            if (evening != null) repository.eveningFailed(channel, evening) else repository.programsFailed(channel) -> "Das Programm ist gerade nicht abrufbar."
+                            evening != null -> "Für ${clock(evening)} gibt es noch keine Programmangaben."
+                            else -> "Für diesen Sender gibt es keine Programmangaben."
+                        }, style = MaterialTheme.typography.bodyMedium, color = quiet)
                     }
                 }
-                FilledIconButton(onPlay, Modifier.size(48.dp)) { AppIcon(R.drawable.ic_play, "${channel.name} einschalten") }
+                if (live) FilledIconButton(onPlay, Modifier.size(48.dp)) { AppIcon(R.drawable.ic_play, "${channel.name} einschalten") }
             }
             if (current != null || programs == null) {
-                Bar(current?.progress(now) ?: 0f, Modifier.padding(top = 10.dp).clip(CircleShape), MaterialTheme.colorScheme.surfaceContainerHighest)
+                Bar(current?.progress(now) ?: 0f, Modifier.padding(top = 10.dp).alpha(if (live) 1f else 0f).clip(CircleShape), MaterialTheme.colorScheme.surfaceContainerHighest)
                 Details(current?.description?.trim()?.takeIf { it != current.title }.orEmpty(), current?.start, next, onGuide)
             }
         }
     }
 }
 
-private fun remaining(secs: Long): String {
+private fun length(secs: Long): String {
     val min = ((secs + 59) / 60).coerceAtLeast(1)
     return if (min < 60) "$min Min." else "${min / 60} Std." + if (min % 60 > 0) " ${min % 60} Min." else ""
 }

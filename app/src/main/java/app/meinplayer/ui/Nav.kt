@@ -46,6 +46,8 @@ class NavViewModel : ViewModel() {
     val stack = mutableStateListOf<Screen>()
 
     var liveCategory by mutableStateOf<String?>(null)
+    /** Live-TV zeigt das Programm von 20:15 statt das von jetzt. */
+    var evening by mutableStateOf(false)
     var movieCategory by mutableStateOf<String?>(null)
     var seriesCategory by mutableStateOf<String?>(null)
     var query by mutableStateOf("")
@@ -70,6 +72,7 @@ class NavViewModel : ViewModel() {
 
     /** Von der Startseite über "Alle" in die volle Liste, immer von vorn. */
     fun browse(target: Tab) {
+        if (target == Tab.LIVE) evening = false
         jump(target)
         stack.clear()
         tab = target
@@ -113,6 +116,7 @@ class NavViewModel : ViewModel() {
 
     fun home(graph: Graph) {
         homes++
+        evening = false
         if (stack.lastOrNull() is Screen.Access) leave(graph)
         select(Tab.HOME)
     }
@@ -124,6 +128,7 @@ class NavViewModel : ViewModel() {
         stack.clear()
         stack.addAll(screens)
         tab = Tab.HOME
+        evening = false
         liveCategory = null; movieCategory = null; seriesCategory = null
         query = ""
         picks = null

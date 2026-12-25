@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 5
-        versionName = "2.2"
+        versionName = "2.3"
     }
 
     // Drei Apps aus demselben Code: fürs Handy, als Fernbedienung und für die Box am Fernseher.
@@ -29,7 +29,7 @@ android {
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
-            versionName = "1.2"
+            versionName = "1.3"
             buildConfigField("boolean", "REMOTE", "true")
             buildConfigField("boolean", "TV", "false")
         }

@@ -33,6 +33,10 @@ class DemoServer {
         http.start()
     }
 
+    private val titles = listOf("Sportschau", "Wetter", "Tagesschau", "Tatort: Borowski und das Meer", "Tagesthemen", "Maischberger")
+    /** Jede Stunde eine Sendung; gerade läuft immer der Tatort. */
+    fun titleAt(secs: Long) = titles[(Math.floorDiv(secs - now + 1500, 3600L) + 3).mod(titles.size)]
+
     val address get() = http.url("/").toString()
 
     private fun answer(r: RecordedRequest): String = when (r.url.queryParameter("action")) {
@@ -56,10 +60,10 @@ class DemoServer {
             "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":3060,"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"
         }}}}"""
         "get_short_epg", "get_simple_data_table" -> {
-            val titles = listOf("Sportschau", "Wetter", "Tagesschau", "Tatort: Borowski und das Meer", "Tagesthemen", "Maischberger")
-            (-3..5).joinToString(",", "{\"epg_listings\":[", "]}") { i ->
+            val short = r.url.queryParameter("limit")?.toInt()
+            (if (short != null) 0 until minOf(short, 31) else -3..30).joinToString(",", "{\"epg_listings\":[", "]}") { i ->
                 val start = now - 1500 + i * 3600L
-                """{"title":"${b64(titles[(i + 3) % titles.size])}","description":"${b64("Nachrichten des Tages, moderiert aus dem Studio in Hamburg." + if ((r.url.queryParameter("stream_id")?.toIntOrNull() ?: 99) < 10) " Danach der Kommissar: Ein Toter am Strand, ein verschwundener Fischer und ein Dorf, in dem niemand etwas gesehen haben will. Borowski fährt hinaus ans Meer und stößt auf eine alte Feindschaft zwischen zwei Fischern." else "")}","start":"2026-01-31 20:00:00","start_timestamp":"$start","stop_timestamp":"${start + 3600}"}"""
+                """{"title":"${b64(titleAt(start))}","description":"${b64("Nachrichten des Tages, moderiert aus dem Studio in Hamburg." + if ((r.url.queryParameter("stream_id")?.toIntOrNull() ?: 99) < 10) " Danach der Kommissar: Ein Toter am Strand, ein verschwundener Fischer und ein Dorf, in dem niemand etwas gesehen haben will. Borowski fährt hinaus ans Meer und stößt auf eine alte Feindschaft zwischen zwei Fischern." else "")}","start":"2026-01-31 20:00:00","start_timestamp":"$start","stop_timestamp":"${start + 3600}"}"""
             }
         }
         else -> "[]"

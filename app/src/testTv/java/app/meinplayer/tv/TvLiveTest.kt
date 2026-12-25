@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import app.meinplayer.graph
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import app.meinplayer.data.Keys
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -45,10 +46,7 @@ class TvLiveTest : TvRobot() {
         until("Player ohne Fehler zu") { back(); !graph.player.expanded.value }
         until("Fokus wieder in der Liste") { focus().isNotEmpty() && "Live-TV" !in focus() }
         // Lange drücken öffnet das Menü, und der erste Eintrag löst nicht gleich aus.
-        send(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN)
-        ui.mainClock.advanceTimeBy(700)
-        repeat(5) { send(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_DOWN, it + 1) }
-        send(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.ACTION_UP)
+        hold()
         until("Menü") { ShadowDialog.getLatestDialog()?.isShowing == true }
         shot("35-menue")
         assertFalse(graph.player.expanded.value)
@@ -57,5 +55,20 @@ class TvLiveTest : TvRobot() {
         see("Live ansehen")
         until("Fokus im Programm") { focus().isNotEmpty() }
         shot("36-programm")
+    }
+
+    /** Den letzten Favoriten in der Senderliste über dem Bild entfernen: Die Tasten gehören weiter dem Player. */
+    @Test fun favouritesInsidePlayer() {
+        login { graph.user.toggleFavorite(Keys.live("zdf")); graph.user.toggleFavorite(Keys.live("rtl")) }
+        ui.runOnUiThread { graph.repository.library.value!!.let { graph.player.playLive(it.channels[0], it.channels) } }
+        until("Player") { graph.player.expanded.value }
+        until("Fokus im Player") { focus().isNotEmpty() }
+        press(KeyEvent.KEYCODE_GUIDE); focusOn("Das Erste")
+        left(); down(); focusOn("Favoriten"); until("Favoriten") { !sees("ProSieben") }
+        right(); focusOn("RTL")
+        hold(); until("RTL weg") { graph.user.data.value.favorites.size == 1 }; focusOn("ZDF")
+        hold(); until("ZDF weg") { graph.user.data.value.favorites.isEmpty() }; focusOn("Favoriten")
+        press(KeyEvent.KEYCODE_CHANNEL_UP)
+        until("Umschalten geht noch") { graph.player.state.value.item?.title == "ZDF" }
     }
 }

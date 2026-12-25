@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -41,8 +42,15 @@ class Spots {
     var entry: String? = null
     /** Dorthin soll der Fokus, sobald es die Stelle gibt. */
     var wanted by mutableStateOf<String?>(null)
+    /** Hier steht er in diesem Moment. */
+    internal var current: String? = null
+    /** Die gewählte Stelle ist verschwunden, etwa weil sie gerade aus der Liste entfernt wurde. */
+    internal var lost by mutableStateOf<String?>(null)
+    /** Was an ihre Stelle gerückt ist. */
+    internal var heir: String? = null
 
     fun go(id: String?): Boolean = id != null && placed[id]?.tryFocus() == true
+    internal fun goAnywhere() = placed.keys.toList().any(::go)
     internal fun place(id: String, at: FocusRequester) { placed[id] = at }
     internal fun remove(id: String, at: FocusRequester) { if (placed[id] === at) placed.remove(id) }
 }
@@ -62,11 +70,11 @@ fun Modifier.spot(id: String, onFocus: () -> Unit = {}): Modifier {
     val group = LocalGroup.current
     val requester = remember { FocusRequester() }
     val focused by rememberUpdatedState(onFocus)
-    DisposableEffect(spots, id) { spots.place(id, requester); onDispose { spots.remove(id, requester) } }
+    DisposableEffect(spots, id) { spots.place(id, requester); onDispose { spots.remove(id, requester); if (spots.last == id && (spots.current == null || spots.current == id)) { spots.current = null; spots.lost = id } } }
     if (spots.wanted == id) LaunchedEffect(spots, id) {
         repeat(10) { if (requester.tryFocus()) { spots.wanted = null; return@LaunchedEffect }; withFrameNanos { } }
     }
-    return focusRequester(requester).onFocusChanged { if (it.isFocused) { spots.last = id; group?.last = id; focused() } }
+    return focusRequester(requester).onFocusChanged { if (it.isFocused) { spots.last = id; spots.current = id; group?.last = id; focused() } else if (spots.current == id) spots.current = null }
 }
 
 /** Wer die Seite zum ersten Mal betritt, landet hier. */
@@ -85,6 +93,8 @@ fun FocusArea(group: Group, content: @Composable (Modifier) -> Unit) {
 
 /** Bringt den Fokus auf eine Seite, auch wenn ihr Inhalt erst noch geladen wird. */
 suspend fun Spots.settle(arrived: () -> Boolean) {
+    lost = null
+    heir = null
     var tries = 0
     while (!arrived() && tries < 200) {
         wanted = if (tries < 12) last ?: entry else entry
@@ -92,6 +102,51 @@ suspend fun Spots.settle(arrived: () -> Boolean) {
         tries++
     }
     wanted = null
+}
+
+/**
+ * Danach darf er nie mehr verloren gehen: Verschwindet, worauf man stand, rückt der Nachbar nach, sonst geht es an den Anfang der Seite.
+ * @param elsewhere der Mensch ist gerade absichtlich nicht hier, sondern in der Leiste
+ */
+suspend fun Spots.tend(elsewhere: () -> Boolean = { false }, arrived: () -> Boolean) {
+    settle(arrived)
+    snapshotFlow { lost }.collect { if (it != null) { if (!elsewhere()) recover(); lost = null } }
+}
+
+private suspend fun Spots.recover() {
+    repeat(200) { n ->
+        // Android setzt den Fokus manchmal von sich aus irgendwohin. Das gilt nicht; was der Mensch danach wählt, schon.
+        if (n > 6 && current != null) return
+        if (go(heir)) { heir = null; return }
+        if (n > 6) heir = null
+        if (heir == null && go(entry)) return
+        if (n > 20 && entry != null && goAnywhere()) return
+        delay(30)
+    }
+}
+
+/**
+ * Hält den Platz in einer Liste, deren Inhalt sich ändert.
+ * @param scope wechselt er (andere Kategorie), geht es in der neuen Liste von vorn los
+ */
+@Composable
+fun <T> Group.Keep(items: List<T>, scope: Any? = null, id: (T) -> String) {
+    val spots = LocalSpots.current
+    val before = remember { arrayOfNulls<Any?>(2) }
+    remember(items, scope) {
+        val ids = items.map(id)
+        @Suppress("UNCHECKED_CAST") val old = before[0] as List<String>?
+        val moved = old != null && before[1] != scope
+        before[0] = ids
+        before[1] = scope
+        val at = last
+        if (at != null && (moved || at !in ids)) {
+            val next = if (moved) ids.firstOrNull() else ids.getOrNull((old?.indexOf(at) ?: 0).coerceIn(0, ids.lastIndex.coerceAtLeast(0)))
+            if (spots.current == at) { spots.heir = next; spots.lost = at }
+            last = if (moved) null else next
+        }
+        ids
+    }
 }
 
 /** Der Fokus wandert nicht an den Rand: Das Gewählte bleibt an seinem Platz, die Liste schiebt sich darunter durch. */
@@ -108,6 +163,19 @@ object Middle : BringIntoViewSpec {
 }
 
 val okKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter)
+
+/** Rückt eine Stelle nach, während OK noch gedrückt ist, gilt dieser Druck nicht ihr. */
+@Composable
+fun Modifier.ownKeys(): Modifier {
+    val mine = remember { booleanArrayOf(false) }
+    return onPreviewKeyEvent {
+        if (it.key !in okKeys) return@onPreviewKeyEvent false
+        if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) mine[0] = true
+        val pass = mine[0]
+        if (it.type == KeyEventType.KeyUp) mine[0] = false
+        !pass
+    }
+}
 
 /** Wer OK gedrückt hält, bis ein Fenster aufgeht, soll darin nicht gleich den ersten Knopf auslösen. */
 @Composable

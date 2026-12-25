@@ -157,7 +157,8 @@ fun TvProfiles(nav: NavViewModel, hub: TvHub) {
     }
     fun choose(p: Profile) {
         // Der Fernseher steht im Wohnzimmer: Ein Kind soll nicht einfach das Profil der Eltern öffnen können.
-        val locked = !p.child && family.pin != null && (active.child || hub.fresh && family.lockAdults)
+        // Aus einem Kinderprofil heraus immer, auch zum Geschwister. Nur beim Einschalten darf jedes Kind selbst in sein Profil.
+        val locked = p.id != active.id && active.child && !(p.child && hub.fresh) || !p.child && hub.fresh && family.pin != null && family.lockAdults
         if (locked) asking = "Eltern-PIN für ${p.name}" to { enter(p) } else enter(p)
     }
     // Beim Einschalten führt Zurück aus der App hinaus, nicht an der Frage vorbei.
@@ -165,7 +166,7 @@ fun TvProfiles(nav: NavViewModel, hub: TvHub) {
 
     CompositionLocalProvider(LocalSpots provides spots) {
         Entry("p/${active.id}")
-        LaunchedEffect(Unit) { spots.settle { spots.last != null } }
+        LaunchedEffect(Unit) { spots.tend { spots.last != null } }
         Column(Modifier.fillMaxSize().padding(EdgeX, EdgeY), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(1f))
             Text("Wer schaut?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
@@ -178,7 +179,7 @@ fun TvProfiles(nav: NavViewModel, hub: TvHub) {
             if (!active.child && !hub.fresh) TvButton(if (family.profiles.size > 1) "Familie verwalten" else "Mein Profil bearbeiten", "familie", Modifier.padding(top = 32.dp), R.drawable.ic_settings) {
                 gate { hub.choosing = false; nav.open(if (family.profiles.size > 1) Screen.Family else Screen.EditProfile(active.id)) }
             }
-            if (active.child) Text("Zum Wechseln braucht es die Eltern-PIN.", Modifier.padding(top = 28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (active.child && !hub.fresh) Text("Zum Wechseln braucht es die Eltern-PIN.", Modifier.padding(top = 28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             PoweredBy()
         }

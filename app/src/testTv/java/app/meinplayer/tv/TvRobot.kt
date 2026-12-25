@@ -57,6 +57,12 @@ abstract class TvRobot {
     protected fun right(n: Int = 1) = repeat(n) { press(KeyEvent.KEYCODE_DPAD_RIGHT) }
     protected fun ok() = press(KeyEvent.KEYCODE_DPAD_CENTER)
     protected fun back() = press(KeyEvent.KEYCODE_BACK)
+    protected fun hold(code: Int = KeyEvent.KEYCODE_DPAD_CENTER) {
+        send(code, KeyEvent.ACTION_DOWN)
+        ui.mainClock.advanceTimeBy(700)
+        repeat(5) { send(code, KeyEvent.ACTION_DOWN, it + 1) }
+        send(code, KeyEvent.ACTION_UP)
+    }
     protected fun type(text: String) = text.forEach { c ->
         press(when (c) { in 'a'..'z' -> KeyEvent.KEYCODE_A + (c - 'a'); in '0'..'9' -> KeyEvent.KEYCODE_0 + (c - '0'); '.' -> KeyEvent.KEYCODE_PERIOD; '/' -> KeyEvent.KEYCODE_SLASH; ' ' -> KeyEvent.KEYCODE_SPACE; else -> error("Taste für $c") })
     }

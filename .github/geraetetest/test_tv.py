@@ -76,7 +76,11 @@ focus_on("Abspielen"); shot("07-film")
 press("ok")
 until("Film läuft", lambda: number("movie") > 0); time.sleep(5)
 press("rechts", "rechts", "rechts", "rechts"); shot("08-spulen"); time.sleep(4)
-press("ok"); focus_on("Abspielen"); shot("09-pause")
+def position():
+    m = next((re.fullmatch(r"Position (\d+):(\d+)", n.get("content-desc", "")) for n in screen() if n.get("content-desc", "").startswith("Position ")), None)
+    return int(m[1]) * 60 + int(m[2]) if m else 0
+press("ok"); until("Pause", lambda: find("Abspielen")); shot("09-pause")
+assert position() >= 40, f"viermal rechts spult nicht 40 Sekunden: {position()}"
 press("ok"); time.sleep(3)
 until("Film verlassen", lambda: find("Merken") or press("zurueck"))
 until("Weiterschauen gemerkt", lambda: find("Weiterschauen ab", False)); shot("10-weiterschauen")

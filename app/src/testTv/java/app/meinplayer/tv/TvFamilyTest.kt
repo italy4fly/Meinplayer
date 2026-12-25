@@ -50,5 +50,14 @@ class TvFamilyTest : TvRobot() {
         assertEquals("Mia", graph.user.active.name)
         type("2580")
         until("wieder erwachsen") { !graph.user.active.child }
+        // Über Nacht aus, während etwas lief: Am Morgen kommt zuerst die Frage, dann die PIN.
+        ui.runOnUiThread { graph.repository.library.value!!.let { graph.player.playLive(it.channels[0], it.channels) } }
+        until("Player") { graph.player.expanded.value }
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        android.os.SystemClock.sleep(4 * 3_600_000L)
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        see("Wer schaut?")
+        assertEquals(null, graph.player.state.value.item)
+        focusOn("Ich"); ok(); see("Eltern-PIN für")
     }
 }

@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,7 +79,8 @@ internal fun CategoryColumn(entries: List<Pair<String?, String>>, selected: Stri
     val state = rememberLazyListState((entries.indexOfFirst { it.first == selected } - 3).coerceAtLeast(0))
     CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) {
         FocusArea(group) { area ->
-            LazyColumn(area.width(width).fillMaxHeight(), state, PaddingValues(vertical = EdgeY), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Wer schnell nach rechts weitergeht, meint schon die neue Kategorie.
+            LazyColumn(area.onFocusChanged { if (!it.hasFocus && aimed != selected) onSelect(aimed) }.width(width).fillMaxHeight(), state, PaddingValues(vertical = EdgeY), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(entries, key = { it.first.orEmpty() }) { (id, name) ->
                     TvLine("kat/${id.orEmpty()}", selected = id == selected, onFocus = { aimed = id }, onClick = { onSelect(id) }, padding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)) {
                         Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -113,9 +115,9 @@ internal fun ChannelColumns(
     val state = rememberLazyListState((at - 3).coerceAtLeast(0))
     // Gespeichert: Beim Zurückkommen aus dem Programm soll die Liste nicht nach oben springen.
     var shown by rememberSaveable { mutableStateOf(category.orEmpty()) }
-    LaunchedEffect(category) { if (shown != category.orEmpty()) { shown = category.orEmpty(); right.last = null; state.scrollToItem(0) } }
+    LaunchedEffect(category) { if (shown != category.orEmpty()) { shown = category.orEmpty(); state.scrollToItem(0) } }
     right.entry = (channels.getOrNull(at) ?: channels.firstOrNull())?.let { "s/${it.key}" }
-    if (right.last != null && channels.none { "s/${it.key}" == right.last }) right.last = null
+    right.Keep(channels, category) { "s/${it.key}" }
     Entry(right.entry ?: "kat/${category.orEmpty()}")
     CategoryColumn(entries, category, left, 176.dp, onCategory)
     if (channels.isEmpty()) Box(Modifier.width(372.dp).fillMaxHeight().padding(24.dp), Alignment.CenterStart) {
@@ -203,9 +205,9 @@ private fun TitleGrid(titles: List<Tile>, entries: List<Pair<String?, String>>, 
     val right = remember { Group() }
     val state = rememberLazyGridState()
     var shown by rememberSaveable { mutableStateOf(category.orEmpty()) }
-    LaunchedEffect(category) { if (shown != category.orEmpty()) { shown = category.orEmpty(); right.last = null; state.scrollToItem(0) } }
+    LaunchedEffect(category) { if (shown != category.orEmpty()) { shown = category.orEmpty(); state.scrollToItem(0) } }
     right.entry = titles.firstOrNull()?.key
-    if (right.last != null && titles.none { it.key == right.last }) right.last = null
+    right.Keep(titles, category) { it.key }
     Entry(right.entry ?: "kat/${category.orEmpty()}")
     Row(Modifier.fillMaxSize().padding(start = RailWidth), Arrangement.spacedBy(16.dp)) {
         CategoryColumn(entries, category, left, 190.dp, onCategory)

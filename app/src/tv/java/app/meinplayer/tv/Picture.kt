@@ -1,17 +1,23 @@
 package app.meinplayer.tv
 
+import android.app.Activity
 import android.os.Handler
 import android.os.Looper
-import android.app.Activity
 import androidx.annotation.OptIn
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import app.meinplayer.Graph
 import app.meinplayer.core.FrameRate
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -24,10 +30,16 @@ class Picture(private val activity: Activity, private val graph: Graph) {
 
     init {
         (activity as LifecycleOwner).lifecycleScope.launch {
-            graph.player.local.collectLatest { player ->
-                if (player != null && graph.user.family.value.matchRate) watch(player)
+            combine(graph.player.local, graph.player.state.map { it.item == null }.distinctUntilChanged()) { player, idle -> player to (player == null && idle) }.distinctUntilChanged().collectLatest { (player, idle) ->
+                if (player != null && graph.user.family.value.matchRate) {
+                    // Derselbe Player spielt nacheinander Verschiedenes: Jeder Stream hat seinen eigenen Takt.
+                    val next = object : Player.Listener { override fun onMediaItemTransition(item: MediaItem?, reason: Int) = watch(player) }
+                    player.addListener(next)
+                    watch(player)
+                    try { awaitCancellation() } finally { player.removeListener(next) }
+                }
                 // Beim Zappen gibt es kurz keinen Player: Erst zurückstellen, wenn wirklich nichts mehr läuft.
-                else if (player == null) { delay(3_000); if (graph.player.state.value.item == null) mode(0) }
+                else if (idle) { delay(3_000); mode(0) }
             }
         }
     }

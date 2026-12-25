@@ -4,6 +4,9 @@ import app.meinplayer.graph
 import app.meinplayer.playback.Playable
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import app.meinplayer.data.Keys
+import org.robolectric.shadows.ShadowDialog
+import android.view.KeyEvent
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -88,5 +91,36 @@ class TvBrowseTest : TvRobot() {
         focusOn("Abspielen")
         back()
         focusOn("Das ")
+    }
+
+    /** Verschwindet, worauf man steht, rückt der Nachbar nach. */
+    @Test fun focusSurvivesRemoval() {
+        login { listOf(3, 4, 5).forEach { graph.user.toggleFavorite(Keys.movie(it)) } }
+        until("Fokus") { focus().isNotEmpty() }
+        until("Meine Liste") { if ("Lenin" in focus() || "Lola" in focus() || "Leben der" in focus()) true else { down(); false } }
+        repeat(3) { n ->
+            val was = focus()
+            hold(); until("Menü") { ShadowDialog.getLatestDialog()?.isShowing == true }
+            until("Entfernen") { if ("entfernen" in focus()) true else { down(); false } }
+            ok()
+            until("entfernt") { graph.user.data.value.favorites.size == 2 - n }
+            until("Fokus auf dem Nachbarn statt $was") { focus().isNotEmpty() && focus() != was && "Start" !in focus() }
+        }
+    }
+
+    /** Runter und sofort rechts: Die Kategorie wechselt noch, der Fokus darf dabei nicht verloren gehen. */
+    @Test fun quickCategoryChange() {
+        login()
+        until("Fokus") { focus().isNotEmpty() }
+        left(8); down(2); focusOn("Filme"); ok()
+        focusOn("Manitu")
+        left(); focusOn("Alle Filme")
+        send(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.ACTION_DOWN); send(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.ACTION_UP)
+        send(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.ACTION_DOWN); send(KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.ACTION_UP)
+        send(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.ACTION_DOWN); send(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.ACTION_UP)
+        until("Drama gewählt") { !sees("Manitu") }
+        focusOn("Das Boot")
+        // OK auf dem schon offenen Punkt der Leiste führt zurück in den Inhalt.
+        left(3); focusOn("Filme"); ok(); focusOn("Drama")
     }
 }

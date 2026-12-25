@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -99,7 +100,8 @@ private fun grow(focused: Boolean, to: Float): Float {
 @Composable
 fun Modifier.press(source: MutableInteractionSource, enabled: Boolean = true, onLong: (() -> Unit)? = null, onClick: () -> Unit): Modifier =
     // Ausdrücklich: Compose lässt Klickbares sonst nur ausserhalb der Touch-Bedienung anwählen.
-    focusProperties { canFocus = enabled }.combinedClickable(source, null, enabled, onLongClick = onLong, onLongClickLabel = "Optionen", onClick = onClick)
+    // Auch Ausgegrautes bleibt anwählbar: Schaltet sich ein Knopf ab, während man darauf steht, wäre der Fokus sonst weg.
+    focusProperties { canFocus = true }.ownKeys().combinedClickable(source, null, onLongClick = onLong, onLongClickLabel = "Optionen") { if (enabled) onClick() }.then(if (enabled) Modifier else Modifier.semantics { disabled() })
 
 /** Kachel mit Bild: Der weisse Rahmen zeigt, wo man ist. */
 @Composable
@@ -203,7 +205,7 @@ fun <T> TvRow(title: String, items: List<T>, key: (T) -> Any, start: Dp = 0.dp, 
     val first = items.firstOrNull()?.let(key)
     fun id(item: T) = "$title/${key(item)}"
     group.entry = items.firstOrNull()?.let(::id)
-    if (group.last != null && items.none { id(it) == group.last }) group.last = null
+    group.Keep(items, id = ::id)
     remember(first) { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0); first }
     Column {
         Heading(title, Modifier.padding(start = start, bottom = 2.dp))
@@ -262,7 +264,7 @@ fun NowCard(channel: LiveChannel, id: String, onFocus: () -> Unit, onLong: () ->
 @Composable
 fun TvDialog(entry: String, onClose: () -> Unit, width: Dp = 440.dp, content: @Composable ColumnScope.() -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val spots = remember { Spots() }
-    LaunchedEffect(entry) { spots.last = null; spots.entry = entry; spots.settle { spots.last != null } }
+    LaunchedEffect(entry) { spots.last = null; spots.entry = entry; spots.tend { spots.last != null } }
     CompositionLocalProvider(LocalSpots provides spots, LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)).freshKeys(), Alignment.Center) {
             Column(

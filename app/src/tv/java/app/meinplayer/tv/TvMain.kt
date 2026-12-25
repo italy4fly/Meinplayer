@@ -83,7 +83,8 @@ class TvHub : ViewModel() {
     /** Nach dem Einschalten zählt noch kein Profil als gewählt: Erst fragen, dann zeigen. */
     var fresh by mutableStateOf(true)
 
-    fun askAgain(graph: Graph) { if (graph.user.family.value.profiles.size > 1 && graph.player.state.value.item == null) { fresh = true; choosing = true } }
+    /** Was noch lief, endet hier: Sonst schaltete ein Kind am Morgen das Programm der Eltern ein, ganz ohne Frage und PIN. */
+    fun askAgain(graph: Graph) { if (graph.user.family.value.profiles.size > 1) { graph.player.stop(); fresh = true; choosing = true } }
     fun forget() = pages.clear()
 }
 
@@ -129,7 +130,12 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     var onRail by remember { mutableStateOf(false) }
 
     // Nach jedem Seitenwechsel und nach dem Player steht der Fokus wieder dort, wo man war.
-    LaunchedEffect(page, covered) { if (!covered) spots.settle { inside } }
+    val ready = library?.takeIf { it.profileId == profile.id }.let { it?.isEmpty == false || !load.loading && (load.error != null || it != null) }
+    LaunchedEffect(page, covered, ready) { if (!covered) spots.tend({ onRail }) { inside } }
+
+    /** Freigaben, die aus dem Kinderprofil heraus geöffnet wurden: Wer sie verlässt, ist wieder das Kind. */
+    val visiting = (nav.stack.lastOrNull() as? Screen.Access)?.fromChild == true
+    val into = { spots.go(spots.last) || spots.go(spots.entry) }
 
     BackHandler(!covered && !(onRail && nav.stack.isEmpty() && nav.tab == Tab.HOME)) {
         when {
@@ -143,7 +149,10 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
         CompositionLocalProvider(LocalSpots provides spots) {
             Box(
                 Modifier.fillMaxSize().onFocusChanged { inside = it.hasFocus }
-                    .focusProperties { onEnter = { if (requestedFocusDirection == FocusDirection.Right) spots.go(spots.last) } }.focusGroup(),
+                    .focusProperties {
+                        // Hinter dem laufenden Bild hat der Fokus nichts verloren.
+                        onEnter = { if (covered) cancelFocusChange() else if (requestedFocusDirection == FocusDirection.Right) spots.go(spots.last) }
+                    }.focusGroup(),
             ) {
                 // Beim Profilwechsel kommt der Katalog einen Moment später: Nie den des Vorgängers zeigen.
                 val lib = library?.takeIf { it.profileId == profile.id }
@@ -154,7 +163,10 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
                 }
             }
         }
-        Rail(rail, here, profile.child, onLeave = { spots.go(spots.last) || spots.go(spots.entry) }, onFocus = { onRail = it }, onProfile = { hub.choosing = true }, onSettings = { nav.select(nav.tab); nav.open(Screen.Settings) }) { nav.select(it) }
+        Rail(
+            rail, here, profile.child, covered, onLeave = into, onFocus = { onRail = it }, onProfile = { if (visiting) nav.leave(graph); hub.choosing = true },
+            onSettings = { if (visiting) nav.leave(graph) else if (nav.stack.singleOrNull() == Screen.Settings) into() else { nav.select(nav.tab); nav.open(Screen.Settings) } },
+        ) { t -> if (visiting) nav.leave(graph); if (nav.stack.isEmpty() && nav.tab == t) into() else nav.select(t) }
         if (load.loading && library?.isEmpty == false) Row(Modifier.align(Alignment.BottomEnd).padding(end = EdgeX, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
             Text(load.step.orEmpty(), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -205,7 +217,7 @@ private fun Empty(load: LoadState, ready: Boolean, nav: NavViewModel) {
 
 /** Die Leiste links: schmal, solange man schaut; mit Namen, sobald man hineingeht. */
 @Composable
-private fun Rail(spots: Spots, here: String, child: Boolean, onLeave: () -> Boolean, onFocus: (Boolean) -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
+private fun Rail(spots: Spots, here: String, child: Boolean, covered: Boolean, onLeave: () -> Boolean, onFocus: (Boolean) -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
     val profile = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.active
     var open by remember { mutableStateOf(false) }
     val width by animateDpAsState(if (open) 230.dp else RailWidth, tween(180), label = "Leiste")
@@ -214,7 +226,7 @@ private fun Rail(spots: Spots, here: String, child: Boolean, onLeave: () -> Bool
         Box(Modifier.fillMaxHeight().width(460.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to Color(0xFF070A10), 0.5f to Color(0xF2070A10), 1f to Color.Transparent)))
         Column(
             Modifier.fillMaxHeight().width(width).onFocusChanged { open = it.hasFocus; onFocus(it.hasFocus) }
-                .focusProperties { onEnter = { if (requestedFocusDirection != FocusDirection.Enter) spots.go(here) } }
+                .focusProperties { onEnter = { if (covered) cancelFocusChange() else if (requestedFocusDirection != FocusDirection.Enter) spots.go(here) } }
                 // Ausgeklappt verdeckt die Leiste den Anfang der Reihen. Nach rechts geht es deshalb ausdrücklich dorthin, wo man herkam.
                 .onKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && onLeave() }.focusGroup()
                 .padding(start = 16.dp, top = EdgeY, bottom = EdgeY, end = 8.dp),

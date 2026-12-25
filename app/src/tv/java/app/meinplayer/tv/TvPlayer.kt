@@ -129,18 +129,22 @@ fun TvPlayer(state: PlayState) {
     var before by remember { mutableStateOf<Playable.Live?>(null) }
     var now by remember { mutableStateOf(live) }
     var held by remember { mutableStateOf<Key?>(null) }
+    /** Die Bedienung ging durchs Spulen auf: Dann steht man auf dem Balken und nicht auf einem Knopf. */
+    var scrubbing by remember { mutableStateOf(false) }
     val current by rememberUpdatedState(state)
 
     fun touch() { touched = System.nanoTime() }
-    fun show(l: Layer) { layer = l; touch() }
+    fun show(l: Layer) { if (layer != l) scrubbing = false; layer = l; touch() }
     fun zap(delta: Int) { controller.step(delta); show(Layer.INFO) }
     fun scrub(delta: Long, repeat: Int) {
         val s = current
         if (!s.canSeek) return
         // Je länger man hält, desto grösser die Schritte.
         val speed = when { repeat < 6 -> 1; repeat < 20 -> 3; else -> 6 }
-        target = ((target ?: s.positionMs) + delta * speed).coerceIn(0, s.durationMs)
-        if (layer != Layer.CONTROLS) show(Layer.CONTROLS) else touch()
+        val step = minOf(kotlin.math.abs(delta) * speed, maxOf(kotlin.math.abs(delta), s.durationMs / 80))
+        // Nie ganz bis ans Ende: Das gälte als gesehen, und schon liefe die nächste Folge.
+        target = ((target ?: s.positionMs) + if (delta < 0) -step else step).coerceIn(0, maxOf(s.positionMs, s.durationMs - 10_000))
+        if (layer != Layer.CONTROLS) { show(Layer.CONTROLS); scrubbing = true } else touch()
     }
     fun commit() { target?.let { controller.seekTo(it) }; target = null }
 
@@ -149,7 +153,8 @@ fun TvPlayer(state: PlayState) {
         now = live
     }
     LaunchedEffect(item.key) { target = null; touch() }
-    LaunchedEffect(target) { if (target != null) { delay(700); commit() } }
+    // "touched" zählt jeden Tastendruck: Gesprungen wird erst nach dem Loslassen.
+    LaunchedEffect(target, touched) { if (target != null) { delay(700); commit() } }
     LaunchedEffect(typed) {
         if (typed.isEmpty()) return@LaunchedEffect
         delay(if (typed.length >= 4) 300 else 1_600)
@@ -168,8 +173,8 @@ fun TvPlayer(state: PlayState) {
     LaunchedEffect(layer, broken) {
         spots.last = null
         when {
-            broken && layer != Layer.CHANNELS -> spots.settle { spots.last != null }
-            layer == Layer.CONTROLS || layer == Layer.CHANNELS -> spots.settle { spots.last != null }
+            broken && layer != Layer.CHANNELS -> spots.tend { spots.last != null }
+            layer == Layer.CONTROLS || layer == Layer.CHANNELS -> spots.tend { spots.last != null }
             else -> { spots.wanted = null; repeat(20) { if (root.tryFocus()) return@LaunchedEffect; delay(30) } }
         }
     }
@@ -187,7 +192,7 @@ fun TvPlayer(state: PlayState) {
         touch()
         when (e.key) {
             Key.MediaPlayPause, Key.Spacebar -> { if (repeat == 0) { commit(); controller.togglePlay(); if (live == null) show(Layer.CONTROLS) }; return true }
-            Key.MediaPlay -> { if (current.status != Status.PLAYING) controller.togglePlay(); return true }
+            Key.MediaPlay -> { if (repeat == 0 && current.status in setOf(Status.PAUSED, Status.ENDED, Status.ERROR)) { commit(); controller.togglePlay() }; return true }
             Key.MediaPause -> { controller.pause(); show(Layer.CONTROLS); return true }
             Key.MediaStop -> { controller.collapse(); return true }
             Key.ChannelUp, Key.PageUp -> { if (live != null) zap(1); return true }
@@ -203,6 +208,8 @@ fun TvPlayer(state: PlayState) {
             if (repeat == 0 && typed.length < 4) typed += digit(e.key)
             return true
         }
+        val delta = when (e.key) { Key.DirectionLeft -> -10_000L; Key.DirectionRight -> 10_000L; else -> 0L }
+        if (live == null && delta != 0L && layer == Layer.CONTROLS && (held == e.key && repeat > 0 || scrubbing && spots.last == null)) { scrub(delta, repeat); return true }
         if (layer == Layer.CONTROLS || layer == Layer.CHANNELS || broken) return false
         if (live != null) when (e.key) {
             Key.DirectionUp -> zap(1)
@@ -259,7 +266,7 @@ fun TvPlayer(state: PlayState) {
             if (state.status == Status.PAUSED && layer == Layer.NONE) AppIcon(R.drawable.ic_pause, "Angehalten", Modifier.align(Alignment.Center).size(72.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(14.dp))
 
             AnimatedVisibility(!broken && (layer == Layer.INFO || layer == Layer.CONTROLS), Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
-                Overlay(state, layer == Layer.CONTROLS, target, before, controller, onScrub = ::scrub, onChannels = { show(Layer.CHANNELS) }, onSheet = { sheet = it })
+                Overlay(state, layer == Layer.CONTROLS, scrubbing, target, before, controller, onScrub = ::scrub, onOk = { commit(); controller.togglePlay() }, onChannels = { show(Layer.CHANNELS) }, onSheet = { sheet = it })
             }
             if (broken && layer != Layer.CHANNELS) Problem(state, controller) { show(Layer.CHANNELS) }
 
@@ -284,7 +291,7 @@ fun TvPlayer(state: PlayState) {
 
 @Composable
 private fun Overlay(
-    state: PlayState, controls: Boolean, target: Long?, before: Playable.Live?, controller: PlaybackController, onScrub: (Long, Int) -> Unit, onChannels: () -> Unit, onSheet: (Sheet) -> Unit,
+    state: PlayState, controls: Boolean, scrubbing: Boolean, target: Long?, before: Playable.Live?, controller: PlaybackController, onScrub: (Long, Int) -> Unit, onOk: () -> Unit, onChannels: () -> Unit, onSheet: (Sheet) -> Unit,
 ) {
     val graph = LocalContext.current.graph
     val item = state.item ?: return
@@ -297,11 +304,11 @@ private fun Overlay(
             if (live != null) NowNext(live, library?.channelNumber?.get(live.channel.key)) else {
                 Text(item.title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 item.subtitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                SeekLine(state, target, controls, onScrub)
+                SeekLine(state, target, controls, onScrub, onOk)
             }
             if (controls) {
                 val playing = state.status == Status.PLAYING || state.status == Status.LOADING
-                Entry(if (live != null) "sender" else "play")
+                Entry(if (live != null) "sender" else if (scrubbing) "balken" else "play")
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), Arrangement.spacedBy(6.dp)) {
                     if (live == null) {
                         TvIcon(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause" else "Abspielen", "play") { if (state.status == Status.LOADING) controller.pause() else controller.togglePlay() }
@@ -357,7 +364,7 @@ private fun NowNext(item: Playable.Live, number: Int?) {
 
 /** Mit den Pfeilen links und rechts spulen; das Ziel steht gross über dem Balken. */
 @Composable
-private fun SeekLine(state: PlayState, target: Long?, active: Boolean, onScrub: (Long, Int) -> Unit) {
+private fun SeekLine(state: PlayState, target: Long?, active: Boolean, onScrub: (Long, Int) -> Unit, onOk: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val max = state.durationMs.coerceAtLeast(1)
@@ -365,7 +372,8 @@ private fun SeekLine(state: PlayState, target: Long?, active: Boolean, onScrub: 
     val scrub by rememberUpdatedState(onScrub)
     Row(
         Modifier.fillMaxWidth().padding(top = 10.dp).then(
-            if (active) Modifier.spot("balken").focusProperties { canFocus = state.canSeek }.onPreviewKeyEvent { e ->
+            if (active) Modifier.spot("balken").onPreviewKeyEvent { e ->
+                if (e.key in okKeys) { if (e.type == KeyEventType.KeyDown && e.nativeKeyEvent.repeatCount == 0) onOk(); return@onPreviewKeyEvent true }
                 val delta = when (e.key) { Key.DirectionLeft -> -10_000L; Key.DirectionRight -> 10_000L; else -> return@onPreviewKeyEvent false }
                 if (e.type == KeyEventType.KeyDown) scrub(delta, e.nativeKeyEvent.repeatCount)
                 true

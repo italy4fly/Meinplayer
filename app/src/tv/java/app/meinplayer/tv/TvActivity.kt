@@ -22,6 +22,8 @@ class TvActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         picture = Picture(this, graph)
+        // Neu geöffnet, aber der Player lief noch: Auch dann kommt zuerst die Frage, wer schaut.
+        if (hub.fresh && graph.user.family.value.profiles.size > 1) graph.player.stop()
         setContent { MeinPlayerTheme { TvRoot() } }
         lifecycleScope.launch {
             combine(graph.player.state, graph.player.expanded) { s, expanded -> expanded && s.item != null && (s.status == Status.PLAYING || s.status == Status.LOADING) }

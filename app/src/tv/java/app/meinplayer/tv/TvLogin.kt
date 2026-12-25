@@ -75,8 +75,8 @@ fun TvLogin() {
     var byHand by remember { mutableStateOf(false) }
 
     CompositionLocalProvider(LocalSpots provides spots) {
-        Entry("tippen")
-        LaunchedEffect(byHand) { spots.last = null; spots.settle { spots.last != null } }
+        Entry(if (byHand) "SERVER" else "tippen")
+        LaunchedEffect(byHand) { spots.last = null; spots.tend { spots.last != null } }
         Box(Modifier.fillMaxSize().padding(EdgeX, EdgeY)) {
             if (byHand) ByHand { byHand = false } else Row(Modifier.fillMaxSize(), Arrangement.spacedBy(56.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), Arrangement.spacedBy(14.dp)) {
@@ -124,7 +124,6 @@ private fun ByHand(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(onBack = onBack)
-    Entry("SERVER")
 
     fun login() {
         if (busy) return

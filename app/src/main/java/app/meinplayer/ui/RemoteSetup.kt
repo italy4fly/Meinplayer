@@ -2,6 +2,7 @@ package app.meinplayer.ui
 
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
@@ -45,6 +46,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.HomeRole
 import app.meinplayer.R
+import app.meinplayer.SmartHome
 import app.meinplayer.data.Tv
 import app.meinplayer.graph
 import app.meinplayer.playback.PlayState
@@ -181,6 +183,39 @@ private fun rememberHomeRequest(): () -> Unit {
         askedAt = System.currentTimeMillis()
         val intent = HomeRole.request(context)
         if (intent == null || runCatching { dialog.launch(intent) }.isFailure) HomeRole.openSettings(context)
+    }
+}
+
+/**
+ * Öffnet Google Home. Davor wird einmal erklärt, wie man zurückkommt. Solange die Fernbedienung nicht der Startbildschirm ist,
+ * führte die Geste nach Hause woandershin – dann kommt zuerst das Angebot, das zu ändern.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SmartHomeDoor(onClose: () -> Unit) {
+    val activity = LocalActivity.current ?: return
+    val graph = activity.graph
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    val home = rememberHomeRole()
+    val straight = remember { home && family.returnShown }
+    LaunchedEffect(Unit) { if (straight) { SmartHome.open(activity); onClose() } }
+    if (straight) return
+    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
+            AppIcon(R.drawable.ic_home, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
+            Text("So kommst du zurück", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text(
+                if (home) "Wische in Google Home vom unteren Rand nach oben oder drücke die Home-Taste. Schon ist die Fernbedienung wieder da.\n\nGeht der Bildschirm aus, kommt sie von selbst zurück."
+                else "Mache die Fernbedienung zum Startbildschirm. Dann bringt dich ein Wisch vom unteren Rand nach oben immer direkt hierher zurück.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            )
+            val go = { if (home) graph.user.returnShown(); onClose(); SmartHome.open(activity) }
+            if (home) Button(go, Modifier.fillMaxWidth().height(56.dp)) { Text("Google Home öffnen") }
+            else {
+                AutoStartButton(Modifier.fillMaxWidth().height(56.dp))
+                TextButton(go) { Text("Trotzdem öffnen") }
+            }
+        }
     }
 }
 

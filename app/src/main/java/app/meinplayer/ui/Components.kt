@@ -278,13 +278,17 @@ fun PosterCard(
 
 /** Laufende und nächste Sendung; lädt erst, wenn der Eintrag kurz sichtbar bleibt. */
 @Composable
-fun rememberPrograms(channel: LiveChannel): List<Program> {
+fun rememberPrograms(channel: LiveChannel): List<Program> = rememberKnownPrograms(channel).orEmpty()
+
+/** Wie [rememberPrograms], aber null, solange noch geladen wird. Bekanntes steht sofort da, damit beim Zurückscrollen nichts flackert. */
+@Composable
+fun rememberKnownPrograms(channel: LiveChannel): List<Program>? {
     val repository = LocalContext.current.graph.repository
     val now = rememberNow()
     // key: Beim Umschalten darf nicht kurz das Programm des vorigen Senders stehen bleiben.
     return key(channel.key) {
-        val programs by produceState(emptyList<Program>(), now / 60) {
-            if (value.isEmpty()) delay(250)
+        val programs by produceState(repository.knownPrograms(channel), now / 60) {
+            if (value.isNullOrEmpty()) delay(250)
             value = repository.nowNext(channel)
         }
         programs

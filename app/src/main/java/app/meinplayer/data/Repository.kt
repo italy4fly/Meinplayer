@@ -168,11 +168,15 @@ class Repository(
     private val epg = ConcurrentHashMap<Int, Epg>()
     private val epgSlots = Semaphore(4)
 
+    /** Schon geladen und noch gültig? Sonst null. */
+    fun knownPrograms(channel: LiveChannel): List<Program>? =
+        epg[channel.epgVariant.streamId]?.takeIf { it.validUntil > now() }?.programs?.filter { it.end > now() }
+
     /** Programm, das jetzt und danach läuft. Fehlt es, ist die Liste leer – das ist bei vielen Sendern normal. */
     suspend fun nowNext(channel: LiveChannel): List<Program> {
         val api = api ?: return emptyList()
         val id = channel.epgVariant.streamId
-        fun fresh(): List<Program>? = epg[id]?.takeIf { it.validUntil > now() }?.programs?.filter { it.end > now() }
+        fun fresh() = knownPrograms(channel)
         fresh()?.let { return it }
         return epgSlots.withPermit {
             fresh() ?: try {

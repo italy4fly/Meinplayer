@@ -108,6 +108,8 @@ data class Family(
     val tv: Tv? = null,
     /** Fernbedienung: Die Frage nach dem automatischen Start wurde beantwortet. */
     val startAsked: Boolean = false,
+    /** Fernbedienung: Wie man aus Google Home zurückkommt, ist erklärt. */
+    val returnShown: Boolean = false,
     /** Zu jedem Cast-Gerät, womit sich dort Ton und Strom schalten lassen. */
     val controls: Map<String, TvControl> = emptyMap(),
     val controlAsked: Boolean = false,
@@ -242,6 +244,7 @@ class UserStore(dir: File, scope: CoroutineScope) {
     fun setControl(tvId: String, control: TvControl?) = commit { it.copy(controls = if (control == null) it.controls - tvId else it.controls + (tvId to control)) }
     fun controlAsked() = commit { it.copy(controlAsked = true) }
     fun startAsked() = commit { it.copy(startAsked = true) }
+    fun returnShown() = commit { it.copy(returnShown = true) }
     /** Was am Fernseher für alle Profile gilt. */
     fun bigScreen(uhd: Boolean = family.value.uhd, matchRate: Boolean = family.value.matchRate, lockAdults: Boolean = family.value.lockAdults) =
         commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults) }

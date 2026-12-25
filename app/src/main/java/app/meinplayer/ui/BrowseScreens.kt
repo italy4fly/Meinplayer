@@ -110,9 +110,9 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
             else Message(R.drawable.ic_live, "Keine Sender in dieser Kategorie", null, action = "Alle Sender") { nav.liveCategory = null }
         } else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding) {
             items(channels, key = { it.key }) { c ->
-                ChannelRow(
-                    c, Keys.live(c.key) in user.favorites, playing = play.item?.key == Keys.live(c.key),
-                    onFavorite = { graph.user.toggleFavorite(Keys.live(c.key)) }, onGuide = { nav.open(Screen.Guide(c.key)) }, number = if (graph.remote) library.channelNumber[c.key] else null,
+                ProgramCard(
+                    c, if (graph.remote) library.channelNumber[c.key] else null, Keys.live(c.key) in user.favorites, playing = play.item?.key == Keys.live(c.key),
+                    onFavorite = { graph.user.toggleFavorite(Keys.live(c.key)) }, onGuide = { nav.open(Screen.Guide(c.key)) },
                 ) { graph.player.playLive(c, channels) }
             }
         }

@@ -4,6 +4,9 @@ import android.app.role.RoleManager
 import android.content.Intent
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -92,6 +95,7 @@ class RemoteTest : AppRobot() {
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
         waitFor("♥ Favoriten")
         // Bei bestehender Verbindung geht es ohne Umweg
+        ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).performScrollToKey("vox")
         tap("VOX")
         ui.waitUntil(5_000) { cast.loads.size == 2 }
         assertEquals("VOX", loaded())
@@ -275,6 +279,69 @@ class RemoteTest : AppRobot() {
         play()
         waitFor("Tatort")
         shot("r14-klein-gross")
+    }
+
+    @Test fun programOverview() {
+        setUp()
+        tap("Live-TV")
+        waitFor("Nachrichten des Tages")
+        waitFor("Danach")
+        shot("r23-programm")
+        // Die Taste auf der Karte schaltet genau diesen Sender ein.
+        press("ZDF einschalten")
+        waitFor("Verbinde mit")
+        play()
+        until { cast.loads.isNotEmpty() }
+        assertEquals("ZDF", loaded())
+    }
+
+    @Test @Config(qualifiers = "w360dp-h560dp-420dpi", fontScale = 1.3f)
+    fun programOverviewWithLargeFont() {
+        setUp()
+        tap("Live-TV")
+        waitFor("Danach")
+        ui.onAllNodesWithText("Mehr").onFirst().performClick()
+        waitFor("Weniger")
+        shot("r24-programm-gross")
+    }
+
+    @Test fun smartHomeKeyAndTheWayBack() {
+        val app = ui.activity.application
+        val pm = shadowOf(app.packageManager)
+        setUp()
+        // Noch nicht Startbildschirm: Ohne den gäbe es keinen direkten Rückweg.
+        tap("Zuhause")
+        waitFor("Trotzdem öffnen")
+        shot("r21-zuhause-startbildschirm")
+        ui.runOnUiThread { shadowOf(app.getSystemService(RoleManager::class.java)).addHeldRole(RoleManager.ROLE_HOME) }
+        // Androids Rückfrage liegt davor und geht wieder zu
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        waitFor("Google Home öffnen")
+        shot("r22-zuhause-rueckweg")
+        // Nicht installiert: Der Play Store hilft weiter.
+        while (shadowOf(app).nextStartedActivity != null) Unit
+        tap("Google Home öffnen")
+        until { shadowOf(app).peekNextStartedActivity() != null }
+        assertEquals("https://play.google.com/store/apps/details?id=${SmartHome.PACKAGE}", shadowOf(app).nextStartedActivity.dataString)
+        // Beim nächsten Mal ohne Zwischenfrage
+        val google = android.content.ComponentName(SmartHome.PACKAGE, "Start")
+        pm.addActivityIfNotPresent(google)
+        pm.addIntentFilterForActivity(google, android.content.IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_LAUNCHER) })
+        tap("Zuhause")
+        until { shadowOf(app).peekNextStartedActivity() != null }
+        assertEquals(google, shadowOf(app).nextStartedActivity.component)
+        // Bildschirm aus: zurück zur Fernbedienung
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        until { shadowOf(app).peekNextStartedActivity() != null }
+        assertTrue(shadowOf(app).nextStartedActivity.run { hasCategory(Intent.CATEGORY_HOME) && `package` == app.packageName })
+    }
+
+    @Test fun childrenHaveNoSmartHomeKey() {
+        setUp()
+        assertTrue(ui.onAllNodesWithText("Zuhause").fetchSemanticsNodes().isNotEmpty())
+        ui.runOnUiThread { graph.switchProfile(graph.user.addProfile("Mia", 0, child = true)) }
+        until { ui.onAllNodesWithText("Zuhause").fetchSemanticsNodes().isEmpty() }
     }
 
     @Test fun channelKeysWorkAfterASingleSearchHit() {

@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Macht die App zum Startbildschirm: Sie ist nach dem Entsperren, nach dem Einschalten und nach jedem Druck auf „Home“ da. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Für die Taste „Zuhause“ -->
+    <queries>
+        <package android:name="com.google.android.apps.chromecast.app" />
+    </queries>
+
     <application>
         <activity
             android:name=".MainActivity"

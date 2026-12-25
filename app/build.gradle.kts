@@ -29,7 +29,7 @@ android {
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
-            versionName = "1.1"
+            versionName = "1.2"
             buildConfigField("boolean", "REMOTE", "true")
             buildConfigField("boolean", "TV", "false")
         }

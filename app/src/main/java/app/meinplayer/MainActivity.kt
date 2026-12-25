@@ -125,6 +125,7 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         if (graph.remote) {
             started++
+            SmartHome.back(this)
             graph.cast.discover(true)
             // Wer die Fernbedienung nach einer Weile wieder in die Hand nimmt, will Tasten sehen und nicht die Liste von gestern.
             if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 120_000) nav.home(graph)

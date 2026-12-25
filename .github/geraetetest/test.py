@@ -51,7 +51,7 @@ time.sleep(3)
 shell("input keyevent 4")
 until("Zurück beendet die Wiedergabe", lambda: not playing())
 
-tap("RTL")
+scroll_to("RTL"); tap("RTL")
 until("Ausweichen auf andere Qualität", lambda: playing() and requests("/21.ts") and requests("/20.ts"))
 shell("input keyevent 4")
 

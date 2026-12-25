@@ -8,6 +8,22 @@ python3 -u "$here/server.py" "$media" > "$media/server.log" 2>&1 & server=$!
 trap 'kill $server; adb logcat -d -s AndroidRuntime:E ExoPlayerImplInternal:E MeinPlayer:V | tail -60; tail -30 "$media/server.log"' EXIT
 if [ "$3" = test_fernbedienung.py ]; then
   python3 -m venv "$media/venv"; "$media/venv/bin/pip" install -q androidtvremote2==0.3.3 websockets==17.4
+  # Google Home gibt es auf dem Emulator nicht: eine leere App mit demselben Paketnamen
+  sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}; tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1); platform=$(ls -d "$sdk"/platforms/android-3[0-9]/ | sort -V | tail -1)
+  cat > "$media/AndroidManifest.xml" <<'X'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.google.android.apps.chromecast.app">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33" />
+    <application android:hasCode="false" android:label="Google Home">
+        <activity android:name="android.app.Activity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+        </activity>
+    </application>
+</manifest>
+X
+  "$tools/aapt2" link --manifest "$media/AndroidManifest.xml" -I "$platform/android.jar" -o "$media/unsigned.apk"
+  "$tools/zipalign" 4 "$media/unsigned.apk" "$media/google-home.apk"
+  keytool -genkeypair -keystore "$media/k.p12" -storepass testtest -alias t -keyalg RSA -dname CN=Test 2>/dev/null
+  "$tools/apksigner" sign --ks "$media/k.p12" --ks-pass pass:testtest "$media/google-home.apk"
   "$media/venv/bin/python" -u "$here/fernseher.py" "$media/fernseher.log" "$media" & fernseher=$!
   trap 'kill $server $fernseher; adb logcat -d -s AndroidRuntime:E MeinPlayer:V | tail -60; cat "$media/fernseher.log"' EXIT
 fi

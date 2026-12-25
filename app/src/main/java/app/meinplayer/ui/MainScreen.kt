@@ -31,6 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -101,6 +104,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
     val pages = rememberSaveableStateHolder()
     var choosing by remember(nav.homes) { mutableStateOf(false) }
+    var goingHome by remember(nav.homes) { mutableStateOf(false) }
     val page = "${profile.id}/${screen?.toString() ?: nav.tab.name}"
     val showsTitle = screen is Screen.MovieDetail || screen is Screen.SeriesDetail || screen is Screen.Guide
     val glow = nav.glow?.takeIf { showsTitle || screen == null && nav.tab == Tab.HOME }
@@ -147,8 +151,10 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                 HorizontalDivider(thickness = 1.dp, color = Hairline)
                 NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
                     Tab.entries.forEach { t ->
-                        NavigationBarItem(nav.tab == t && screen == null, { if (screen is Screen.Access) leave(); nav.select(t) }, { AppIcon(if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, null) }, label = { Text(if (remote && t == Tab.HOME) "Tasten" else t.label, maxLines = 1) })
+                        NavigationBarItem(nav.tab == t && screen == null, { if (screen is Screen.Access) leave(); nav.select(t) }, { AppIcon(if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, null) }, label = { TabLabel(if (remote && t == Tab.HOME) "Tasten" else t.label) })
                     }
+                    // Kein Reiter, sondern eine Tür nach draußen. Kindern bleibt sie verschlossen: Dahinter liegen Türschlösser und Kameras.
+                    if (remote && !profile.child) NavigationBarItem(false, { goingHome = true }, { AppIcon(R.drawable.ic_home, null) }, label = { TabLabel("Zuhause") })
                 }
             }
         },
@@ -185,8 +191,13 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
         }
     }
     if (locked) PinSheet("Eltern-PIN", { locked = false; if (screen is Screen.Access && screen.fromChild) leave() else nav.stack.removeAll { it.behindPin } }) { locked = false }
+    if (goingHome) SmartHomeDoor { goingHome = false }
     if (choosing) ProfileSheet(nav) { choosing = false }
 }
+
+/** Bei großer Schrift lieber etwas kleiner als abgeschnitten. */
+@Composable
+private fun TabLabel(text: String) = Text(text, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(7.sp, LocalTextStyle.current.fontSize, 0.5.sp))
 
 private fun title(screen: Screen?, tab: Tab) = when (screen) {
     null -> tab.label

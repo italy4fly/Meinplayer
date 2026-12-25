@@ -164,9 +164,12 @@ class Repository(
         return api?.seriesDetails(id)?.also { seriesDetails[id] = System.currentTimeMillis() to it }
     }
 
-    private class Epg(val programs: List<Program>, val validUntil: Long)
+    private class Epg(val programs: List<Program>, val validUntil: Long, val failed: Boolean = false)
     private val epg = ConcurrentHashMap<Int, Epg>()
     private val epgSlots = Semaphore(4)
+
+    /** Der Anbieter war beim letzten Versuch nicht erreichbar – das heißt nicht, dass es kein Programm gibt. */
+    fun programsFailed(channel: LiveChannel) = epg[channel.epgVariant.streamId]?.failed == true
 
     /** Schon geladen und noch gültig? Sonst null. */
     fun knownPrograms(channel: LiveChannel): List<Program>? =
@@ -184,8 +187,10 @@ class Repository(
                 epg[id] = Epg(programs, programs.firstOrNull()?.end ?: (now() + 20 * 60))
                 programs
             } catch (_: XtreamException) {
-                epg[id] = Epg(emptyList(), now() + 2 * 60)
-                emptyList()
+                // Was schon bekannt war, stimmt weiterhin.
+                val programs = epg[id]?.programs.orEmpty().filter { it.end > now() }
+                epg[id] = Epg(programs, now() + 2 * 60, failed = true)
+                programs
             }
         }
     }

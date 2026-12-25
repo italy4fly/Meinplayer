@@ -11,6 +11,7 @@ class DemoServer {
     val http = MockWebServer()
     val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
     var maxConnections = 1
+    @Volatile var epgDown = false
 
     private val now = System.currentTimeMillis() / 1000
     private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
@@ -25,6 +26,7 @@ class DemoServer {
                 requests += request.url.encodedPath + "?" + (request.url.queryParameter("action") ?: "")
                 if (!request.url.encodedPath.endsWith("player_api.php")) return MockResponse(code = 404)
                 if (request.url.queryParameter("password") != "geheim") return MockResponse(body = """{"user_info":{"auth":0}}""")
+                if (epgDown && request.url.queryParameter("action") == "get_short_epg") return MockResponse(code = 500)
                 return MockResponse(body = answer(request))
             }
         }
@@ -57,7 +59,7 @@ class DemoServer {
             val titles = listOf("Sportschau", "Wetter", "Tagesschau", "Tatort: Borowski und das Meer", "Tagesthemen", "Maischberger")
             (-3..5).joinToString(",", "{\"epg_listings\":[", "]}") { i ->
                 val start = now - 1500 + i * 3600L
-                """{"title":"${b64(titles[(i + 3) % titles.size])}","description":"${b64("Nachrichten des Tages, moderiert aus dem Studio in Hamburg." + if ((r.url.queryParameter("stream_id")?.toIntOrNull() ?: 99) < 10) " Danach der Kommissar: Ein Toter am Strand, ein verschwundener Fischer und ein Dorf, in dem niemand etwas gesehen haben will. Borowski fährt hinaus ans Meer und stößt auf eine alte Feindschaft zwischen zwei Familien." else "")}","start":"2026-01-31 20:00:00","start_timestamp":"$start","stop_timestamp":"${start + 3600}"}"""
+                """{"title":"${b64(titles[(i + 3) % titles.size])}","description":"${b64("Nachrichten des Tages, moderiert aus dem Studio in Hamburg." + if ((r.url.queryParameter("stream_id")?.toIntOrNull() ?: 99) < 10) " Danach der Kommissar: Ein Toter am Strand, ein verschwundener Fischer und ein Dorf, in dem niemand etwas gesehen haben will. Borowski fährt hinaus ans Meer und stößt auf eine alte Feindschaft zwischen zwei Fischern." else "")}","start":"2026-01-31 20:00:00","start_timestamp":"$start","stop_timestamp":"${start + 3600}"}"""
             }
         }
         else -> "[]"

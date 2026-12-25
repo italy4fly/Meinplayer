@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -24,15 +23,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.meinplayer.R
 import app.meinplayer.core.LiveChannel
+import app.meinplayer.core.Program
+import app.meinplayer.graph
 
 /** Ein Sender in der Programmübersicht: was läuft, worum es geht, was danach kommt. Antippen schaltet ein. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: Boolean, onFavorite: () -> Unit, onGuide: () -> Unit, onPlay: () -> Unit) {
+    val repository = LocalContext.current.graph.repository
     val programs = rememberKnownPrograms(channel)
     val now = rememberNow()
     val current = programs?.firstOrNull { now in it.start until it.end }
@@ -44,13 +48,13 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
         shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(if (playing) 2.dp else 1.dp, if (playing) MaterialTheme.colorScheme.primary else Hairline),
     ) {
-        // Solange das Programm lädt, ist der Platz schon reserviert: Sonst rutschte einem die Liste unter dem Finger weg.
-        Column(Modifier.heightIn(min = if (programs == null) 196.dp else 0.dp).padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 14.dp)) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChannelLogo(channel, Modifier.size(56.dp, 36.dp))
                 if (number != null) Text("$number", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                Text(channel.name, Modifier.weight(1f).padding(start = if (number != null) 8.dp else 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (playing) LiveBadge()
+                Text(channel.name, Modifier.weight(1f).padding(start = if (number != null) 8.dp else 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                // Bei großer Schrift braucht der Name den Platz; der Rahmen zeigt es schon.
+                if (playing && LocalDensity.current.fontScale < 1.2f) LiveBadge()
                 ActionIcon(
                     if (channel.archive != null) R.drawable.ic_replay else R.drawable.ic_schedule,
                     if (channel.archive != null) "Programm und Rückblick" else "Programm", tint = quiet, onClick = onGuide,
@@ -60,24 +64,24 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
             Row(Modifier.padding(top = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     when {
+                        // Solange es lädt, steht alles schon leer da: Sonst rutschte einem die Liste unter dem Finger weg.
+                        programs == null -> {
+                            Text("", style = MaterialTheme.typography.titleLarge)
+                            Text("", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge)
+                        }
                         current != null -> {
                             Text(current.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("${clock(current.start)} – ${clock(current.end)}  ·  noch ${remaining(current.end - now)}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                         next != null -> Text("Ab ${clock(next.start)}: ${next.title}", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        programs != null -> Text("Für diesen Sender gibt es keine Programmangaben.", style = MaterialTheme.typography.bodyMedium, color = quiet)
+                        else -> Text(if (repository.programsFailed(channel)) "Das Programm ist gerade nicht abrufbar." else "Für diesen Sender gibt es keine Programmangaben.", style = MaterialTheme.typography.bodyMedium, color = quiet)
                     }
                 }
                 FilledIconButton(onPlay, Modifier.size(48.dp)) { AppIcon(R.drawable.ic_play, "${channel.name} einschalten") }
             }
-            if (current != null) {
-                Bar(current.progress(now), Modifier.padding(top = 10.dp).clip(CircleShape), MaterialTheme.colorScheme.surfaceContainerHighest)
-                val text = current.description.trim()
-                if (text.isNotEmpty() && text != current.title) Description(text, current.start, onGuide)
-                if (next != null) Row(Modifier.padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
-                    Text("Danach ${clock(next.start)}", style = MaterialTheme.typography.labelLarge, color = quiet)
-                    Text(next.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+            if (current != null || programs == null) {
+                Bar(current?.progress(now) ?: 0f, Modifier.padding(top = 10.dp).clip(CircleShape), MaterialTheme.colorScheme.surfaceContainerHighest)
+                Details(current?.description?.trim()?.takeIf { it != current.title }.orEmpty(), current?.start, next, onGuide)
             }
         }
     }
@@ -88,17 +92,22 @@ private fun remaining(secs: Long): String {
     return if (min < 60) "$min Min." else "${min / 60} Std." + if (min % 60 > 0) " ${min % 60} Min." else ""
 }
 
-/** Drei Zeilen genügen meistens; der Rest klappt auf. */
+/** Immer gleich hoch, egal wie viel dasteht. Drei Zeilen genügen meistens; der Rest klappt auf. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Description(text: String, start: Long, onGuide: () -> Unit) {
+private fun Details(text: String, start: Long?, next: Program?, onGuide: () -> Unit) {
     var open by remember(text, start) { mutableStateOf(false) }
     var long by remember(text, start) { mutableStateOf(false) }
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(if (long) Modifier.combinedClickable(onClickLabel = if (open) "Weniger anzeigen" else "Ganz lesen", onLongClick = onGuide, onLongClickLabel = "Ganzes Programm") { open = !open } else Modifier) {
         Text(
-            text, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+            text, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, minLines = 3, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (it.hasVisualOverflow) long = true },
         )
-        if (long) Text(if (open) "Weniger" else "Mehr", Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+            Text(if (next != null) "Danach ${clock(next.start)}" else "", style = MaterialTheme.typography.labelLarge, color = quiet)
+            Text(next?.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (long) Text(if (open) "Weniger" else "Mehr", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
     }
 }

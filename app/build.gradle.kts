@@ -16,7 +16,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 5
-        versionName = "2.1"
+        versionName = "2.2"
     }
 
     // Drei Apps aus demselben Code: fürs Handy, als Fernbedienung und für die Box am Fernseher.

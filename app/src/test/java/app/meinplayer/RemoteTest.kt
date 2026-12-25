@@ -295,6 +295,14 @@ class RemoteTest : AppRobot() {
         assertEquals("ZDF", loaded())
     }
 
+    @Test fun unreachableProviderIsNotAMissingProgram() {
+        server.epgDown = true
+        setUp()
+        tap("Live-TV")
+        waitFor("gerade nicht abrufbar")
+        assertTrue(ui.onAllNodesWithText("keine Programmangaben", substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
     @Test @Config(qualifiers = "w360dp-h560dp-420dpi", fontScale = 1.3f)
     fun programOverviewWithLargeFont() {
         setUp()

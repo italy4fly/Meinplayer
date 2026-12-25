@@ -54,10 +54,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:   # Android 12 wie bei Auslieferung des Nokia T10, Android 14 nach den Updates
+        # Android 12 wie bei Auslieferung des Nokia T10, Android 13 nach dem Update, in beiden
+        # denkbaren Anzeigedichten. Auf dem Android-14-Abbild stürzt der Emulator selbst ab,
+        # sobald eine Webansicht startet; deshalb fehlt es hier.
+        include:
           - api: 31
             density: 213
-          - api: 34
+          - api: 33
             density: 240
     steps:
       - uses: actions/checkout@v4

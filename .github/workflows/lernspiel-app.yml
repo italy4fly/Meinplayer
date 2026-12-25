@@ -34,6 +34,9 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
+      - name: Hinweis ohne Signaturschlüssel
+        if: steps.key.outputs.signed != 'true'
+        run: echo "::warning::Kein Signaturschlüssel hinterlegt. Diese APK lässt sich später nicht durch eine neuere ersetzen, ohne die App zu deinstallieren."
       - name: App bauen und prüfen
         working-directory: lernspiel/android
         run: ./gradlew lintRelease assembleRelease
@@ -51,7 +54,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [31, 34]   # Android 12 wie bei Auslieferung des Nokia T10, Android 14 nach den Updates
+        include:   # Android 12 wie bei Auslieferung des Nokia T10, Android 14 nach den Updates
+          - api: 31
+            density: 213
+          - api: 34
+            density: 240
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -69,7 +76,7 @@ jobs:
           profile: Nexus 7
           cores: 4
           ram-size: 3072M
-          script: lernspiel/android/geraetetest.sh Sternenreise.apk geraetetest
+          script: DENSITY=${{ matrix.density }} lernspiel/android/geraetetest.sh Sternenreise.apk geraetetest
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Installiert die App auf dem laufenden Emulator, stellt ihn auf die Bildschirmgrösse des
-# Nokia T10 und lässt die App alle Spiele selbst durchspielen.
+# Installiert die App auf dem laufenden Emulator oder angeschlossenen Tablet und lässt sie
+# alle Spiele selbst durchspielen. Ein Emulator wird dafür auf die Bildschirmgrösse des
+# Nokia T10 gestellt; an einem echten Tablet wird nichts verstellt.
 # Aufruf: geraetetest.sh <apk> <Ausgabeordner>
 set -u
 APK=$1
@@ -10,27 +11,42 @@ mkdir -p "$OUT"
 # Kein adb-Aufruf darf den Test aufhalten: Jeder bekommt eine Frist.
 a() { timeout 60 adb "$@"; }
 
-a shell wm size 800x1280
-a shell wm density 213
+aufraeumen() {
+  [ -n "${MITSCHNITT:-}" ] && kill "$MITSCHNITT" 2>/dev/null
+  case "${GERAET:-}" in emulator-*)
+    timeout 20 adb shell wm size reset
+    timeout 20 adb shell wm density reset ;;
+  esac
+}
+trap aufraeumen EXIT
+
+GERAET=$(timeout 10 adb get-serialno 2>/dev/null)
+case "$GERAET" in emulator-*)
+  a shell wm size 800x1280
+  a shell wm density "${DENSITY:-213}" ;;
+esac
+
 timeout 180 adb install -r "$APK" || exit 1
 a logcat -c
+adb logcat -v time > "$OUT/logcat-alles.txt" 2>/dev/null &
+MITSCHNITT=$!
 a shell am start -W -n app.sternenreise/.MainActivity --ez selftest true
 
 line=""
-for _ in $(seq 1 100); do
-  line=$(timeout 20 adb logcat -d -s Sternenreise:I 2>/dev/null | grep -m1 "SELFTEST " || true)
+ende=$((SECONDS + 300))
+while [ $SECONDS -lt $ende ]; do
+  line=$(grep -a -m1 "Sternenreise.*SELFTEST " "$OUT/logcat-alles.txt" || true)
   [ -n "$line" ] && break
+  [ "$(timeout 10 adb get-state 2>/dev/null)" = device ] || { echo "Gerät nicht mehr erreichbar"; break; }
   sleep 3
 done
 
 timeout 30 adb exec-out screencap -p > "$OUT/startseite.png"
-timeout 30 adb logcat -d -s Sternenreise > "$OUT/logcat.txt"
-timeout 30 adb logcat -d -s AndroidRuntime:E chromium:E ActivityManager:E > "$OUT/fehler.txt"
 echo "${line:-Kein Ergebnis vom Selbsttest}"
 
 case "$line" in
   *"SELFTEST OK"*) exit 0 ;;
 esac
-echo "--- Meldungen der App ---"; tail -n 40 "$OUT/logcat.txt"
-echo "--- Fehler des Systems ---"; tail -n 40 "$OUT/fehler.txt"
+echo "--- Meldungen der App und Fehler des Systems ---"
+grep -a "Sternenreise\|AndroidRuntime\|chromium\|ANR in\|FATAL" "$OUT/logcat-alles.txt" | tail -n 60
 exit 1

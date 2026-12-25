@@ -15,6 +15,7 @@ import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -91,7 +92,10 @@ class MainActivity : Activity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) {
+            hideSystemBars()
+            runJs("window.__appState && window.__appState()")   // etwa nach der Rückfrage zum Fixieren
+        }
     }
 
     private fun hideSystemBars() {
@@ -120,6 +124,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
+        voice.retry()
         runJs("window.__resume && window.__resume()")
     }
 
@@ -159,7 +164,16 @@ class MainActivity : Activity() {
 
         override fun onPageFinished(view: WebView, url: String) {
             pageReady = true
+            // Falls die Stimme schon bereit war, bevor die Seite zuhören konnte.
+            if (voice.state != "loading") runJs("window.__voiceReady && window.__voiceReady()")
             if (intent.getBooleanExtra("selftest", false)) runSelfTest()
+        }
+
+        /** Fällt die Anzeige aus (zu wenig Speicher, Update), startet das Spiel neu statt abzustürzen. */
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            pageReady = false
+            recreate()
+            return true
         }
 
         private fun blocked() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))

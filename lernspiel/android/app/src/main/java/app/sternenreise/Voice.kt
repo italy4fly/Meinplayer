@@ -16,6 +16,11 @@ import java.util.Locale
  */
 class Voice(context: Context, private val tell: (String) -> Unit) {
 
+    private val appContext = context.applicationContext
+
+    /** Zählt die Anläufe, damit eine verspätete Antwort eines alten Anlaufs nichts mehr ändert. */
+    private var attempt = 0
+
     /** "loading" bis die Stimme bereit ist, dann "ready" oder "missing". */
     @Volatile
     var state: String = "loading"
@@ -24,7 +29,20 @@ class Voice(context: Context, private val tell: (String) -> Unit) {
     private var tts: TextToSpeech? = null
 
     init {
-        tts = TextToSpeech(context.applicationContext) { status -> onInit(status) }
+        start()
+    }
+
+    private fun start() {
+        val mine = ++attempt
+        state = "loading"
+        tts = TextToSpeech(appContext) { status -> if (mine == attempt) onInit(status) }
+    }
+
+    /** Sucht die Stimme noch einmal, etwa nachdem die Eltern sie in den Einstellungen installiert haben. */
+    fun retry() {
+        if (state != "missing") return
+        tts?.shutdown()
+        start()
     }
 
     private fun onInit(status: Int) {
@@ -61,8 +79,8 @@ class Voice(context: Context, private val tell: (String) -> Unit) {
             override fun onStart(id: String) = tell("window.__voice && window.__voice($id, 'start')")
             override fun onDone(id: String) = tell("window.__voice && window.__voice($id, 'end')")
             @Deprecated("Ältere Android-Versionen melden Fehler hier.")
-            override fun onError(id: String) = tell("window.__voice && window.__voice($id, 'end')")
-            override fun onError(id: String, code: Int) = tell("window.__voice && window.__voice($id, 'end')")
+            override fun onError(id: String) = tell("window.__voice && window.__voice($id, 'error')")
+            override fun onError(id: String, code: Int) = tell("window.__voice && window.__voice($id, 'error')")
             override fun onStop(id: String, interrupted: Boolean) = tell("window.__voice && window.__voice($id, 'end')")
         })
         finish("ready")
@@ -82,7 +100,7 @@ class Voice(context: Context, private val tell: (String) -> Unit) {
         }
         engine.setSpeechRate(rate.coerceIn(0.5f, 1.5f))
         val result = engine.speak(text.take(MAX_TEXT), TextToSpeech.QUEUE_FLUSH, Bundle(), id.toString())
-        if (result != TextToSpeech.SUCCESS) tell("window.__voice && window.__voice($id, 'end')")
+        if (result != TextToSpeech.SUCCESS) tell("window.__voice && window.__voice($id, 'error')")
     }
 
     fun stop() {
@@ -90,6 +108,7 @@ class Voice(context: Context, private val tell: (String) -> Unit) {
     }
 
     fun shutdown() {
+        attempt++
         state = "missing"
         tts?.shutdown()
         tts = null

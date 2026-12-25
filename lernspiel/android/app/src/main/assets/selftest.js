@@ -71,8 +71,12 @@
       heard = false;
       const t0 = performance.now();
       await speak("Hallo.");
-      spoken = heard ? "gesprochen in " + Math.round(performance.now() - t0) + " ms" : "kein Start gemeldet";
+      const took = Math.round(performance.now() - t0);
+      spoken = heard ? "gesprochen in " + took + " ms" : "kein Start gemeldet";
       if (!heard) note("Stimme meldet keinen Start");
+      // speak() gibt nach 2500 ms + 110 ms je Zeichen von selbst auf: Dann kam kein Ende an.
+      if (took >= 2500 + 6 * 110 - 100) note("Stimme meldet kein Ende");
+      if (voiceFailures > 0) note("Stimme meldet Fehler");
     }
 
     // Speicher: schreiben und wieder lesen.

@@ -166,7 +166,9 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 .today-stars { display: flex; gap: 8px; font-size: 1.7rem; line-height: 1; color: var(--star); }
 .today-stars .open { color: var(--night-3); }
 .today-note { color: var(--muted); }
-.card:disabled { opacity: 0.35; cursor: default; }
+.card.off { opacity: 0.35; }
+.today-stars .more { font-family: var(--font-display); font-size: 1.1rem; align-self: center; }
+.pill-btn:disabled { opacity: 0.4; cursor: default; }
 
 .home-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: auto; }
 .parent-btn { position: relative; overflow: hidden; font-size: 0.95rem; color: var(--muted); min-height: 52px; font-weight: 400; }
@@ -557,7 +559,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
     <label class="field" for="set-caps">Nur GROSSBUCHSTABEN <input type="checkbox" id="set-caps"></label>
     <label class="field" for="set-slow">Langsam sprechen <input type="checkbox" id="set-slow"></label>
     <label class="field" for="set-calm">Ruhige Darstellung ohne Bewegung <input type="checkbox" id="set-calm"></label>
-    <label class="field" for="set-theme">Lieblingsthema für Zählbilder und Sticker
+    <label class="field" for="set-theme">Lieblingsthema für Zählbilder und die ersten Sticker
       <select id="set-theme">
         <option value="mix">Gemischt</option>
         <option value="animals">Tiere</option>
@@ -588,6 +590,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
       </select>
     </label>
     <label class="field" for="set-stop">Nach dem Tagesplan ist Schluss für heute <input type="checkbox" id="set-stop"></label>
+    <p id="plan-status"></p>
     <div class="row" style="justify-content:flex-start">
       <button class="pill-btn" id="btn-extra" type="button">Heute eine Runde mehr erlauben</button>
     </div>
@@ -595,6 +598,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 
   <div class="panel">
     <h2>Fortschritt</h2>
+    <p>Die Prozentzahl zeigt, wie viele Aufgaben beim ersten Antippen richtig waren.</p>
     <div class="report" id="report"></div>
   </div>
 
@@ -605,7 +609,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
       <button class="pill-btn" id="btn-voice-install" type="button">Deutsche Stimme installieren</button>
       <button class="pill-btn" id="btn-pin" type="button">App fixieren</button>
     </div>
-    <p>Fixiert bleibt das Tablet in dieser App. Zum Lösen die Tasten «Zurück» und «Übersicht» gleichzeitig gedrückt halten, bei Gestensteuerung vom unteren Rand nach oben wischen und halten.</p>
+    <p>Fixiert bleibt das Tablet in dieser App. Android fragt beim Fixieren einmal nach. Zum Lösen hier auf «Fixierung lösen» tippen. Falls das nicht geht: vom Bildschirmrand wischen, bis die Tasten erscheinen, dann «Zurück» und «Übersicht» gleichzeitig gedrückt halten; bei Gestensteuerung vom unteren Rand nach oben wischen und halten.</p>
     <p id="app-version"></p>
   </div>
 
@@ -670,7 +674,7 @@ const THEMES = {
   mix: { things: COUNT_THINGS, stickers: [] },
   animals: { things: ["🐟", "🐞", "🦆", "🐝", "🐢", "🦋", "🐠", "🐌", "🐸", "🐭"], stickers: ["🦊", "🐼", "🐬", "🦖", "🐙", "🦋", "🐢", "🦜", "🐳", "🦁", "🐨", "🦉", "🐝", "🐞", "🦀", "🐠", "🦔", "🐘", "🦒"] },
   vehicles: { things: ["🚗", "🚌", "🚂", "🚀", "🚁", "🚒", "⛵", "🚲", "🚜", "🛸"], stickers: ["🚂", "🚒", "🚁", "⛵", "🚀", "🛸"] },
-  space: { things: ["⭐", "🚀", "🪐", "🌙", "🛸", "☀️", "🌟"], stickers: ["🚀", "🛸", "🪐", "🌟", "🌈"] },
+  space: { things: ["⭐", "🚀", "🪐", "🌙", "🛸", "☀️", "🌟"], stickers: ["🚀", "🛸", "🪐", "🌟"] },
   food: { things: ["🍎", "🍓", "🍌", "🍋", "🍅", "🍕", "🥚", "🍦", "🧀", "🍞"], stickers: ["🍓", "🍉"] }
 };
 const countThing = () => pick((THEMES[store.settings.theme] || THEMES.mix).things);
@@ -740,7 +744,7 @@ function mergeStore(saved) {
     }
     if ([3, 5, 8].includes(saved.settings.len)) base.settings.len = saved.settings.len;
     if ([0, 3, 4, 5, 6].includes(saved.settings.plan)) base.settings.plan = saved.settings.plan;
-    if (typeof saved.settings.theme === "string" && THEMES[saved.settings.theme]) base.settings.theme = saved.settings.theme;
+    if (Object.prototype.hasOwnProperty.call(THEMES, saved.settings.theme)) base.settings.theme = saved.settings.theme;
   }
   if (saved.games && typeof saved.games === "object") {
     GAMES.forEach(g => {
@@ -756,11 +760,8 @@ function mergeStore(saved) {
   if (Array.isArray(saved.seen)) base.seen = saved.seen.filter(k => typeof k === "string").slice(0, 40);
   if (Number.isFinite(saved.stars)) base.stars = saved.stars;
   if (saved.day && typeof saved.day.date === "string") {
-    base.day = {
-      date: saved.day.date,
-      rounds: Number.isFinite(saved.day.rounds) ? saved.day.rounds : 0,
-      extra: Number.isFinite(saved.day.extra) ? saved.day.extra : 0
-    };
+    const count = (x, max) => Number.isInteger(x) && x >= 0 ? Math.min(x, max) : 0;
+    base.day = { date: saved.day.date, rounds: count(saved.day.rounds, 99), extra: count(saved.day.extra, 20) };
   }
   return base;
 }
@@ -830,7 +831,7 @@ function canSpeak() {
 }
 // True when a task may rely on the ear alone: the voice has been heard to start.
 function byEar() {
-  return canSpeak() && (heard || !!native);
+  return canSpeak() && (native ? voiceFailures < 2 : heard);
 }
 
 function stopSpeaking() {
@@ -841,8 +842,10 @@ function stopSpeaking() {
 
 // Speaks German text. Resolves when the voice has finished (or cannot speak).
 const nativeWaiting = {};     // utterance id -> function to call when it has been spoken
+let voiceFailures = 0;        // sentences in a row the tablet could not speak
 window.__voice = (id, what) => {
-  if (what === "start") { heard = true; return; }
+  if (what === "start") { heard = true; voiceFailures = 0; return; }
+  if (what === "error") voiceFailures++;
   const done = nativeWaiting[id];
   if (done) { delete nativeWaiting[id]; done(); }
 };
@@ -1306,8 +1309,13 @@ function renderHome() {
       card.setAttribute("aria-label", `${g.name}, Stufe ${level}`);
       card.innerHTML = `<span class="glyph" aria-hidden="true">${g.glyph}</span><span class="name">${g.name}</span>` +
         `<span class="level" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= level ? "on" : ""}"></i>`).join("")}</span>`;
-      card.disabled = stopped;
-      card.addEventListener("click", () => startGame(g.id));
+      card.classList.toggle("off", stopped);
+      card.setAttribute("aria-disabled", String(stopped));
+      card.addEventListener("click", () => {
+        // After the plan the cards explain themselves instead of staying silent.
+        if (planStopped()) { speak(planSentence()); return; }
+        startGame(g.id);
+      });
       box.appendChild(card);
     });
   }
@@ -1321,7 +1329,9 @@ function drawToday() {
   const day = today();
   const total = plan + day.extra;
   let stars = "";
-  for (let i = 0; i < Math.max(total, day.rounds); i++) stars += i < day.rounds ? "<span>★</span>" : '<span class="open">★</span>';
+  const shown = Math.min(Math.max(total, day.rounds), 10);
+  for (let i = 0; i < shown; i++) stars += i < day.rounds ? "<span>★</span>" : '<span class="open">★</span>';
+  if (day.rounds > 10) stars += `<span class="more">+${day.rounds - 10}</span>`;
   $("today-stars").innerHTML = stars;
   const left = total - day.rounds;
   $("today-note").textContent = left > 1 ? `Noch ${left} Runden` : left === 1 ? "Noch 1 Runde"
@@ -1611,21 +1621,22 @@ function finishRound() {
   $("done-stars").textContent = "★".repeat(round.len);
   $("done-sticker").textContent = round.sticker;
   const stopped = planStopped();
-  const takeBreak = !stopped && session.rounds % 3 === 0;
-  let note = round.newSticker ? "Ein neuer Sticker für dein Album." : "Du hast schon alle Sticker.";
-  if (round.levelUp) note += " Du kommst in die nächste Stufe.";
+  const reached = planReached();
+  const takeBreak = !reached && session.rounds % 3 === 0;
+  const stickerNote = round.newSticker ? "Ein neuer Sticker für dein Album." : "Du hast schon alle Sticker.";
+  const levelNote = round.levelUp ? "Du kommst in die nächste Stufe." : "";
   const plan = planSentence();
-  if (plan) note += " " + plan;
-  if (takeBreak) note += " Möchtest du eine Pause machen?";
-  $("done-note").textContent = note;
+  $("done-note").textContent = [stickerNote, levelNote, plan, takeBreak ? "Möchtest du eine Pause machen?" : ""].filter(Boolean).join(" ");
   $("btn-again").hidden = stopped;
-  $("btn-other").textContent = stopped ? "Zur Übersicht" : "Anderes Spiel";
-  $("btn-other").classList.toggle("primary", stopped);
+  // When the plan is done, the way back to the start page is the main button.
+  $("btn-other").textContent = reached ? "Zur Übersicht" : "Anderes Spiel";
+  $("btn-other").classList.toggle("primary", reached);
   $("btn-done-break").classList.toggle("primary", takeBreak);
-  $("btn-again").classList.toggle("primary", !takeBreak);
+  $("btn-again").classList.toggle("primary", !takeBreak && !reached);
   show("done");
   sfx("done");
-  speak(`Geschafft, ${store.name}! ` + note);
+  // Spoken part stays short: praise, one piece of news, the plan.
+  speak([`Geschafft, ${store.name}!`, levelNote || stickerNote, plan].filter(Boolean).join(" "));
 }
 
 /* =====================================================================
@@ -1686,13 +1697,15 @@ function openParents() {
   $("set-theme").value = store.settings.theme;
   $("set-plan").value = String(store.settings.plan);
   $("set-stop").checked = store.settings.planStop;
-  $("btn-extra").textContent = "Heute eine Runde mehr erlauben";
+  drawPlanControls();
   $("report").innerHTML = GAMES.map(g => {
     const st = store.games[g.id];
     const last = st.hist.slice(-5);
     const avg = last.length ? Math.round(last.reduce((a, b) => a + b, 0) / last.length) : null;
+    const result = avg === null ? (st.rounds ? "noch keine Auswertung" : "noch nicht gespielt")
+      : `letzte ${last.length === 1 ? "Runde" : last.length + " Runden"}: ${avg} % sofort richtig`;
     return `<span>${g.name}</span><span>Stufe ${st.level}, ${st.rounds} ${st.rounds === 1 ? "Runde" : "Runden"}</span>` +
-      `<span>${avg === null ? "noch nicht gespielt" : avg + " % sofort richtig"}</span>`;
+      `<span>${result}</span>`;
   }).join("");
   drawAppPanel();
   $("level-fields").innerHTML = GAMES.map(g =>
@@ -1706,16 +1719,31 @@ function openParents() {
   show("parents");
 }
 
+// The plan controls only make sense while a plan is set.
+function drawPlanControls() {
+  const plan = store.settings.plan;
+  $("btn-extra").disabled = plan === 0;
+  $("set-stop").disabled = plan === 0;
+  const total = plan + today().extra;
+  const played = today().rounds;
+  $("plan-status").textContent = plan === 0 ? "Heute ohne Tagesplan."
+    : `Heute geplant: ${total} ${total === 1 ? "Runde" : "Runden"}, gespielt: ${played}.`;
+}
+
 // Tablet app only: state of the reading voice, pinning, version.
+let pinShown = false;
 function drawAppPanel() {
   $("app-panel").hidden = !native;
   if (!native) return;
   const state = native.voiceState();
-  $("app-voice").textContent = state === "ready" ? "Deutsche Vorlesestimme: bereit."
+  pinShown = native.isPinned();
+  $("app-voice").textContent = state === "ready"
+    ? (voiceFailures >= 2 ? "Die Vorlesestimme meldet Fehler. Bitte in den Tablet-Einstellungen unter Sprachausgabe prüfen." : "Deutsche Vorlesestimme: bereit.")
     : state === "loading" ? "Die Vorlesestimme wird geladen."
-    : "Auf diesem Tablet fehlt die deutsche Vorlesestimme. Mit dem Knopf unten lässt sie sich installieren (braucht einmal Internet).";
-  $("btn-voice-install").hidden = state === "ready" || state === "loading";
-  $("btn-pin").textContent = native.isPinned() ? "Fixierung lösen" : "App fixieren";
+    : "Auf diesem Tablet fehlt die deutsche Vorlesestimme. Mit dem Knopf unten lässt sie sich installieren (braucht einmal Internet)."
+      + (pinShown ? " Zum Installieren zuerst die Fixierung lösen." : "");
+  $("btn-voice-install").hidden = state === "ready" || state === "loading" || pinShown;
+  $("btn-pin").textContent = pinShown ? "Fixierung lösen" : "App fixieren";
   $("app-version").textContent = "Version " + native.version();
 }
 
@@ -1726,9 +1754,22 @@ let greeted = false;
 function greet() {
   if (!native || greeted || current !== "home" || !canSpeak()) return;
   greeted = true;
-  speak(`Hallo ${store.name}! ${planSentence()} Was möchtest du spielen?`);
+  const rest = planStopped() ? planSentence()
+    : planReached() ? "Dein Plan für heute ist geschafft. Du darfst noch spielen, wenn du möchtest."
+    : (planSentence() + " Was möchtest du spielen?").trim();
+  speak(`Hallo ${store.name}! ${rest}`);
 }
-window.__voiceReady = () => { if (current === "parents") drawAppPanel(); greet(); };
+// The voice became ready (or was found missing): catch up on what should have been spoken.
+window.__voiceReady = () => {
+  if (current === "parents") drawAppPanel();
+  else if (current === "intro") {
+    $("btn-intro-again").hidden = !canSpeak();
+    speak(forVoice($("intro-text").textContent));
+  } else if (current === "game" && task && !task.solved) speak(task.say);
+  greet();
+};
+// The app window got the focus back, for example after Android's question about pinning.
+window.__appState = () => { if (current === "parents") drawAppPanel(); };
 
 // Tablet app: the back button leads to the start page and never out of the app.
 window.__back = () => { if (current !== "home") goHome(); };
@@ -1793,17 +1834,20 @@ function wireUp() {
     saveStore();
   });
   $("set-theme").addEventListener("change", e => { store.settings.theme = e.target.value; saveStore(); });
-  $("set-plan").addEventListener("change", e => { store.settings.plan = Number(e.target.value); saveStore(); });
+  $("set-plan").addEventListener("change", e => { store.settings.plan = Number(e.target.value); saveStore(); drawPlanControls(); });
   $("btn-extra").addEventListener("click", () => {
+    if (store.settings.plan === 0 || today().extra >= 20) return;
     today().extra++;
     saveStore();
-    $("btn-extra").textContent = "Erlaubt: heute " + (store.settings.plan + today().extra) + " Runden";
+    drawPlanControls();
   });
   $("btn-voice-install").addEventListener("click", () => { if (native) native.installVoice(); });
   $("btn-pin").addEventListener("click", () => {
     if (!native) return;
-    if (native.isPinned()) native.unpin(); else native.pin();
-    setTimeout(drawAppPanel, 1200);
+    // Act on what the button says: Android may have pinned the app after the label was drawn.
+    if (pinShown !== native.isPinned()) { drawAppPanel(); return; }
+    if (pinShown) native.unpin(); else native.pin();
+    setTimeout(drawAppPanel, 1500);
   });
   $("btn-reset").addEventListener("click", () => {
     if (!resetArmed) {
@@ -1817,7 +1861,10 @@ function wireUp() {
   });
 
   window.addEventListener("pagehide", stopSpeaking);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stopSpeaking(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopSpeaking();
+    else if (!native && current === "home") renderHome();    // a new day may have started
+  });
 }
 
 /* =====================================================================

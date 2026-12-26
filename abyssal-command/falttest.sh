@@ -30,7 +30,7 @@ diagnose() {
     echo "--- Falz im Spiel"
     $q logcat -d -v time -s AbyssalDeck | tail -40
     $q shell dumpsys device_state | head -40
-    $q shell "settings get global display_features; cmd device_state print-states-simple"
+    $q shell "cmd overlay lookup android android:string/config_display_features"
     echo "--- Protokoll des Geräts"
     $q logcat -d -t 3000 | grep -E "ANR|FATAL|Watchdog|SurfaceFlinger|DeviceState|goldfish|HWC" | grep -v PackageWatchdog | tail -80
   } >&3 2>&1 || true
@@ -41,7 +41,7 @@ trap 'timeout 15 adb logcat -d > "$out/logcat.txt" 2>/dev/null || true' EXIT
 
 fail() {
   echo "FEHLER: $*" >&2
-  grep -o 'text="[^"][^"]*"' "$out/ui.xml" >&2 || true
+  grep -o 'text="[^"][^"]*"' "$out/ui.xml" >&2 2>/dev/null || true
   diagnose
   adb exec-out screencap -p > "$out/fehler.png" || true
   exit 1
@@ -82,6 +82,21 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global hide_error_dialogs 1
 adb shell cmd device_state state "$open"
 adb shell wm user-rotation lock 0 || true
+
+# Der Emulator schaltet die Beschreibung der Falz erst nach dem Hochfahren ein. Android liest sie pro
+# App-Prozess nur einmal: Ein zu früh gestartetes Spiel sähe bis zu seinem Ende gar keine Falz.
+overlay=com.android.internal.emulation.pixel_fold
+hinge() { adb shell cmd overlay lookup android android:string/config_display_features | tr -d '\r'; }
+echo "Falz beim Teststart: «$(hinge)»"
+adb shell cmd overlay enable-exclusive --user current --category $overlay
+for _ in $(seq 20); do
+  [[ $(hinge) == fold-* ]] && break
+  sleep 1
+done
+echo "Falz vor dem Spielstart: «$(hinge)»"
+[[ $(hinge) == fold-* ]] || fail "Emulator meldet keine Falz"
+sleep 2
+
 adb install -r "$apk"
 adb logcat -c
 adb shell am start -W -n "$pkg/app.abyssal.MainActivity"

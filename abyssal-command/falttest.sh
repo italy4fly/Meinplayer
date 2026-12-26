@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Faltet einen angeschlossenen Pixel-Fold-Emulator im laufenden Spiel und prüft Layout und Spielstand.
 # Aufruf: falttest.sh <app-debug.apk> <Ausgabeordner>
-set -euo pipefail
+set -eEuo pipefail
 apk=$1
 out=$2
 pkg=app.abyssalcommand
@@ -29,6 +29,7 @@ diagnose() {
     $q logcat -d -t 3000 | grep -E "ANR|FATAL|Watchdog|AbyssalDeck|SurfaceFlinger|DeviceState|goldfish|HWC" | grep -v PackageWatchdog | tail -80
   } >&3 2>&1 || true
 }
+trap 'echo "ABBRUCH in Zeile $LINENO: $BASH_COMMAND" >&3' ERR
 step() { echo "[$(date +%T)] $*"; }
 trap 'timeout 15 adb logcat -d > "$out/logcat.txt" 2>/dev/null || true' EXIT
 

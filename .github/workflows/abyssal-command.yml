@@ -43,6 +43,12 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    # MESSUNG, wird wieder entfernt: In welchem Grafikmodus bleibt der Emulator am Leben?
+    strategy:
+      fail-fast: false
+      matrix:
+        gpu: [swiftshader_indirect, swangle, lavapipe]
+        lauf: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -60,11 +66,18 @@ jobs:
           profile: pixel_fold
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim
           script: abyssal-command/falttest.sh app-debug.apk falttest
+      - name: Lebt der Emulator noch?
+        if: failure()
+        run: |
+          pgrep -af 'qemu-system|emulator' || echo "Kein Emulator-Prozess mehr"
+          free -m
+          sudo dmesg | grep -iE 'segfault|trap|oom|killed|qemu|general protection' | tail -20 || true
+          find /tmp/android-runner -maxdepth 4 | head -30 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Falttest
+          name: Falttest-${{ matrix.gpu }}-${{ matrix.lauf }}
           path: falttest
           if-no-files-found: ignore

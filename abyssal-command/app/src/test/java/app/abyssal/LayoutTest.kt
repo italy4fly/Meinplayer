@@ -27,7 +27,12 @@ import androidx.window.testing.layout.TestWindowLayoutInfo
 import app.abyssal.game.GameEngine
 import app.abyssal.game.Helm
 import app.abyssal.game.Phase
+import app.abyssal.fold.resolveDeckLayout
 import app.abyssal.ui.AbyssalApp
+import app.abyssal.ui.currentFold
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,6 +124,39 @@ class LayoutTest {
         assertEquals(Helm.MANUAL, vm.state.value.helm)
         shot("aufgeklappt")
         rule.onNodeWithText("Aktiv-Ping").assertIsDisplayed()
+    }
+
+    /** Wie auf dem Gerät: Eine Meldung mitten in der Drehung geht verloren, erst eine neue Anmeldung liefert die Falz. */
+    @Test @Config(qualifiers = INNER_PORTRAIT)
+    fun falzWirdNachDemDrehenNeuAbgefragt() {
+        var registered = 0
+        val source = kotlinx.coroutines.flow.channelFlow {
+            check(registered++ == 0) { "Alte Anmeldung bestand noch" }
+            send(info.value)
+            try { kotlinx.coroutines.awaitCancellation() } finally { registered-- }
+        }
+        val window = object : androidx.compose.ui.platform.WindowInfo {
+            override val isWindowFocused = true
+            override var containerSize by androidx.compose.runtime.mutableStateOf(IntSize(2076, 2152))
+        }
+        var fold: WindowLayoutInfo? = null
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalWindowInfo provides window) { fold = currentFold(source) }
+        }
+        rule.waitForIdle()
+        assertEquals(0, fold!!.displayFeatures.size)
+        fold(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL, Rect(0, 1038, 2152, 1038))
+        window.containerSize = IntSize(2152, 2076)
+        rule.waitForIdle()
+        assertEquals(1, fold!!.displayFeatures.size)
+    }
+
+    /** Eine Falz, die noch zur alten Fenstergrösse gehört, darf das Pult nicht aus dem Bild schieben. */
+    @Test
+    fun falzAusserhalbDesFenstersZaehltNicht() {
+        fold(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL, Rect(0, 1038, 100, 1038))
+        val layout = resolveDeckLayout(IntSize(2152, 900), false, info.value, app.abyssal.fold.LayoutOverride.AUTO)
+        assertEquals(app.abyssal.fold.DeckLayout.Expanded(), layout)
     }
 
     @Test @Config(qualifiers = INNER_PORTRAIT)

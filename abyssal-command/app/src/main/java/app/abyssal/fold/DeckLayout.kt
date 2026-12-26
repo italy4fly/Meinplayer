@@ -41,9 +41,12 @@ fun resolveDeckLayout(
     override: LayoutOverride,
 ): DeckLayout {
     val fold = info?.displayFeatures?.filterIsInstance<FoldingFeature>()?.firstOrNull()
-    val hinge = fold?.bounds?.let { IntRect(it.left, it.top, it.right, it.bottom) }
     val horizontal = fold?.orientation == FoldingFeature.Orientation.HORIZONTAL
     val halfOpened = fold?.state == FoldingFeature.State.HALF_OPENED
+    // Während einer Drehung kann die Falz kurz noch zur alten Fenstergrösse gehören.
+    val hinge = fold?.bounds?.let { IntRect(it.left, it.top, it.right, it.bottom) }?.takeIf {
+        if (horizontal) it.top > 0 && it.bottom < window.height else it.left > 0 && it.right < window.width
+    }
     return when (override) {
         LayoutOverride.COVER -> DeckLayout.Cover
         LayoutOverride.EXPANDED -> DeckLayout.Expanded(hinge.takeIf { halfOpened && !horizontal })
@@ -53,8 +56,8 @@ fun resolveDeckLayout(
         )
         LayoutOverride.AUTO -> when {
             compact -> DeckLayout.Cover
-            halfOpened && horizontal -> DeckLayout.Tabletop(hinge!!)
-            halfOpened -> DeckLayout.Expanded(hinge)
+            halfOpened && horizontal && hinge != null -> DeckLayout.Tabletop(hinge)
+            halfOpened && !horizontal -> DeckLayout.Expanded(hinge)
             else -> DeckLayout.Expanded()
         }
     }

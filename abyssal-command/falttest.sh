@@ -26,7 +26,7 @@ diagnose() {
     $q shell "getprop sys.boot_completed; cmd device_state print-state; ps -A -o PID,S,PCPU,NAME | grep -E 'abyssal|surfaceflinger|system_server|composer'"
     $q shell dumpsys window displays | grep -E 'init=|mCurrentFocus|mRotation='
     echo "--- Protokoll des Geräts"
-    $q logcat -d -t 3000 | grep -E "ANR|FATAL|Watchdog|$pkg|AndroidRuntime|SurfaceFlinger|DisplayManager|DeviceState|goldfish|HWC" | tail -80
+    $q logcat -d -t 3000 | grep -E "ANR|FATAL|Watchdog|AbyssalDeck|SurfaceFlinger|DeviceState|goldfish|HWC" | grep -v PackageWatchdog | tail -80
   } >&3 2>&1 || true
 }
 step() { echo "[$(date +%T)] $*"; }

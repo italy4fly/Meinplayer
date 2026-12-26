@@ -82,7 +82,7 @@ fun AbyssalApp(vm: GameViewModel, layoutInfo: Flow<WindowLayoutInfo>) = AbyssalT
     )
     val cover = layout is DeckLayout.Cover
     LaunchedEffect(cover) { vm.onLayout(cover) }
-    LaunchedEffect(layout) { Log.d("AbyssalDeck", "$layout, Fenster $window, $fold") }
+    LaunchedEffect(layout, window, fold) { Log.d("AbyssalDeck", "$layout, Fenster $window, $fold") }
 
     BackHandler(hud.phase == Phase.RUNNING) { vm.setPaused(true) }
 

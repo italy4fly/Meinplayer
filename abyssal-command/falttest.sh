@@ -15,6 +15,8 @@ adb() {
   if [ $rc -eq 124 ] || [ $rc -eq 137 ]; then
     echo "HÄNGT nach 45 s: adb $*" >&3
     diagnose
+  elif [ $rc -ne 0 ]; then
+    echo "Fehlercode $rc: adb $*" >&3
   fi
   return $rc
 }
@@ -25,8 +27,12 @@ diagnose() {
     $q get-state
     $q shell "getprop sys.boot_completed; cmd device_state print-state; ps -A -o PID,S,PCPU,NAME | grep -E 'abyssal|surfaceflinger|system_server|composer'"
     $q shell dumpsys window displays | grep -E 'init=|mCurrentFocus|mRotation='
+    echo "--- Falz im Spiel"
+    $q logcat -d -v time -s AbyssalDeck | tail -40
+    $q shell dumpsys device_state | head -40
+    $q shell "settings get global display_features; cmd device_state print-states-simple"
     echo "--- Protokoll des Geräts"
-    $q logcat -d -t 3000 | grep -E "ANR|FATAL|Watchdog|AbyssalDeck|SurfaceFlinger|DeviceState|goldfish|HWC" | grep -v PackageWatchdog | tail -80
+    $q logcat -d -t 3000 | grep -E "ANR|FATAL|Watchdog|SurfaceFlinger|DeviceState|goldfish|HWC" | grep -v PackageWatchdog | tail -80
   } >&3 2>&1 || true
 }
 trap 'echo "ABBRUCH in Zeile $LINENO: $BASH_COMMAND" >&3' ERR
@@ -71,6 +77,9 @@ closed=$(state CLOSED); half=$(state HALF_OPENED); open=$(state OPENED)
 
 adb shell settings put global policy_control "immersive.full=*" || true
 adb shell settings put secure immersive_mode_confirmations confirmed
+# Meldungen fremder Apps («Launcher reagiert nicht») lägen sonst über dem Spiel.
+# Hängt oder stürzt das Spiel selbst, findet es die Suche im Protokoll am Schluss.
+adb shell settings put global hide_error_dialogs 1
 adb shell cmd device_state state "$open"
 adb shell wm user-rotation lock 0 || true
 adb install -r "$apk"
@@ -128,4 +137,5 @@ for round in 1 2 3; do
 done
 
 if adb logcat -d | grep -E "FATAL EXCEPTION|ANR in $pkg"; then fail "Absturz im Protokoll"; fi
+adb logcat -d -v time -s AbyssalDeck
 echo "Falttest bestanden."

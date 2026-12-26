@@ -43,12 +43,6 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    # MESSUNG, wird wieder entfernt: In welchem Grafikmodus bleibt der Emulator am Leben?
-    strategy:
-      fail-fast: false
-      matrix:
-        gpu: [lavapipe]
-        lauf: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -66,7 +60,8 @@ jobs:
           profile: pixel_fold
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim
+          # Mit swiftshader_indirect stürzte der Emulator beim Falten und Drehen wiederholt ab.
+          emulator-options: -no-window -gpu lavapipe -noaudio -no-boot-anim
           script: abyssal-command/falttest.sh app-debug.apk falttest
       - name: Lebt der Emulator noch?
         if: failure()
@@ -78,6 +73,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Falttest-${{ matrix.gpu }}-${{ matrix.lauf }}
+          name: Falttest
           path: falttest
           if-no-files-found: ignore

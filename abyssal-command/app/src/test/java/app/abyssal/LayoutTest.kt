@@ -7,7 +7,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -49,9 +52,14 @@ class LayoutTest {
     private val vm by lazy { GameViewModel(ApplicationProvider.getApplicationContext<Application>(), feedback) }
     private val info = MutableStateFlow(WindowLayoutInfo(emptyList()))
 
+    private lateinit var inputMode: androidx.compose.ui.input.InputModeManager
+
     private fun show() {
         rule.mainClock.autoAdvance = false
-        rule.setContent { AbyssalApp(vm, info) }
+        rule.setContent {
+            inputMode = androidx.compose.ui.platform.LocalInputModeManager.current
+            AbyssalApp(vm, info)
+        }
         frames(3)
     }
 
@@ -269,6 +277,19 @@ class LayoutTest {
     }
 
     @Test @Config(qualifiers = INNER_PORTRAIT)
+    fun menueIstMitTastaturBedienbar() {
+        show()
+        rule.runOnIdle { assertTrue(inputMode.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard)) }
+        play()
+        vm.setPaused(true)
+        frames(3)
+        rule.onNodeWithText("Weiter").assertIsFocused()
+        rule.onNodeWithText("Weiter").performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
+        frames(2)
+        rule.onNodeWithText("Einsatz neu beginnen").assertIsFocused()
+    }
+
+    @Test @Config(qualifiers = INNER_PORTRAIT)
     fun pausiertNachAbwesenheitUndFokusverlust() {
         show()
         play()
@@ -278,6 +299,7 @@ class LayoutTest {
         vm.onLayout(cover = true)
         vm.onStop(10_000)
         vm.onStart(3_600_000)
+        vm.onFrame(3_590f) // Erstes Bild nach der Rückkehr
         assertEquals(Phase.RUNNING, vm.state.value.phase)
         vm.onLayout(cover = false)
         assertEquals(Phase.PAUSED, vm.state.value.phase)

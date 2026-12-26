@@ -2,7 +2,6 @@ package app.abyssal.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,7 +33,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -313,9 +311,9 @@ private fun Decisions(deck: DeckScope) {
 
 // --- Gemeinsames ---
 
-/** Solange ein Menü offen ist, erreichen Bedienungshilfen und Tastatur die Instrumente dahinter nicht. */
+/** Solange ein Menü offen ist, erreichen Bedienungshilfen die Instrumente dahinter nicht. */
 private fun Modifier.behindMenu(phase: Phase) = if (phase == Phase.RUNNING) this else
-    clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
+    clearAndSetSemantics {}
 
 /** Menü über dem abgedunkelten Spiel (Aufgeklappt und Aussendisplay). */
 @Composable

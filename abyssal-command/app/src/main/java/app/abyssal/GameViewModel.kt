@@ -160,7 +160,8 @@ class GameViewModel(app: Application, private val feedback: Feedback) : AndroidV
 
     /** Einmal pro Bild. Lange Lücken (App im Hintergrund, Fold-Wechsel) werden nicht nachgeholt. */
     fun onFrame(seconds: Float) {
-        returnGrace -= seconds
+        // Begrenzt: Das erste Bild nach der Rückkehr meldet die ganze Abwesenheit als Dauer.
+        returnGrace -= seconds.coerceIn(0f, 0.05f)
         // Benachrichtigungsleiste oder zweites Fenster: von Hand kann gerade niemand steuern.
         // Die kurze Verzögerung überbrückt den Fokuswechsel beim Falten.
         unfocusedSeconds = if (focused) 0f else unfocusedSeconds + seconds.coerceIn(0f, 0.05f)

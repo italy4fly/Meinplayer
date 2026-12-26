@@ -4,13 +4,13 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Rect
 import androidx.activity.ComponentActivity
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -27,6 +27,7 @@ import app.abyssal.game.Phase
 import app.abyssal.ui.AbyssalApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -120,6 +121,9 @@ class LayoutTest {
         play()
         assertEquals(x.toFloat(), rule.onNodeWithTag("viewport").fetchSemanticsNode().boundsInRoot.right, 1.5f)
         shot("buchhaltung")
+        vm.setPaused(true)
+        frames(2)
+        assertTrue(rule.onNodeWithText("Weiter").fetchSemanticsNode().boundsInRoot.left >= x)
     }
 
     @Test @Config(qualifiers = COVER)
@@ -171,13 +175,11 @@ class LayoutTest {
     fun auswertungUndNaechsterSektor() {
         show()
         play()
-        var s = vm.state.value
         while (vm.state.value.phase == Phase.RUNNING) {
             vm.onLayout(cover = true) // Autopilot fährt ins Ziel.
             vm.onFrame(0.05f)
         }
-        s = vm.state.value
-        assertEquals(Phase.SECTOR_CLEARED, s.phase)
+        assertEquals(Phase.SECTOR_CLEARED, vm.state.value.phase)
         frames(2)
         shot("auswertung")
         rule.onNodeWithText("Weiter in Sektor 2").performClick()
@@ -190,11 +192,15 @@ class LayoutTest {
     fun tiefenflaecheStelltBeimLoslassenZurueck() {
         show()
         play()
-        val pad = rule.onNodeWithText("Runter", useUnmergedTree = true)
-        pad.performTouchInput { down(center); moveBy(Offset(0f, 2f)) }
+        val pad = rule.onNodeWithContentDescription("Tiefensteuerung")
+        pad.performTouchInput { down(0, percentOffset(0.5f, 0.85f)) }
         frames(2)
         assertTrue(vm.state.value.dive > 0.5f)
-        pad.performTouchInput { up() }
+        // Umgreifen: zweiter Finger dazu, erster weg.
+        pad.performTouchInput { down(1, percentOffset(0.6f, 0.9f)); up(0) }
+        frames(2)
+        assertTrue(vm.state.value.dive > 0.5f)
+        pad.performTouchInput { up(1) }
         frames(2)
         assertEquals(0f, vm.state.value.dive, 0f)
     }
@@ -215,7 +221,98 @@ class LayoutTest {
         for ((option, tag) in listOf(app.abyssal.fold.LayoutOverride.TABLETOP to true, app.abyssal.fold.LayoutOverride.COVER to false)) {
             vm.changeSettings { it.copy(layoutOverride = option) }
             frames(2)
-            assertEquals(if (tag) 1 else 0, rule.onAllNodesWithText("Hoch", useUnmergedTree = true).fetchSemanticsNodes().size)
+            assertEquals(if (tag) 1 else 0, rule.onAllNodesWithContentDescription("Schub").fetchSemanticsNodes().size)
+        }
+    }
+
+    @Test @Config(qualifiers = INNER_PORTRAIT)
+    fun schubhebelSpringtBeimAnfassenNicht() {
+        show()
+        play()
+        val pad = rule.onNodeWithContentDescription("Schub")
+        for (level in listOf(0f, 0.5f, 1f)) {
+            vm.setThrottle(level)
+            frames(2)
+            pad.performTouchInput {
+                // Titelzeile über der Fläche, dann Rand, dann Weg des Griffs.
+                val inset = 40f * 390 / 160
+                val top = height - 164f * 390 / 160
+                down(androidx.compose.ui.geometry.Offset(centerX, top + inset + (height - top - 2 * inset) * (1 - level)))
+                up()
+            }
+            frames(2)
+            assertEquals(level, vm.state.value.throttle, 0.101f)
+        }
+    }
+
+    @Test @Config(qualifiers = INNER_PORTRAIT)
+    fun sparmodusIstAufgeklapptAbschaltbar() {
+        show()
+        play()
+        vm.toggleEconomy()
+        frames(2)
+        rule.onNodeWithText("Sparmodus aktiv").performClick()
+        frames(2)
+        assertFalse(vm.state.value.economy)
+    }
+
+    @Test @Config(qualifiers = INNER_PORTRAIT)
+    fun menueVerdecktInstrumenteFuerBedienungshilfen() {
+        show()
+        play()
+        vm.setPaused(true)
+        frames(2)
+        rule.onNodeWithText("Aktiv-Ping").assertDoesNotExist()
+        rule.onNodeWithText("Weiter").performClick()
+        frames(2)
+        assertEquals(Phase.RUNNING, vm.state.value.phase)
+    }
+
+    @Test @Config(qualifiers = INNER_PORTRAIT)
+    fun pausiertNachAbwesenheitUndFokusverlust() {
+        show()
+        play()
+        vm.onStop(1_000)
+        vm.onStart(2_000)
+        assertEquals("Kurzer Displaywechsel läuft durch", Phase.RUNNING, vm.state.value.phase)
+        vm.onLayout(cover = true)
+        vm.onStop(10_000)
+        vm.onStart(3_600_000)
+        assertEquals(Phase.RUNNING, vm.state.value.phase)
+        vm.onLayout(cover = false)
+        assertEquals(Phase.PAUSED, vm.state.value.phase)
+        vm.setPaused(false)
+        vm.onFocus(false)
+        repeat(10) { vm.onFrame(0.05f) }
+        assertEquals(Phase.RUNNING, vm.state.value.phase)
+        repeat(10) { vm.onFrame(0.05f) }
+        assertEquals(Phase.PAUSED, vm.state.value.phase)
+    }
+
+    @Test @Config(qualifiers = COVER, fontScale = 2f)
+    fun aussendisplayMitGrosserSchrift() {
+        show()
+        play()
+        shot("cover-schrift-200")
+    }
+
+    @Test @Config(qualifiers = "w411dp-h430dp-420dpi")
+    fun aussendisplayGeteilt() {
+        show()
+        play()
+        rule.onNodeWithText("Not-Reparatur").assertIsDisplayed()
+        shot("cover-geteilt")
+    }
+
+    @Test @Config(qualifiers = COVER)
+    fun testLayoutsPassenAufEinTelefon() {
+        show()
+        play()
+        for (option in listOf(app.abyssal.fold.LayoutOverride.TABLETOP, app.abyssal.fold.LayoutOverride.EXPANDED)) {
+            vm.changeSettings { it.copy(layoutOverride = option) }
+            frames(3)
+            rule.onNodeWithText("Pause").assertIsDisplayed()
+            shot("telefon-${option.name.lowercase()}")
         }
     }
 

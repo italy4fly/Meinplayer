@@ -195,6 +195,14 @@ data class GameState(
     val invulnerable: Float = 0f,
     val shake: Float = 0f,
 
+    /** Ob die Hülle gerade unter dem Druck einer Zone leidet. */
+    val underPressure: Boolean = false,
+
+    /** Letzter Befehl der Wegplanung und Zeitpunkt der nächsten Planung. */
+    val autoThrottle: Float = 0f,
+    val autoDive: Float = 0f,
+    val nextPlan: Double = 0.0,
+
     val droneTime: Float? = null,
     val droneCooldown: Float = 0f,
     val repairCooldown: Float = 0f,
@@ -203,9 +211,12 @@ data class GameState(
     val log: List<LogEntry> = emptyList(),
     val nextLogId: Int = 0,
 ) {
+    /** Unter Automatik bleibt die Reserve unangetastet, sonst bliebe das Boot liegen. */
+    private val reserve get() = if (helm == Helm.MANUAL) 0f else GameEngine.AUTOPILOT_RESERVE
+
     val canPing get() = phase == Phase.RUNNING && pingCooldown <= 0f && battery > GameEngine.PING_COST
-    val canDrone get() = phase == Phase.RUNNING && droneTime == null && droneCooldown <= 0f && battery > GameEngine.DRONE_COST
-    val canRepair get() = phase == Phase.RUNNING && repairCooldown <= 0f && hull < 100f && battery > GameEngine.REPAIR_COST
+    val canDrone get() = phase == Phase.RUNNING && droneTime == null && droneCooldown <= 0f && battery > GameEngine.DRONE_COST + reserve
+    val canRepair get() = phase == Phase.RUNNING && repairCooldown <= 0f && hull < 100f && battery > GameEngine.REPAIR_COST + reserve
 
     fun isRevealed(until: Double) = until > time
 

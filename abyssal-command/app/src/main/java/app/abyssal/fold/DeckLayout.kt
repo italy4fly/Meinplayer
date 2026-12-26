@@ -8,6 +8,13 @@ import androidx.window.layout.WindowLayoutInfo
 
 /** Welches der drei Layouts gezeigt wird. Alle Rechtecke in Pixeln relativ zum Fenster. */
 sealed interface DeckLayout {
+    val label: String
+        get() = when (this) {
+            is Tabletop -> "Tabletop"
+            is Expanded -> if (hinge == null) "Aufgeklappt" else "Buchhaltung"
+            Cover -> "Aussendisplay"
+        }
+
     /** Halb geöffnet auf dem Tisch: Sicht oberhalb, Kommandopult unterhalb von [hinge]. */
     data class Tabletop(val hinge: IntRect) : DeckLayout
 

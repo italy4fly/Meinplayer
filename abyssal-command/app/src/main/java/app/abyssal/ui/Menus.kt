@@ -39,7 +39,10 @@ private val Body = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, color = Deck.
 
 /** Menü für alle Phasen ausser dem laufenden Spiel. [wide] ordnet den Inhalt in zwei Spalten an. */
 @Composable
-fun PhaseMenu(hud: HudState, settings: Settings, vm: GameViewModel, wide: Boolean, modifier: Modifier = Modifier) {
+fun PhaseMenu(deck: DeckScope, wide: Boolean, modifier: Modifier = Modifier) {
+    val hud = deck.hud
+    val settings = deck.settings
+    val vm = deck.vm
     Column(
         modifier
             .clip(RoundedCornerShape(16.dp))
@@ -51,7 +54,7 @@ fun PhaseMenu(hud: HudState, settings: Settings, vm: GameViewModel, wide: Boolea
     ) {
         when (hud.phase) {
             Phase.BRIEFING -> Briefing(settings, vm, wide)
-            Phase.PAUSED -> PauseMenu(settings, vm, wide)
+            Phase.PAUSED -> PauseMenu(deck, wide)
             Phase.SECTOR_CLEARED -> Result(hud, vm, wide)
             Phase.FAILED -> Result(hud, vm, wide)
             Phase.RUNNING -> Unit
@@ -93,20 +96,21 @@ private fun Briefing(settings: Settings, vm: GameViewModel, wide: Boolean) = Spl
 )
 
 @Composable
-private fun PauseMenu(settings: Settings, vm: GameViewModel, wide: Boolean) = Split(
+private fun PauseMenu(deck: DeckScope, wide: Boolean) = with(deck) { Split(
     wide,
     first = {
         Title("Pause")
+        Text("Sektor ${hud.sector}, noch ${1000 - hud.distance} m bis zur Station. Tiefe ${hud.depth} m.", style = Body)
         DeckButton("Weiter", { vm.setPaused(false) }, Modifier.fillMaxWidth().heightIn(min = 64.dp), accent = Deck.Teal, active = true)
         DeckButton("Einsatz neu beginnen", vm::newGame, Modifier.fillMaxWidth(), accent = Deck.Red)
     },
     second = {
         CommonSettings(settings, vm)
-        Choice("Layout (Test)", LayoutOverride.entries, settings.layoutOverride, { it.label }) { choice ->
+        Choice("Layout (Test), aktiv: ${layout.label}", LayoutOverride.entries, settings.layoutOverride, { it.label }) { choice ->
             vm.changeSettings { it.copy(layoutOverride = choice) }
         }
     },
-)
+) }
 
 @Composable
 private fun CommonSettings(settings: Settings, vm: GameViewModel) {

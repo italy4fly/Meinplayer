@@ -3,7 +3,6 @@ package app.abyssal
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -21,7 +20,6 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val layoutInfo = WindowInfoTracker.getOrCreate(this).windowLayoutInfo(this)
         setContent { AbyssalApp(vm, layoutInfo) }
     }
@@ -38,6 +36,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        vm.onFocus(hasFocus)
         // Nach Displaywechsel oder Benachrichtigungsleiste können die Leisten wieder sichtbar sein.
         if (hasFocus) hideSystemBars()
     }

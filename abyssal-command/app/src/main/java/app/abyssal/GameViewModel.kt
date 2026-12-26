@@ -147,6 +147,10 @@ class GameViewModel(app: Application, private val feedback: Feedback) : AndroidV
 
     private var onCover = false
     private var stoppedAt = 0L
+    private var focused = true
+    private var unfocusedSeconds = 0f
+    /** Läuft nach langer Abwesenheit kurz ab: Wechselt das Steuer in dieser Zeit auf Hand, wartet das Pausenmenü. */
+    private var returnGrace = 0f
 
     init {
         feedback.configure(_settings.value)
@@ -156,6 +160,13 @@ class GameViewModel(app: Application, private val feedback: Feedback) : AndroidV
 
     /** Einmal pro Bild. Lange Lücken (App im Hintergrund, Fold-Wechsel) werden nicht nachgeholt. */
     fun onFrame(seconds: Float) {
+        returnGrace -= seconds
+        // Benachrichtigungsleiste oder zweites Fenster: von Hand kann gerade niemand steuern.
+        // Die kurze Verzögerung überbrückt den Fokuswechsel beim Falten.
+        unfocusedSeconds = if (focused) 0f else unfocusedSeconds + seconds.coerceIn(0f, 0.05f)
+        if (unfocusedSeconds > 0.7f && _state.value.helm == Helm.MANUAL && _state.value.phase == Phase.RUNNING) {
+            update { GameEngine.setPaused(it, true) }
+        }
         if (_state.value.phase == Phase.RUNNING) apply(GameEngine.step(_state.value, seconds.coerceIn(0f, 0.05f)))
         feedback.ambience(_state.value)
     }
@@ -163,7 +174,10 @@ class GameViewModel(app: Application, private val feedback: Feedback) : AndroidV
     fun onStart(nowMillis: Long) {
         feedback.resume()
         // Der kurze Displaywechsel beim Falten läuft durch; nach längerer Abwesenheit wartet das Pausenmenü.
-        if (stoppedAt != 0L && nowMillis - stoppedAt > AWAY_MILLIS && _state.value.helm == Helm.MANUAL) setPaused(true)
+        if (stoppedAt != 0L && nowMillis - stoppedAt > AWAY_MILLIS) {
+            returnGrace = 2f
+            pauseIfReturned()
+        }
         stoppedAt = 0L
     }
 
@@ -173,12 +187,21 @@ class GameViewModel(app: Application, private val feedback: Feedback) : AndroidV
         save()
     }
 
+    fun onFocus(hasFocus: Boolean) {
+        focused = hasFocus
+    }
+
+    private fun pauseIfReturned() {
+        if (returnGrace > 0f && _state.value.helm == Helm.MANUAL) update { GameEngine.setPaused(it, true) }
+    }
+
     override fun onCleared() = feedback.suspend()
 
     /** Meldet das sichtbare Layout: Auf dem Aussendisplay übernimmt die Automatik. */
     fun onLayout(cover: Boolean) {
         onCover = cover
         updateHelm()
+        pauseIfReturned()
     }
 
     private fun updateHelm() {

@@ -26,6 +26,7 @@ object GameEngine {
     private const val WAVE_SPEED = 55f
     private const val MAX_STEP = 1f / 60f
     private const val LOG_SIZE = 40
+    private const val PLAN_INTERVAL = 0.2
 
     // --- Abgeleitete Werte ---
 
@@ -75,6 +76,7 @@ object GameEngine {
             waves = emptyList(), scanTarget = null, pingCooldown = 0f,
             noise = 0f, threat = 0f, sinceStrike = 99f, shake = 0f,
             droneTime = null, droneCooldown = 0f, repairCooldown = 0f,
+            underPressure = false, nextPlan = 0.0,
             invulnerable = 2f,
             stats = SectorStats(),
         ).log("Sektor ${sector.number}: Batterie geladen, Hülle geflickt.", LogLevel.GOOD)
@@ -92,6 +94,9 @@ object GameEngine {
         val next = s.copy(
             helm = helm,
             dive = 0f,
+            scanTarget = null,
+            underPressure = false,
+            nextPlan = 0.0,
             // Schonfrist, damit nach dem Aufklappen Zeit zum Orientieren bleibt.
             invulnerable = if (helm == Helm.MANUAL) max(s.invulnerable, 3f) else s.invulnerable,
         )
@@ -108,11 +113,13 @@ object GameEngine {
 
     // --- Aktionen ---
 
-    fun setEnergy(s: GameState, system: EnergySystem, value: Int) = s.copy(energy = s.energy.with(system, value))
-    fun setThrottle(s: GameState, value: Float) = s.copy(throttle = value.coerceIn(0f, 1f))
-    fun setDive(s: GameState, value: Float) = s.copy(dive = value.coerceIn(-1f, 1f))
+    fun setEnergy(s: GameState, system: EnergySystem, value: Int) = s.whileRunning { copy(energy = energy.with(system, value)) }
+    fun setThrottle(s: GameState, value: Float) = s.whileRunning { copy(throttle = value.coerceIn(0f, 1f)) }
+    fun setDive(s: GameState, value: Float) = s.whileRunning { copy(dive = value.coerceIn(-1f, 1f)) }
+    private inline fun GameState.whileRunning(change: GameState.() -> GameState) = if (phase == Phase.RUNNING) change() else this
 
     fun toggleEconomy(s: GameState): GameState {
+        if (s.phase != Phase.RUNNING) return s
         val on = !s.economy
         return s.copy(economy = on).log(
             if (on) "Sparmodus: halber Verbrauch, weniger Fahrt." else "Sparmodus beendet.", LogLevel.INFO,
@@ -121,7 +128,8 @@ object GameEngine {
 
     fun ping(s: GameState): Step {
         if (!s.canPing) return Step(s)
-        return Step(
+        return spent(
+            s,
             s.copy(
                 battery = s.battery - PING_COST,
                 pingCooldown = PING_COOLDOWN,
@@ -130,7 +138,7 @@ object GameEngine {
                 threat = min(1f, s.threat + 0.05f),
                 stats = s.stats.copy(pings = s.stats.pings + 1),
             ),
-            listOf(GameEvent.PING),
+            GameEvent.PING,
         )
     }
 
@@ -143,23 +151,37 @@ object GameEngine {
 
     fun launchDrone(s: GameState): Step {
         if (!s.canDrone) return Step(s)
-        return Step(
+        return spent(
+            s,
             s.copy(battery = s.battery - DRONE_COST, droneTime = DRONE_FLIGHT)
                 .log("Drohne ausgesetzt. Rückkehr in ${DRONE_FLIGHT.toInt()} s.", LogLevel.INFO),
-            listOf(GameEvent.DRONE_OUT),
+            GameEvent.DRONE_OUT,
         )
     }
 
     fun emergencyRepair(s: GameState): Step {
         if (!s.canRepair) return Step(s)
-        return Step(
+        return spent(
+            s,
             s.copy(
                 battery = s.battery - REPAIR_COST,
                 hull = min(100f, s.hull + REPAIR_AMOUNT),
                 repairCooldown = REPAIR_COOLDOWN,
             ).log("Not-Reparatur: Hülle +${(min(100f, s.hull + REPAIR_AMOUNT) - s.hull).toInt()} %.", LogLevel.GOOD),
-            listOf(GameEvent.REPAIR),
+            GameEvent.REPAIR,
         )
+    }
+
+    /** Schliesst eine Aktion ab, die Batterie gekostet hat. */
+    private fun spent(before: GameState, after: GameState, event: GameEvent): Step {
+        val events = mutableListOf(event)
+        return Step(warnBattery(before, after, events), events)
+    }
+
+    private fun warnBattery(before: GameState, after: GameState, events: MutableList<GameEvent>): GameState {
+        if (before.battery < 25f || after.battery >= 25f) return after
+        events += GameEvent.LOW_BATTERY
+        return after.log("Batterie unter 25 %.", LogLevel.WARN)
     }
 
     fun buyUpgrade(s: GameState, type: UpgradeType): Step {
@@ -206,7 +228,7 @@ object GameEngine {
         s = move(s, dt, events)
         s = sonar(s, dt, events)
         s = scan(s, dt, events)
-        s = hazards(s, before, dt, events)
+        s = hazards(s, dt, events)
         s = drone(s, dt, events)
         s = battery(s, dt, events)
 
@@ -219,7 +241,9 @@ object GameEngine {
             s.battery <= 0f -> fail(s, FailReason.BATTERY, events)
             s.distance >= STAGE_LENGTH -> {
                 events += GameEvent.CLEARED
-                s.copy(phase = Phase.SECTOR_CLEARED, distance = STAGE_LENGTH, dive = 0f, scanTarget = null, waves = emptyList())
+                // Eine Drohne im Wasser wird an der Station eingeholt, ihre Daten zählen noch.
+                val docked = if (s.droneTime != null) drone(s, DRONE_FLIGHT, events) else s
+                docked.copy(phase = Phase.SECTOR_CLEARED, distance = STAGE_LENGTH, dive = 0f, scanTarget = null, waves = emptyList())
                     .log("Station erreicht. Sektor ${s.sector.number} abgeschlossen.", LogLevel.GOOD)
             }
             else -> s
@@ -234,7 +258,11 @@ object GameEngine {
         ).log(if (reason == FailReason.HULL) "Hülle zerstört. Mission abgebrochen." else "Batterie leer. Mission abgebrochen.", LogLevel.ALARM)
     }
 
-    private fun move(s: GameState, dt: Float, events: MutableList<GameEvent>): GameState {
+    private fun move(state: GameState, dt: Float, events: MutableList<GameEvent>): GameState {
+        val s = if (state.helm == Helm.AUTOPILOT && state.time >= state.nextPlan) {
+            val command = Autopilot.plan(state)
+            state.copy(autoThrottle = command.throttle, autoDive = command.dive, nextPlan = state.time + PLAN_INTERVAL)
+        } else state
         val canyon = s.sector.canyon
         val throttle: Float
         val dive: Float
@@ -247,8 +275,8 @@ object GameEngine {
             }
             Helm.AUTOPILOT -> {
                 val cruising = s.battery > AUTOPILOT_RESERVE
-                throttle = if (cruising) 1f else 0f
-                dive = if (cruising) autopilotDive(s) else 0f
+                throttle = if (cruising) s.autoThrottle else 0f
+                dive = if (cruising) s.autoDive else 0f
                 speedLimit = 3f * economyFactor(s)
                 drift = 0f
             }
@@ -281,8 +309,17 @@ object GameEngine {
         }
         val top = canyon.ceiling(x) + SUB_RADIUS
         val bottom = canyon.floor(x) - SUB_RADIUS
-        if (y < top) { impact = max(impact, abs(vy)); y = top; vy = abs(vy) * 0.4f }
-        if (y > bottom) { impact = max(impact, abs(vy)); y = bottom; vy = -abs(vy) * 0.4f }
+        // Die Wände sind geneigt: Entscheidend ist, wie schnell sich Boot und Wand annähern.
+        if (y < top) {
+            val wall = (canyon.ceiling(x + 1f) - canyon.ceiling(x - 1f)) / 2f * vx
+            val closing = max(0f, wall - vy)
+            impact = max(impact, closing); y = top; vy = wall + 0.4f * closing
+        }
+        if (y > bottom) {
+            val wall = (canyon.floor(x + 1f) - canyon.floor(x - 1f)) / 2f * vx
+            val closing = max(0f, vy - wall)
+            impact = max(impact, closing); y = bottom; vy = wall - 0.4f * closing
+        }
 
         val moved = s.copy(distance = max(0f, x), depth = y, vx = vx, vy = vy)
         if (impact < 0.8f || s.invulnerable > 0f || s.helm != Helm.MANUAL) return moved
@@ -294,33 +331,6 @@ object GameEngine {
             noise = min(1f, s.noise + 0.3f),
             stats = moved.stats.let { it.copy(collisions = it.collisions + 1, damage = it.damage + damage) },
         ).log("Kollision mit Fels!", LogLevel.ALARM)
-    }
-
-    /** Sucht voraus die Tiefe mit dem grössten Abstand zu Felsen und Druckzonen. */
-    private fun autopilotDive(s: GameState): Float {
-        val canyon = s.sector.canyon
-        val limit = canyon.halfHeight - 9f
-        var bestY = s.depth
-        var bestCost = Float.MAX_VALUE
-        for (i in -10..10) {
-            val offset = limit * i / 10f
-            val y = canyon.center(s.distance + 15f) + offset
-            var cost = abs(y - s.depth) * 0.5f + abs(offset) * 0.1f
-            for (rock in s.sector.rocks) {
-                val ahead = rock.x - s.distance
-                if (ahead < -rock.r - 4f || ahead > 50f) continue
-                val gap = abs(y - rock.y) - rock.r - SUB_RADIUS - 3f
-                if (gap < 0f) cost += 60f - gap * 4f
-                // Nicht quer durch einen Felsen wollen, vor dem das Boot schon steht.
-                val between = (rock.y - s.depth) * (rock.y - y) < 0f
-                if (between && ahead < rock.r + SUB_RADIUS + 6f) cost += 200f
-            }
-            for (zone in s.sector.zones) {
-                if (abs(zone.x - s.distance - 20f) < zone.rx + 20f && abs(y - zone.y) < zone.ry + 2f) cost += 12f
-            }
-            if (cost < bestCost) { bestCost = cost; bestY = y }
-        }
-        return ((bestY - s.depth) / 5f).coerceIn(-1f, 1f)
     }
 
     /** Schallwellen ausbreiten; was die Front überstreicht, wird für einige Sekunden sichtbar. */
@@ -385,7 +395,7 @@ object GameEngine {
         return next.copy(scanTarget = null).log("${target.kind.label} erfasst: +${target.total.toInt()} Daten.", LogLevel.GOOD)
     }
 
-    private fun hazards(s: GameState, before: GameState, dt: Float, events: MutableList<GameEvent>): GameState {
+    private fun hazards(s: GameState, dt: Float, events: MutableList<GameEvent>): GameState {
         val manual = s.helm == Helm.MANUAL
         val driveNoise = if (manual) s.energy.drive / 6f * s.throttle * 0.85f * (1f - 0.13f * s.upgrades.drive) * economyFactor(s) else 0.05f
         val noise = s.noise + (driveNoise - s.noise) * (1f - exp(-0.8f * dt))
@@ -397,12 +407,13 @@ object GameEngine {
         if (next.hull < 60f) next = next.copy(hull = min(60f, next.hull + 0.03f * s.energy.hull * dt))
 
         val pressure = s.sector.zones.maxOf { it.depthInside(s.distance, s.depth) }
-        val wasInside = s.sector.zones.any { it.depthInside(before.distance, before.depth) > 0f }
-        if (pressure > 0f && s.invulnerable <= 0f) {
+        val suffering = pressure > 0f && s.invulnerable <= 0f
+        if (suffering) {
             val damage = damageTaken(s, (1.5f + 3f * pressure) * dt)
             next = next.hurt(damage).copy(shake = max(next.shake, 0.15f), stats = next.stats.copy(damage = next.stats.damage + damage))
         }
-        if (pressure > 0f && !wasInside) {
+        next = next.copy(underPressure = suffering || (s.underPressure && pressure > 0f))
+        if (suffering && !s.underPressure) {
             events += GameEvent.PRESSURE
             next = next.log("Druckzone! Hülle unter Last.", LogLevel.WARN)
         }
@@ -450,16 +461,10 @@ object GameEngine {
             Helm.AUTOPILOT -> if (s.battery > AUTOPILOT_RESERVE) 0.12f * (if (s.economy) 0.5f else 1f) / (1f + 0.18f * s.upgrades.battery) else 0f
             Helm.HOLD -> 0f
         }
-        val next = s.copy(battery = s.battery - use * dt)
-        return when {
-            s.battery >= 25f && next.battery < 25f -> {
-                events += GameEvent.LOW_BATTERY
-                next.log("Batterie unter 25 %.", LogLevel.WARN)
-            }
-            s.helm == Helm.AUTOPILOT && s.battery > AUTOPILOT_RESERVE && next.battery <= AUTOPILOT_RESERVE ->
-                next.log("Reserve erreicht. Autopilot hält an.", LogLevel.WARN)
-            else -> next
-        }
+        val next = warnBattery(s, s.copy(battery = s.battery - use * dt), events)
+        return if (s.helm == Helm.AUTOPILOT && s.battery > AUTOPILOT_RESERVE && next.battery <= AUTOPILOT_RESERVE) {
+            next.log("Reserve erreicht. Autopilot hält an.", LogLevel.WARN)
+        } else next
     }
 
     private fun GameState.hurt(amount: Float) = copy(hull = hull - amount)

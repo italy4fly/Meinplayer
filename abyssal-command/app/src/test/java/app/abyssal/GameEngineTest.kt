@@ -23,6 +23,10 @@ class GameEngineTest {
 
     private fun running(seed: Long = 1) = GameEngine.start(GameEngine.newGame(seed))
 
+    /** Lange Simulationen auf alle Kerne verteilen; jede ist unabhängig und deterministisch. */
+    private fun eachInParallel(seeds: Iterable<Long>, numbers: Iterable<Int>, check: (Long, Int) -> Unit) =
+        seeds.flatMap { seed -> numbers.map { seed to it } }.parallelStream().forEach { (seed, number) -> check(seed, number) }
+
     private fun GameState.simulate(seconds: Float, control: (GameState) -> GameState = { it }): Pair<GameState, List<GameEvent>> {
         var s = this
         val events = mutableListOf<GameEvent>()
@@ -139,13 +143,56 @@ class GameEngineTest {
     }
 
     @Test fun autopilotErreichtDieStationOhneSchaden() {
-        for (seed in 1L..12L) for (number in listOf(1, 4, 8)) {
+        eachInParallel(1L..60L, 1..10) { seed, number ->
             val sector = SectorGenerator.create(seed, number, 500f)
             val start = GameEngine.setHelm(running(seed).copy(sector = sector), Helm.AUTOPILOT)
-            val (end, _) = start.simulate(480f)
+            val (end, _) = start.simulate(600f)
             assertEquals("Seed $seed Sektor $number bei ${end.distance} m, Batterie ${end.battery}", Phase.SECTOR_CLEARED, end.phase)
             assertEquals(100f, end.hull, 0f)
         }
+    }
+
+    @Test fun autopilotFindetNachUebernahmeAusJederLageHeraus() {
+        eachInParallel(1L..25L, listOf(2, 6, 9)) { seed, number ->
+            val sector = SectorGenerator.create(seed, number, 500f)
+            val rock = sector.rocks[seed.toInt() % 8 + 3]
+            // Hinter dem Felsen eingeklemmt, einmal oberhalb und einmal unterhalb.
+            for (side in listOf(-1f, 1f)) {
+                val s = running(seed).copy(sector = sector, distance = rock.x - 2f, depth = rock.y + side * (rock.r + 3f))
+                val (end, _) = GameEngine.setHelm(s, Helm.AUTOPILOT).simulate(600f)
+                assertEquals("Seed $seed Sektor $number Seite $side bei ${end.distance} m", Phase.SECTOR_CLEARED, end.phase)
+            }
+        }
+    }
+
+    @Test fun wegtauchenVonDerWandSchadetNicht() {
+        val base = running().let { it.copy(sector = it.sector.copy(rocks = emptyList(), currentStrength = 0f)) }
+        for (x in 60..900) {
+            val s = base.copy(distance = x.toFloat(), depth = base.sector.canyon.ceiling(x.toFloat()) + GameEngine.SUB_RADIUS + 0.01f, vx = 0f, vy = 5f, throttle = 0f, dive = 1f)
+            assertFalse(GameEvent.COLLISION in GameEngine.step(s, 0.05f).events)
+        }
+    }
+
+    @Test fun drohneWirdAnDerStationEingeholt() {
+        val s = running().copy(distance = 999.9f, vx = 6f, droneTime = 5f)
+        val end = GameEngine.step(s.copy(depth = s.sector.canyon.endDepth), 0.05f).state
+        assertEquals(Phase.SECTOR_CLEARED, end.phase)
+        assertNull(end.droneTime)
+        assertTrue(end.data >= 8f)
+    }
+
+    @Test fun reparaturWarntVorSchwacherBatterieUndSchontDieReserve() {
+        val s = running().copy(battery = 30f, hull = 50f)
+        assertTrue(GameEvent.LOW_BATTERY in GameEngine.emergencyRepair(s).events)
+        assertFalse(GameEngine.setHelm(s.copy(battery = 26f), Helm.AUTOPILOT).canRepair)
+    }
+
+    @Test fun uebernahmeInDruckzoneWarnt() {
+        val s = running()
+        val zone = s.sector.zones[0]
+        val inside = GameEngine.setHelm(s.copy(distance = zone.x, depth = zone.y, throttle = 0f, sector = s.sector.copy(rocks = emptyList())), Helm.AUTOPILOT)
+        val (_, events) = GameEngine.setThrottle(GameEngine.setHelm(inside, Helm.MANUAL), 0f).simulate(4f)
+        assertEquals(1, events.count { it == GameEvent.PRESSURE })
     }
 
     @Test fun autopilotHaeltBeiReserveAnStattZuScheitern() {

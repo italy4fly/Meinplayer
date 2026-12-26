@@ -117,13 +117,16 @@ class SoundEngine {
             var scanPhase = 0.0
             var rumble = 0.0
             var frame = 0L
+            var silentBlocks = 0
 
             while (active) {
-                if (muted) {
+                val silent = engineLevel == 0f && level < 0.001 && !scanning && voices.isEmpty() && incoming.isEmpty()
+                silentBlocks = if (silent) silentBlocks + 1 else 0
+                // Stumm oder in einem Menü: Ausgabe anhalten statt Stille zu rechnen.
+                if (muted || silentBlocks > 20) {
                     if (track.playState == AudioTrack.PLAYSTATE_PLAYING) { track.pause(); track.flush() }
-                    voices.clear()
-                    incoming.clear()
-                    sleep(50)
+                    if (muted) { voices.clear(); incoming.clear() }
+                    sleep(if (muted) 50 else 10)
                     continue
                 }
                 if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()

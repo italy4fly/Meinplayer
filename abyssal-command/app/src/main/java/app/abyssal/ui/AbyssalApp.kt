@@ -7,8 +7,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
@@ -16,8 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,12 +71,32 @@ fun AbyssalApp(vm: GameViewModel, layoutInfo: Flow<WindowLayoutInfo>) = AbyssalT
 
     BackHandler(hud.phase == Phase.RUNNING) { vm.setPaused(true) }
 
-    val deck = DeckScope(state, clock, hud, settings, vm, WindowInsets.displayCutout.asPaddingValues())
-    when (layout) {
-        is DeckLayout.Tabletop -> TabletopLayout(deck, layout.hinge)
-        is DeckLayout.Expanded -> ExpandedLayout(deck, layout.hinge)
-        DeckLayout.Cover -> CoverLayout(deck)
+    val view = LocalView.current
+    DisposableEffect(hud.phase) {
+        view.keepScreenOn = hud.phase == Phase.RUNNING
+        onDispose { view.keepScreenOn = false }
     }
+
+    CompositionLocalProvider(LocalDensity provides testDensity(cover)) {
+        // Ausgeblendete Leisten zählen null; in geteilten Fenstern bleiben sie sichtbar und brauchen Platz.
+        val safe = WindowInsets.systemBars.union(WindowInsets.displayCutout).asPaddingValues()
+        val deck = DeckScope(state, clock, hud, settings, vm, safe, layout)
+        when (layout) {
+            is DeckLayout.Tabletop -> TabletopLayout(deck, layout.hinge)
+            is DeckLayout.Expanded -> ExpandedLayout(deck, layout.hinge)
+            DeckLayout.Cover -> CoverLayout(deck)
+        }
+    }
+}
+
+/** Verkleinert die grossen Layouts, wenn der Test-Schalter sie in einem zu kleinen Fenster erzwingt. */
+@Composable
+private fun testDensity(cover: Boolean): Density {
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize
+    if (cover || currentWindowAdaptiveInfoV2().windowSizeClass.isCompactWindow.not()) return density
+    val scale = minOf(1f, window.width / density.density / 840f, window.height / density.density / 800f)
+    return Density(density.density * scale, density.fontScale)
 }
 
 /**

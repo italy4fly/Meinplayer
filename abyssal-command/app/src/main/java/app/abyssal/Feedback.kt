@@ -1,6 +1,7 @@
 package app.abyssal
 
 import android.content.Context
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.VibrationEffect.Composition
@@ -90,20 +91,26 @@ class Haptics(context: Context) {
 
     private fun waveform(timings: LongArray, amplitudes: IntArray) = VibrationEffect.createWaveform(timings, amplitudes, -1)
 
-    fun click() = vibrate(click)
+    private var priority = 0
+    private var busyUntil = 0L
 
-    fun play(event: GameEvent) {
-        when (event) {
-            GameEvent.PING -> vibrate(ping)
-            GameEvent.COLLISION -> vibrate(collision)
-            GameEvent.STRIKE -> vibrate(strike)
-            GameEvent.PRESSURE, GameEvent.THREAT, GameEvent.LOW_BATTERY, GameEvent.LOW_HULL, GameEvent.FAILED -> vibrate(warning)
-            GameEvent.CLEARED, GameEvent.SCAN_DONE, GameEvent.UPGRADE -> vibrate(success)
-            GameEvent.CONTACT, GameEvent.SCAN_START, GameEvent.DRONE_OUT, GameEvent.DRONE_BACK, GameEvent.REPAIR -> vibrate(tick)
-        }
+    fun click() = vibrate(click, 1, 0)
+
+    fun play(event: GameEvent) = when (event) {
+        GameEvent.STRIKE -> vibrate(strike, 4, 680)
+        GameEvent.COLLISION -> vibrate(collision, 3, 230)
+        GameEvent.PRESSURE, GameEvent.THREAT, GameEvent.LOW_BATTERY, GameEvent.LOW_HULL, GameEvent.FAILED -> vibrate(warning, 2, 170)
+        GameEvent.CLEARED, GameEvent.SCAN_DONE, GameEvent.UPGRADE -> vibrate(success, 2, 220)
+        GameEvent.PING -> vibrate(ping, 1, 500)
+        GameEvent.CONTACT, GameEvent.SCAN_START, GameEvent.DRONE_OUT, GameEvent.DRONE_BACK, GameEvent.REPAIR -> vibrate(tick, 0, 0)
     }
 
-    private fun vibrate(effect: VibrationEffect) {
-        if (enabled) vibrator.vibrate(effect, attributes)
+    /** Ein neuer Effekt bricht den laufenden ab. Schwächere warten deshalb nicht, sondern entfallen. */
+    private fun vibrate(effect: VibrationEffect, level: Int, millis: Long) {
+        val now = SystemClock.uptimeMillis()
+        if (!enabled || (now < busyUntil && level < priority)) return
+        priority = level
+        busyUntil = now + millis
+        vibrator.vibrate(effect, attributes)
     }
 }

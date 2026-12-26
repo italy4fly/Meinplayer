@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +70,8 @@ import kotlin.math.roundToInt
 
 private val PanelShape = RoundedCornerShape(12.dp)
 private val ButtonShape = RoundedCornerShape(10.dp)
+/** Abstand der Endlagen vom Rand der Steuerfläche. */
+private val PadInset = 40.dp
 
 @Composable
 fun Panel(title: String?, modifier: Modifier = Modifier, trailing: String? = null, content: @Composable ColumnScope.() -> Unit) {
@@ -149,8 +152,8 @@ fun DeckButton(
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
         .padding(horizontal = 10.dp, vertical = 6.dp)
     val texts: @Composable (TextAlign) -> Unit = { align ->
-        Text(label, style = Deck.Label.copy(fontSize = Deck.mono(14).fontSize, fontWeight = FontWeight.SemiBold), color = tint, textAlign = align, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (note != null) Text(note, style = Deck.mono(12), color = if (active) Deck.Abyss else Deck.Muted, textAlign = align, maxLines = 1)
+        Text(label, style = Deck.Label.copy(fontSize = Deck.mono(14).fontSize, fontWeight = FontWeight.SemiBold), color = tint, textAlign = align, maxLines = if (stacked) 3 else 2, overflow = TextOverflow.Ellipsis)
+        if (note != null) Text(note, style = Deck.mono(12), color = if (active) Deck.Abyss else Deck.Muted, textAlign = align, maxLines = 2)
     }
     if (stacked) {
         Column(base, Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
@@ -222,6 +225,7 @@ fun EnergyPanel(energy: EnergyAllocation, economy: Boolean, vm: GameViewModel, m
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { Stepper(system, energy, vm) }
                 }
             }
+            EconomyButton(economy, vm, Modifier.padding(top = 8.dp))
         } else {
             Column(Modifier.weight(1f), Arrangement.SpaceEvenly) {
                 for (system in EnergySystem.entries) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -235,13 +239,16 @@ fun EnergyPanel(energy: EnergyAllocation, economy: Boolean, vm: GameViewModel, m
                     Stepper(system, energy, vm)
                 }
             }
-            DeckButton(
-                "Sparmodus", vm::toggleEconomy, Modifier.fillMaxWidth(), Glyph.ECONOMY,
-                accent = Deck.Amber, active = economy,
-            )
+            EconomyButton(economy, vm)
         }
     }
 }
+
+@Composable
+private fun EconomyButton(active: Boolean, vm: GameViewModel, modifier: Modifier = Modifier) = DeckButton(
+    if (active) "Sparmodus aktiv" else "Sparmodus", vm::toggleEconomy, modifier.fillMaxWidth(), Glyph.ECONOMY,
+    accent = Deck.Amber, active = active,
+)
 
 @Composable
 private fun Stepper(system: EnergySystem, energy: EnergyAllocation, vm: GameViewModel) {
@@ -272,7 +279,9 @@ fun DivePad(vm: GameViewModel, modifier: Modifier = Modifier) {
         title = "Tiefe",
         top = "Hoch",
         bottom = "Runter",
-        modifier = modifier.semantics {
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = "Tiefensteuerung"
+            stateDescription = if (knob == 0f) "neutral" else "${if (knob < 0) "steigt" else "sinkt"} ${(abs(knob) * 100).roundToInt()} Prozent"
             progressBarRangeInfo = ProgressBarRangeInfo(knob, -1f..1f)
             setProgress { knob = it.coerceIn(-1f, 1f); vm.setDive(knob); true }
         },
@@ -306,11 +315,13 @@ fun ThrottlePad(percent: Int, vm: GameViewModel, modifier: Modifier = Modifier) 
         title = "Schub $percent %",
         top = "Voll",
         bottom = "Stopp",
-        modifier = modifier.semantics {
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = "Schub"
+            stateDescription = "$percent Prozent"
             progressBarRangeInfo = ProgressBarRangeInfo(percent / 100f, 0f..1f, 9)
             setProgress { set(it); true }
         },
-        onMove = { f -> set((1f - f) * 1.2f - 0.1f) },
+        onMove = { f -> set(1f - f) },
     ) { inset ->
         val travel = size.height - inset * 2
         val y = size.height - inset - travel * percent / 100f
@@ -360,18 +371,22 @@ private fun TouchPad(
                         press()
                         // finally: auch wenn das Layout beim Falten mitten in der Geste verschwindet.
                         try {
+                            val inset = PadInset.toPx()
                             var change = down
-                            while (change.pressed) {
-                                move((change.position.y / size.height).coerceIn(0f, 1f))
+                            while (true) {
+                                // Gleiche Geometrie wie beim Zeichnen: Der Griff liegt unter dem Finger.
+                                move(((change.position.y - inset) / (size.height - 2 * inset)).coerceIn(0f, 1f))
                                 change.consume()
-                                change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                                val pressed = awaitPointerEvent().changes.filter { it.pressed }
+                                // Beim Umgreifen übernimmt der zweite Finger nahtlos.
+                                change = pressed.firstOrNull { it.id == change.id } ?: pressed.firstOrNull() ?: break
                             }
                         } finally {
                             release()
                         }
                     }
                 }
-                .drawBehind { draw(40f * density) },
+                .drawBehind { draw(PadInset.toPx()) },
         ) {
             Text(top, style = Deck.Label, color = Deck.Muted, modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp))
             Text(bottom, style = Deck.Label, color = Deck.Muted, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))

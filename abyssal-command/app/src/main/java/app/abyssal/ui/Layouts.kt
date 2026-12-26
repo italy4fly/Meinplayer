@@ -2,6 +2,8 @@ package app.abyssal.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,6 +34,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntRect
@@ -40,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import app.abyssal.GameViewModel
 import app.abyssal.HudState
 import app.abyssal.Settings
+import app.abyssal.fold.DeckLayout
 import app.abyssal.game.GameState
 import app.abyssal.game.Helm
 import app.abyssal.game.Phase
@@ -53,6 +58,7 @@ class DeckScope(
     val vm: GameViewModel,
     /** Abstände zu Kameraausschnitt und Displayrand. */
     val safe: PaddingValues,
+    val layout: DeckLayout,
 )
 
 private val HingeFrameHeight = 28.dp
@@ -87,7 +93,7 @@ fun TabletopLayout(deck: DeckScope, hinge: IntRect) = with(LocalDensity.current)
                 .testTag("console"),
         ) {
             if (deck.hud.phase == Phase.RUNNING) TabletopConsole(deck)
-            else PhaseMenu(deck.hud, deck.settings, deck.vm, wide = true, Modifier.fillMaxSize())
+            else PhaseMenu(deck, wide = true, Modifier.fillMaxSize())
         }
     }
 }
@@ -148,7 +154,7 @@ fun ExpandedLayout(deck: DeckScope, hinge: IntRect?) = with(LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().background(Deck.Abyss)) {
         val leftWidth = hinge?.left?.toDp() ?: (maxWidth * 0.63f)
         val gap = hinge?.width?.toDp() ?: 0.dp
-        Row(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxSize().behindMenu(hud.phase)) {
             Column(Modifier.width(leftWidth).fillMaxHeight()) {
                 Box(Modifier.weight(1f).fillMaxWidth().testTag("viewport")) {
                     DeepSeaView(deck.state, deck.clock, Modifier.fillMaxSize())
@@ -191,7 +197,8 @@ fun ExpandedLayout(deck: DeckScope, hinge: IntRect?) = with(LocalDensity.current
                 UpgradePanel(hud.data, hud.upgrades, vm, Modifier.fillMaxWidth())
             }
         }
-        MenuOverlay(deck)
+        // In Buchhaltung liegt das Menü ganz auf der rechten Hälfte statt quer über der Falz.
+        MenuOverlay(deck, hinge?.right?.toDp() ?: 0.dp)
     }
 }
 
@@ -201,10 +208,12 @@ fun ExpandedLayout(deck: DeckScope, hinge: IntRect?) = with(LocalDensity.current
 @Composable
 fun CoverLayout(deck: DeckScope) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Deck.Abyss)) {
-        val sideways = maxHeight < 480.dp
+        val short = maxHeight < 480.dp
+        val sideways = short && maxWidth >= 600.dp
         val viewHeight = (maxHeight * 0.24f).coerceAtLeast(110.dp)
+        val background = Modifier.fillMaxSize().behindMenu(deck.hud.phase)
         if (sideways) {
-            Row(Modifier.fillMaxSize().padding(deck.safe).padding(12.dp), Arrangement.spacedBy(12.dp)) {
+            Row(background.padding(deck.safe).padding(12.dp), Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
                     CoverHeader(deck)
                     CoverView(deck, 130.dp)
@@ -215,8 +224,18 @@ fun CoverLayout(deck: DeckScope) {
                     Decisions(deck)
                 }
             }
+        } else if (short) {
+            // Kleines geteiltes Fenster: Entscheidungen bleiben unten stehen, der Rest scrollt.
+            Column(background.padding(deck.safe).padding(12.dp), Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
+                    CoverHeader(deck)
+                    CoverGauges(deck.hud)
+                    LogPanel(deck.hud.log, Modifier.fillMaxWidth().height(140.dp))
+                }
+                Decisions(deck)
+            }
         } else {
-            Column(Modifier.fillMaxSize().padding(deck.safe).padding(12.dp), Arrangement.spacedBy(10.dp)) {
+            Column(background.padding(deck.safe).padding(12.dp), Arrangement.spacedBy(10.dp)) {
                 CoverHeader(deck)
                 CoverView(deck, viewHeight)
                 CoverGauges(deck.hud)
@@ -265,19 +284,25 @@ private fun CoverGauges(hud: HudState) = Panel(null, Modifier.fillMaxWidth()) {
 private fun Decisions(deck: DeckScope) {
     val hud = deck.hud
     val vm = deck.vm
-    Row(Modifier.fillMaxWidth().height(124.dp).testTag("console"), Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).heightIn(min = 124.dp).testTag("console"), Arrangement.spacedBy(8.dp)) {
         val each = Modifier.weight(1f).fillMaxHeight()
         DeckButton(
             "Drohne aussenden", vm::launchDrone, each, Glyph.DRONE, stacked = true, enabled = hud.droneReady,
             note = when {
                 hud.droneSeconds != null -> "zurück ${hud.droneSeconds} s"
                 hud.droneCooldown > 0 -> "in ${hud.droneCooldown} s"
+                !hud.droneReady -> "Akku tief"
                 else -> "−6 %"
             },
         )
         DeckButton(
             "Not-Reparatur", vm::emergencyRepair, each, Glyph.REPAIR, stacked = true, enabled = hud.repairReady,
-            note = if (hud.repairCooldown > 0) "in ${hud.repairCooldown} s" else "−12 %",
+            note = when {
+                hud.repairCooldown > 0 -> "in ${hud.repairCooldown} s"
+                hud.hull >= 100 -> "Hülle intakt"
+                !hud.repairReady -> "Akku tief"
+                else -> "−12 %"
+            },
         )
         DeckButton(
             "Energie sparen", vm::toggleEconomy, each, Glyph.ECONOMY, stacked = true, accent = Deck.Amber,
@@ -288,12 +313,16 @@ private fun Decisions(deck: DeckScope) {
 
 // --- Gemeinsames ---
 
+/** Solange ein Menü offen ist, erreichen Bedienungshilfen und Tastatur die Instrumente dahinter nicht. */
+private fun Modifier.behindMenu(phase: Phase) = if (phase == Phase.RUNNING) this else
+    clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
+
 /** Menü über dem abgedunkelten Spiel (Aufgeklappt und Aussendisplay). */
 @Composable
-private fun MenuOverlay(deck: DeckScope) {
+private fun MenuOverlay(deck: DeckScope, start: Dp = 0.dp) {
     if (deck.hud.phase == Phase.RUNNING) return
     Box(
-        Modifier.fillMaxSize().background(Deck.Abyss.copy(alpha = 0.72f)).blockTouches().padding(deck.safe).padding(16.dp),
+        Modifier.fillMaxSize().background(Deck.Abyss.copy(alpha = 0.72f)).blockTouches().padding(start = start).padding(deck.safe).padding(16.dp),
         contentAlignment = Alignment.Center,
-    ) { PhaseMenu(deck.hud, deck.settings, deck.vm, wide = false, Modifier.widthIn(max = 480.dp).fillMaxWidth()) }
+    ) { PhaseMenu(deck, wide = false, Modifier.widthIn(max = 480.dp).fillMaxWidth()) }
 }

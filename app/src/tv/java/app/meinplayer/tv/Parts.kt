@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.Rim
 import app.meinplayer.ui.softly
 import app.meinplayer.ui.rememberMood
 import androidx.compose.ui.focus.onFocusChanged
@@ -125,7 +126,7 @@ fun TvButton(text: String, id: String, modifier: Modifier = Modifier, @DrawableR
     val color = if (focused) OnHere else if (on) MaterialTheme.colorScheme.primary else Color.White
     Row(
         modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.4f }.spot(id, onFocus).clip(CircleShape)
-            .background(if (focused) Here else Color.White.copy(alpha = 0.13f)).press(source, enabled, onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 18.dp),
+            .background(if (focused) Here else Color.White.copy(alpha = 0.13f)).border(1.dp, Rim, CircleShape).press(source, enabled, onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 18.dp),
         Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         if (icon != null) AppIcon(icon, null, Modifier.size(20.dp), color)
@@ -271,7 +272,7 @@ fun TvDialog(entry: String, onClose: () -> Unit, width: Dp = 440.dp, content: @C
     CompositionLocalProvider(LocalSpots provides spots, LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).freshKeys(), Alignment.Center) {
             Column(
-                Modifier.padding(vertical = EdgeY).width(width).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)).border(1.dp, Hairline, RoundedCornerShape(24.dp))
+                Modifier.padding(vertical = EdgeY).width(width).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)).border(1.dp, Rim, RoundedCornerShape(24.dp))
                     .verticalScroll(rememberScrollState()).padding(24.dp), content = content,
             )
         }

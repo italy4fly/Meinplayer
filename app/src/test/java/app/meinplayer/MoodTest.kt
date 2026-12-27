@@ -4,6 +4,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import app.meinplayer.ui.behindGlass
+import app.meinplayer.ui.glass
+import app.meinplayer.ui.MeinPlayerTheme
+import app.meinplayer.ui.rememberBackdrop
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -47,6 +58,25 @@ class MoodTest {
         assertNull(moodOf(picture(0x00000000L to 700)))
         val film = moodOf(picture(0xFF303030 to 500, 0xFFC0C0C0 to 500))!!
         assertTrue("Schwarz-Weiß bleibt ruhig", film.top.blue - film.top.red < 0.12f)
+    }
+
+    /** Unter der Leiste läuft alles durch, auch weiße Plakate. Die Beschriftung darauf ist weiß. */
+    @Test fun whiteTextStaysReadableOnGlass() {
+        val path = "build/outputs/roborazzi/36-glas.png"
+        for (light in listOf(Color.Transparent, Color(0xFF803010))) {
+            captureRoboImage(path) { MeinPlayerTheme {
+                val behind = rememberBackdrop()
+                Box(Modifier.size(300.dp, 120.dp)) {
+                    Row(Modifier.fillMaxSize().behindGlass(behind)) { for (c in listOf(Color.White, Color.Yellow, Color.Cyan)) Box(Modifier.weight(1f).fillMaxHeight().background(c)) }
+                    Box(Modifier.padding(20.dp).fillMaxWidth().height(64.dp).glass(behind, light, 32.dp))
+                }
+            } }
+            val picture = android.graphics.BitmapFactory.decodeFile(path)
+            for (x in listOf(0.2f, 0.5f, 0.8f)) {
+                val c = Color(picture.getPixel((picture.width * x).toInt(), picture.height * 52 / 120))
+                assertTrue("$x $c", 1.05f / (c.luminance() + 0.05f) > 4.5f)
+            }
+        }
     }
 
     @Test fun faces() = captureRoboImage("build/outputs/roborazzi/35-gesichter.png") {

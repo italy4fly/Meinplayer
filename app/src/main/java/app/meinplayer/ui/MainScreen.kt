@@ -1,9 +1,24 @@
 package app.meinplayer.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.NavigationBarDefaults
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.foundation.layout.consumeWindowInsets
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -25,12 +40,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +67,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -162,17 +175,17 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
             )
         },
         bottomBar = {
-            // Fängt auch Tipps neben der Mini-Leiste ab: Was darunter liegt, ist kaum zu erkennen.
-            Column((if (under) Modifier.glass(backdrop, shade) else Modifier.background(Color.Black.copy(alpha = 0.22f))).pointerInput(Unit) {}) {
-                HorizontalDivider(thickness = 1.dp, color = Hairline)
-                if (play.item != null && !keys) MiniPlayer(play)
-                NavigationBar(containerColor = Color.Transparent) {
-                    val colors = NavigationBarItemDefaults.colors(indicatorColor = GlassStrong, selectedIconColor = Color.White, selectedTextColor = Color.White, unselectedIconColor = Color.White.copy(alpha = 0.8f), unselectedTextColor = Color.White.copy(alpha = 0.8f))
-                    Tab.entries.forEach { t ->
-                        NavigationBarItem(nav.tab == t && screen == null, { if (nav.guard?.invoke() != true) { if (screen is Screen.Access) nav.leave(graph); nav.select(t) } }, { AppIcon(if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, null) }, label = { TabLabel(if (remote && t == Tab.HOME) "Tasten" else t.label) }, colors = colors)
-                    }
-                    // Kein Reiter, sondern eine Tür nach draußen. Kindern bleibt sie verschlossen: Dahinter liegen Türschlösser und Kameras.
-                    if (remote && !profile.child) NavigationBarItem(false, { goingHome = true }, { AppIcon(R.drawable.ic_home, null) }, label = { TabLabel("Zuhause") }, colors = colors)
+            // Frei schwebend: Die Seite ist ringsum zu sehen und verliert sich nach unten im Dunkeln.
+            val ground = shade.compositeOver(MaterialTheme.colorScheme.background)
+            Column(
+                // Fängt auch Tipps knapp neben dem Glas ab: Was darunter liegt, war nicht gemeint.
+                Modifier.fillMaxWidth().pointerInput(Unit) {}.drawBehind { if (under) drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.6f to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0.92f))) }
+                    .windowInsetsPadding(NavigationBarDefaults.windowInsets).padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
+            ) {
+                if (play.item != null && !keys) MiniPlayer(play, backdrop.takeIf { under })
+                TabBar(nav.tab.takeIf { screen == null }, remote, door = remote && !profile.child, backdrop.takeIf { under }, shade, onDoor = { goingHome = true }) { t ->
+                    if (nav.guard?.invoke() != true) { if (screen is Screen.Access) nav.leave(graph); nav.select(t) }
                 }
             }
         },
@@ -214,7 +227,49 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     if (choosing) ProfileSheet(nav) { choosing = false }
 }
 
-/** Bei großer Schrift lieber etwas kleiner als abgeschnitten. */
+/** Die Reiter in einer Kapsel aus Glas. Der Tropfen gleitet zum gewählten und lässt sich auch mit dem Finger dorthin ziehen. */
+@Composable
+private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Backdrop?, shade: Color, onDoor: () -> Unit, onSelect: (Tab) -> Unit) {
+    val count = Tab.entries.size + if (door) 1 else 0
+    var finger by remember { mutableStateOf<Float?>(null) }
+    val select by rememberUpdatedState(onSelect)
+    val leave by rememberUpdatedState(onDoor)
+    val drop = rememberDrop(
+        finger?.let { ((it - 0.5f / count).coerceIn(0f, (Tab.entries.size - 1f) / count)).let { a -> a to a + 1f / count } } ?: selected?.let { it.ordinal.toFloat() / count to (it.ordinal + 1f) / count },
+    )
+    val shape = RoundedCornerShape(32.dp)
+    Row(
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().height(64.dp)
+            .then(if (backdrop != null) Modifier.glass(backdrop, shade, 32.dp) else Modifier.clip(shape).background(Glass)).border(1.dp, Rim, shape).padding(horizontal = 5.dp)
+            .pointerInput(count) {
+                detectHorizontalDragGestures(
+                    onDragStart = { finger = it.x / size.width }, onDragCancel = { finger = null },
+                    onDragEnd = { finger?.let { f -> (f * count).toInt().coerceIn(0, count - 1).let { i -> Tab.entries.getOrNull(i)?.let(select) ?: leave() } }; finger = null },
+                ) { change, _ -> change.consume(); finger = (change.position.x / size.width).coerceIn(0f, 1f) }
+            }.dropBehind(drop, 5.dp).selectableGroup(),
+    ) {
+        Tab.entries.forEach { t -> TabItem(if (remote && t == Tab.HOME) "Tasten" else t.label, if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, t == selected) { onSelect(t) } }
+        // Kein Reiter, sondern eine Tür nach draußen. Kindern bleibt sie verschlossen: Dahinter liegen Türschlösser und Kameras.
+        if (door) TabItem("Zuhause", R.drawable.ic_home, false, onDoor)
+    }
+}
+
+@Composable
+private fun RowScope.TabItem(label: String, @DrawableRes icon: Int, selected: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(0.45f, 700f), label = "Druck")
+    val color by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else 0.82f), label = "Farbe")
+    Column(
+        Modifier.weight(1f).fillMaxHeight().selectable(selected, source, null, role = Role.Tab, onClick = onClick).padding(horizontal = 5.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+        Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
+    ) {
+        AppIcon(icon, null, Modifier.size(24.dp), color)
+        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize / LocalDensity.current.fontScale.coerceAtLeast(1f)) }) { TabLabel(label) }
+    }
+}
+
+/** Hier wächst die Schrift nicht mit, sonst wäre jeder Reiter anders groß. Auf schmalen Geräten lieber etwas kleiner als abgeschnitten. */
 @Composable
 private fun TabLabel(text: String) = Text(text, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(7.sp, LocalTextStyle.current.fontSize, 0.5.sp))
 
@@ -277,15 +332,16 @@ private fun Banner(text: String, onRetry: () -> Unit) = Row(
 
 /** Kleine Leiste, solange etwas auf dem Fernseher läuft oder auf dem Handy pausiert ist. */
 @Composable
-private fun MiniPlayer(play: PlayState) {
+private fun MiniPlayer(play: PlayState, backdrop: Backdrop?) {
     val controller = LocalContext.current.graph.player
     val item = play.item ?: return
     val child = LocalContext.current.graph.user.active.child
     val remote = LocalContext.current.graph.remote
     val hidden = (item as? Playable.External)?.private == true
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(22.dp)
+    val mood = rememberMood(item.title, item.art).softly()
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(shape).ambience(rememberMood(item.title, item.art).softly(), 0.72f).border(1.dp, Hairline, shape)
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (backdrop != null) Modifier.glass(backdrop, mood.top.copy(alpha = 0.7f), 22.dp) else Modifier.clip(shape).ambience(mood, 0.72f)).border(1.dp, Rim, shape)
             .clickable(!hidden, onClickLabel = "Player öffnen") { controller.expanded.value = true },
     ) {
         if (play.durationMs > 0 && !item.isLive) Bar((play.positionMs.toFloat() / play.durationMs).coerceIn(0f, 1f), Modifier.height(3.dp), Color.Transparent)

@@ -1,5 +1,6 @@
 package app.meinplayer
 
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import android.os.Looper
@@ -112,6 +113,13 @@ class AppTest : AppRobot() {
     private fun settle() { val end = System.nanoTime() + 1_500_000_000; until { System.nanoTime() > end } }
 
     /** Die Seite nimmt die Farben des Covers an, und die Leiste unten lässt sie durchscheinen. */
+    /** Der Tropfen in der Leiste folgt dem Finger. Losgelassen wählt er, was unter ihm liegt. */
+    @Test fun tabsCanBeDragged() {
+        login()
+        ui.onAllNodesWithText("Start").onLast().performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(width * 3f, 0f), 400) }
+        until { androidx.lifecycle.ViewModelProvider(ui.activity)[app.meinplayer.ui.NavViewModel::class.java].tab == app.meinplayer.ui.Tab.SERIES }
+    }
+
     @Test fun colorsFollowTheCover() {
         server.showCovers(ui.activity)
         login()

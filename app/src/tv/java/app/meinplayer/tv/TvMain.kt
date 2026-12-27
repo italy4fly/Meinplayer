@@ -1,5 +1,15 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.rememberDrop
+import app.meinplayer.ui.Drop
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -240,7 +250,11 @@ private fun Rail(spots: Spots, here: String, child: Boolean, covered: Boolean, h
     val width by animateDpAsState(if (open) 230.dp else RailWidth, tween(180), label = "Leiste")
     val shade by animateFloatAsState(if (open) 1f else 0f, tween(180), label = "Schatten")
     val base = MaterialTheme.colorScheme.background
-    CompositionLocalProvider(LocalSpots provides spots) {
+    val places = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
+    var focus by remember { mutableStateOf<String?>(null) }
+    val drop = rememberDrop(focus?.takeIf { open }?.let(places::get), quick = 2_600f, slow = 900f)
+    val item = remember { RailPlaces({ id, at -> places[id] = at }, { id, on -> if (on) focus = id else if (focus == id) focus = null }) }
+    CompositionLocalProvider(LocalSpots provides spots, LocalRail provides item) {
         // Die Reihen ziehen hier unten durch; ohne Grund wären die Symbole auf den Plakaten nicht zu erkennen.
         Box(Modifier.fillMaxHeight().width(RailWidth).background(Brush.horizontalGradient(0f to base.copy(alpha = 0.88f), 0.7f to base.copy(alpha = 0.7f), 1f to base.copy(alpha = 0f))))
         Box(Modifier.fillMaxHeight().width(460.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to Color(0xFF070A10), 0.5f to Color(0xF2070A10), 1f to Color.Transparent)))
@@ -253,7 +267,7 @@ private fun Rail(spots: Spots, here: String, child: Boolean, covered: Boolean, h
                  }
                 // Ausgeklappt verdeckt die Leiste den Anfang der Reihen. Nach rechts geht es deshalb ausdrücklich dorthin, wo man herkam.
                 .onKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && onLeave() }.focusGroup()
-                .padding(start = 16.dp, top = EdgeY, bottom = EdgeY, end = 8.dp),
+                .padding(start = 16.dp, top = EdgeY, bottom = EdgeY, end = 8.dp).dropDown(drop),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             RailItem("profil", profile.name, false, open, onProfile) { Avatar(profile, 32.dp) }
@@ -266,13 +280,23 @@ private fun Rail(spots: Spots, here: String, child: Boolean, covered: Boolean, h
     }
 }
 
+/** Die Auswahl liegt nicht am Eintrag, sondern gleitet als Tropfen von einem zum andern. */
+private class RailPlaces(val at: (String, Pair<Float, Float>) -> Unit, val focus: (String, Boolean) -> Unit)
+private val LocalRail = staticCompositionLocalOf { RailPlaces({ _, _ -> }, { _, _ -> }) }
+
+private fun Modifier.dropDown(drop: Drop) = drawBehind {
+    val height = drop.end.value - drop.start.value
+    if (height > 0f && drop.alpha.value > 0f) drawRoundRect(Here, Offset(0f, drop.start.value), Size(size.width, height), CornerRadius(24.dp.toPx()), alpha = drop.alpha.value)
+}
+
 @Composable
 private fun RailItem(id: String, label: String, active: Boolean, open: Boolean, onClick: () -> Unit, icon: @Composable () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
+    val rail = LocalRail.current
     val color = if (focused) OnHere else if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f)
     Row(
-        Modifier.fillMaxWidth().spot(id).clip(CircleShape).background(if (focused) Here else Color.Transparent).press(source, onClick = onClick).height(48.dp).padding(horizontal = 10.dp).semantics(true) { contentDescription = label },
+        Modifier.fillMaxWidth().onPlaced { it.positionInParent().y.let { y -> rail.at(id, y to y + it.size.height) } }.onFocusChanged { rail.focus(id, it.isFocused) }.spot(id).clip(CircleShape).press(source, onClick = onClick).height(48.dp).padding(horizontal = 10.dp).semantics(true) { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(32.dp), Alignment.Center) { CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides color) { icon() } }

@@ -209,7 +209,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
     LaunchedEffect(hero) { fade.animateTo(1f, tween(280)) }
     val shape = RoundedCornerShape(24.dp)
     val outer = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, Hairline, shape).ambience(rememberMood(hero.name, hero.art).softly()).heightIn(min = 248.dp)) {
+    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, Rim, shape).ambience(rememberMood(hero.name, hero.art).softly()).heightIn(min = 248.dp)) {
         // Ohne Bild füllt ein großer, fast unsichtbarer Anfangsbuchstabe die Fläche.
         if (poster == null) Text(
             title.take(1), Modifier.align(Alignment.TopEnd).padding(end = 20.dp).graphicsLayer { alpha = 0.06f * fade.value }.clearAndSetSemantics { }, color = Color.White,
@@ -273,7 +273,7 @@ private fun NowCard(channel: LiveChannel, onClick: () -> Unit) {
 @Composable
 private fun FamilyHint(onLater: () -> Unit, onCreate: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(Glass).border(1.dp, Hairline, shape).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+    Column(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(Glass).border(1.dp, Rim, shape).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
         Text("Für die ganze Familie", style = MaterialTheme.typography.titleMedium)
         Text(
             "Eigene Vorschläge für deinen Partner oder deine Partnerin, ein sicherer Bereich für die Kinder.", Modifier.padding(top = 4.dp),

@@ -173,7 +173,7 @@ fun Artwork(
 fun Modifier.pressable(shape: Shape, onLongClick: (() -> Unit)? = null, longLabel: String? = null, onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.97f else 1f, spring(0.8f, 600f), label = "Druck")
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(0.55f, 600f), label = "Druck")
     return graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape)
         .combinedClickable(source, LocalIndication.current, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longLabel)
 }
@@ -336,12 +336,17 @@ fun rememberEvening(channel: LiveChannel, at: Long): List<Program>? {
 /** Zwei, drei Ansichten derselben Sache nebeneinander. */
 @Composable
 fun <T> Segments(entries: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, weight: (T) -> Float = { 1f }, onSelect: (T) -> Unit) = Row(
-    modifier.fillMaxWidth().height(36.dp).background(Glass, CircleShape), verticalAlignment = Alignment.CenterVertically,
+    modifier.fillMaxWidth().height(38.dp).background(Glass, CircleShape).border(1.dp, Rim, CircleShape).dropBehind(
+        rememberDrop(entries.map { weight(it.first) }.let { w ->
+            val i = entries.indexOfFirst { it.first == selected }
+            if (i < 0) null else w.take(i).sum() / w.sum() to w.take(i + 1).sum() / w.sum()
+        }), 3.dp,
+    ), verticalAlignment = Alignment.CenterVertically,
 ) {
     entries.forEach { (id, label) ->
         val on = id == selected
         Box(
-            Modifier.weight(weight(id)).fillMaxHeight().clip(CircleShape).background(if (on) GlassStrong else Color.Transparent)
+            Modifier.weight(weight(id)).fillMaxHeight().clip(CircleShape)
                 .clickable(role = Role.Tab) { onSelect(id) }.semantics { this.selected = on }, Alignment.Center,
         ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
     }

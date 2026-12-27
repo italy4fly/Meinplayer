@@ -120,7 +120,7 @@ fun RemoteTopBar(profile: Profile, play: PlayState, nav: NavViewModel, onProfile
                 Toast.makeText(context, "Wiedergabe beendet. Soll auch der Fernseher ausgehen? Drück nochmal und richte es ein.", Toast.LENGTH_LONG).show()
         }) { AppIcon(R.drawable.ic_power, null, tint = LiveRed) }
         Row(
-            Modifier.weight(1f).height(52.dp).pressable(CircleShape) { choosing = true }.background(Glass).border(1.dp, Hairline, CircleShape).padding(horizontal = 16.dp),
+            Modifier.weight(1f).height(52.dp).pressable(CircleShape) { choosing = true }.background(Glass).border(1.dp, Rim, CircleShape).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.size(9.dp).background(if (device != null) Connected else MaterialTheme.colorScheme.outline, CircleShape).semantics { contentDescription = if (device != null) "Verbunden mit" else "Bereit für" })
@@ -288,7 +288,7 @@ private fun Display(
     val shape = RoundedCornerShape(24.dp)
     val soft = Color.White.copy(alpha = 0.75f)
     val number = { c: LiveChannel -> library.channelNumber[c.key]?.let { "$it  " }.orEmpty() }
-    Box(modifier.fillMaxWidth().clip(shape).ambience(rememberMood(item?.title ?: standby?.name ?: "Bereit", if (item != null) item.art else standby?.logo).softly()).border(1.dp, Hairline, shape).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Box(modifier.fillMaxWidth().clip(shape).ambience(rememberMood(item?.title ?: standby?.name ?: "Bereit", if (item != null) item.art else standby?.logo).softly()).border(1.dp, Rim, shape).padding(horizontal = 16.dp, vertical = 12.dp)) {
         when {
             typed.isNotEmpty() -> Row(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 Text(typed, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
@@ -360,7 +360,7 @@ private fun Key(
     val haptic = rememberHaptic()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, spring(0.7f, 900f), label = "Taste")
+    val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(0.5f, 900f), label = "Taste")
     val action by rememberUpdatedState(onPress)
     var repeated by remember { mutableStateOf(false) }
     if (repeat) LaunchedEffect(pressed) {
@@ -372,7 +372,7 @@ private fun Key(
     val colors = MaterialTheme.colorScheme
     val face = if (primary) Brush.verticalGradient(listOf(Color(0xFFFFCB6B), colors.primary)) else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.08f)))
     Box(
-        modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.38f }.clip(shape).background(face, shape).border(1.dp, Hairline, shape)
+        modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.38f }.clip(shape).background(face, shape).border(1.dp, Rim, shape)
             .clickable(source, LocalIndication.current, enabled, role = Role.Button) {
                 if (repeated) { repeated = false; return@clickable }
                 haptic(HapticFeedbackConstants.VIRTUAL_KEY)

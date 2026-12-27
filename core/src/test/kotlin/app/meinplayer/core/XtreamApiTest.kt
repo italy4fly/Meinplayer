@@ -6,6 +6,8 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import okhttp3.OkHttpClient
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -157,6 +159,22 @@ class XtreamApiTest {
         assertTrue(api.catchupUrl(5, p[0], "ts")!!.endsWith("/timeshift/an%20na/p%2Fw/15/2026-01-31:20-00/5.ts"))
         assertNull(api.catchupUrl(5, p[1], "ts"))
         assertTrue(api.liveUrl(5, "m3u8").endsWith("/live/an%20na/p%2Fw/5.m3u8"))
+    }
+
+    /** Was nach der Antwort noch in der Leitung steckt, darf nicht dort gelesen werden, wo gefragt wurde: In der App ist das der Hauptthread. */
+    @Test fun answersAreClosedInTheBackground() {
+        val closedOn = java.util.concurrent.LinkedBlockingQueue<Thread>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            val r = chain.proceed(chain.request())
+            val body = object : okio.ForwardingSource(r.body.source()) { override fun close() { closedOn += Thread.currentThread(); super.close() } }
+            r.newBuilder().body(body.buffer().asResponseBody()).build()
+        }.build()
+        val mine = XtreamApi(client, Credentials(server.url("/").toString(), "an na", "p/w"))
+        answers[null] = """{"user_info":{"auth":1,"status":"Active"}}      """
+        runBlocking { mine.account() }
+        answers.remove(null)
+        runBlocking { runCatching { mine.account() } }
+        repeat(2) { assertTrue(closedOn.poll(5, java.util.concurrent.TimeUnit.SECONDS) !== Thread.currentThread()) }
     }
 
     @Test fun largeListsAreStreamed() = runBlocking {

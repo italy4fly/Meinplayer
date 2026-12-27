@@ -1,11 +1,12 @@
 package app.meinplayer.ui
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.material3.ripple
 import android.widget.Toast
-import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -110,7 +111,7 @@ fun RemoteTopBar(profile: Profile, play: PlayState, nav: NavViewModel, onProfile
         val canLink = control == null && !anything && family.tv?.audioOnly == false && !profile.child
         val context = LocalContext.current
         val label = when { live || control == null && !canLink -> "Aus"; canLink -> "Ausschalten einrichten"; else -> "Ein oder aus" }
-        Key(label, Modifier.size(52.dp), CircleShape, enabled = (anything || control != null || canLink) && !foreign, onPress = {
+        Key(label, Modifier.size(52.dp), CircleShape, enabled = (anything || control != null || canLink) && !foreign, feel = Feel.POWER, onPress = {
             nav.typed = ""
             if (canLink) { linking = true; return@Key }
             // Erst dem Fernseher Bescheid geben: Er soll nicht noch kurz die Startseite von Google TV zeigen.
@@ -201,7 +202,8 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
     val control = family.controls[family.tv?.id]
     // "Stumm" gilt hier dem Fernseher. Ist zusätzlich die Box noch stumm, von früher oder aus einer anderen App, käme man da nicht mehr heraus.
     LaunchedEffect(device, control != null) { if (device != null && control != null) { delay(1_500); if (cast.muted) cast.muted = false } }
-    LaunchedEffect(Unit) { graph.buttons.problems.collect { hint = it } }
+    val touch = rememberTouch()
+    LaunchedEffect(Unit) { graph.buttons.problems.collect { touch(Feel.NO); hint = it } }
 
     fun louder(by: Float) {
         // Der Fernseher zeigt seine Lautstärke dann selbst an.
@@ -242,11 +244,11 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
                     onQuality = if ((live?.channel?.variants?.size ?: 0) > 1) ({ sheet = Sheet.QUALITY }) else null,
                 )
                 Row(Modifier.weight(0.31f).fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
-                    Rocker("LAUT", R.drawable.ic_plus, "Lauter", { louder(0.04f) }, R.drawable.ic_minus, "Leiser", { louder(-0.04f) }, repeat = true)
+                    Rocker("LAUT", R.drawable.ic_plus, "Lauter", { louder(0.04f) }, R.drawable.ic_minus, "Leiser", { louder(-0.04f) }, repeat = true, upFeel = Feel.UP, downFeel = Feel.DOWN)
                     Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
                         val playing = play.status == Status.PLAYING && item != null
                         val label = when { typed.isNotEmpty() -> "OK"; item == null -> "Einschalten"; playing -> "Pause"; else -> "Abspielen" }
-                        Key(label, Modifier.weight(1f).aspectRatio(1f, true), CircleShape, primary = true, enabled = !foreign, onPress = { ok() }) {
+                        Key(label, Modifier.weight(1f).aspectRatio(1f, true), CircleShape, primary = true, enabled = !foreign, feel = Feel.MAIN, onPress = { ok() }) {
                             if (typed.isNotEmpty()) Text("OK", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimary)
                             else if (play.status == Status.LOADING) CircularProgressIndicator(Modifier.size(34.dp), MaterialTheme.colorScheme.onPrimary, strokeWidth = 3.dp)
                             else AppIcon(if (playing) R.drawable.ic_pause else R.drawable.ic_play, null, Modifier.size(44.dp), MaterialTheme.colorScheme.onPrimary)
@@ -354,30 +356,39 @@ private fun Display(
 /** Eine Taste mit Gewicht: gibt nach, vibriert kurz und wiederholt sich auf Wunsch, solange man drückt. */
 @Composable
 private fun Key(
-    label: String, modifier: Modifier, shape: Shape = RoundedCornerShape(18.dp), primary: Boolean = false, enabled: Boolean = true, repeat: Boolean = false,
+    label: String, modifier: Modifier, shape: Shape = RoundedCornerShape(18.dp), primary: Boolean = false, enabled: Boolean = true, repeat: Boolean = false, feel: Feel = Feel.KEY,
     onPress: () -> Unit, content: @Composable () -> Unit,
 ) {
-    val haptic = rememberHaptic()
+    val touch = rememberTouch()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.92f else 1f, spring(0.5f, 900f), label = "Taste")
     val action by rememberUpdatedState(onPress)
     var repeated by remember { mutableStateOf(false) }
+    // Schon beim Drücken und nicht erst beim Loslassen, wie bei einer echten Taste. Zweiteilige Impulse würde das Hochkommen abschneiden.
+    val feeling by rememberUpdatedState(feel)
+    LaunchedEffect(source) {
+        source.interactions.collect {
+            if (it is PressInteraction.Press) touch(feeling)
+            else if (it is PressInteraction.Release && (feeling == Feel.KEY || feeling == Feel.MAIN)) touch(Feel.RELEASE)
+        }
+    }
     if (repeat) LaunchedEffect(pressed) {
         if (!pressed) return@LaunchedEffect
         repeated = false
         delay(450)
-        while (true) { repeated = true; haptic(HapticFeedbackConstants.CLOCK_TICK); action(); delay(130) }
+        while (true) { repeated = true; touch(Feel.STEP); action(); delay(130) }
     }
     val colors = MaterialTheme.colorScheme
     val face = if (primary) Brush.verticalGradient(listOf(Color(0xFFFFCB6B), colors.primary)) else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.08f)))
     Box(
         modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.38f }.clip(shape).background(face, shape).border(1.dp, Rim, shape)
-            .clickable(source, LocalIndication.current, enabled, role = Role.Button) {
+            // TalkBack löst die Taste aus, ohne sie zu drücken.
+            .semantics { contentDescription = label; if (enabled) onClick { touch(feeling); action(); true } }
+            .clickable(source, ripple(), enabled, role = Role.Button) {
                 if (repeated) { repeated = false; return@clickable }
-                haptic(HapticFeedbackConstants.VIRTUAL_KEY)
                 action()
-            }.semantics { contentDescription = label },
+            },
         Alignment.Center,
     ) { content() }
 }
@@ -385,11 +396,11 @@ private fun Key(
 @Composable
 private fun Rocker(
     label: String, @DrawableRes up: Int, upLabel: String, onUp: () -> Unit, @DrawableRes down: Int, downLabel: String, onDown: () -> Unit,
-    upEnabled: Boolean = true, downEnabled: Boolean = true, repeat: Boolean = false,
+    upEnabled: Boolean = true, downEnabled: Boolean = true, repeat: Boolean = false, upFeel: Feel = Feel.KEY, downFeel: Feel = Feel.KEY,
 ) = Column(Modifier.width(88.dp).fillMaxHeight().background(Glass, RoundedCornerShape(32.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
-    Key(upLabel, Modifier.weight(1f).fillMaxWidth(), RoundedCornerShape(32.dp, 32.dp, 12.dp, 12.dp), enabled = upEnabled, repeat = repeat, onPress = onUp) { AppIcon(up, null, Modifier.size(32.dp)) }
+    Key(upLabel, Modifier.weight(1f).fillMaxWidth(), RoundedCornerShape(32.dp, 32.dp, 12.dp, 12.dp), enabled = upEnabled, repeat = repeat, feel = upFeel, onPress = onUp) { AppIcon(up, null, Modifier.size(32.dp)) }
     Text(label, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-    Key(downLabel, Modifier.weight(1f).fillMaxWidth(), RoundedCornerShape(12.dp, 12.dp, 32.dp, 32.dp), enabled = downEnabled, repeat = repeat, onPress = onDown) { AppIcon(down, null, Modifier.size(32.dp)) }
+    Key(downLabel, Modifier.weight(1f).fillMaxWidth(), RoundedCornerShape(12.dp, 12.dp, 32.dp, 32.dp), enabled = downEnabled, repeat = repeat, feel = downFeel, onPress = onDown) { AppIcon(down, null, Modifier.size(32.dp)) }
 }
 
 @Composable
@@ -398,7 +409,7 @@ private fun Pads(selected: Pad, onSelect: (Pad) -> Unit) =
 
 @Composable
 private fun Digits(onDigit: (Int) -> Unit, sleeping: Boolean, guide: Boolean, onSleep: () -> Unit, onGuide: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
-    @Composable fun RowScope.number(n: Int) = Key("$n", Modifier.weight(1f).fillMaxHeight(), onPress = { onDigit(n) }) { Text("$n", style = MaterialTheme.typography.titleLarge) }
+    @Composable fun RowScope.number(n: Int) = Key("$n", Modifier.weight(1f).fillMaxHeight(), feel = if (n == 5) Feel.NOTCH else Feel.KEY, onPress = { onDigit(n) }) { Text("$n", style = MaterialTheme.typography.titleLarge) }
     for (row in 0..2) Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) { for (n in row * 3 + 1..row * 3 + 3) number(n) }
     Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
         Key("Schlummer-Timer", Modifier.weight(1f).fillMaxHeight(), onPress = onSleep) { AppIcon(R.drawable.ic_timer, null, tint = if (sleeping) MaterialTheme.colorScheme.primary else LocalContentColor.current) }
@@ -412,13 +423,12 @@ private fun Digits(onDigit: (Int) -> Unit, sleeping: Boolean, guide: Boolean, on
 private fun Favorites(library: Library, favorites: List<String>, recent: List<LiveChannel>, playing: String?, nav: NavViewModel, onTune: (LiveChannel, List<LiveChannel>) -> Unit) {
     val mine = remember(library, favorites) { favorites.mapNotNull { library.channelByKey[it.removePrefix("live:")] } }
     val shown = mine.ifEmpty { recent }
-    val haptic = rememberHaptic()
     if (shown.isEmpty()) return Empty("Tippe bei „Live-TV“ auf das Herz eines Senders, dann liegt er hier auf einer eigenen Taste.", "Sender ansehen") { nav.liveCategory = null; nav.select(Tab.LIVE) }
     LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(shown, key = { it.key }) { c ->
             val shape = RoundedCornerShape(14.dp)
             ChannelLogo(
-                c, Modifier.fillMaxWidth().height(60.dp).pressable(shape) { haptic(HapticFeedbackConstants.VIRTUAL_KEY); onTune(c, if (mine.isEmpty()) library.channels else mine) }
+                c, Modifier.fillMaxWidth().height(60.dp).pressable(shape) { onTune(c, if (mine.isEmpty()) library.channels else mine) }
                     .border(if (c.key == playing) 2.dp else 1.dp, if (c.key == playing) MaterialTheme.colorScheme.primary else Hairline, shape).semantics { contentDescription = c.name },
             )
         }

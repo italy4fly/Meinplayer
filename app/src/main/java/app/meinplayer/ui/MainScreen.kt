@@ -40,13 +40,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.text.TextAutoSize
@@ -144,7 +142,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     fun leave() { if (nav.guard?.invoke() != true) nav.leave(graph) }
     // Auf den Tasten steht das in der Anzeige. Die Lautstärketasten am Rand gehen aber auf jeder Seite.
     val context = LocalContext.current
-    if (remote && !keys) LaunchedEffect(Unit) { graph.buttons.problems.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+    val touch = rememberTouch()
+    if (remote && !keys) LaunchedEffect(Unit) { graph.buttons.problems.collect { touch(Feel.NO); Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     BackHandler(nav.canGoBack && !covered) { leave() }
     // Als Fernbedienung gibt es keinen großen Player: Ausgewähltes startet am Fernseher, hier erscheinen die Tasten.
     if (remote) {
@@ -232,6 +231,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
 private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Backdrop?, shade: Color, onDoor: () -> Unit, onSelect: (Tab) -> Unit) {
     val count = Tab.entries.size + if (door) 1 else 0
     var finger by remember { mutableStateOf<Float?>(null) }
+    val touch = rememberTouch()
     val select by rememberUpdatedState(onSelect)
     val leave by rememberUpdatedState(onDoor)
     val drop = rememberDrop(
@@ -244,13 +244,18 @@ private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Bac
             .pointerInput(count) {
                 detectHorizontalDragGestures(
                     onDragStart = { finger = it.x / size.width }, onDragCancel = { finger = null },
-                    onDragEnd = { finger?.let { f -> (f * count).toInt().coerceIn(0, count - 1).let { i -> Tab.entries.getOrNull(i)?.let(select) ?: leave() } }; finger = null },
-                ) { change, _ -> change.consume(); finger = (change.position.x / size.width).coerceIn(0f, 1f) }
+                    onDragEnd = { touch(Feel.SNAP); finger?.let { f -> (f * count).toInt().coerceIn(0, count - 1).let { i -> Tab.entries.getOrNull(i)?.let(select) ?: leave() } }; finger = null },
+                ) { change, _ -> 
+                    change.consume()
+                    val to = (change.position.x / size.width).coerceIn(0f, 1f)
+                    if (finger?.let { f -> (f * count).toInt() != (to * count).toInt() } == true) touch(Feel.STEP)
+                    finger = to
+                }
             }.dropBehind(drop, 5.dp).selectableGroup(),
     ) {
-        Tab.entries.forEach { t -> TabItem(if (remote && t == Tab.HOME) "Tasten" else t.label, if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, t == selected) { onSelect(t) } }
+        Tab.entries.forEach { t -> TabItem(if (remote && t == Tab.HOME) "Tasten" else t.label, if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, t == selected) { touch(Feel.SNAP); onSelect(t) } }
         // Kein Reiter, sondern eine Tür nach draußen. Kindern bleibt sie verschlossen: Dahinter liegen Türschlösser und Kameras.
-        if (door) TabItem("Zuhause", R.drawable.ic_home, false, onDoor)
+        if (door) TabItem("Zuhause", R.drawable.ic_home, false) { touch(Feel.SNAP); onDoor() }
     }
 }
 

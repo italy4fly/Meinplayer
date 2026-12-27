@@ -51,7 +51,7 @@ def endurance(app, activity, tv=False):
     for _ in range(3): shell("svc wifi disable; svc data disable"); time.sleep(4); shell("svc wifi enable; svc data enable"); time.sleep(5)
     healthy(app, "3-mal ohne Netz")
     start = memory(app)
-    for seed in (11, 22, 33, 44): monkey(app, seed, 2500, tv); back()
+    for seed in (11, 22, 33, 44, 55, 66): monkey(app, seed, 2500, tv); back()
     shell("input keyevent 3"); time.sleep(2); shell(f"am send-trim-memory {app} COMPLETE"); time.sleep(6)
     end = memory(app)
     print(f"Speicher vorher {start} MB, nachher im Hintergrund {end} MB")

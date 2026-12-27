@@ -243,17 +243,16 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
             .build()
         val call = client.newCall(Request.Builder().url(url).build())
         try {
-            return call.await().use { response ->
+            // Alles im Hintergrund, auch das Schließen: Es liest Reste aus dem Netz, und dafür beendet Android die App auf dem Hauptthread.
+            return withContext(Dispatchers.IO) { call.await().use { response ->
                 when (response.code) {
                     in 200..299 -> Unit
                     401, 403 -> throw XtreamException(XtreamException.Kind.AUTH, "Der Server verweigert den Zugriff (${response.code}). Stimmen die Zugangsdaten?")
                     404 -> throw XtreamException(XtreamException.Kind.FORMAT, "Unter dieser Adresse läuft kein Xtream-Server (404).")
                     else -> throw XtreamException(XtreamException.Kind.SERVER, "Der Server hat gerade ein Problem (Fehler ${response.code}).")
                 }
-                withContext(Dispatchers.IO) {
-                    runInterruptible { read(BufferedInputStream(response.body.byteStream(), 1 shl 16)) }
-                }
-            }
+                runInterruptible { read(BufferedInputStream(response.body.byteStream(), 1 shl 16)) }
+            } }
         } catch (e: XtreamException) {
             throw e
         } catch (_: SerializationException) {

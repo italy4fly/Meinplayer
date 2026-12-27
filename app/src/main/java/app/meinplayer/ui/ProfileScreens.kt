@@ -2,13 +2,12 @@
 
 package app.meinplayer.ui
 
+import androidx.compose.material3.ripple
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import android.os.Build
-import android.view.HapticFeedbackConstants
 import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -36,23 +35,18 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -193,10 +187,10 @@ private fun Line(icon: Int, text: String, onClick: () -> Unit) = Row(
 fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
     val graph = LocalContext.current.graph
     val scope = rememberCoroutineScope()
-    val haptic = rememberHaptic()
+    val touch = rememberTouch()
     val shake = remember { Animatable(0f) }
-    val entry = rememberPinEntry(onDone) {
-        haptic(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+    val entry = rememberPinEntry({ touch(Feel.DONE); onDone() }) {
+        touch(Feel.NO)
         scope.launch { repeat(3) { shake.animateTo(8f, tween(45)); shake.animateTo(-8f, tween(45)) }; shake.animateTo(0f, tween(45)) }
     }
     val step = entry.step
@@ -236,7 +230,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
                             ' ' -> Spacer(Modifier.size(72.dp))
                             '<' -> Box(Modifier.size(72.dp).clip(CircleShape).clickable(enabled) { entry.erase() }, Alignment.Center) { AppIcon(R.drawable.ic_backspace, "Ziffer löschen") }
                             else -> Box(
-                                Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(enabled, role = Role.Button) { haptic(HapticFeedbackConstants.KEYBOARD_TAP); entry.press(c) }, Alignment.Center,
+                                Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(null, ripple(), enabled, role = Role.Button) { touch(Feel.SOFT); entry.press(c) }, Alignment.Center,
                             ) { Text(c.toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.35f)) }
                         }
                     }
@@ -496,7 +490,7 @@ private fun LazyListScope.titles(list: List<AccessEntry>, onChange: (AccessEntry
 
 @Composable
 private fun Choice(title: String, text: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically,
+    Modifier.fillMaxWidth().switchable(on, onChange = onChange).padding(16.dp, 10.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f).padding(end = 12.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -514,7 +508,8 @@ private fun CategoryLine(category: Category, on: Boolean, open: Boolean, onOpen:
         Text(category.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(if (open) "Titel ausblenden" else "Titel ansehen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
     }
-    Switch(on, onChange, Modifier.semantics { contentDescription = "${category.name} freigeben" })
+    val touch = rememberTouch()
+    Switch(on, { onChange(it); touch(if (it) Feel.ON else Feel.OFF) }, Modifier.semantics { contentDescription = "${category.name} freigeben" })
 }
 
 /** Aus der Detailseite heraus: einzelne Titel und Sender für ein Kind freigeben. */

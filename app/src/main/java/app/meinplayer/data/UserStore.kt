@@ -34,6 +34,7 @@ data class Settings(
     val castMode: CastMode = CastMode.AUTO,
     val hideAdult: Boolean = true,
     val autoNext: Boolean = true,
+    val haptics: Boolean = true,
 )
 
 @Serializable

@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import app.meinplayer.ui.Rim
 import app.meinplayer.ui.softly
 import app.meinplayer.ui.rememberMood
@@ -94,8 +95,10 @@ val shape = RoundedCornerShape(12.dp)
 fun dim(): Color = LocalContentColor.current.copy(alpha = 0.72f)
 
 @Composable
-private fun grow(focused: Boolean, to: Float): Float {
-    val scale by animateFloatAsState(if (focused) to else 1f, spring(0.75f, 500f), label = "Fokus")
+private fun grow(focused: Boolean, to: Float, source: MutableInteractionSource): Float {
+    // Die Fernbedienung der Box kann nicht vibrieren. Dafür gibt sichtbar nach, was man drückt, und federt zurück.
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.95f else if (focused) to else 1f, if (pressed) spring(1f, 2_000f) else spring(0.55f, 500f), label = "Fokus")
     return scale
 }
 
@@ -111,7 +114,7 @@ fun Modifier.press(source: MutableInteractionSource, enabled: Boolean = true, on
 fun TvCard(id: String, modifier: Modifier, onFocus: () -> Unit = {}, onLong: (() -> Unit)? = null, onClick: () -> Unit, content: @Composable BoxScope.(Boolean) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val scale = grow(focused, 1.07f)
+    val scale = grow(focused, 1.07f, source)
     Box(modifier.zIndex(if (focused) 1f else 0f).graphicsLayer { scaleX = scale; scaleY = scale }.spot(id, onFocus).press(source, onLong = onLong, onClick = onClick)) {
         Box(Modifier.fillMaxSize().clip(shape)) { content(focused) }
         Box(Modifier.matchParentSize().border(if (focused) 3.dp else 1.dp, if (focused) Here else Hairline, shape))
@@ -122,7 +125,7 @@ fun TvCard(id: String, modifier: Modifier, onFocus: () -> Unit = {}, onLong: (()
 fun TvButton(text: String, id: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, on: Boolean = false, enabled: Boolean = true, onFocus: () -> Unit = {}, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val scale = grow(focused, 1.05f)
+    val scale = grow(focused, 1.05f, source)
     val color = if (focused) OnHere else if (on) MaterialTheme.colorScheme.primary else Color.White
     Row(
         modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.4f }.spot(id, onFocus).clip(CircleShape)
@@ -139,7 +142,7 @@ fun TvButton(text: String, id: String, modifier: Modifier = Modifier, @DrawableR
 fun TvIcon(@DrawableRes icon: Int, label: String, id: String, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, big: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val scale = grow(focused, 1.08f)
+    val scale = grow(focused, 1.08f, source)
     Column(modifier.width(if (big) 84.dp else 76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.35f }.spot(id).clip(CircleShape).background(if (focused) Here else Color.White.copy(alpha = 0.13f))

@@ -1,12 +1,13 @@
 package app.meinplayer.ui
 
+import kotlin.math.roundToInt
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.ripple
 import androidx.compose.material3.FilterChipDefaults
 import androidx.annotation.DrawableRes
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -45,10 +46,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -102,8 +100,8 @@ fun AppIcon(@DrawableRes id: Int, description: String?, modifier: Modifier = Mod
     Icon(painterResource(id), description, modifier, tint)
 
 @Composable
-fun ActionIcon(@DrawableRes id: Int, description: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, enabled: Boolean = true, onClick: () -> Unit) =
-    IconButton(onClick, modifier, enabled) { AppIcon(id, description, tint = if (enabled) tint else tint.copy(alpha = 0.3f)) }
+fun ActionIcon(@DrawableRes id: Int, description: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, enabled: Boolean = true, feel: Feel = Feel.SOFT, onClick: () -> Unit) =
+    IconButton(onClick, modifier, enabled, feel) { AppIcon(id, description, tint = if (enabled) tint else tint.copy(alpha = 0.3f)) }
 
 /** Das Zeichen von Mascaro Intelligence in seinen eigenen Farben. */
 @Composable
@@ -175,7 +173,7 @@ fun Modifier.pressable(shape: Shape, onLongClick: (() -> Unit)? = null, longLabe
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(0.55f, 600f), label = "Druck")
     return graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape)
-        .combinedClickable(source, LocalIndication.current, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longLabel)
+        .combinedClickable(source, TouchIndication(onLongClick != null), onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longLabel)
 }
 
 /** Fortschritt ohne Lücke und Endpunkt. */
@@ -188,8 +186,16 @@ fun Bar(fraction: Float, modifier: Modifier = Modifier, track: Color = Color.Bla
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SlimSlider(value: Float, onChange: (Float) -> Unit, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, onDone: () -> Unit = {}) {
+    val touch = rememberTouch()
+    var notch by remember { mutableIntStateOf(-1) }
     Slider(
-        value, onChange, modifier.semantics { contentDescription = description }, enabled, onValueChangeFinished = onDone,
+        value, {
+            // Unter dem Finger liegt eine feine Rasterung, an den Enden ein Anschlag.
+            val next = (it * 20).roundToInt()
+            if (notch >= 0 && next != notch) touch(if (next == 0 || next == 20) Feel.KEY else Feel.STEP)
+            notch = next
+            onChange(it)
+        }, modifier.semantics { contentDescription = description }, enabled, onValueChangeFinished = { notch = -1; onDone() },
         thumb = { Box(Modifier.size(20.dp).background(if (enabled) MaterialTheme.colorScheme.primary else Color.Gray, CircleShape)) },
         track = { state ->
             SliderDefaults.Track(
@@ -198,12 +204,6 @@ fun SlimSlider(value: Float, onChange: (Float) -> Unit, description: String, mod
             )
         },
     )
-}
-
-@Composable
-fun rememberHaptic(): (Int) -> Unit {
-    val view = LocalView.current
-    return remember(view) { { kind -> view.performHapticFeedback(kind) } }
 }
 
 class SheetAction(@param:DrawableRes val icon: Int, val label: String, val onClick: () -> Unit)
@@ -343,11 +343,12 @@ fun <T> Segments(entries: List<Pair<T, String>>, selected: T, modifier: Modifier
         }), 3.dp,
     ), verticalAlignment = Alignment.CenterVertically,
 ) {
+    val touch = rememberTouch()
     entries.forEach { (id, label) ->
         val on = id == selected
         Box(
             Modifier.weight(weight(id)).fillMaxHeight().clip(CircleShape)
-                .clickable(role = Role.Tab) { onSelect(id) }.semantics { this.selected = on }, Alignment.Center,
+                .clickable(null, ripple(), role = Role.Tab) { touch(Feel.SNAP); onSelect(id) }.semantics { this.selected = on }, Alignment.Center,
         ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
     }
 }
@@ -373,7 +374,7 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
     Row(
         Modifier.fillMaxWidth()
             .background(if (playing) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else Color.Transparent)
-            .combinedClickable(onClick = onClick, onLongClick = onGuide, onLongClickLabel = "Programm anzeigen")
+            .combinedClickable(null, TouchIndication(true), onClick = onClick, onLongClick = onGuide, onLongClickLabel = "Programm anzeigen")
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -409,12 +410,11 @@ fun ChannelLogo(channel: LiveChannel, modifier: Modifier = Modifier) =
 
 @Composable
 fun FavoriteButton(favorite: Boolean, onClick: () -> Unit) {
-    val haptic = rememberHaptic()
     ActionIcon(
         if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
         if (favorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen",
-        tint = if (favorite) LiveRed else MaterialTheme.colorScheme.onSurfaceVariant,
-    ) { haptic(HapticFeedbackConstants.KEYBOARD_TAP); onClick() }
+        tint = if (favorite) LiveRed else MaterialTheme.colorScheme.onSurfaceVariant, feel = if (favorite) Feel.OFF else Feel.ON, onClick = onClick,
+    )
 }
 
 @Composable

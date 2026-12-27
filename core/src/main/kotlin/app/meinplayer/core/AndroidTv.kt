@@ -139,7 +139,7 @@ class AndroidTv(private val host: String, private val identity: TvIdentity, priv
         }
 
         @Synchronized fun write(message: Proto) = message.writeTo(socket)
-        fun close() { open = false; runCatching { socket.close() } }
+        fun close() { open = false; socket.hangUp() }
     }
 
     /** Einmaliges Koppeln: Der Fernseher zeigt einen Code, den man hier eintippt. */
@@ -167,7 +167,7 @@ class AndroidTv(private val host: String, private val identity: TvIdentity, priv
             }
         }
 
-        fun close() { runCatching { socket.close() } }
+        fun close() = socket.hangUp()
 
         private fun step(answer: Int, body: Proto.() -> Unit) {
             Proto().number(1, 2).number(2, 200).apply(body).writeTo(socket)
@@ -198,6 +198,9 @@ class AndroidTv(private val host: String, private val identity: TvIdentity, priv
     }
 
     private companion object {
+        /** Eine verschlüsselte Verbindung verabschiedet sich beim Schließen über das Netz. Auf dem Hauptthread verbietet Android das, und sie bliebe offen. */
+        private fun java.net.Socket.hangUp() { kotlin.concurrent.thread(isDaemon = true) { runCatching { close() } } }
+
         suspend fun socket(host: String, port: Int, identity: TvIdentity): SSLSocket = withContext(Dispatchers.IO) {
             val plain = Socket()
             try {

@@ -1,5 +1,7 @@
 package app.meinplayer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -54,7 +56,9 @@ private val Type = Typography().run {
 
 /** Immer dunkel: Zum Fernsehen am Abend das Angenehmste, und Poster kommen besser zur Geltung. */
 @Composable
-fun MeinPlayerTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Colors, typography = Type, content = content)
+fun MeinPlayerTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Colors, typography = Type) {
+    CompositionLocalProvider(LocalIndication provides TouchIndication(), content = content)
+}
 
 val LiveRed = Color(0xFFFF6B5E)
 

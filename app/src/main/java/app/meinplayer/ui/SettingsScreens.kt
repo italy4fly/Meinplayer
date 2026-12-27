@@ -18,20 +18,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -83,6 +80,7 @@ fun SettingsScreen(nav: NavViewModel) {
 
         Group("Wiedergabe")
         Toggle("Nächste Folge automatisch starten", null, s.autoNext) { on -> graph.user.settings { it.copy(autoNext = on) } }
+        Toggle("Tasten und Tippen spüren", "Feine Vibration, je nach Taste verschieden", s.haptics) { on -> graph.user.settings { it.copy(haptics = on) } }
 
         Group("Übertragen auf Google-Geräte")
         CastMode.entries.forEach { mode ->
@@ -141,7 +139,7 @@ private fun Info(label: String, value: String) = Row(Modifier.fillMaxWidth().pad
 
 @Composable
 private fun Toggle(title: String, text: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(
-    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically,
+    Modifier.fillMaxWidth().switchable(on, onChange = onChange).padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -200,7 +198,7 @@ fun CategoriesScreen(initial: ContentType) {
                 }
                 val on = visible(c)
                 Row(
-                    Modifier.fillMaxWidth().toggleable(on, enabled = !(c.adult && user.settings.hideAdult), role = Role.Switch) { value ->
+                    Modifier.fillMaxWidth().switchable(on, !(c.adult && user.settings.hideAdult)) { value ->
                         val auto = c.language == Language.GERMAN
                         graph.user.update { d ->
                             d.copy(rules = if (value == auto) d.rules - key else d.rules + (key to if (value) CategoryRule.SHOW else CategoryRule.HIDE))

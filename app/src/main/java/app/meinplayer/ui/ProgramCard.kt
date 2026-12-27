@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,7 +49,7 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp))
-            .combinedClickable(onClickLabel = if (live) "Einschalten" else "Ganzes Programm", onClick = if (live) onPlay else onGuide, onLongClick = onGuide, onLongClickLabel = "Ganzes Programm"),
+            .combinedClickable(null, TouchIndication(true), onClickLabel = if (live) "Einschalten" else "Ganzes Programm", onClick = if (live) onPlay else onGuide, onLongClick = onGuide, onLongClickLabel = "Ganzes Programm"),
         shape = RoundedCornerShape(18.dp), color = Glass,
         border = BorderStroke(if (playing) 2.dp else 1.dp, if (playing) MaterialTheme.colorScheme.primary else Hairline),
     ) {
@@ -109,7 +108,7 @@ private fun Details(text: String, start: Long?, next: Program?, onGuide: () -> U
     var open by remember(text, start) { mutableStateOf(false) }
     var long by remember(text, start) { mutableStateOf(false) }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(if (long) Modifier.combinedClickable(onClickLabel = if (open) "Weniger anzeigen" else "Ganz lesen", onLongClick = onGuide, onLongClickLabel = "Ganzes Programm") { open = !open } else Modifier) {
+    Column(if (long) Modifier.combinedClickable(null, TouchIndication(true), onClickLabel = if (open) "Weniger anzeigen" else "Ganz lesen", onLongClick = onGuide, onLongClickLabel = "Ganzes Programm") { open = !open } else Modifier) {
         Text(
             text, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, minLines = 3, maxLines = if (open) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
             onTextLayout = { if (it.hasVisualOverflow) long = true },

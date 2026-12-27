@@ -1,5 +1,6 @@
 package app.meinplayer
 
+import androidx.compose.ui.test.performTouchInput
 import android.app.role.RoleManager
 import android.content.Intent
 import android.view.KeyEvent
@@ -579,6 +580,24 @@ class RemoteTest : AppRobot() {
         assertTrue(graph.player.sleepAt.value != null)
         ui.runOnUiThread { graph.player.setSleepTimer(0) }
         arrived("OFF")
+    }
+
+    /** Lauter, leiser und Ziffern sind blind zu unterscheiden. Wer das nicht mag, schaltet es ab. */
+    @Test fun keysFeelDifferent() {
+        val motor = org.robolectric.Shadows.shadowOf(ui.activity.getSystemService(android.os.Vibrator::class.java))
+        motor.setSupportedPrimitives(listOf(android.os.VibrationEffect.Composition.PRIMITIVE_CLICK, android.os.VibrationEffect.Composition.PRIMITIVE_TICK, android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK))
+        withSamsung()
+        fun feel(key: String): List<String> {
+            ui.onNodeWithContentDescription(key).performTouchInput { down(center) }
+            ui.waitForIdle()
+            return motor.primitiveSegmentsInPrimitiveEffects.map { "$it" }.also { ui.onNodeWithContentDescription(key).performTouchInput { up() }; ui.waitForIdle() }
+        }
+        val all = listOf("Lauter", "Leiser", "5", "6").map(::feel)
+        assertEquals("$all", 4, all.toSet().size)
+        graph.user.settings { it.copy(haptics = false) }
+        val before = motor.primitiveSegmentsInPrimitiveEffects.toString()
+        feel("5")
+        assertEquals(before, motor.primitiveSegmentsInPrimitiveEffects.toString())
     }
 
     @Test fun newAddressAndMissingTv() {

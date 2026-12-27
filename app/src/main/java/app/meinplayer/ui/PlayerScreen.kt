@@ -47,11 +47,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -133,6 +130,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val current by rememberUpdatedState(state)
 
     fun hint(icon: Int, text: String) { hint = icon to text; hintAt = System.nanoTime() }
+    val feel = rememberTouch()
     fun touch() { controls = true; touched = System.nanoTime() }
 
     // Beim Zappen steht der neue Sender sofort da, das Bild darf einen Moment später kommen.
@@ -221,7 +219,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                         else hint(if (brightness) R.drawable.ic_brightness else R.drawable.ic_volume, "${Math.round(level * 100)} %")
                     }
                 }
-                .pointerInput(locked) { if (!locked) zapGesture { if (current.item is Playable.Live) controller.step(it) } }
+                .pointerInput(locked) { if (!locked) zapGesture { if (current.item is Playable.Live) { feel(Feel.SNAP); controller.step(it) } } }
                 .semantics { contentDescription = "Video"; onClick("Bedienelemente anzeigen") { touch(); true } },
         )
 
@@ -549,6 +547,7 @@ private fun TrackOptions(controller: PlaybackController, onClose: () -> Unit) {
 
 @Composable
 private fun CastRemote(state: PlayState, controller: PlaybackController) {
+    val feel = rememberTouch()
     val cast = LocalContext.current.graph.cast
     val activity = LocalActivity.current as? MainActivity
     val item = state.item ?: return
@@ -576,7 +575,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             Artwork(
                 item.art, item.title,
                 Modifier.widthIn(max = 420.dp).fillMaxWidth(if (portraitArt) 0.52f else 0.75f).aspectRatio(if (portraitArt) 2f / 3f else 16f / 9f)
-                    .pointerInput(Unit) { zapGesture { if (controller.state.value.item is Playable.Live) controller.step(it) } }.clip(RoundedCornerShape(24.dp)).border(1.dp, Hairline, RoundedCornerShape(24.dp)),
+                    .pointerInput(Unit) { zapGesture { if (controller.state.value.item is Playable.Live) { feel(Feel.SNAP); controller.step(it) } } }.clip(RoundedCornerShape(24.dp)).border(1.dp, Hairline, RoundedCornerShape(24.dp)),
                 if (portraitArt) ContentScale.Crop else ContentScale.Fit, if (portraitArt) 0.dp else 24.dp,
             )
             Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

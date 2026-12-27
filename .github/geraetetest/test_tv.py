@@ -1,6 +1,7 @@
 """Bedient die TV-App im Android-TV-Emulator nur mit Tasten, wie mit der Fernbedienung der Box."""
 import re, time, urllib.parse, urllib.request
 from handgriffe import *
+from belastung import endurance
 
 KEYS = dict(hoch=19, runter=20, links=21, rechts=22, ok=23, zurueck=4, programm_hoch=166, play=85)
 
@@ -123,4 +124,5 @@ shell("input keyevent 3"); time.sleep(3)
 shell("am start -W -n app.meinplayer.tv/app.meinplayer.tv.TvActivity")
 until("Suche noch offen", lambda: find("Das Boot"))
 assert not crashes(), "\n".join(crashes())
+endurance("app.meinplayer.tv", "app.meinplayer.tv.TvActivity", tv=True)
 print("ALLES OK")

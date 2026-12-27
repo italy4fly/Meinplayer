@@ -30,6 +30,8 @@ object Xmltv {
             SAXParserFactory.newInstance().newSAXParser().parse(if (zipped) GZIPInputStream(stream, 1 shl 16) else stream, Handler(from, until, sink))
         } catch (e: SAXException) {
             throw IOException("Unlesbare Programmdaten", e)
+        } catch (e: IllegalArgumentException) {
+            throw IOException("Unerwartete Programmdaten", e)
         }
     }
 
@@ -89,7 +91,10 @@ object Xmltv {
         private fun about(): String {
             val folge = subtitle.takeIf { it != title && it.isNotEmpty() }
             if (description.isNotEmpty()) return (listOfNotNull(folge?.takeIf { !description.startsWith(it) }) + description).joinToString("\n").take(MAX_TEXT)
-            val number = Regex("""^S(\d+)\s*E(\d+)$""").find(episode)?.let { "Staffel ${it.groupValues[1].toInt()}, Folge ${it.groupValues[2].toInt()}" }
+            val number = Regex("""^S(\d+)\s*E(\d+)$""").find(episode)?.destructured?.let { (s, e) ->
+                // Manche Quellen schreiben ein Datum mit Uhrzeit statt der Folge hinein.
+                if (s.length < 5 && e.length < 6) "Staffel ${s.toInt()}, Folge ${e.toInt()}" else null
+            }
             return listOfNotNull(category.ifEmpty { null }, number, folge).joinToString(" · ").take(MAX_TEXT)
         }
     }

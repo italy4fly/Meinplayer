@@ -1,5 +1,6 @@
 """Die Fernbedienung auf dem Gerät: Kommt sie von selbst, sobald man es in die Hand nimmt? Einen Chromecast gibt es hier nicht."""
 from handgriffe import *
+from belastung import endurance
 
 PKG = "app.meinplayer.fernbedienung"
 
@@ -141,4 +142,5 @@ shot("9-neustart")
 
 print("\n".join(crashes()))
 assert not crashes(), "Abstürze im Protokoll"
+endurance(PKG, "app.meinplayer.MainActivity")
 print("ALLES OK")

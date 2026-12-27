@@ -87,6 +87,15 @@ class ProgramGuideTest {
         assertEquals(now, again.state.value.loadedAt)
     }
 
+    /** Eine Quelle mit unsinnigen Angaben darf die App nicht bei jedem Start abstürzen lassen. */
+    @Test fun nonsenseNumbersDoNoHarm() = runBlocking {
+        files["/a"] = xml(mapOf("zdf" to "ZDF"), show("zdf", 0, 60, "heute", """<category>News</category><episode-num system="onscreen">S2026 E20261225213000</episode-num>"""))
+        val guide = guide("/a")
+        guide.open()
+        guide.refresh(listOf(channel("DE: ZDF")))
+        assertEquals("News", guide.programs(channel("DE: ZDF")).single().description)
+    }
+
     @Test fun loadsOnlyWhatIsNewAndUseful() = runBlocking {
         files["/a"] = xml(mapOf("zdf" to "ZDF"), show("zdf", 0, 6000, "heute"))
         files["/bch"] = xml(mapOf("vox" to "VOX"), show("vox", 0, 6000, "Goodbye"))

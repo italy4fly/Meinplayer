@@ -1,5 +1,6 @@
 """Bedient die fertige APK auf einem echten Android (Emulator) wie ein Mensch. Aufruf: test.py <apk> <Ausgabeordner> <Server-Log>"""
 from handgriffe import *
+from belastung import endurance
 
 def open_app():
     """Wie ein Tipp auf das App-Symbol. Ohne -W, das bleibt auf Android 8 aus dem Bild-im-Bild heraus hängen."""
@@ -126,4 +127,5 @@ until("Wieder alle Filme", lambda: find("Das Boot"))
 
 print("\n".join(crashes()))
 assert not crashes(), "Abstürze im Protokoll"
+endurance("app.meinplayer", "app.meinplayer.MainActivity")
 print("ALLES OK")

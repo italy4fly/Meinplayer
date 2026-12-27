@@ -61,11 +61,13 @@ class RelayService : Service() {
         wake = null
     }
 
+    // Ohne Frist: Ein Fernseher läuft auch einmal den ganzen Tag. Die Sperre endet mit dem Dienst.
+    @SuppressLint("WakelockTimeout")
     private fun acquire() {
         free(all = level == Hold.NONE)
         if (level != Hold.NONE && wake == null) {
             wake = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeinPlayer:relay").apply { acquire(6 * 60 * 60_000L) }
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeinPlayer:relay").apply { acquire() }
         }
         if (level == Hold.STREAM) {
             @Suppress("DEPRECATION")

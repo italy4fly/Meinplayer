@@ -73,10 +73,9 @@ class Picture(private val activity: Activity, private val graph: Graph) {
         val before = display.mode.modeId
         switching?.cancel()
         switching = (activity as LifecycleOwner).lifecycleScope.launch {
-            val player = graph.player.local.value
             withTimeoutOrNull(6_000) { while (display.mode.modeId == before) delay(100) } ?: return@launch
             delay(1_500)
-            if (graph.player.local.value === player) graph.player.restartAudio()
+            graph.player.restartAudio()
         }
     }
     private var switching: Job? = null

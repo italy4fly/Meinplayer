@@ -14,6 +14,8 @@ class DemoServer {
     @Volatile var epgDown = false
     /** So viele weitere Filme im Drama, für lange Listen. */
     @Volatile var moreMovies = 0
+    /** Ein Anbieter nur mit Filmen und Serien. */
+    @Volatile var noChannels = false
     /** Bringt der Anbieter neue Filme, verschwinden die alten. */
     @Volatile var movieEdition = 0
     /** Der Anbieter antwortet, weiß aber zu keinem Sender etwas. */
@@ -64,7 +66,7 @@ class DemoServer {
     private fun answer(r: RecordedRequest): String = when (r.url.queryParameter("action")) {
         null -> """{"user_info":{"auth":1,"status":"Active","exp_date":"${now + 90 * 86400}","max_connections":"$maxConnections","active_cons":"0","allowed_output_formats":["m3u8","ts"]},"server_info":{"timezone":"Europe/Berlin"}}"""
         "get_live_categories" -> cats("1" to "DE | VOLLPROGRAMM", "2" to "DE | DOKU & KULTUR", "3" to "AT | ÖSTERREICH", "4" to "CH | SCHWEIZ", "5" to "UK | SPORTS", "6" to "TR | ULUSAL", "7" to "DE | XXX", "8" to "PPV EVENTS")
-        "get_live_streams" -> channels.flatMapIndexed { i, n ->
+        "get_live_streams" -> if (noChannels) "[]" else channels.flatMapIndexed { i, n ->
             val cat = when { n.startsWith("ORF") -> 3; n.startsWith("SRF") -> 4; n in setOf("3sat", "ARTE", "DMAX") -> 2; else -> 1 }
             listOf("HD", "FHD", "UHD HEVC").take(if (i < 6) 3 else 1).mapIndexed { q, tag ->
                 """{"num":${i + 1},"name":"DE: $n $tag","stream_id":${i * 10 + q + 1},"stream_icon":"","category_id":"$cat","tv_archive":${if (i < 3 && q == 0) 1 else 0},"tv_archive_duration":"3"}"""

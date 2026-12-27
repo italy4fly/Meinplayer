@@ -190,7 +190,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
 
     fun louder(by: Float) {
         // Der Fernseher zeigt seine Lautstärke dann selbst an.
-        if (control != null) { graph.buttons.press(if (by > 0) TvKey.VOLUME_UP else TvKey.VOLUME_DOWN); return }
+        if (control != null) { graph.buttons.press(if (by > 0) TvKey.VOLUME_UP else TvKey.VOLUME_DOWN); if (device != null) cast.follow(by); return }
         if (device == null) { hint = "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft."; return }
         cast.louder(by)
         muted = cast.muted

@@ -88,6 +88,8 @@ interface CastTarget {
     var muted: Boolean
     /** Lauter oder leiser. Wer die Lautstärke verstellt, will etwas hören: Stumm gilt dann nicht mehr. */
     fun louder(by: Float) { if (muted) muted = false; volume += by }
+    /** Die Tasten regeln den Fernseher direkt. Ist die Box selbst fast stumm, bliebe er bei jeder Lautstärke still: Dann kommt sie beim Lauterstellen mit. */
+    fun follow(by: Float) { if (by > 0 && (muted || volume < 0.3f)) louder(by) }
 }
 
 class CastManager(
@@ -240,7 +242,7 @@ class CastManager(
         override fun onSessionStarting(session: CastSession) = Unit
         override fun onSessionEnding(session: CastSession) { refreshPosition() }
         override fun onSessionResuming(session: CastSession, sessionId: String) = Unit
-        override fun onSessionSuspended(session: CastSession, reason: Int) = Unit
+        override fun onSessionSuspended(session: CastSession, reason: Int) = volumeUnknown()
     }
 
     private fun connected(s: CastSession) {
@@ -253,10 +255,10 @@ class CastManager(
         session = s
         s.remoteMediaClient?.registerCallback(callback)
         _device.value = s.castDevice?.friendlyName ?: "Chromecast"
+        // Auch nach einem kurzen Abriss meldet das Gerät erst einmal 0.
+        volumeUnknown()
         if (again) return
-        volumeKnown = false
         s.addCastListener(volumes)
-        scope.launch { delay(3_000); if (session === s) volumeKnown = true }
         val running = running(s.remoteMediaClient?.mediaStatus)
         adopted = running != null
         mayAdopt = running == null
@@ -540,10 +542,11 @@ class CastManager(
      * auf 5 % setzen, und zwar für alles, was darauf läuft.
      */
     private var volumeKnown = false
+    private fun volumeUnknown() { volumeKnown = false; wantedAt = 0 }
     private val volumes = object : Cast.Listener() { override fun onVolumeChanged() { volumeKnown = true } }
 
     override fun louder(by: Float) {
-        if (!volumeKnown && volume == 0f) return
+        if (session?.isConnected != true || !volumeKnown && volume == 0f) return
         super.louder(by)
     }
 

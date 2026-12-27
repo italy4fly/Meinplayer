@@ -115,11 +115,14 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
 
     val channels = mine.ifEmpty { library.channels.take(12) }
     val channelRow = if (mine.isEmpty()) "Jetzt im Fernsehen" else "Jetzt auf deinen Sendern"
+    val discover = if (picks?.suggestions?.personal == true) "Für dich" else "Zum Entdecken"
+    val lists = listOf("Meine Liste" to myList, "Neue Filme" to newMovies, "Neue Serien & Folgen" to newSeries)
     Entry(
         when {
             resume.isNotEmpty() -> "Weiterschauen/${resume[0].key}"
             channels.isNotEmpty() -> "$channelRow/${channels[0].key}"
-            else -> null
+            suggestions.isNotEmpty() -> "$discover/${suggestions[0].title.key}"
+            else -> lists.firstOrNull { it.second.isNotEmpty() }?.let { (name, titles) -> "$name/${titles[0].key}" }
         },
     )
     val aimed = (stage as? Stage.Of)?.title
@@ -151,7 +154,7 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
                     }
                 }
                 if (suggestions.isNotEmpty()) item("fuerdich") {
-                    TvRow(if (picks?.suggestions?.personal == true) "Für dich" else "Zum Entdecken", suggestions, { it.title.key }, start) { s, id ->
+                    TvRow(discover, suggestions, { it.title.key }, start) { s, id ->
                         TvPoster(id, s.title.name, s.title.poster, Poster, onFocus = { stage = Stage.Of(s.title, s.reason) }, onLong = { options(s.title, true) }) { open(s.title) }
                     }
                 }
@@ -161,7 +164,6 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
                         TvPoster(id, s.title.name, s.title.poster, Poster, onFocus = { stage = Stage.Of(s.title, s.reason) }, onLong = { options(s.title, true) }) { open(s.title) }
                     }
                 }
-                val lists = listOf("Meine Liste" to myList, "Neue Filme" to newMovies, "Neue Serien & Folgen" to newSeries)
                 lists.filter { it.second.isNotEmpty() }.forEach { (name, titles) ->
                     item(name) {
                         TvRow(name, titles, { it.key }, start) { t, id ->

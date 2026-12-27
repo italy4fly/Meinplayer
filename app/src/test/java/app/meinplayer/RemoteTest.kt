@@ -524,6 +524,12 @@ class RemoteTest : AppRobot() {
         play()
         waitFor("Tatort")
         until { !cast.muted } // sonst bliebe die Box stumm, obwohl der Fernseher laut ist
+        // Dasselbe, wenn sie fast auf null steht. Leiser regelt immer nur den Fernseher.
+        cast.volume = 0.05f
+        links.pressed.clear()
+        press("Leiser"); arrived("VOLUME_DOWN"); assertEquals(0.05f, cast.volume, 0.001f)
+        press("Lauter"); arrived("VOLUME_DOWN", "VOLUME_UP"); assertEquals(0.09f, cast.volume, 0.001f)
+        links.pressed.clear(); links.pressed += "POWER"; cast.volume = 0.5f
         press("Aus"); arrived("POWER", "OFF")
         waitFor("Bereit")
         assertNull(cast.device.value)

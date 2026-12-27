@@ -15,8 +15,8 @@ android {
         applicationId = "app.meinplayer"
         minSdk = 26
         targetSdk = 36
-        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 5
-        versionName = "2.5"
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: 20
+        versionName = "2.0"
     }
 
     // Drei Apps aus demselben Code: fürs Handy, als Fernbedienung und für die Box am Fernseher.
@@ -29,14 +29,14 @@ android {
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
-            versionName = "1.5"
+            versionName = "2.0"
             buildConfigField("boolean", "REMOTE", "true")
             buildConfigField("boolean", "TV", "false")
         }
         // Für Google TV: eigene Oberfläche fürs Steuerkreuz in src/tv, Wiedergabe und Daten wie auf dem Handy.
         create("tv") {
             applicationId = "app.meinplayer.tv"
-            versionName = "1.2"
+            versionName = "2.0"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "true")
         }

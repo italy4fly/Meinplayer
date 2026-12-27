@@ -19,6 +19,8 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
@@ -484,7 +486,11 @@ class PlaybackController(
         val extractors = DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
             .setTsExtractorTimestampSearchBytes(1500 * 188)
-        val renderers = DefaultRenderersFactory(context)
+        val renderers = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean) =
+                DefaultAudioSink.Builder(context).setEnableFloatOutput(enableFloatOutput).setEnableAudioOutputPlaybackParameters(enableAudioTrackPlaybackParams)
+                    .setAudioProcessors(arrayOf(TeeAudioProcessor(ear))).build()
+        }
             // Software-Decoder für AC-3, E-AC-3, DTS und MP2, die vielen Handys fehlen.
             .setExtensionRendererMode(if (user.family.value.plainSound) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
@@ -584,11 +590,22 @@ class PlaybackController(
     }
 
     private var silenceJob: Job? = null
+    private val ear = Ear()
     /** Bild ohne Ton ist kein Fehler für den Player, für den Menschen aber schon: Sagen, woran es liegt. */
     private fun listen(tracks: Tracks) {
         silenceJob?.cancel()
         val p = _local.value ?: return
-        if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) || tracks.isTypeSelected(C.TRACK_TYPE_AUDIO) || C.TRACK_TYPE_AUDIO in p.trackSelectionParameters.disabledTrackTypes) return
+        if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) return
+        if (tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) {
+            ear.reset()
+            silenceJob = scope.launch {
+                delay(1_000)
+                while (!ear.silent()) { if (ear.heard) return@launch; delay(1_000) }
+                if (_local.value === p && p.isPlaying) Toast.makeText(context, "Der Anbieter schickt hier zurzeit nur Stille. An deinem Gerät liegt es nicht.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
+        if (C.TRACK_TYPE_AUDIO in p.trackSelectionParameters.disabledTrackTypes) return
         silenceJob = scope.launch {
             delay(4_000)
             if (_local.value !== p || !p.isPlaying) return@launch

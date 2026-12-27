@@ -99,4 +99,11 @@ class TvRailTest : TvRobot() {
             down(); content("runter"); up(); until("zurück") { focus() == was }
         }
     }
+
+    @Test fun homeWithoutChannels() {
+        server.noChannels = true
+        login { }
+        until("Fokus auf der Startseite") { focus() !in rail }
+        down(); content("runter")
+    }
 }

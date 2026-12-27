@@ -1,6 +1,9 @@
 package app.meinplayer.tv
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -129,6 +132,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     val here = if (Screen.Settings in nav.stack) "einstellungen" else nav.tab.name
     var inside by remember { mutableStateOf(false) }
     var onRail by remember { mutableStateOf(false) }
+    val now by rememberUpdatedState(here)
 
     // Nach jedem Seitenwechsel und nach dem Player steht der Fokus wieder dort, wo man war.
     val ready = library?.takeIf { it.profileId == profile.id }.let { it?.isEmpty == false || !load.loading && (load.error != null || it != null) }
@@ -137,6 +141,12 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     /** Freigaben, die aus dem Kinderprofil heraus geöffnet wurden: Wer sie verlässt, ist wieder das Kind. */
     val visiting = (nav.stack.lastOrNull() as? Screen.Access)?.fromChild == true
     val into = { spots.go(spots.last) || spots.go(spots.entry) || spots.goAnywhere() }
+
+    val activity = LocalActivity.current as? TvActivity
+    DisposableEffect(activity, covered) {
+        activity?.onLost = { !covered && !inside && !onRail && rail.go(now) }
+        onDispose { activity?.onLost = { false } }
+    }
 
     BackHandler(!covered && !(onRail && nav.stack.isEmpty() && nav.tab == Tab.HOME)) {
         when {

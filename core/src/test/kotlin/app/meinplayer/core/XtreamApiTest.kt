@@ -99,6 +99,23 @@ class XtreamApiTest {
         assertTrue(shown.channels.any { it.name.contains("BBC") })
     }
 
+    @Test fun emptyListsDoNotWipeWhatWasThere() = runBlocking {
+        answers["get_live_categories"] = """[{"category_id":"1","category_name":"DE | VOLLPROGRAMM"}]"""
+        answers["get_live_streams"] = """[{"num":1,"name":"DE: ZDF","stream_id":11,"category_id":"1"}]"""
+        for (a in listOf("get_vod_categories", "get_vod_streams", "get_series_categories", "get_series")) answers[a] = "[]"
+        val first = CatalogLoader(api).load(emptyMap(), null) {}
+        assertTrue("Beim ersten Mal darf es keine Filme geben", first.warnings.isEmpty() && first.catalog.complete)
+
+        val old = first.catalog.copy(movies = listOf(Movie(100, "Heat", null, 8.3, 1995, 0, listOf("20"), "mkv")), seriesCategories = first.catalog.liveCategories)
+        val (c, warnings) = CatalogLoader(api).load(emptyMap(), old) {}
+        assertEquals("Heat", c.movies.single().name)
+        assertEquals(2, warnings.size)
+        assertFalse(c.complete)
+
+        answers["get_live_streams"] = "[]"
+        expect(XtreamException.Kind.FORMAT) { CatalogLoader(api).load(emptyMap(), old) {} }
+    }
+
     @Test fun emptyOrWrongAnswerIsAnErrorNotAnEmptyCatalog() {
         answers["get_vod_streams"] = ""
         expect(XtreamException.Kind.FORMAT) { api.movies { _, _ -> true } }

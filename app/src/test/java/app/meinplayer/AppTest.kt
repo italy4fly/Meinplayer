@@ -109,6 +109,29 @@ class AppTest : AppRobot() {
         ui.waitUntil(10_000) { graph.repository.library.value!!.channels.any { it.name.contains("BBC") } }
     }
 
+    private fun settle() { val end = System.nanoTime() + 1_500_000_000; until { System.nanoTime() > end } }
+
+    /** Die Seite nimmt die Farben des Covers an, und die Leiste unten lässt sie durchscheinen. */
+    @Test fun colorsFollowTheCover() {
+        server.showCovers(ui.activity)
+        login()
+        ui.runOnUiThread {
+            graph.user.saveProgress(Keys.movie(2), Progress(3_000_000, 8_000_000, 2))
+            graph.user.saveProgress(Keys.episode(101), Progress(3_000_000, 3_060_000, 1, 1, 1, 1, "Geheimnisse", "mkv"))
+        }
+        waitFor("Weiterschauen"); settle(); shot("30-farbe-start")
+        tap("Filme"); waitFor("Lola rennt"); settle(); shot("31-farbe-filme")
+        tap("Der Schuh des Manitu"); waitFor("Blutsbrüder")
+        val poster = graph.repository.library.value!!.movieById.getValue(1).poster!!
+        until { app.meinplayer.ui.Moods.known(poster) != null }
+        val top = app.meinplayer.ui.Moods.known(poster)!!.top
+        assertTrue("Orange bleibt orange", top.red > top.green && top.green > top.blue)
+        settle(); shot("32-farbe-film")
+        ui.runOnUiThread { cast.connect(RemoteMedia("movie:4", "Lola rennt", null, false, graph.user.active.id)) }
+        settle(); shot("33-farbe-minileiste")
+        tap("Lola rennt"); settle(); shot("34-farbe-fernbedienung")
+    }
+
     @Test fun guide() {
         login()
         val channel = graph.repository.library.value!!.channelByKey.getValue("daserste")

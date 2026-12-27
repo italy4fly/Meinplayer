@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import android.widget.Toast
 import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -95,6 +96,7 @@ fun RemoteTopBar(profile: Profile, play: PlayState, nav: NavViewModel, onProfile
     val family by graph.user.family.collectAsStateWithLifecycle()
     val device by graph.cast.device.collectAsStateWithLifecycle()
     var choosing by remember(nav.homes) { mutableStateOf(false) }
+    var linking by remember(nav.homes) { mutableStateOf(false) }
     // Was ein anderes Profil eingeschaltet hat, darf ein Kind nicht abwürgen.
     val foreign = profile.child && (play.item as? Playable.External)?.private == true
     val control = family.controls[family.tv?.id]
@@ -102,15 +104,23 @@ fun RemoteTopBar(profile: Profile, play: PlayState, nav: NavViewModel, onProfile
         Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val on = play.item != null || device != null
-        Key(if (on || control == null) "Aus" else "Ein oder aus", Modifier.size(52.dp), CircleShape, enabled = (on || control != null) && !foreign, onPress = {
+        // Nur mit bestehender Verbindung ist der Fernseher sicher an. Was von gestern noch in der Anzeige steht, sagt darüber nichts.
+        val live = play.device != null || device != null && play.item != null
+        val anything = play.item != null || device != null
+        val canLink = control == null && !anything && family.tv?.audioOnly == false && !profile.child
+        val context = LocalContext.current
+        val label = when { live || control == null && !canLink -> "Aus"; canLink -> "Ausschalten einrichten"; else -> "Ein oder aus" }
+        Key(label, Modifier.size(52.dp), CircleShape, enabled = (anything || control != null || canLink) && !foreign, onPress = {
             nav.typed = ""
+            if (canLink) { linking = true; return@Key }
             // Erst dem Fernseher Bescheid geben: Er soll nicht noch kurz die Startseite von Google TV zeigen.
-            if (control != null) graph.buttons.power(off = on)
-            if (on) graph.player.powerOff()
+            if (control != null) graph.buttons.power(off = live)
+            if (if (control != null) live || device != null else anything) graph.player.powerOff()
+            if (control == null && family.tv?.audioOnly == false && !profile.child)
+                Toast.makeText(context, "Wiedergabe beendet. Soll auch der Fernseher ausgehen? Drück nochmal und richte es ein.", Toast.LENGTH_LONG).show()
         }) { AppIcon(R.drawable.ic_power, null, tint = LiveRed) }
         Row(
-            Modifier.weight(1f).height(52.dp).pressable(CircleShape) { choosing = true }.background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, CircleShape).padding(horizontal = 16.dp),
+            Modifier.weight(1f).height(52.dp).pressable(CircleShape) { choosing = true }.background(Glass).border(1.dp, Hairline, CircleShape).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.size(9.dp).background(if (device != null) Connected else MaterialTheme.colorScheme.outline, CircleShape).semantics { contentDescription = if (device != null) "Verbunden mit" else "Bereit für" })
@@ -120,6 +130,7 @@ fun RemoteTopBar(profile: Profile, play: PlayState, nav: NavViewModel, onProfile
         Avatar(profile, 44.dp, Modifier.pressable(CircleShape, onClick = onProfile).semantics { contentDescription = "Profil wechseln" })
     }
     if (choosing) TvSheet { choosing = false }
+    if (linking) ControlSheet { linking = false }
 }
 
 private enum class Pad(val label: String) { DIGITS("Ziffern"), FAVORITES("Favoriten"), RESUME("Weiterschauen") }
@@ -142,6 +153,10 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
     val recent = user.recentChannels.mapNotNull(library.channelByKey::get)
     val resting = item == null || item is Playable.External || play.status == Status.ENDED && item.isLive
     val standby = recent.firstOrNull() ?: library.channels.firstOrNull()
+
+    // Das Licht dessen, was läuft, fällt auf das ganze Gerät.
+    val mood = rememberMood(item?.title.orEmpty(), item?.art)
+    LaunchedEffect(mood, item == null) { nav.glow = mood.takeIf { item != null } }
 
     // ---- Anzeige: Ziffern, Hinweise, Lautstärke ----
     val typed = nav.typed
@@ -222,6 +237,8 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
             ) {
                 Display(
                     play, library, standby, typed, hint, if (volumeAt != 0L) (if (muted) 0f else volume) else null, Modifier.weight(0.27f),
+                    quiet = play.status == Status.PLAYING && play.device != null && cast.volumeKnown && (cast.muted || volume < 0.1f),
+                    onSound = if (item != null && !foreign && play.device != null) ({ sheet = Sheet.SOUND }) else null,
                     onQuality = if ((live?.channel?.variants?.size ?: 0) > 1) ({ sheet = Sheet.QUALITY }) else null,
                 )
                 Row(Modifier.weight(0.31f).fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
@@ -240,18 +257,13 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
                                 else if (device == null) hint = "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft."
                                 else { muted = !cast.muted; cast.muted = muted; volumeAt = System.nanoTime() }
                             }) { AppIcon(R.drawable.ic_mute, null, tint = if (muted && control == null) LiveRed else LocalContentColor.current) }
-                            Key("Letzter Sender", Modifier.weight(1f).fillMaxHeight(), CircleShape, onPress = { last() }) { AppIcon(R.drawable.ic_last, null) }
+                            if (item is Playable.Show) Key("Nächste Folge", Modifier.weight(1f).fillMaxHeight(), CircleShape, enabled = player.canStep(1), onPress = { step(1) }) { AppIcon(R.drawable.ic_next, null) }
+                            else Key("Letzter Sender", Modifier.weight(1f).fillMaxHeight(), CircleShape, onPress = { last() }) { AppIcon(R.drawable.ic_last, null) }
                         }
                     }
-                    val seekable = item is Playable.Film || item is Playable.CatchUp || item is Playable.External && !item.isLive && !item.private
+                    val seekable = item is Playable.Film || item is Playable.Show || item is Playable.CatchUp || item is Playable.External && !item.isLive && !item.private
                     if (seekable) Rocker("SPULEN", R.drawable.ic_forward10, "10 Sekunden vor", { seek(10_000) }, R.drawable.ic_replay10, "10 Sekunden zurück", { seek(-10_000) }, play.canSeek, play.canSeek)
-                    else when (item) {
-                        is Playable.Show -> Rocker("FOLGE", R.drawable.ic_up, "Nächste Folge", { step(1) }, R.drawable.ic_down, "Vorige Folge", { step(-1) }, player.canStep(1), player.canStep(-1))
-                        else -> Rocker(
-                            "SENDER", R.drawable.ic_up, "Nächster Sender", { step(1) },
-                            R.drawable.ic_down, "Voriger Sender", { step(-1) },
-                        )
-                    }
+                    else Rocker("SENDER", R.drawable.ic_up, "Nächster Sender", { step(1) }, R.drawable.ic_down, "Voriger Sender", { step(-1) })
                 }
                 Pads(pad) { pad = it }
                 Box(Modifier.weight(0.38f).fillMaxWidth()) {
@@ -270,13 +282,13 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
 /** Die beleuchtete Anzeige oben: Sie nimmt die Farbe dessen an, was läuft. */
 @Composable
 private fun Display(
-    play: PlayState, library: Library, standby: LiveChannel?, typed: String, hint: String?, volume: Float?, modifier: Modifier, onQuality: (() -> Unit)?,
+    play: PlayState, library: Library, standby: LiveChannel?, typed: String, hint: String?, volume: Float?, modifier: Modifier, quiet: Boolean, onSound: (() -> Unit)?, onQuality: (() -> Unit)?,
 ) {
     val item = play.item
     val shape = RoundedCornerShape(24.dp)
     val soft = Color.White.copy(alpha = 0.75f)
     val number = { c: LiveChannel -> library.channelNumber[c.key]?.let { "$it  " }.orEmpty() }
-    Box(modifier.fillMaxWidth().clip(shape).ambience(remember(item, standby) { ambienceOf(item?.title ?: standby?.name ?: "Bereit") }).border(1.dp, Hairline, shape).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Box(modifier.fillMaxWidth().clip(shape).ambience(rememberMood(item?.title ?: standby?.name ?: "Bereit", if (item != null) item.art else standby?.logo).softly()).border(1.dp, Hairline, shape).padding(horizontal = 16.dp, vertical = 12.dp)) {
         when {
             typed.isNotEmpty() -> Row(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 Text(typed, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
@@ -296,13 +308,14 @@ private fun Display(
             else -> Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
                 Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (item.isLive && play.status == Status.PLAYING) LiveBadge()
-                    val status = play.notice ?: when (play.status) {
+                    val status = play.notice ?: if (quiet) "${play.device} ist fast stumm – drück „Lauter“" else when (play.status) {
                         Status.LOADING -> "Wird geladen …"
                         Status.PLAYING -> if (item.isLive) "" else "Läuft"
                         Status.ENDED -> "Zu Ende"
                         else -> if (play.device == null) "Nicht verbunden – ▶ macht weiter" else "Pausiert"
                     }
-                    Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = if (play.notice != null) MaterialTheme.colorScheme.primary else soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = if (play.notice != null || quiet) MaterialTheme.colorScheme.primary else soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (onSound != null) ActionIcon(R.drawable.ic_audio, "Kein Ton?", Modifier.size(32.dp), onClick = onSound)
                     if (onQuality != null) ActionIcon(R.drawable.ic_quality, "Qualität", Modifier.size(32.dp), onClick = onQuality)
                 }
                 val live = item as? Playable.Live
@@ -357,7 +370,7 @@ private fun Key(
         while (true) { repeated = true; haptic(HapticFeedbackConstants.CLOCK_TICK); action(); delay(130) }
     }
     val colors = MaterialTheme.colorScheme
-    val face = if (primary) Brush.verticalGradient(listOf(Color(0xFFFFCB6B), colors.primary)) else Brush.verticalGradient(listOf(colors.surfaceContainerHighest, colors.surfaceContainerHigh))
+    val face = if (primary) Brush.verticalGradient(listOf(Color(0xFFFFCB6B), colors.primary)) else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.08f)))
     Box(
         modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.38f }.clip(shape).background(face, shape).border(1.dp, Hairline, shape)
             .clickable(source, LocalIndication.current, enabled, role = Role.Button) {
@@ -373,7 +386,7 @@ private fun Key(
 private fun Rocker(
     label: String, @DrawableRes up: Int, upLabel: String, onUp: () -> Unit, @DrawableRes down: Int, downLabel: String, onDown: () -> Unit,
     upEnabled: Boolean = true, downEnabled: Boolean = true, repeat: Boolean = false,
-) = Column(Modifier.width(88.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(32.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
+) = Column(Modifier.width(88.dp).fillMaxHeight().background(Glass, RoundedCornerShape(32.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
     Key(upLabel, Modifier.weight(1f).fillMaxWidth(), RoundedCornerShape(32.dp, 32.dp, 12.dp, 12.dp), enabled = upEnabled, repeat = repeat, onPress = onUp) { AppIcon(up, null, Modifier.size(32.dp)) }
     Text(label, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
     Key(downLabel, Modifier.weight(1f).fillMaxWidth(), RoundedCornerShape(12.dp, 12.dp, 32.dp, 32.dp), enabled = downEnabled, repeat = repeat, onPress = onDown) { AppIcon(down, null, Modifier.size(32.dp)) }
@@ -425,7 +438,7 @@ private fun Resuming(list: List<Resume>, nav: NavViewModel, onOpen: (Resume) -> 
                 Artwork(r.movie?.poster ?: r.series?.poster, r.name, Modifier.size(34.dp, 48.dp).clip(RoundedCornerShape(6.dp)))
                 Column(Modifier.weight(1f)) {
                     Text(r.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(r.progress.episode?.let { "Staffel ${r.progress.season}, Folge $it" } ?: r.remaining, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Text(r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else "Staffel ${r.progress.season}, Folge $it" } ?: r.remaining, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 AppIcon(if (r.movie != null) R.drawable.ic_play else R.drawable.ic_chevron, null, Modifier.padding(end = 4.dp), MaterialTheme.colorScheme.primary)
             }

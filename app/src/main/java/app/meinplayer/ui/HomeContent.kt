@@ -44,11 +44,12 @@ internal fun resumeList(library: Library, user: UserData): List<Resume> = user.p
     .distinctBy { it.series?.let { s -> "s${s.id}" } ?: it.key }
     .take(15)
 
-/** Die angefangene Folge samt ihrer Serie; null, wenn sie sich ohne Netz nicht finden lässt. */
+/** Die angefangene Folge samt ihrer Serie, nach einer fertigen die nächste; null, wenn es keine gibt oder sie sich ohne Netz nicht finden lässt. */
 internal suspend fun Repository.showOf(r: Resume): Playable.Show? {
     val series = r.series ?: return null
     val all = try { seriesDetails(series.id)?.episodes.orEmpty() } catch (_: XtreamException) { emptyList() }
-    return all.firstOrNull { it.id.toString() == r.key.substringAfter(':') }?.let { Playable.Show(series, it, all) }
+    val at = all.indexOfFirst { it.id.toString() == r.key.substringAfter(':') }.takeIf { it >= 0 } ?: return null
+    return all.getOrNull(if (r.progress.finished) at + 1 else at)?.let { Playable.Show(series, it, all) }
 }
 
 /** Was auf der Startseite steht, egal ob auf dem Handy oder am Fernseher. */

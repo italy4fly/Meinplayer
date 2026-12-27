@@ -1,5 +1,7 @@
 package app.meinplayer.tv
 
+import app.meinplayer.playback.Playable
+import app.meinplayer.data.Progress
 import android.view.KeyEvent
 import app.meinplayer.graph
 import org.junit.Assert.assertFalse
@@ -70,5 +72,34 @@ class TvLiveTest : TvRobot() {
         hold(); until("ZDF weg") { graph.user.data.value.favorites.isEmpty() }; focusOn("Favoriten")
         press(KeyEvent.KEYCODE_CHANNEL_UP)
         until("Umschalten geht noch") { graph.player.state.value.item?.title == "ZDF" }
+    }
+
+    /** Der Demo-Server liefert keine Bilder: Jeder Sender ist tot. Hoch und runter führen trotzdem weiter. */
+    @Test fun deadChannelIsNoDeadEnd() {
+        login { }
+        val lib = graph.repository.library.value!!
+        ui.runOnUiThread { lib.channelByKey.getValue("zdf").let { graph.player.playLive(it, listOf(it)) } }
+        see("nächster Sender"); focusOn("Nochmal versuchen")
+        shot("67-sender-tot")
+        up()
+        until("weiter") { graph.player.state.value.item?.title.let { it != null && it != "ZDF" } }
+        ui.runOnUiThread { graph.player.stop() }
+    }
+
+    /** Nach einer fertigen Folge führt Weiterschauen zur nächsten. */
+    @Test fun resumeGoesOnWithTheNextEpisode() {
+        login { graph.user.saveProgress(Keys.episode(101), Progress(3_060_000, 3_060_000, 1, 1, 1, 1, "Geheimnisse", "mkv")) }
+        focusOn("Dark"); ok()
+        until("Folge 2") { (graph.player.state.value.item as? Playable.Show)?.episode?.id == 102 }
+        ui.runOnUiThread { graph.player.stop() }
+    }
+
+    @Test fun titlesCanBeRememberedFromTheGrid() {
+        login { }
+        until("Fokus") { focus().isNotEmpty() }
+        left(8); focusOn("Start"); down(2); focusOn("Filme"); ok()
+        until("in den Filmen") { focus() !in setOf("Filme", "") }
+        hold(); see("Auf „Meine Liste“ setzen"); shot("68-merken"); ok()
+        until("gemerkt") { graph.user.data.value.favorites.any { it.startsWith("movie:") } }
     }
 }

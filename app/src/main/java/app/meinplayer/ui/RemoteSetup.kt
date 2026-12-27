@@ -1,5 +1,8 @@
 package app.meinplayer.ui
 
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -26,7 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -102,11 +104,15 @@ private fun TvList(selected: Tv?, onSelect: (Tv) -> Unit) {
     val cast = context.graph.cast
     val found by cast.found.collectAsStateWithLifecycle()
     var waited by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        cast.discover(true)
-        delay(10_000)
-        waited = true
-        while (true) { delay(20_000); cast.discover(true) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        // Weggelegt sucht sie nicht weiter: Das kostete die ganze Nacht Akku.
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            cast.discover(true)
+            delay(10_000)
+            waited = true
+            while (true) { delay(20_000); cast.discover(true) }
+        }
     }
     val shape = RoundedCornerShape(16.dp)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
@@ -145,7 +151,7 @@ private fun TvList(selected: Tv?, onSelect: (Tv) -> Unit) {
 fun TvSheet(onClose: () -> Unit) {
     val graph = LocalContext.current.graph
     val family by graph.user.family.collectAsStateWithLifecycle()
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+    GlassSheet(onClose, sheetState = rememberModalBottomSheetState(true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), Arrangement.spacedBy(16.dp)) {
             Text("Auf welchem Fernseher?", style = MaterialTheme.typography.titleLarge)
             TvList(family.tv) { onClose(); graph.player.chooseTv(it) }
@@ -200,7 +206,7 @@ fun SmartHomeDoor(onClose: () -> Unit) {
     val straight = remember { home && family.returnShown }
     LaunchedEffect(Unit) { if (straight) { SmartHome.open(activity); onClose() } }
     if (straight) return
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    GlassSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
             AppIcon(R.drawable.ic_home, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
             Text("So kommst du zurück", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)

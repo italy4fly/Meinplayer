@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
@@ -68,9 +69,10 @@ fun greeting(profile: Profile, hour: Int = LocalTime.now().hour): String {
 /** Der eine große Vorschlag ganz oben. */
 private sealed interface Hero {
     val name: String
-    data class Continue(val resume: Resume) : Hero { override val name get() = resume.name }
-    data class Habit(val channel: LiveChannel) : Hero { override val name get() = channel.name }
-    data class Pick(val suggestion: Suggestion) : Hero { override val name get() = suggestion.title.name }
+    val art: String? get() = null
+    data class Continue(val resume: Resume) : Hero { override val name get() = resume.name; override val art get() = resume.movie?.poster ?: resume.series?.poster }
+    data class Habit(val channel: LiveChannel) : Hero { override val name get() = channel.name; override val art get() = channel.logo }
+    data class Pick(val suggestion: Suggestion) : Hero { override val name get() = suggestion.title.name; override val art get() = suggestion.title.poster }
     data object Welcome : Hero { override val name get() = "MeinPlayer" }
 }
 
@@ -91,7 +93,8 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
             ).take(5)
     }
     val hero = heroes.getOrNull(if (heroes.isEmpty()) 0 else nav.heroIndex % heroes.size)
-    LaunchedEffect(hero) { nav.glow = hero?.name?.let(::ambienceOf) }
+    val mood = rememberMood(hero?.name.orEmpty(), hero?.art)
+    LaunchedEffect(mood, hero) { nav.glow = mood.takeIf { hero != null } }
 
     var options by remember { mutableStateOf<Pair<String, SheetAction>?>(null) }
     fun suggestionOptions(t: Title) { options = t.name to SheetAction(R.drawable.ic_visibility_off, "Nicht mehr vorschlagen") { graph.user.dismiss(t.key) } }
@@ -104,7 +107,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
     // Kommt oben ein neuer Abschnitt dazu, würde die Liste sonst an der alten Stelle kleben und ihn verstecken.
     val sections = listOf(hero == null, resume.isEmpty(), mine.isEmpty(), suggestions.isEmpty(), myList.isEmpty())
     remember(sections) { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0); sections }
-    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding) {
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
         if (hero != null) item(key = "hero") {
             HeroCard(hero, library, nav, if (heroes.size > 1) ({ nav.heroIndex++ }) else null) {
                 when (hero) { is Hero.Continue -> resumeOptions(hero.resume); is Hero.Pick -> suggestionOptions(hero.suggestion.title); else -> Unit }
@@ -115,14 +118,14 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         }
         // Das Einzige, was offen ist, steht schon groß darüber.
         if (resume.size > 1 || resume.isNotEmpty() && heroes.none { it is Hero.Continue }) row("Weiterschauen", resume, { it.key }) { r ->
-            val subtitle = r.progress.episode?.let { "S${r.progress.season} F$it" + if (r.progress.finished) " gesehen" else "" } ?: r.remaining
+            val subtitle = r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else "S${r.progress.season} F$it" } ?: r.remaining
             PosterCard(
                 r.name, r.movie?.poster ?: r.series?.poster, subtitle, r.progress.fraction.takeIf { !r.progress.finished }, Modifier.width(posterWidth),
                 onLongClick = { resumeOptions(r) },
             ) { nav.open(r.screen) }
         }
         if (mine.isNotEmpty()) row("Jetzt auf deinen Sendern", mine, { it.key }, "Alle", { nav.liveCategory = if (favorites.isEmpty()) null else FAVORITES; nav.browse(Tab.LIVE) }) {
-            NowCard(it) { graph.player.playLive(it, mine) }
+            NowCard(it) { graph.player.playLive(it, library.channels) }
         } else if (library.channels.isNotEmpty()) row("Jetzt im Fernsehen", library.channels.take(12), { it.key }, "Alle Sender", { nav.liveCategory = null; nav.browse(Tab.LIVE) }) {
             NowCard(it) { graph.player.playLive(it, library.channels) }
         }
@@ -206,7 +209,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
     LaunchedEffect(hero) { fade.animateTo(1f, tween(280)) }
     val shape = RoundedCornerShape(24.dp)
     val outer = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, Hairline, shape).ambience(remember(hero) { ambienceOf(hero.name) }).heightIn(min = 248.dp)) {
+    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, Hairline, shape).ambience(rememberMood(hero.name, hero.art).softly()).heightIn(min = 248.dp)) {
         // Ohne Bild füllt ein großer, fast unsichtbarer Anfangsbuchstabe die Fläche.
         if (poster == null) Text(
             title.take(1), Modifier.align(Alignment.TopEnd).padding(end = 20.dp).graphicsLayer { alpha = 0.06f * fade.value }.clearAndSetSemantics { }, color = Color.White,
@@ -248,7 +251,7 @@ private fun NowCard(channel: LiveChannel, onClick: () -> Unit) {
     val now = rememberNow()
     val current = rememberPrograms(channel).firstOrNull { now in it.start until it.end }
     var logo by remember(channel.logo) { mutableStateOf(false) }
-    Column(Modifier.width(224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).ambience(remember(channel.name) { ambienceOf(channel.name) }).padding(14.dp), Arrangement.SpaceBetween) {
+    Column(Modifier.width(224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).ambience(rememberMood(channel.name, channel.logo).softly()).padding(14.dp), Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Immer in voller Größe laden, aber erst Platz beanspruchen, wenn es das Logo wirklich gibt.
             if (channel.logo != null) Box(Modifier.layout { image, _ ->
@@ -270,7 +273,7 @@ private fun NowCard(channel: LiveChannel, onClick: () -> Unit) {
 @Composable
 private fun FamilyHint(onLater: () -> Unit, onCreate: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).border(1.dp, Hairline, shape).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+    Column(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(Glass).border(1.dp, Hairline, shape).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
         Text("Für die ganze Familie", style = MaterialTheme.typography.titleMedium)
         Text(
             "Eigene Vorschläge für deinen Partner oder deine Partnerin, ein sicherer Bereich für die Kinder.", Modifier.padding(top = 4.dp),

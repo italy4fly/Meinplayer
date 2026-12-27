@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.material3.FilterChipDefaults
 import androidx.annotation.DrawableRes
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,7 +11,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.graphics.Shape
@@ -212,7 +212,7 @@ class SheetAction(@param:DrawableRes val icon: Int, val label: String, val onCli
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActionSheet(title: String, actions: List<SheetAction>, onClose: () -> Unit) {
-    ModalBottomSheet(onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+    GlassSheet(onClose) {
         Text(title, Modifier.padding(horizontal = 24.dp, vertical = 4.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         actions.forEach { a ->
             Row(
@@ -248,10 +248,13 @@ fun CategoryChips(categories: List<Category>, selected: String?, extra: List<Pai
     }
     LazyRow(state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(entries, key = { it.first ?: "" }) { (id, label) ->
-            FilterChip(selected = id == selected, onClick = { onSelect(id) }, label = { Text(label, maxLines = 1) }, shape = CircleShape)
+            FilterChip(selected = id == selected, onClick = { onSelect(id) }, label = { Text(label, maxLines = 1) }, shape = CircleShape, colors = glassChip())
         }
     }
 }
+
+@Composable
+fun glassChip() = FilterChipDefaults.filterChipColors(containerColor = Glass, selectedContainerColor = GlassStrong, selectedLabelColor = Color.White)
 
 val cardShape = RoundedCornerShape(14.dp)
 
@@ -333,12 +336,12 @@ fun rememberEvening(channel: LiveChannel, at: Long): List<Program>? {
 /** Zwei, drei Ansichten derselben Sache nebeneinander. */
 @Composable
 fun <T> Segments(entries: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, weight: (T) -> Float = { 1f }, onSelect: (T) -> Unit) = Row(
-    modifier.fillMaxWidth().height(36.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape), verticalAlignment = Alignment.CenterVertically,
+    modifier.fillMaxWidth().height(36.dp).background(Glass, CircleShape), verticalAlignment = Alignment.CenterVertically,
 ) {
     entries.forEach { (id, label) ->
         val on = id == selected
         Box(
-            Modifier.weight(weight(id)).fillMaxHeight().clip(CircleShape).background(if (on) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
+            Modifier.weight(weight(id)).fillMaxHeight().clip(CircleShape).background(if (on) GlassStrong else Color.Transparent)
                 .clickable(role = Role.Tab) { onSelect(id) }.semantics { this.selected = on }, Alignment.Center,
         ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
     }

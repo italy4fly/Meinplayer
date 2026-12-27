@@ -115,7 +115,7 @@ for n in range(4):
     until("wieder in den Filmen", lambda: find("Alle Filme") and not leftover())
 
 # Suche mit den Tasten auf dem Bildschirm
-press("links", "links"); move("runter", "Suche"); press("ok"); focus_on("A")
+burst("zurueck"); until("Leiste", leftover); move("runter", "Suche"); press("ok"); focus_on("A")
 press("rechts", "rechts", "rechts", "ok"); until("Treffer", lambda: find("Das Boot")); shot("11-suche")
 
 # Fernseher aus: kein Stream läuft weiter, und beim Wiederkommen ist alles noch da

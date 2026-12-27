@@ -104,6 +104,7 @@ fun TvSearch(library: Library, nav: NavViewModel) {
     val user by graph.user.data.collectAsStateWithLifecycle()
     val query = nav.query
     var menu by remember { mutableStateOf<LiveChannel?>(null) }
+    var title by remember { mutableStateOf<Pair<String, String>?>(null) }
     val hits by produceState<Pair<String, Library.Hits>?>(null, library, query) {
         if (query.isBlank()) { value = null; return@produceState }
         delay(150)
@@ -145,15 +146,16 @@ fun TvSearch(library: Library, nav: NavViewModel) {
                 found.entry = h.channels.firstOrNull()?.let { "Sender/${it.key}" } ?: h.movies.firstOrNull()?.let { "Filme/${it.id}" } ?: h.series.firstOrNull()?.let { "Serien/${it.id}" }
                 CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        if (h.channels.isNotEmpty()) item("sender") { TvRow("Sender", h.channels, LiveChannel::key, 8.dp) { c, id -> NowCard(c, id, { }, { menu = c }) { graph.player.playLive(c, h.channels) } } }
-                        if (h.movies.isNotEmpty()) item("filme") { TvRow("Filme", h.movies, Movie::id, 8.dp) { m, id -> TvPoster(id, m.name, m.poster, 112.dp, progress = user.progress[Keys.movie(m.id)]?.fraction, caption = m.year?.toString() ?: "") { nav.open(Screen.MovieDetail(m.id)) } } }
-                        if (h.series.isNotEmpty()) item("serien") { TvRow("Serien", h.series, Series::id, 8.dp) { s, id -> TvPoster(id, s.name, s.poster, 112.dp, caption = s.year?.toString() ?: "") { nav.open(Screen.SeriesDetail(s.id)) } } }
+                        if (h.channels.isNotEmpty()) item("sender") { TvRow("Sender", h.channels, LiveChannel::key, 8.dp) { c, id -> NowCard(c, id, { }, { menu = c }) { graph.player.playLive(c, library.channels) } } }
+                        if (h.movies.isNotEmpty()) item("filme") { TvRow("Filme", h.movies, Movie::id, 8.dp) { m, id -> TvPoster(id, m.name, m.poster, 112.dp, progress = user.progress[Keys.movie(m.id)]?.fraction, caption = m.year?.toString() ?: "", onLong = { title = Keys.movie(m.id) to m.name }) { nav.open(Screen.MovieDetail(m.id)) } } }
+                        if (h.series.isNotEmpty()) item("serien") { TvRow("Serien", h.series, Series::id, 8.dp) { s, id -> TvPoster(id, s.name, s.poster, 112.dp, caption = s.year?.toString() ?: "", onLong = { title = Keys.series(s.id) to s.name }) { nav.open(Screen.SeriesDetail(s.id)) } } }
                     }
                 }
             }
         }
     }
     menu?.let { c -> TvMenu(c.name, channelActions(c, user.favorites, graph, nav)) { menu = null } }
+    title?.let { (key, name) -> TvMenu(name, listOf(listAction(key, user.favorites, graph))) { title = null } }
 }
 
 /** Ein Textfeld als eigenes Fenster: oben, was schon dasteht, darunter die Tasten. */

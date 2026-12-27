@@ -1,5 +1,7 @@
 package app.meinplayer.playback
 
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CompletableDeferred
 import android.content.Context
 import app.meinplayer.core.AndroidTv
 import app.meinplayer.core.SamsungInfo
@@ -84,19 +86,21 @@ class TvButtons(private val user: UserStore, private val cast: CastTarget, val l
     private var poweredAt = 0L
 
     // Kurz halten: Nach dem Loslassen soll die Lautstärke nicht weiterlaufen.
-    private class Action(val power: Boolean = false, val run: suspend (TvLink) -> Unit)
+    private class Action(val power: Boolean = false, val run: suspend (TvLink) -> Unit) { val done = CompletableDeferred<Unit>() }
     private val keys = Channel<Action>(3)
 
-    init { scope.launch { for (key in keys) { var next: Action? = key; while (next != null) next = run(next) } } }
+    init { scope.launch { for (key in keys) { var next: Action? = key; while (next != null) { val now = next; next = run(now); now.done.complete(Unit) } } } }
 
     fun press(key: TvKey) { keys.trySend(Action { it.press(key) }) }
 
-    /** Zweimal kurz hintereinander hieße aus und gleich wieder an. */
-    fun power(off: Boolean) {
+    /** Zweimal kurz hintereinander hieße aus und gleich wieder an. Das Ergebnis ist fertig, sobald der Befehl angekommen oder gescheitert ist. */
+    fun power(off: Boolean): Deferred<Unit>? {
         val now = System.nanoTime()
-        if (poweredAt != 0L && now - poweredAt < 1_500_000_000) return
+        if (poweredAt != 0L && now - poweredAt < 1_500_000_000) return null
         poweredAt = now
-        scope.launch { keys.send(Action(true) { it.power(off) }) }
+        val action = Action(true) { it.power(off) }
+        scope.launch { keys.send(action) }
+        return action.done
     }
 
     /** Im Ruhezustand keine Verbindung halten; das kostet nur Akku. */

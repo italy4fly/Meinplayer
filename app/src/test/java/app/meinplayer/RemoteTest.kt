@@ -167,7 +167,11 @@ class RemoteTest : AppRobot() {
         press("Lauter")
         assertEquals(0.54f, cast.volume, 0.001f)
         ui.runOnUiThread { ui.activity.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN)) }
-        assertEquals(0.49f, cast.volume, 0.001f)
+        assertEquals(0.5f, cast.volume, 0.001f)
+        // Gehalten geht es in vernünftigem Tempo weiter und nicht in einem Satz auf volle Lautstärke
+        ui.runOnUiThread { repeat(10) { ui.activity.onKeyDown(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP, it + 1)) } }
+        assertTrue(cast.volume < 0.6f)
+        cast.volume = 0.5f
         press("Stumm")
         assertTrue(cast.muted)
         press("Lauter")
@@ -177,7 +181,9 @@ class RemoteTest : AppRobot() {
         waitFor("Bereit")
         assertNull(cast.device.value)
         assertNull(state.item)
-        ui.onNodeWithContentDescription("Aus").assertIsNotEnabled()
+        // Ohne direkte Verbindung zum Fernseher bleibt die Taste nicht tot, sondern hilft weiter
+        press("Ausschalten einrichten")
+        waitFor("Lautstärke und Ausschalten")
     }
 
     @Test fun favoritesAndResuming() {
@@ -449,13 +455,24 @@ class RemoteTest : AppRobot() {
         val episodes = (1..3).map { app.meinplayer.core.Episode(100 + it, 1, it, "Folge $it", null, null, null, "mkv") }
         ui.runOnUiThread { graph.player.playEpisode(Playable.Show(library.seriesById.getValue(1), episodes[0], episodes)) }
         ui.runOnUiThread { cast.connect(); cast.state.value = CastState(Status.PLAYING, 60_000, 3_000_000) }
-        waitFor("FOLGE")
+        waitFor("SPULEN")
         ui.runOnUiThread { cast.drop(60_000); cast.connect(RemoteMedia(state.item!!.key, "Dark", null, false, graph.user.active.id)) }
         assertTrue(state.item is Playable.Show)
         assertEquals(1, cast.loads.size)
         press("Nächste Folge")
         ui.waitUntil(5_000) { cast.loads.size == 2 }
         assertEquals(102, (cast.loads.last().item as Playable.Show).episode.id)
+    }
+
+    /** Nach einem Neustart nennt der Fernseher nur die Nummer der Folge. */
+    @Test fun runningEpisodeIsRecognised() {
+        setUp()
+        ui.runOnUiThread {
+            graph.user.saveProgress(Keys.episode(101), Progress(1_000_000, 3_060_000, 1, 1, 1, 1, "Geheimnisse", "mkv"))
+            cast.connect(RemoteMedia("episode:101", "Dark", null, false, graph.user.active.id))
+        }
+        until { state.item is Playable.Show }
+        assertTrue(graph.player.canStep(1))
     }
 
     @Test fun homeClosesOpenWindows() {
@@ -534,6 +551,34 @@ class RemoteTest : AppRobot() {
         waitFor("Bereit")
         assertNull(cast.device.value)
         assertEquals("Google Cast bleibt unberührt", 0.5f, cast.volume)
+    }
+
+    /** Am nächsten Abend steht noch der Sender von gestern in der Anzeige, der Fernseher ist aber aus. */
+    @Test fun powerAfterTheConnectionEnded() {
+        withSamsung()
+        press("Einschalten"); play(); waitFor("Tatort")
+        ui.runOnUiThread { cast.drop(0) }
+        press("Ein oder aus"); arrived("POWER")
+        assertTrue("OK macht mit dem Sender weiter", state.item is Playable.Live)
+    }
+
+    @Test fun sleepTimerTurnsTheTvOff() {
+        withSamsung()
+        press("Einschalten"); play(); waitFor("Tatort")
+        press("Schlummer-Timer"); waitFor("Danach geht auch der Fernseher aus.")
+        ui.runOnUiThread { graph.player.setSleepTimer(0) }
+        arrived("OFF")
+        until { state.item == null && cast.device.value == null }
+    }
+
+    /** Der Film ist vor dem Timer zu Ende, und die Box hat die Verbindung längst beendet. Der Fernseher soll trotzdem ausgehen. */
+    @Test fun sleepTimerOutlivesTheConnection() {
+        withSamsung()
+        press("Einschalten"); play(); waitFor("Tatort")
+        ui.runOnUiThread { graph.player.setSleepTimer(60); cast.drop(0) }
+        assertTrue(graph.player.sleepAt.value != null)
+        ui.runOnUiThread { graph.player.setSleepTimer(0) }
+        arrived("OFF")
     }
 
     @Test fun newAddressAndMissingTv() {

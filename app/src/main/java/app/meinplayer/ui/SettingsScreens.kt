@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.foundation.layout.imePadding
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -174,10 +175,10 @@ fun CategoriesScreen(initial: ContentType) {
         all.filter { q.isEmpty() || q in Names.searchable(it.rawName) }.sortedBy { it.language.ordinal.let { o -> if (o == Language.UNKNOWN.ordinal) 0.5 else o.toDouble() } }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             listOf(ContentType.LIVE to "Live-TV", ContentType.MOVIE to "Filme", ContentType.SERIES to "Serien").forEach { (t, label) ->
-                FilterChip(type == t, { type = t }, { Text(label) }, shape = CircleShape)
+                FilterChip(type == t, { type = t }, { Text(label) }, shape = CircleShape, colors = glassChip())
             }
         }
         OutlinedTextField(

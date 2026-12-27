@@ -40,9 +40,16 @@ def tap(text, exact=True): tap_node(until(f"„{text}“ zu sehen", lambda: find
 
 def scroll_to(text, exact=True):
     """Auf kleinen Bildschirmen liegt manches der Startseite unter dem Rand."""
+    before = None
     def probe():
-        if find(text, exact): return True
+        nonlocal before
         w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+        n = find(text, exact)
+        if n is not None:
+            # Listen laufen unter der Leiste durch: Was dort liegt, muss erst hervorgeholt werden. Bewegt es sich nicht mehr, ist die Seite zu Ende.
+            where = n.get("bounds"); _, y1, _, y2 = map(int, re.findall(r"\d+", where))
+            if (y1 + y2) / 2 < h * 0.76 or where == before: return True
+            before = where
         shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 600")
     until(f"„{text}“ auf der Startseite", probe)
 

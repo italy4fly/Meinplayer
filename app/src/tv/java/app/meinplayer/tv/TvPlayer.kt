@@ -2,6 +2,9 @@
 
 package app.meinplayer.tv
 
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.FAVORITES
+import androidx.lifecycle.viewmodel.compose.viewModel
 import android.view.ViewGroup
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -109,7 +112,7 @@ private val padDigits = listOf(Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad
  */
 @OptIn(UnstableApi::class)
 @Composable
-fun TvPlayer(state: PlayState) {
+fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
     val graph = LocalContext.current.graph
     val controller = graph.player
     val player by controller.local.collectAsStateWithLifecycle()
@@ -127,7 +130,9 @@ fun TvPlayer(state: PlayState) {
     var target by remember { mutableStateOf<Long?>(null) }
     /** Der Sender davor, für den Sprung zurück. */
     var before by remember { mutableStateOf<Playable.Live?>(null) }
-    var now by remember { mutableStateOf(live) }
+    /** Nur was eine Weile lief, zählt als "davor" – nicht, woran man beim Umschalten vorbeikam. */
+    var watched by remember { mutableStateOf<Playable.Live?>(null) }
+    var shown by remember { mutableStateOf(live?.channel?.key) }
     var held by remember { mutableStateOf<Key?>(null) }
     /** Die Bedienung ging durchs Spulen auf: Dann steht man auf dem Balken und nicht auf einem Knopf. */
     var scrubbing by remember { mutableStateOf(false) }
@@ -149,9 +154,13 @@ fun TvPlayer(state: PlayState) {
     fun commit() { target?.let { controller.seekTo(it) }; target = null }
 
     LaunchedEffect(live?.channel?.key) {
-        if (live != null && now != null && now?.channel?.key != live.channel.key) { before = now; if (layer == Layer.NONE) show(Layer.INFO) }
-        now = live
+        if (live != null && shown != null && shown != live.channel.key) {
+            watched?.takeIf { it.channel.key != live.channel.key }?.let { before = it }
+            if (layer == Layer.NONE) show(Layer.INFO)
+        }
+        shown = live?.channel?.key
     }
+    LaunchedEffect(live?.channel?.key, state.status == Status.PLAYING) { if (live != null && state.status == Status.PLAYING) { delay(10_000); watched = live } }
     LaunchedEffect(item.key) { target = null; touch() }
     // "touched" zählt jeden Tastendruck: Gesprungen wird erst nach dem Loslassen.
     LaunchedEffect(target, touched) { if (target != null) { delay(700); commit() } }
@@ -210,6 +219,11 @@ fun TvPlayer(state: PlayState) {
         }
         val delta = when (e.key) { Key.DirectionLeft -> -10_000L; Key.DirectionRight -> 10_000L; else -> 0L }
         if (live == null && delta != 0L && layer == Layer.CONTROLS && (held == e.key && repeat > 0 || scrubbing && spots.last == null)) { scrub(delta, repeat); return true }
+        // Ein toter Sender darf nicht zur Sackgasse werden.
+        if (live != null && broken && layer != Layer.CHANNELS && controller.canStep(1)) when (e.key) {
+            Key.DirectionUp -> { zap(1); return true }
+            Key.DirectionDown -> { zap(-1); return true }
+        }
         if (layer == Layer.CONTROLS || layer == Layer.CHANNELS || broken) return false
         if (live != null) when (e.key) {
             Key.DirectionUp -> zap(1)
@@ -266,14 +280,18 @@ fun TvPlayer(state: PlayState) {
             if (state.status == Status.PAUSED && layer == Layer.NONE) AppIcon(R.drawable.ic_pause, "Angehalten", Modifier.align(Alignment.Center).size(72.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(14.dp))
 
             AnimatedVisibility(!broken && (layer == Layer.INFO || layer == Layer.CONTROLS), Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
-                Overlay(state, layer == Layer.CONTROLS, scrubbing, target, before, controller, onScrub = ::scrub, onOk = { commit(); controller.togglePlay() }, onChannels = { show(Layer.CHANNELS) }, onSheet = { sheet = it })
+                Overlay(state, layer == Layer.CONTROLS, scrubbing, target, before?.takeIf { it.channel.key != live?.channel?.key }, controller, onBefore = { b -> watched = live; controller.playLive(b.channel, b.siblings) }, onScrub = ::scrub, onOk = { commit(); controller.togglePlay() }, onChannels = { show(Layer.CHANNELS) }, onSheet = { sheet = it })
             }
             if (broken && layer != Layer.CHANNELS) Problem(state, controller) { show(Layer.CHANNELS) }
 
             AnimatedVisibility(layer == Layer.CHANNELS && live != null, Modifier.fillMaxHeight(), slideInHorizontally { -it }, slideOutHorizontally { -it }) {
                 val lib = library
                 if (lib != null && live != null) {
-                    var category by remember { mutableStateOf<String?>(null) }
+                    // Mit der Liste beginnen, durch die gerade umgeschaltet wird.
+                    var category by remember {
+                        val keys = live.siblings.map { it.key }
+                        mutableStateOf(listOf(null, FAVORITES, nav.liveCategory).firstOrNull { c -> channelsOf(lib, c, graph.user.data.value.favorites).map { it.key } == keys })
+                    }
                     Row(Modifier.fillMaxHeight().background(Color(0xF20B0F17)).padding(start = 24.dp, end = 20.dp), Arrangement.spacedBy(12.dp)) {
                         ChannelColumns(lib, category, { category = it }, item.key, live.channel, onLong = { graph.user.toggleFavorite(Keys.live(it.key)) }) { c, list -> show(Layer.INFO); if (c.key != live.channel.key || broken) controller.playLive(c, list) }
                     }
@@ -291,7 +309,7 @@ fun TvPlayer(state: PlayState) {
 
 @Composable
 private fun Overlay(
-    state: PlayState, controls: Boolean, scrubbing: Boolean, target: Long?, before: Playable.Live?, controller: PlaybackController, onScrub: (Long, Int) -> Unit, onOk: () -> Unit, onChannels: () -> Unit, onSheet: (Sheet) -> Unit,
+    state: PlayState, controls: Boolean, scrubbing: Boolean, target: Long?, before: Playable.Live?, controller: PlaybackController, onBefore: (Playable.Live) -> Unit, onScrub: (Long, Int) -> Unit, onOk: () -> Unit, onChannels: () -> Unit, onSheet: (Sheet) -> Unit,
 ) {
     val graph = LocalContext.current.graph
     val item = state.item ?: return
@@ -319,7 +337,7 @@ private fun Overlay(
                         TvIcon(R.drawable.ic_replay, "Von vorn", "vorn", enabled = state.canSeek) { controller.seekTo(0) }
                     } else {
                         TvIcon(R.drawable.ic_list, "Senderliste", "sender", onClick = onChannels)
-                        if (before != null) TvIcon(R.drawable.ic_last, before.title, "davor") { controller.playLive(before.channel, before.siblings) }
+                        if (before != null) TvIcon(R.drawable.ic_last, before.title, "davor") { onBefore(before) }
                         val key = Keys.live(live.channel.key)
                         TvIcon(if (key in user.favorites) R.drawable.ic_favorite else R.drawable.ic_favorite_border, "Favorit", "favorit", on = key in user.favorites) { graph.user.toggleFavorite(key) }
                         TvIcon(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause" else "Abspielen", "play") { if (state.status == Status.LOADING) controller.pause() else controller.togglePlay() }
@@ -330,7 +348,7 @@ private fun Overlay(
                     TvIcon(R.drawable.ic_aspect, "Bildformat", "format") { onSheet(Sheet.MORE) }
                     TvIcon(R.drawable.ic_timer, "Timer", "timer", on = controller.sleepAt.collectAsStateWithLifecycle().value != null) { onSheet(Sheet.SLEEP) }
                 }
-            } else if (live != null) Text("▲▼ umschalten     ◀ Senderliste     OK Bedienung", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.6f))
+            } else if (live != null) Text("▲▼ umschalten     ◀ Senderliste     OK Bedienung", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
         }
     }
 }
@@ -405,6 +423,7 @@ private fun Problem(state: PlayState, controller: PlaybackController, onChannels
             if (state.item is Playable.Live) TvButton("Senderliste", "sender", icon = R.drawable.ic_list, onClick = onChannels)
             TvButton("Zurück", "zurueck") { controller.collapse() }
         }
+        if (state.item is Playable.Live && controller.canStep(1)) Text("▲▼ nächster Sender", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
     }
 }
 
@@ -431,7 +450,11 @@ private fun Options(sheet: Sheet, state: PlayState, controller: PlaybackControll
             val sound = audio.mapIndexed { n, (g, i) -> TvAction(R.drawable.ic_audio, trackLabel(g, i, n + 1), surround(g, i), g.isTrackSelected(i)) { controller.selectTrack(g, i) } }
             val titles = if (text.isEmpty()) emptyList() else listOf(TvAction(R.drawable.ic_list, "Untertitel aus") { controller.disableSubtitles() }) +
                 text.mapIndexed { n, (g, i) -> TvAction(R.drawable.ic_list, "Untertitel: ${trackLabel(g, i, n + 1)}", null, g.isTrackSelected(i)) { controller.selectTrack(g, i) } }
-            TvMenu("Ton und Untertitel", (sound + titles).ifEmpty { listOf(TvAction(null, "Keine Auswahl verfügbar") { }) }, onClose)
+            val graph = LocalContext.current.graph
+            val plain = graph.user.family.collectAsStateWithLifecycle().value.plainSound
+            val why = controller.soundHint.collectAsStateWithLifecycle().value
+            val help = TvAction(R.drawable.ic_volume, if (plain) "Einfachen Ton ausschalten" else "Kein Ton? Einfachen Ton einschalten", why ?: "Startet das Bild kurz neu") { controller.plainSound(!plain) }
+            TvMenu("Ton und Untertitel", sound + titles + help, onClose)
         }
     }
 }

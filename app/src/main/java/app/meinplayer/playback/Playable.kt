@@ -81,9 +81,14 @@ object Sources {
             ?: channel.variants.firstOrNull { it.quality != Quality.UHD }
             ?: channel.variants.first()
 
-    fun local(item: Playable, api: XtreamApi, formats: Set<String>): List<LocalSource> = when (item) {
+    /** @param big wie bei [defaultVariant] */
+    fun local(item: Playable, api: XtreamApi, formats: Set<String>, big: Boolean? = null): List<LocalSource> = when (item) {
         is Playable.Live -> {
-            val order = listOf(item.variant) + (item.channel.variants - item.variant)
+            // Ausweichen auf das, was am ehesten läuft: nicht ungefragt 4K oder HEVC, dann so nah wie möglich an der gewählten Qualität.
+            val rank = item.variant.quality.rank
+            val order = listOf(item.variant) + (item.channel.variants - item.variant).sortedWith(
+                compareBy({ it.quality == Quality.UHD && big != true }, { it.hevc && big == null }, { it.quality.rank > rank }, { kotlin.math.abs(it.quality.rank - rank) }),
+            )
             order.take(4).flatMap { v ->
                 // .ts startet beim Zappen am schnellsten; HLS ist die Reserve.
                 liveFormats(formats).map { LocalSource(api.liveUrl(v.streamId, it), v.streamId) }

@@ -1,5 +1,8 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.softly
+import app.meinplayer.ui.rememberMood
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -72,7 +75,6 @@ import app.meinplayer.ui.ChannelLogo
 import app.meinplayer.ui.Hairline
 import app.meinplayer.ui.Label
 import app.meinplayer.ui.ambience
-import app.meinplayer.ui.ambienceOf
 import app.meinplayer.ui.clock
 import app.meinplayer.ui.minutes
 import app.meinplayer.ui.rememberNow
@@ -185,13 +187,14 @@ fun Heading(text: String, modifier: Modifier = Modifier) = Text(text, modifier, 
 @Composable
 fun TvPoster(id: String, title: String, poster: String?, width: Dp, modifier: Modifier = Modifier, progress: Float? = null, caption: String? = null, onFocus: () -> Unit = {}, onLong: (() -> Unit)? = null, onClick: () -> Unit) {
     var loaded by remember(poster) { mutableStateOf(false) }
-    Column(modifier.width(width)) {
+    var on by remember { mutableStateOf(false) }
+    Column(modifier.width(width).onFocusChanged { on = it.hasFocus }) {
         TvCard(id, Modifier.fillMaxWidth().aspectRatio(2f / 3f).semantics { contentDescription = title }, onFocus, onLong, onClick) {
             Artwork(poster, title, Modifier.fillMaxSize(), label = Label.POSTER) { loaded = it }
             if (progress != null && progress > 0.01f) Bar(progress, Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape))
         }
         if (caption != null) Text(
-            if (loaded) title else caption, Modifier.padding(start = 2.dp, top = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            if (loaded) title else caption, Modifier.padding(start = 2.dp, top = 8.dp), style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -246,7 +249,7 @@ fun NowCard(channel: LiveChannel, id: String, onFocus: () -> Unit, onLong: () ->
     val now = rememberNow()
     val current = rememberPrograms(channel).firstOrNull { now in it.start until it.end }
     TvCard(id, Modifier.size(208.dp, 118.dp).semantics { contentDescription = channel.name }, onFocus, onLong, onClick) {
-        Column(Modifier.fillMaxSize().ambience(remember(channel.name) { ambienceOf(channel.name) }).padding(12.dp), Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxSize().ambience(rememberMood(channel.name, channel.logo).softly()).padding(12.dp), Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChannelLogo(channel, Modifier.size(52.dp, 32.dp))
                 Text(channel.name, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -266,9 +269,9 @@ fun TvDialog(entry: String, onClose: () -> Unit, width: Dp = 440.dp, content: @C
     val spots = remember { Spots() }
     LaunchedEffect(entry) { spots.last = null; spots.entry = entry; spots.tend { spots.last != null } }
     CompositionLocalProvider(LocalSpots provides spots, LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.72f)).freshKeys(), Alignment.Center) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).freshKeys(), Alignment.Center) {
             Column(
-                Modifier.padding(vertical = EdgeY).width(width).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, RoundedCornerShape(24.dp))
+                Modifier.padding(vertical = EdgeY).width(width).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.95f)).border(1.dp, Hairline, RoundedCornerShape(24.dp))
                     .verticalScroll(rememberScrollState()).padding(24.dp), content = content,
             )
         }

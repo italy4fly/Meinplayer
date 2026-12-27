@@ -19,10 +19,15 @@ import app.meinplayer.MainActivity
 import app.meinplayer.R
 import app.meinplayer.graph
 
-/** Hält Handy und WLAN wach, solange der Stream über das Handy zum Fernseher läuft. */
+/**
+ * Läuft, solange etwas auf dem Fernseher läuft: Ohne Vordergrunddienst verschläft ein liegendes Gerät Timer, Sendeschluss und nächste Folge.
+ * Wie wach es dafür bleibt, bestimmt [hold].
+ */
 class RelayService : Service() {
     private var wake: PowerManager.WakeLock? = null
     private var wifi: WifiManager.WifiLock? = null
+
+    override fun onCreate() { super.onCreate(); running = this }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -43,17 +48,26 @@ class RelayService : Service() {
     }
 
     override fun onDestroy() {
-        wake?.takeIf { it.isHeld }?.release()
-        wifi?.takeIf { it.isHeld }?.release()
+        if (running === this) running = null
+        free()
         super.onDestroy()
     }
 
+    private fun free(all: Boolean = true) {
+        wifi?.takeIf { it.isHeld }?.release()
+        wifi = null
+        if (!all) return
+        wake?.takeIf { it.isHeld }?.release()
+        wake = null
+    }
+
     private fun acquire() {
-        if (wake == null) {
+        free(all = level == Hold.NONE)
+        if (level != Hold.NONE && wake == null) {
             wake = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeinPlayer:relay").apply { acquire(6 * 60 * 60_000L) }
         }
-        if (wifi == null) {
+        if (level == Hold.STREAM) {
             @Suppress("DEPRECATION")
             wifi = applicationContext.getSystemService(WifiManager::class.java)
                 .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "MeinPlayer:relay").apply { acquire() }
@@ -75,7 +89,17 @@ class RelayService : Service() {
             .build()
     }
 
+    /** NONE: nur am Leben bleiben. AWAKE: Prozessor wach. STREAM: dazu volles WLAN, weil das Bild durch dieses Gerät läuft. */
+    enum class Hold { NONE, AWAKE, STREAM }
+
     companion object {
+        private var running: RelayService? = null
+        private var level = Hold.STREAM
+
+        val active get() = running != null || pending > 0
+
+        fun hold(level: Hold) { if (this.level != level || level == Hold.STREAM) { this.level = level; running?.acquire() } }
+
         private const val ID = 4711
         private const val CHANNEL = "relay"
         private const val ACTION_STOP = "app.meinplayer.STOP_RELAY"
@@ -88,8 +112,9 @@ class RelayService : Service() {
         private var pending = 0
         private var stopRequested = false
 
-        fun start(context: Context, device: String?) {
+        fun start(context: Context, device: String?, level: Hold = Hold.STREAM) {
             stopRequested = false
+            hold(level)
             try {
                 context.startForegroundService(Intent(context, RelayService::class.java).putExtra(EXTRA_DEVICE, device))
                 pending++

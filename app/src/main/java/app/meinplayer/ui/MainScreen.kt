@@ -1,5 +1,11 @@
 package app.meinplayer.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.foundation.layout.consumeWindowInsets
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -107,16 +113,25 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     var goingHome by remember(nav.homes) { mutableStateOf(false) }
     val page = "${profile.id}/${screen?.toString() ?: nav.tab.name}"
     val showsTitle = screen is Screen.MovieDetail || screen is Screen.SeriesDetail || screen is Screen.Guide
+    val remote = graph.remote
+    val keys = remote && screen == null && nav.tab == Tab.HOME
     val glow = nav.glow?.takeIf { showsTitle || screen == null && nav.tab == Tab.HOME }
-    val light by animateColorAsState(glow?.top?.copy(alpha = 0.55f) ?: Color.Transparent, tween(400), label = "Licht")
+    // Auf der Seite eines Titels taucht sein Cover den ganzen Raum in Farbe, sonst fällt nur von oben etwas Licht herein.
+    val deep = screen is Screen.MovieDetail || screen is Screen.SeriesDetail
+    val light by animateColorAsState(glow?.top?.copy(alpha = if (deep) 0.75f else 0.55f) ?: Color.Transparent, tween(600), label = "Licht")
+    val shade by animateColorAsState(glow?.bottom?.takeIf { deep || keys }?.copy(alpha = 0.7f) ?: Color.Transparent, tween(600), label = "Schatten")
+    val backdrop = rememberBackdrop()
+    // Seiten zum Blättern laufen unter der Leiste durch. Wo unten etwas feststeht oder getippt wird, bleibt sie frei.
+    val under = !keys && (screen == null || showsTitle)
     // Liegt das Handy offen auf der Familienseite herum, fragt sie beim nächsten Öffnen wieder nach der PIN.
     var locked by remember { mutableStateOf(false) }
     LaunchedEffect(screen) { if (screen?.behindPin != true) locked = false }
     // Der wirkliche Stand: Beim Aufwachen kann die Fernbedienung schon zu den Tasten zurückgekehrt sein.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { if (nav.stack.lastOrNull()?.behindPin == true && !graph.pin.managing) locked = true }
-    fun leave() = nav.leave(graph)
-    val remote = graph.remote
-    val keys = remote && screen == null && nav.tab == Tab.HOME
+    fun leave() { if (nav.guard?.invoke() != true) nav.leave(graph) }
+    // Auf den Tasten steht das in der Anzeige. Die Lautstärketasten am Rand gehen aber auf jeder Seite.
+    val context = LocalContext.current
+    if (remote && !keys) LaunchedEffect(Unit) { graph.buttons.problems.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     BackHandler(nav.canGoBack && !covered) { leave() }
     // Als Fernbedienung gibt es keinen großen Player: Ausgewähltes startet am Fernseher, hier erscheinen die Tasten.
     if (remote) {
@@ -127,7 +142,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     Scaffold(
         // Das Licht des wichtigsten Titels fällt von oben in den Raum.
         Modifier.background(MaterialTheme.colorScheme.background).drawBehind {
-            drawRect(Brush.verticalGradient(listOf(light, Color.Transparent), endY = size.height * 0.55f))
+            drawRect(shade)
+            drawRect(Brush.verticalGradient(listOf(light, light.copy(alpha = 0f)), endY = size.height * 0.6f))
         },
         containerColor = Color.Transparent,
         topBar = {
@@ -146,20 +162,23 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
             )
         },
         bottomBar = {
-            Column {
-                if (play.item != null && !keys) MiniPlayer(play)
+            // Fängt auch Tipps neben der Mini-Leiste ab: Was darunter liegt, ist kaum zu erkennen.
+            Column((if (under) Modifier.glass(backdrop, shade) else Modifier.background(Color.Black.copy(alpha = 0.22f))).pointerInput(Unit) {}) {
                 HorizontalDivider(thickness = 1.dp, color = Hairline)
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
+                if (play.item != null && !keys) MiniPlayer(play)
+                NavigationBar(containerColor = Color.Transparent) {
+                    val colors = NavigationBarItemDefaults.colors(indicatorColor = GlassStrong, selectedIconColor = Color.White, selectedTextColor = Color.White, unselectedIconColor = Color.White.copy(alpha = 0.8f), unselectedTextColor = Color.White.copy(alpha = 0.8f))
                     Tab.entries.forEach { t ->
-                        NavigationBarItem(nav.tab == t && screen == null, { if (screen is Screen.Access) leave(); nav.select(t) }, { AppIcon(if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, null) }, label = { TabLabel(if (remote && t == Tab.HOME) "Tasten" else t.label) })
+                        NavigationBarItem(nav.tab == t && screen == null, { if (nav.guard?.invoke() != true) { if (screen is Screen.Access) nav.leave(graph); nav.select(t) } }, { AppIcon(if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, null) }, label = { TabLabel(if (remote && t == Tab.HOME) "Tasten" else t.label) }, colors = colors)
                     }
                     // Kein Reiter, sondern eine Tür nach draußen. Kindern bleibt sie verschlossen: Dahinter liegen Türschlösser und Kameras.
-                    if (remote && !profile.child) NavigationBarItem(false, { goingHome = true }, { AppIcon(R.drawable.ic_home, null) }, label = { TabLabel("Zuhause") })
+                    if (remote && !profile.child) NavigationBarItem(false, { goingHome = true }, { AppIcon(R.drawable.ic_home, null) }, label = { TabLabel("Zuhause") }, colors = colors)
                 }
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
+        val room = if (under) PaddingValues(top = padding.calculateTopPadding()) else padding
+        CompositionLocalProvider(LocalBelow provides if (under) padding.calculateBottomPadding() else 0.dp) { Column(Modifier.fillMaxSize().behindGlass(backdrop).padding(room).consumeWindowInsets(room)) {
             // Beim Profilwechsel kommt der Katalog einen Moment später: Nie den des Vorgängers zeigen.
             val lib = library?.takeIf { it.profileId == profile.id }
             if (load.loading && lib != null) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
@@ -174,7 +193,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                         screen is Screen.Categories -> CategoriesScreen(screen.type)
                         screen == Screen.Family -> FamilyScreen(nav)
                         screen is Screen.EditProfile -> EditProfileScreen(screen.id, nav)
-                        screen is Screen.Access -> AccessScreen(screen.id, ::leave)
+                        screen is Screen.Access -> AccessScreen(screen.id, nav) { nav.leave(graph) }
                         lib != null && lib.isEmpty && profile.child && catalog?.isEmpty == false -> KidsEmpty(nav)
                         lib == null || lib.isEmpty -> EmptyLibrary(load, ready = lib != null, nav)
                         screen != null -> Detail(screen, lib, nav)
@@ -188,9 +207,9 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                     }
                 }
             }
-        }
+        } }
     }
-    if (locked) PinSheet("Eltern-PIN", { locked = false; if (screen is Screen.Access && screen.fromChild) leave() else nav.stack.removeAll { it.behindPin } }) { locked = false }
+    if (locked) PinSheet("Eltern-PIN", { locked = false; if (screen is Screen.Access && screen.fromChild) nav.leave(graph) else nav.stack.removeAll { it.behindPin } }) { locked = false }
     if (goingHome) SmartHomeDoor { goingHome = false }
     if (choosing) ProfileSheet(nav) { choosing = false }
 }
@@ -212,13 +231,14 @@ private fun title(screen: Screen?, tab: Tab) = when (screen) {
 
 @Composable
 private fun Detail(screen: Screen, library: Library, nav: NavViewModel) {
-    val name = when (screen) {
-        is Screen.MovieDetail -> library.movieById[screen.id]?.name
-        is Screen.SeriesDetail -> library.seriesById[screen.id]?.name
-        is Screen.Guide -> library.channelByKey[screen.channelKey]?.name
-        else -> null
+    val (name, art) = when (screen) {
+        is Screen.MovieDetail -> library.movieById[screen.id].let { it?.name to it?.poster }
+        is Screen.SeriesDetail -> library.seriesById[screen.id].let { it?.name to it?.poster }
+        is Screen.Guide -> library.channelByKey[screen.channelKey].let { it?.name to it?.logo }
+        else -> null to null
     }
-    LaunchedEffect(name) { nav.glow = name?.let(::ambienceOf) }
+    val mood = rememberMood(name.orEmpty(), art)
+    LaunchedEffect(mood) { nav.glow = mood.takeIf { name != null } }
     val gone = @Composable { Message(R.drawable.ic_error, "Nicht mehr verfügbar", "Der Anbieter hat diesen Inhalt entfernt.") }
     when (screen) {
         is Screen.MovieDetail -> library.movieById[screen.id]?.let { MovieDetailScreen(it) } ?: gone()
@@ -265,7 +285,7 @@ private fun MiniPlayer(play: PlayState) {
     val hidden = (item as? Playable.External)?.private == true
     val shape = RoundedCornerShape(16.dp)
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(shape).ambience(remember(item.title) { ambienceOf(item.title) }).border(1.dp, Hairline, shape)
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).clip(shape).ambience(rememberMood(item.title, item.art).softly(), 0.72f).border(1.dp, Hairline, shape)
             .clickable(!hidden, onClickLabel = "Player öffnen") { controller.expanded.value = true },
     ) {
         if (play.durationMs > 0 && !item.isLive) Bar((play.positionMs.toFloat() / play.durationMs).coerceIn(0f, 1f), Modifier.height(3.dp), Color.Transparent)

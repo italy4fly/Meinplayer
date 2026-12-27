@@ -101,6 +101,9 @@ class NavViewModel : ViewModel() {
         tab = Tab.HOME
     }
 
+    /** Fragt vor dem Verlassen nach, ob etwas verloren gehen soll; true = die Seite kümmert sich. */
+    var guard: (() -> Boolean)? = null
+
     /** Die aktuelle Seite verlassen. Wer aus dem Kinderprofil kam, landet wieder dort. */
     fun leave(graph: Graph) {
         val screen = stack.lastOrNull()

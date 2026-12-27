@@ -46,6 +46,12 @@ class TvRailTest : TvRobot() {
             repeat(130) { send(code, KeyEvent.ACTION_DOWN, it); if (it % 3 == 0) { ui.mainClock.advanceTimeBy(16); content("gehalten $code, $it") } }
             send(code, KeyEvent.ACTION_UP); ui.waitForIdle(); content("losgelassen")
         }
+        // Links gehalten geht es an den Anfang und nicht weiter ins Menü. Erst ein neuer Druck führt dorthin.
+        val left = KeyEvent.KEYCODE_DPAD_LEFT
+        repeat(30) { send(left, KeyEvent.ACTION_DOWN, it); ui.waitForIdle(); content("links gehalten, $it") }
+        send(left, KeyEvent.ACTION_UP); ui.waitForIdle()
+        left(2)
+        until("in der Leiste") { focus().split(" ").all { it in rail } }
     }
 
     /** Weit unten in der Liste, dann in die Leiste, und inzwischen hat der Anbieter alles ausgetauscht. */

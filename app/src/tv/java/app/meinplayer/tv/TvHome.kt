@@ -1,5 +1,9 @@
 package app.meinplayer.tv
 
+import androidx.compose.ui.graphics.lerp
+import app.meinplayer.ui.softly
+import app.meinplayer.ui.rememberMood
+import app.meinplayer.ui.Ambience
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -55,7 +59,6 @@ import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.PoweredBy
 import app.meinplayer.ui.Resume
 import app.meinplayer.ui.Screen
-import app.meinplayer.ui.ambienceOf
 import app.meinplayer.ui.clock
 import app.meinplayer.ui.greeting
 import app.meinplayer.ui.minutes
@@ -101,7 +104,7 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
         busy = true
         scope.launch { val show = graph.repository.showOf(r); busy = false; if (show != null) graph.player.playEpisode(show) else nav.open(r.screen) }
     }
-    fun remember(t: Title) = (t.key in user.favorites).let { on -> TvAction(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, if (on) "Aus „Meine Liste“ entfernen" else "Auf „Meine Liste“ setzen") { graph.user.toggleFavorite(t.key) } }
+    fun remember(t: Title) = listAction(t.key, user.favorites, graph)
     fun options(r: Resume) {
         menu = r.name to listOf(
             TvAction(R.drawable.ic_movie, "Alles dazu ansehen") { nav.open(r.screen) }, remember(title(r)),
@@ -143,7 +146,7 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
                 val start = RailWidth + 12.dp
                 if (resume.isNotEmpty()) item("weiter") {
                     TvRow("Weiterschauen", resume, { it.key }, start) { r, id ->
-                        val meta = listOfNotNull(r.progress.episode?.let { "S${r.progress.season} F$it" }, if (r.progress.finished) "gesehen" else r.remaining).joinToString("  ·  ")
+                        val meta = (if (r.progress.finished) listOf("Nächste Folge") else listOfNotNull(r.progress.episode?.let { "S${r.progress.season} F$it" }, r.remaining)).joinToString("  ·  ")
                         TvPoster(id, r.name, r.movie?.poster ?: r.series?.poster, Poster, progress = r.progress.fraction.takeIf { !r.progress.finished }, onFocus = { stage = Stage.Of(title(r), "Mach da weiter, wo du warst", meta) }, onLong = { options(r) }) { resume(r) }
                     }
                 }
@@ -227,16 +230,19 @@ private fun StageText(stage: Stage, extra: Extra?) {
 @Composable
 internal fun BackdropImage(name: String?, backdrop: String?, poster: String?) {
     val base = MaterialTheme.colorScheme.background
-    val light = remember(name) { name?.let { ambienceOf(it) } }
-    Crossfade(light to (backdrop ?: poster), animationSpec = tween(500), label = "Hintergrund") { (glow, url) ->
-        Box(Modifier.fillMaxSize()) {
-            if (glow != null) Box(Modifier.fillMaxSize().background(Brush.radialGradient(0f to glow.top.copy(alpha = 0.75f), 1f to Color.Transparent, center = with(LocalDensity.current) { androidx.compose.ui.geometry.Offset(760.dp.toPx(), 40.dp.toPx()) }, radius = with(LocalDensity.current) { 620.dp.toPx() })))
+    val mood = rememberMood(name.orEmpty(), poster ?: backdrop)
+    val glow = (if (name != null) mood else Ambience(base, base)).softly()
+    // Auch unten bleibt ein Hauch vom Cover, sonst endete das Licht an einer Kante.
+    val floor = lerp(base, glow.bottom, 0.55f)
+    Box(Modifier.fillMaxSize().background(floor)) {
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(0f to glow.top.copy(alpha = 0.75f), 1f to Color.Transparent, center = with(LocalDensity.current) { androidx.compose.ui.geometry.Offset(760.dp.toPx(), 40.dp.toPx()) }, radius = with(LocalDensity.current) { 620.dp.toPx() })))
+        Crossfade(backdrop ?: poster, animationSpec = tween(500), label = "Hintergrund") { url -> Box(Modifier.fillMaxSize()) {
             if (url != null) {
                 val soft = url != backdrop
                 AsyncImage(
                     // Winzig geladen und gross gezogen ergibt ein weiches Bild, ohne dass die Box dafür rechnen muss.
                     ImageRequest.Builder(LocalContext.current).data(url).apply { if (soft) size(Size(40, 60)) }.build(), null,
-                    Modifier.align(Alignment.TopEnd).fillMaxHeight(0.68f).aspectRatio(16f / 9f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = if (soft) 0.5f else 0.85f }.drawWithContent {
+                    Modifier.align(Alignment.TopEnd).fillMaxHeight(0.68f).aspectRatio(16f / 9f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = if (soft) 0.32f else 0.85f }.drawWithContent {
                         drawContent()
                         drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Color.Black), blendMode = BlendMode.DstIn)
                         drawRect(Brush.verticalGradient(0.35f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
@@ -244,7 +250,7 @@ internal fun BackdropImage(name: String?, backdrop: String?, poster: String?) {
                     contentScale = ContentScale.Crop,
                 )
             }
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to Color.Transparent, 0.8f to base)))
-        }
+        } }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to floor.copy(alpha = 0f), 0.8f to floor)))
     }
 }

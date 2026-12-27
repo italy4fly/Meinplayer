@@ -28,7 +28,10 @@ class TvFamilyTest : TvRobot() {
         focusOn("Name"); ok()
         type("mia"); down(5); focusOn("Fertig"); ok()
         focusOn("Mia"); shot("62-profil")
-        down(3); focusOn("Kind"); ok(); down(); focusOn("Weiter"); ok()
+        down(); focusOn("Avatar gestalten"); ok(); see("Überrasch mich")
+        focusOn("Figur"); until("Fuchs") { if ("Fuchs" in focus()) true else { ok(); false } }
+        shot("62b-avatar"); back(); focusOn("Avatar gestalten")
+        until("Kind") { if ("Kind" in focus()) true else { down(); false } }; ok(); down(); focusOn("Weiter"); ok()
         see("Eltern-PIN")
         shot("61-pin")
         type("2580"); see("wiederholen"); type("2580")
@@ -39,6 +42,7 @@ class TvFamilyTest : TvRobot() {
         shot("64-freigaben-filme")
         left(); down(3); focusOn("Freigeben"); ok()
         until("Kind angelegt") { graph.user.family.value.children.singleOrNull()?.access?.confirmed == true }
+        assertEquals(3, graph.user.family.value.children.single().look?.figure)
         shot("65-familie")
         // Auf einer Elternseite weggegangen und wiedergekommen: erst die PIN, dann steht der Fokus wieder auf der Seite.
         ui.runOnUiThread { ViewModelProvider(ui.activity)[NavViewModel::class.java].open(Screen.Family) }

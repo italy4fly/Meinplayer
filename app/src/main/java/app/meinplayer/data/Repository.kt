@@ -182,6 +182,14 @@ class Repository(
         try { _account.value = api?.account() } catch (_: XtreamException) { /* nur Anzeige */ }
     }
 
+    /** Der Anbieter lehnt einen Stream ab: Liegt es am Abo selbst? Liefert dann den Grund. */
+    suspend fun refusal(): String? = try {
+        _account.value = api?.account()
+        null
+    } catch (e: XtreamException) {
+        e.message.takeIf { e.kind == XtreamException.Kind.EXPIRED || e.kind == XtreamException.Kind.AUTH }
+    }
+
     // ---- Details & Programm ----
 
     private val movieDetails = ConcurrentHashMap<Int, MovieDetails>()

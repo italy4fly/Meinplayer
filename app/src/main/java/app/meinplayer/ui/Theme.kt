@@ -72,10 +72,10 @@ private val ambiences = listOf(
 /** Derselbe Name bekommt immer dieselbe Farbe – daran erkennt man Dinge wieder. */
 fun ambienceOf(name: String): Ambience = ambiences[Math.floorMod(Names.searchable(name).hashCode(), ambiences.size)]
 
-fun Modifier.ambience(a: Ambience): Modifier = drawWithCache {
+fun Modifier.ambience(a: Ambience, alpha: Float = 1f): Modifier = drawWithCache {
     val base = Brush.linearGradient(listOf(a.top, a.bottom), Offset.Zero, Offset(size.width, size.height))
     val glow = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.13f), Color.Transparent), Offset(size.width * 0.12f, 0f), size.maxDimension.coerceAtLeast(1f) * 0.8f)
-    onDrawBehind { drawRect(base); drawRect(glow) }
+    onDrawBehind { drawRect(base, alpha = alpha); drawRect(glow, alpha = alpha) }
 }
 
 val Hairline = Color.White.copy(alpha = 0.08f)

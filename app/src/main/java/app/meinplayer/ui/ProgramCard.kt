@@ -51,7 +51,7 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp))
             .combinedClickable(onClickLabel = if (live) "Einschalten" else "Ganzes Programm", onClick = if (live) onPlay else onGuide, onLongClick = onGuide, onLongClickLabel = "Ganzes Programm"),
-        shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(18.dp), color = Glass,
         border = BorderStroke(if (playing) 2.dp else 1.dp, if (playing) MaterialTheme.colorScheme.primary else Hairline),
     ) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {

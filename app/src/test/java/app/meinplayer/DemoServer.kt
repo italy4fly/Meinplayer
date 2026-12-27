@@ -1,5 +1,6 @@
 package app.meinplayer
 
+import coil3.imageDecoderEnabled
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -16,6 +17,26 @@ class DemoServer {
     @Volatile var moreMovies = 0
     /** Ein Anbieter nur mit Filmen und Serien. */
     @Volatile var noChannels = false
+    /** Womit der Anbieter auf Videos antwortet. 404 heißt endgültig weg, bei 503 versucht es die App weiter. */
+    @Volatile var videoCode = 404
+    /** Mit Covern: je Film und Serie ein Bild in eigenen Farben. */
+    @Volatile var covers = false
+    /** Den neuen Bild-Decoder von Android gibt es ohne Gerät nicht. */
+    fun showCovers(context: android.content.Context) {
+        covers = true
+        coil3.SingletonImageLoader.setUnsafe(coil3.ImageLoader.Builder(context).components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { context.graph.imageHttp })) }.imageDecoderEnabled(false).build())
+    }
+    private val coverColors = listOf(0xFFE2662B to 0xFF1B6E8C, 0xFF134B7A to 0xFFBFD9E8, 0xFFC2203A to 0xFFF4D35E, 0xFFD9A21B to 0xFFB3122A, 0xFF4F7F4A to 0xFFD8D2B0, 0xFF6E6E6E to 0xFFBDBDBD)
+    private fun cover(id: Int): okio.Buffer {
+        val (a, b) = coverColors[id % coverColors.size]
+        val image = android.graphics.Bitmap.createBitmap(200, 300, android.graphics.Bitmap.Config.ARGB_8888)
+        val paint = android.graphics.Paint(1)
+        android.graphics.Canvas(image).run {
+            drawColor(a.toInt()); paint.color = 0xFF101014.toInt(); drawRect(0f, 220f, 200f, 300f, paint)
+            paint.color = b.toInt(); drawCircle(120f, 110f, 62f, paint); paint.color = android.graphics.Color.WHITE; drawRect(20f, 240f, 150f, 256f, paint)
+        }
+        return okio.Buffer().apply { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, outputStream()) }
+    }
     /** Bringt der Anbieter neue Filme, verschwinden die alten. */
     @Volatile var movieEdition = 0
     /** Der Anbieter antwortet, weiß aber zu keinem Sender etwas. */
@@ -35,7 +56,8 @@ class DemoServer {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request.url.encodedPath + "?" + (request.url.queryParameter("action") ?: "")
                 if (request.url.encodedPath == "/programm.xml") return MockResponse(body = xmltv())
-                if (!request.url.encodedPath.endsWith("player_api.php")) return MockResponse(code = 404)
+                Regex("/cover/(\\d+)").find(request.url.encodedPath)?.let { return MockResponse.Builder().addHeader("Content-Type", "image/png").body(cover(it.groupValues[1].toInt())).build() }
+                if (!request.url.encodedPath.endsWith("player_api.php")) return MockResponse(code = videoCode)
                 if (request.url.queryParameter("password") != "geheim") return MockResponse(body = """{"user_info":{"auth":0}}""")
                 if (epgDown && request.url.queryParameter("action") == "get_short_epg") return MockResponse(code = 500)
                 if (epgEmpty && request.url.queryParameter("action") in setOf("get_short_epg", "get_simple_data_table")) return MockResponse(body = """{"epg_listings":[]}""")
@@ -74,12 +96,12 @@ class DemoServer {
         }.plus(listOf("""{"num":90,"name":"UK: BBC One","stream_id":901,"category_id":"5"}""", """{"num":91,"name":"TR: TRT 1","stream_id":902,"category_id":"6"}""", """{"num":92,"name":"DE: Nachtprogramm","stream_id":903,"category_id":"7"}"""))
             .joinToString(",", "[", "]")
         "get_vod_categories" -> cats("20" to "DE | KLASSIKER", "21" to "DE | DRAMA", "23" to "DE | KINDERFILME", "22" to "FR | FILMS DE NOEL")
-        "get_vod_streams" -> movies.mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${i + 1},"rating":"${7 + i % 3}.${i % 10}","added":"${1_700_000_000 - i}","category_id":"${20 + i % 2}","container_extension":"mkv"}""" }
+        "get_vod_streams" -> movies.mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${i + 1},"stream_icon":"${if (covers) http.url("/cover/$i") else ""}","rating":"${7 + i % 3}.${i % 10}","added":"${1_700_000_000 - i}","category_id":"${20 + i % 2}","container_extension":"mkv"}""" }
             .plus(listOf("Der Räuber Hotzenplotz (2022)", "Die Biene Maja (2014)", "Das Sams (2001)", "Krieg der Knöpfe (2011)").mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${50 + i},"rating":"7.5","added":"${1_600_000_000 - i}","category_id":"23","container_extension":"mp4"}""" })
             .plus(List(moreMovies) { i -> """{"name":"DE - Heimatfilm ${movieEdition * 1000 + i}","stream_id":${1000 + movieEdition * 1000 + i},"added":"${1_650_000_000 - i}","category_id":"21","container_extension":"mkv"}""" })
             .plus("""{"name":"Le Père Noël","stream_id":99,"category_id":"22"}""").joinToString(",", "[", "]")
         "get_series_categories" -> cats("30" to "DE | SERIEN", "31" to "EN | SERIES")
-        "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30","genre":"Drama"}""" }.joinToString(",", "[", "]")
+        "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"cover":"${if (covers) http.url("/cover/${i + 2}") else ""}","rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30","genre":"Drama"}""" }.joinToString(",", "[", "]")
         "get_vod_info" -> """{"info":{"plot":"Zwei Blutsbrüder kämpfen im Wilden Westen um ihre Ehre, einen Schatz und gegen einen ziemlich gemeinen Schurken.","genre":"${if (r.url.queryParameter("vod_id") == "51") "Psychothriller" else "Komödie, Western"}","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":5220},"movie_data":{"container_extension":"mkv"}}"""
         "get_series_info" -> """{"info":{"plot":"Ein verschwundenes Kind bringt die Geheimnisse von vier Familien ans Licht."},"episodes":{${(1..if (r.url.queryParameter("series_id") == "6") 14 else 2).joinToString(",") { s ->
             "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":3060,"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"

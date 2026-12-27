@@ -52,7 +52,7 @@ class TvActivity : ComponentActivity() {
         if (audio.getStreamVolume(music) == 0) audio.setStreamVolume(music, (max * 0.15f).toInt().coerceAtLeast(1), AudioManager.FLAG_SHOW_UI)
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = keyCode == KeyEvent.KEYCODE_DPAD_LEFT && onLost() || super.onKeyDown(keyCode, event)
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event?.repeatCount == 0 && onLost() || super.onKeyDown(keyCode, event)
 
     override fun onStart() {
         super.onStart()

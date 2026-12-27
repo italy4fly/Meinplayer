@@ -83,9 +83,13 @@ interface CastTarget {
     fun seekTo(positionMs: Long)
     fun stop()
     fun disconnect()
+    /** Der Schlummer-Timer läuft: Bis er fertig ist, muss die App am Leben bleiben, auch wenn der Film vorher endet. Nur einschalten, solange die App sichtbar ist. */
+    var timer: Boolean get() = false; set(_) {}
     fun refreshPosition()
     var volume: Float
     var muted: Boolean
+    /** Hat das Gerät seine Lautstärke schon gemeldet? Vorher heißt 0 nichts. */
+    val volumeKnown: Boolean get() = true
     /** Lauter oder leiser. Wer die Lautstärke verstellt, will etwas hören: Stumm gilt dann nicht mehr. */
     fun louder(by: Float) { if (muted) muted = false; volume += by }
     /** Die Tasten regeln den Fernseher direkt. Ist die Box selbst fast stumm, bliebe er bei jeder Lautstärke still: Dann kommt sie beim Lauterstellen mit. */
@@ -304,6 +308,7 @@ class CastManager(
     override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String) {
         reloads = 0
         this.owner = owner
+        RelayService.start(context, _device.value)
         start(item, sources, startMs)
     }
 
@@ -312,12 +317,23 @@ class CastManager(
         current = null
         adopted = false
         mayAdopt = false
-        if (client == null) {
+        if (session == null) {
+            releaseRelay()
             _state.value = CastState(Status.ERROR, startMs, error = "Die Verbindung zum Fernseher ist abgerissen. Verbinde dich bitte neu.")
             return
         }
         _state.value = CastState(Status.LOADING, positionMs = startMs)
         loading = scope.launch {
+            // Kurzer WLAN-Aussetzer: Die Verbindung kommt meist von selbst zurück. Bis dahin wäre jeder Sender "offline".
+            if (session?.isConnected != true || client == null) {
+                _state.value = CastState(Status.LOADING, startMs, notice = "Verbindung unterbrochen, verbinde neu …")
+                if (withTimeoutOrNull(12_000) { while (session?.isConnected != true || client == null) delay(200) } == null) {
+                    releaseRelay()
+                    _state.value = CastState(Status.ERROR, startMs, error = "Die Verbindung zum Fernseher ist abgerissen. ▶ versucht es nochmal.")
+                    return@launch
+                }
+                _state.value = CastState(Status.LOADING, startMs)
+            }
             sources.forEachIndexed { i, source ->
                 if (i > 0) _state.value = CastState(Status.LOADING, startMs, notice = "Versuche einen anderen Weg …")
                 val url = prepare(source) ?: return@forEachIndexed
@@ -326,7 +342,8 @@ class CastManager(
                         workedRoute = source.route
                         current = Current(item, sources, source, url)
                         playingSince = System.currentTimeMillis()
-                        if (source.route == Route.DIRECT) releaseRelay()
+                        // Der Dienst bleibt: Aus dem Hintergrund ließe er sich für die nächste Folge nicht neu starten. Wie wach, bestimmt publish().
+                        if (source.route == Route.DIRECT) relay.stopLive()
                         listener?.onSourceChosen(source)
                         loading = null // ab hier gelten wieder die Meldungen des Fernsehers
                         update()
@@ -429,9 +446,17 @@ class CastManager(
         } ?: Outcome.FAILED
     }
 
+    override var timer = false
+        set(on) {
+            if (field == on) return
+            field = on
+            if (on) { if (session != null && !RelayService.active) RelayService.start(context, _device.value, RelayService.Hold.NONE) }
+            else if (current == null && !adopted && loading?.isActive != true && selecting?.isActive != true) releaseRelay()
+        }
+
     private fun releaseRelay() {
         relay.stopLive()
-        RelayService.stop(context)
+        if (timer) RelayService.hold(RelayService.Hold.NONE) else RelayService.stop(context)
     }
 
     // ---- Status ----
@@ -466,6 +491,10 @@ class CastManager(
     private fun publish(status: Status) {
         val client = client ?: return
         _state.value = CastState(status, client.approximateStreamPosition, client.streamDuration.coerceAtLeast(0))
+        // Holt der Fernseher das Bild selbst, muss dieses Gerät nur wach sein, solange danach noch eine Folge kommt.
+        current?.takeIf { it.source.route == Route.DIRECT }?.let {
+            RelayService.hold(if (status != Status.PAUSED && (it.item as? Playable.Show)?.next != null) RelayService.Hold.AWAKE else RelayService.Hold.NONE)
+        }
     }
 
     private fun idle(reason: Int) {
@@ -541,7 +570,8 @@ class CastManager(
      * Gleich nach dem Verbinden heisst 0 nur "noch nicht gemeldet". Von dort aus einen Schritt lauter zu stellen, würde das Gerät
      * auf 5 % setzen, und zwar für alles, was darauf läuft.
      */
-    private var volumeKnown = false
+    override var volumeKnown = false
+        private set
     private fun volumeUnknown() { volumeKnown = false; wantedAt = 0 }
     private val volumes = object : Cast.Listener() { override fun onVolumeChanged() { volumeKnown = true } }
 

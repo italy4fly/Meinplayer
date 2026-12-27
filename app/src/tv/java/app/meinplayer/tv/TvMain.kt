@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.DisposableEffect
@@ -129,6 +130,8 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     val page = "${profile.id}/${screen?.toString() ?: nav.tab.name}"
     val spots = hub.spots(page)
     val rail = remember { Spots() }
+    /** Links wird gerade gehalten: Wer an den Anfang einer Reihe zurückfährt, will nicht ins Menü. */
+    val holding = remember { booleanArrayOf(false) }
     val here = if (Screen.Settings in nav.stack) "einstellungen" else nav.tab.name
     var inside by remember { mutableStateOf(false) }
     var onRail by remember { mutableStateOf(false) }
@@ -156,7 +159,10 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
         }
     }
 
-    Box(Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }) {
+    Box(
+        Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }
+            .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) holding[0] = it.key == Key.DirectionLeft && it.nativeKeyEvent.repeatCount > 0; false },
+    ) {
         CompositionLocalProvider(LocalSpots provides spots) {
             Box(
                 Modifier.fillMaxSize().onFocusChanged { inside = it.hasFocus }
@@ -175,7 +181,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
             }
         }
         Rail(
-            rail, here, profile.child, covered, onLeave = into, onFocus = { onRail = it }, onProfile = { if (visiting) nav.leave(graph); hub.choosing = true },
+            rail, here, profile.child, covered, holding, onLeave = into, onFocus = { onRail = it }, onProfile = { if (visiting) nav.leave(graph); hub.choosing = true },
             onSettings = { if (visiting) nav.leave(graph) else if (nav.stack.singleOrNull() == Screen.Settings) into() else { nav.select(nav.tab); nav.open(Screen.Settings) } },
         ) { t -> if (visiting) nav.leave(graph); if (nav.stack.isEmpty() && nav.tab == t) into() else nav.select(t) }
         if (load.loading && library?.isEmpty == false) Row(Modifier.align(Alignment.BottomEnd).padding(end = EdgeX, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -228,19 +234,22 @@ private fun Empty(load: LoadState, ready: Boolean, nav: NavViewModel) {
 
 /** Die Leiste links: schmal, solange man schaut; mit Namen, sobald man hineingeht. */
 @Composable
-private fun Rail(spots: Spots, here: String, child: Boolean, covered: Boolean, onLeave: () -> Boolean, onFocus: (Boolean) -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
+private fun Rail(spots: Spots, here: String, child: Boolean, covered: Boolean, holding: BooleanArray, onLeave: () -> Boolean, onFocus: (Boolean) -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
     val profile = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.active
     var open by remember { mutableStateOf(false) }
     val width by animateDpAsState(if (open) 230.dp else RailWidth, tween(180), label = "Leiste")
     val shade by animateFloatAsState(if (open) 1f else 0f, tween(180), label = "Schatten")
+    val base = MaterialTheme.colorScheme.background
     CompositionLocalProvider(LocalSpots provides spots) {
+        // Die Reihen ziehen hier unten durch; ohne Grund wären die Symbole auf den Plakaten nicht zu erkennen.
+        Box(Modifier.fillMaxHeight().width(RailWidth).background(Brush.horizontalGradient(0f to base.copy(alpha = 0.88f), 0.7f to base.copy(alpha = 0.7f), 1f to base.copy(alpha = 0f))))
         Box(Modifier.fillMaxHeight().width(460.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to Color(0xFF070A10), 0.5f to Color(0xF2070A10), 1f to Color.Transparent)))
         Column(
             Modifier.fillMaxHeight().width(width).onFocusChanged { open = it.hasFocus; onFocus(it.hasFocus) }
                 .focusProperties { 
                     // Nur nach links geht es hierher. Sonst klappte die Leiste auf, wenn man am Ende einer Liste weiterdrückt
                     // oder Android den Fokus nach einem Seitenwechsel von sich aus auf das Erstbeste setzt, und läge dann über den Filmen.
-                    onEnter = { if (covered || requestedFocusDirection != FocusDirection.Enter && requestedFocusDirection != FocusDirection.Left) cancelFocusChange() else if (requestedFocusDirection == FocusDirection.Left) spots.go(here) }
+                    onEnter = { if (covered || requestedFocusDirection != FocusDirection.Enter && requestedFocusDirection != FocusDirection.Left || requestedFocusDirection == FocusDirection.Left && holding[0]) cancelFocusChange() else if (requestedFocusDirection == FocusDirection.Left) spots.go(here) }
                  }
                 // Ausgeklappt verdeckt die Leiste den Anfang der Reihen. Nach rechts geht es deshalb ausdrücklich dorthin, wo man herkam.
                 .onKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && onLeave() }.focusGroup()

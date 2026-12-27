@@ -1,5 +1,11 @@
 package app.meinplayer
 
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithText
@@ -59,7 +65,13 @@ class FamilyTest : AppRobot() {
         ui.onNode(hasSetTextAction()).performTextInput("Mia")
         tap("Kind")
         shot("20-profil-anlegen")
-        tap("Weiter")
+        // Ein eigenes Gesicht: ein Fuchs mit Mütze
+        ui.onNodeWithContentDescription("Fuchs").performScrollTo().performClick()
+        tap("Extra")
+        ui.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasContentDescription("Mütze"))
+        ui.onNodeWithContentDescription("Mütze").performClick()
+        shot("20b-avatar")
+        ui.onNodeWithText("Weiter").performScrollTo().performClick()
         waitFor("Eltern-PIN festlegen")
         typePin("2580")
         waitFor("PIN wiederholen")
@@ -70,7 +82,11 @@ class FamilyTest : AppRobot() {
         tap("Filme"); waitFor("Kinderfilme")
         tap("Kinderfilme"); waitFor("Das Sams")
         shot("22-freigaben-filme")
-        tap("Freigeben")
+        // Zurück verwirft nichts ungefragt
+        ui.onNodeWithContentDescription("Zurück").performClick()
+        waitFor("Noch nicht freigegeben")
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.onAllNodesWithText("Freigeben").onLast().performClick()
         waitFor("Deine Startseite")
 
         ui.onNodeWithContentDescription("Profil wechseln").performClick()
@@ -78,6 +94,7 @@ class FamilyTest : AppRobot() {
         sheetShot("23-wer-schaut")
         tap("Mia")
         ui.waitUntil(10_000) { graph.repository.library.value?.profileId != adult }
+        assertEquals(3 to 4, graph.user.active.look?.let { it.figure to it.extra })
         val kids = graph.repository.library.value!!
         assertEquals(listOf("KiKA"), kids.channels.map { it.name })
         assertEquals("„Krieg“ im Titel bleibt trotz freigegebener Kategorie zu", setOf(50, 51, 52), kids.movies.map { it.id }.toSet())
@@ -91,6 +108,7 @@ class FamilyTest : AppRobot() {
         assertNull(graph.player.local.value)
         ui.runOnUiThread { graph.player.stop() }
 
+        server.videoCode = 503
         // Läuft etwas Erlaubtes, unterbricht ein Tipp auf Gesperrtes es nicht
         ui.runOnUiThread { graph.player.playMovie(kids.movieById.getValue(52)) }
         until { graph.player.local.value != null }
@@ -154,13 +172,24 @@ class FamilyTest : AppRobot() {
         assertTrue(ids.intersect(skipped).isEmpty())
     }
 
-    @Test fun swipingWithOneChannelChangesNothing() {
+    /** Wer nur das eine Profil hat, braucht für ein Gesicht keinen Namen zu erfinden. */
+    @Test fun avatarWithoutName() {
         login()
-        val zdf = graph.repository.library.value!!.channelByKey.getValue("zdf")
-        ui.runOnUiThread { graph.player.playLive(zdf, listOf(zdf)) }
-        val before = graph.player.local.value
-        ui.runOnUiThread { graph.player.step(1) }
-        assertTrue(before != null && before === graph.player.local.value)
+        val id = graph.user.active.id
+        ui.runOnUiThread { androidx.lifecycle.ViewModelProvider(ui.activity)[app.meinplayer.ui.NavViewModel::class.java].open(app.meinplayer.ui.Screen.EditProfile(id)) }
+        waitFor("Avatar gestalten"); tap("Avatar gestalten")
+        ui.onNodeWithText("Speichern").performScrollTo().performClick()
+        until { graph.user.active.look != null }
+        assertEquals("Ich", graph.user.active.name)
+    }
+
+    /** Aus der Suche oder mit einem einzigen Favoriten gestartet: Umschalten geht trotzdem, durch alle Sender. */
+    @Test fun singleHitStillZaps() {
+        login()
+        val library = graph.repository.library.value!!
+        val zdf = library.channelByKey.getValue("zdf")
+        ui.runOnUiThread { graph.player.playLive(zdf, listOf(zdf)); graph.player.step(1) }
+        assertEquals(library.channels[library.channels.indexOf(zdf) + 1].key, (graph.player.state.value.item as Playable.Live).channel.key)
     }
 
     @Test @Config(qualifiers = "w360dp-h740dp-420dpi", fontScale = 1.5f)

@@ -2,6 +2,11 @@
 
 package app.meinplayer.ui
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.widget.Toast
@@ -43,7 +48,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -99,7 +103,8 @@ fun Avatar(profile: Profile, size: Dp, modifier: Modifier = Modifier, active: Bo
             (if (active) Modifier.border(3.dp, color, CircleShape).padding(6.dp) else Modifier).fillMaxSize().clip(CircleShape).background(color),
             Alignment.Center,
         ) {
-            if (profile.name == Family.DEFAULT_NAME) AppIcon(R.drawable.ic_person, null, Modifier.size(size * 0.55f), OnProfile)
+            if (profile.look != null) Face(profile.look, color, Modifier.fillMaxSize())
+            else if (profile.name == Family.DEFAULT_NAME) AppIcon(R.drawable.ic_person, null, Modifier.size(size * 0.55f), OnProfile)
             else Text(
                 profile.name.take(1).uppercase(), color = OnProfile, fontWeight = FontWeight.Bold,
                 style = if (size > 50.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
@@ -137,7 +142,7 @@ fun ProfileSheet(nav: NavViewModel, onClose: () -> Unit) {
     /** Auf dem Fernseher läuft vielleicht gerade etwas für alle – das nicht ungefragt abwürgen. */
     fun leave(p: Profile) { if (graph.player.state.value.let { it.casting && it.item != null }) stopping = p else switch(p) }
 
-    if (asking == null && stopping == null && manage == null) ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+    if (asking == null && stopping == null && manage == null) GlassSheet(onClose, sheetState = rememberModalBottomSheetState(true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text("Wer schaut?", Modifier.fillMaxWidth().padding(bottom = 16.dp), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             FlowRow(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp), maxItemsInEachRow = 3) {
@@ -196,7 +201,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
     }
     val step = entry.step
 
-    ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+    GlassSheet(onClose, sheetState = rememberModalBottomSheetState(true)) {
         Column(
             Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -300,30 +305,47 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
     var name by remember(id) { mutableStateOf(existing?.name?.takeIf { it != Family.DEFAULT_NAME }.orEmpty()) }
     var color by remember(id) { mutableStateOf(existing?.color ?: (profileColors.indices.firstOrNull { c -> family.profiles.none { it.color == c } } ?: 0)) }
     var child by remember(id) { mutableStateOf(existing?.child) }
+    // Wer neu dazukommt, bringt gleich ein Gesicht mit. Bestehende behalten ihren Buchstaben, bis sie selbst eines gestalten.
+    var look by remember(id) { mutableStateOf(if (existing == null) surprise() else existing.look) }
     var createPin by remember { mutableStateOf(false) }
     var delete by remember { mutableStateOf(false) }
     // Sonst springt nach der PIN-Eingabe die Tastatur wieder auf und verdeckt die Freigaben.
     val focus = LocalFocusManager.current
-    val clean = name.trim()
+    // Ein leeres Feld lässt den bisherigen Namen stehen, auch das "Ich" des ersten Profils.
+    val clean = name.trim().ifEmpty { existing?.name.orEmpty() }
 
     fun save() {
         if (existing != null) {
-            graph.user.editProfile(existing.id) { it.copy(name = clean, color = color) }
+            graph.user.editProfile(existing.id) { it.copy(name = clean, color = color, look = look) }
             nav.back()
         } else {
-            val created = graph.user.addProfile(clean, color, child == true)
+            val created = graph.user.addProfile(clean, color, child == true, look)
             nav.back()
             nav.open(if (child == true) Screen.Access(created) else Screen.Family)
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Avatar(Profile("", clean.ifEmpty { Family.DEFAULT_NAME }, color, child == true), 96.dp, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
+    val side = Modifier.padding(horizontal = 16.dp)
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Avatar(Profile("", clean.ifEmpty { Family.DEFAULT_NAME }, color, child == true, look = look), 112.dp, Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
+        Row(Modifier.align(Alignment.CenterHorizontally), Arrangement.spacedBy(10.dp)) {
+            Button({ look = surprise() }, colors = ButtonDefaults.buttonColors(Glass, Color.White)) {
+                AppIcon(R.drawable.ic_refresh, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(if (look == null) "Avatar gestalten" else "Überrasch mich")
+            }
+            if (look != null) TextButton({ look = null }) { Text("Nur Buchstabe") }
+        }
         OutlinedTextField(
-            name, { name = it.replace("\n", "").take(14) }, Modifier.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
+            name, { name = it.replace("\n", "").take(14) }, side.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Done),
         )
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+        if (existing == null) {
+            Column(side, Arrangement.spacedBy(12.dp)) {
+            Kind(false, child == false, "Erwachsen", "Alles, mit eigenen Vorschlägen") { child = false }
+            Kind(true, child == true, "Kind", "Nur, was du freigibst") { child = true }
+            }
+        }
+        look?.let { l -> LookPicker(l, profileColor(color)) { look = it } }
+        Row(side.fillMaxWidth(), Arrangement.SpaceBetween) {
             profileColors.forEachIndexed { i, c ->
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).selectable(color == i, role = Role.RadioButton) { color = i }.semantics { contentDescription = "Farbe ${i + 1}" }.padding(4.dp)
@@ -331,17 +353,13 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
                 )
             }
         }
-        if (existing == null) {
-            Kind(false, child == false, "Erwachsen", "Alles, mit eigenen Vorschlägen") { child = false }
-            Kind(true, child == true, "Kind", "Nur, was du freigibst") { child = true }
-        }
-        Button({ focus.clearFocus(); if (existing == null && child == true && !graph.pin.exists) createPin = true else save() }, Modifier.fillMaxWidth().height(52.dp), enabled = clean.isNotEmpty() && child != null) {
+        Button({ focus.clearFocus(); if (existing == null && child == true && !graph.pin.exists) createPin = true else save() }, side.fillMaxWidth().height(52.dp), enabled = clean.isNotEmpty() && child != null) {
             Text(if (existing == null) "Weiter" else "Speichern")
         }
         if (existing?.child == true) OutlinedButton({
-            if (clean.isNotEmpty()) graph.user.editProfile(existing.id) { it.copy(name = clean, color = color) }
+            if (clean.isNotEmpty()) graph.user.editProfile(existing.id) { it.copy(name = clean, color = color, look = look) }
             nav.open(Screen.Access(existing.id))
-        }, Modifier.fillMaxWidth().height(52.dp)) { Text("Was darf ${existing.name} sehen?") }
+        }, side.fillMaxWidth().height(52.dp)) { Text("Was darf ${existing.name} sehen?") }
         if (existing != null && existing.id != family.active.id) TextButton({ delete = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("Profil löschen", color = MaterialTheme.colorScheme.error) }
     }
     if (createPin) PinSheet("Eltern-PIN", { createPin = false }) { createPin = false; save() }
@@ -372,8 +390,9 @@ private fun Kind(star: Boolean, selected: Boolean, title: String, text: String, 
 
 internal class AccessEntry(val id: String, val name: String, val note: String?, val allowed: Boolean)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun AccessScreen(id: String, onDone: () -> Unit) {
+fun AccessScreen(id: String, nav: NavViewModel, onDone: () -> Unit) {
     val context = LocalContext.current
     val graph = context.graph
     val family by graph.user.family.collectAsStateWithLifecycle()
@@ -387,16 +406,36 @@ fun AccessScreen(id: String, onDone: () -> Unit) {
     var type by remember { mutableStateOf(ContentType.LIVE) }
     var query by remember { mutableStateOf("") }
     var opened by remember { mutableStateOf<String?>(null) }
+    val confirmed = profile.access.confirmed
+    /** Einmal freigegeben, gilt jeder Schalter sofort. Vorher gilt nichts, bis jemand ausdrücklich freigibt. */
+    fun change(access: KidsAccess) {
+        draft = access
+        if (confirmed) graph.user.editProfile(profile.id) { it.copy(access = access.copy(confirmed = true)) }
+    }
+    fun release() {
+        graph.user.editProfile(profile.id) { it.copy(access = draft.copy(confirmed = true)) }
+        if (!confirmed) Toast.makeText(context, "${profile.name} kann loslegen. Oben rechts wechselst du das Profil.", Toast.LENGTH_LONG).show()
+        onDone()
+    }
+    var asking by remember { mutableStateOf(false) }
+    DisposableEffect(confirmed) {
+        nav.guard = if (confirmed) null else ({ asking = true; true })
+        onDispose { nav.guard = null }
+    }
+    if (asking) AlertDialog(
+        { asking = false }, title = { Text("Noch nicht freigegeben") }, text = { Text("Ohne Freigabe sieht ${profile.name} nichts, und deine Auswahl geht verloren.") },
+        confirmButton = { TextButton({ asking = false; release() }) { Text("Freigeben") } }, dismissButton = { TextButton({ asking = false; onDone() }) { Text("Verwerfen") } },
+    )
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        Text(
+        if (!WindowInsets.isImeVisible) Text(
             if (profile.access.confirmed) "${profile.name} sieht nur, was hier eingeschaltet ist."
             else "Ein Vorschlag ist schon angekreuzt. Dein Anbieter liefert keine verlässlichen Altersangaben: Schau kurz hinein, bevor du freigibst.",
             Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(Modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp)) {
             listOf(ContentType.LIVE to "Sender", ContentType.MOVIE to "Filme", ContentType.SERIES to "Serien").forEach { (t, label) ->
-                FilterChip(type == t, { type = t; opened = null }, { Text(label) }, shape = CircleShape)
+                FilterChip(type == t, { type = t; opened = null }, { Text(label) }, shape = CircleShape, colors = glassChip())
             }
         }
         OutlinedTextField(
@@ -406,13 +445,13 @@ fun AccessScreen(id: String, onDone: () -> Unit) {
         val found by produceState(emptyList<AccessEntry>(), catalog, draft, type, query, opened) {
             value = withContext(Dispatchers.Default) { entries(catalog, draft, type, query, opened) }
         }
-        val toggle = { e: AccessEntry, on: Boolean -> draft = draft.withItem(e.id, e.name, on) }
+        val toggle = { e: AccessEntry, on: Boolean -> change(draft.withItem(e.id, e.name, on)) }
         // Andere Art oder Suche: wieder von oben.
         val list = remember(type, query) { LazyListState() }
         LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = 16.dp)) {
             if (type == ContentType.LIVE) {
                 if (query.isBlank()) item(key = "zeit") {
-                    Choice("Sender nur von 6 bis 20 Uhr", "Abends zeigen manche Kindersender Programm für Erwachsene.", draft.daytimeOnly) { draft = draft.copy(daytimeOnly = it) }
+                    Choice("Sender nur von 6 bis 20 Uhr", "Abends zeigen manche Kindersender Programm für Erwachsene.", draft.daytimeOnly) { change(draft.copy(daytimeOnly = it)) }
                 }
                 titles(found, toggle)
             } else if (query.isNotBlank()) titles(found, toggle)
@@ -421,20 +460,16 @@ fun AccessScreen(id: String, onDone: () -> Unit) {
                 categories.forEach { c ->
                     item(key = "k${c.id}") {
                         val on = draft.categories.any { it.id == KidsPolicy.categoryId(type, c.id) && it.name == c.rawName }
-                        CategoryLine(c, on, opened == c.id, { opened = if (opened == c.id) null else c.id }) { draft = draft.withCategory(type, c, it) }
+                        CategoryLine(c, on, opened == c.id, { opened = if (opened == c.id) null else c.id }) { change(draft.withCategory(type, c, it)) }
                     }
                     if (opened == c.id) titles(found, toggle)
                 }
             }
         }
         Button(
-            {
-                graph.user.editProfile(profile.id) { it.copy(access = draft.copy(confirmed = true)) }
-                if (!profile.access.confirmed) Toast.makeText(context, "${profile.name} kann loslegen. Oben rechts wechselst du das Profil.", Toast.LENGTH_LONG).show()
-                onDone()
-            },
+            ::release,
             Modifier.fillMaxWidth().padding(16.dp, 8.dp).height(52.dp),
-        ) { Text(if (profile.access.confirmed) "Speichern" else "Freigeben") }
+        ) { Text(if (confirmed) "Fertig" else "Freigeben") }
     }
 }
 

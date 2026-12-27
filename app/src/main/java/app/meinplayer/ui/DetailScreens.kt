@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +49,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,9 +94,9 @@ private fun Header(title: String, poster: String?, backdrop: String?, meta: @Com
         // Nach unten hin löst sich das Bild in die Farbstimmung der Seite auf.
         if (backdrop ?: poster != null) Artwork(
             backdrop ?: poster, title,
-            Modifier.fillMaxWidth().aspectRatio(16f / 9f).heightIn(max = 340.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+            Modifier.fillMaxWidth().height(minOf(LocalConfiguration.current.screenWidthDp.dp * 9 / 16, 340.dp)).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                 drawContent()
-                drawRect(Brush.verticalGradient(0.15f to Color.Black, 0.95f to Color.Transparent), blendMode = BlendMode.DstIn)
+                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, 0.97f to Color.Transparent), blendMode = BlendMode.DstIn)
             },
         ) else Spacer(Modifier.fillMaxWidth().height(184.dp))
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
@@ -149,7 +151,7 @@ fun MovieDetailScreen(movie: Movie) {
     // Und das Genre entscheidet mit, ob ein Kind den Film sehen darf.
     val playable = movie.copy(extension = details?.extension ?: movie.extension, genre = details?.genre ?: movie.genre)
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + LocalBelow.current)) {
         item {
             Header(movie.name, movie.poster, details?.backdrop) {
                 MetaLine((movie.year ?: details?.year)?.toString(), details?.durationSecs?.let(::minutes))
@@ -161,7 +163,7 @@ fun MovieDetailScreen(movie: Movie) {
                 PlayButton(if (resumable) "Weiterschauen ab ${duration(progress.positionMs)}" else "Abspielen") { graph.player.playMovie(playable) }
                 if (resumable) Bar(progress.fraction, Modifier.clip(CircleShape), Color.White.copy(alpha = 0.2f))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (resumable) OutlinedButton({ graph.player.playMovie(playable, fromStart = true) }, Modifier.weight(1f)) { Text("Von vorn") }
+                    if (resumable) Button({ graph.player.playMovie(playable, fromStart = true) }, Modifier.weight(1f), colors = glassButton()) { Text("Von vorn") }
                     MyListButton(Keys.movie(movie.id), user.favorites, Modifier.weight(1f))
                 }
                 KidsApproval(Keys.movie(movie.id), movie.name, movie.adult) { it.allows(playable) }
@@ -180,7 +182,7 @@ fun MovieDetailScreen(movie: Movie) {
 private fun MyListButton(key: String, favorites: List<String>, modifier: Modifier = Modifier) {
     val graph = LocalContext.current.graph
     val on = key in favorites
-    OutlinedButton({ graph.user.toggleFavorite(key) }, modifier) {
+    Button({ graph.user.toggleFavorite(key) }, modifier, colors = glassButton()) {
         AppIcon(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, null, Modifier.size(18.dp), if (on) LiveRed else MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(8.dp))
         Text(if (on) "Gemerkt" else "Merken")
@@ -209,7 +211,7 @@ fun SeriesDetailScreen(series: Series) {
     var season by rememberSaveable { mutableStateOf<Int?>(null) }
     LaunchedEffect(details) { if (season == null) season = upNext?.season }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp + LocalBelow.current)) {
         item {
             Header(series.name, series.poster, details?.backdrop) {
                 MetaLine(series.year?.toString(), details?.seasons?.size?.takeIf { it > 0 }?.let { if (it == 1) "1 Staffel" else "$it Staffeln" })
@@ -239,7 +241,7 @@ fun SeriesDetailScreen(series: Series) {
                 if (loaded.value.seasons.size > 1) item {
                     LazyRow(contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(loaded.value.seasons) { s ->
-                            FilterChip(s == season, { season = s }, { Text(if (s == 0) "Extras" else "Staffel $s") }, shape = CircleShape)
+                            FilterChip(s == season, { season = s }, { Text(if (s == 0) "Extras" else "Staffel $s") }, shape = CircleShape, colors = glassChip())
                         }
                     }
                 }
@@ -304,7 +306,7 @@ fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>) {
                     if (i > 0) state.scrollToItem(i + programs.take(i + 1).map { day(it.start) }.distinct().size - 1)
                 }
                 if (programs.isEmpty()) Message(R.drawable.ic_schedule, "Kein Programm vorhanden", "Für diesen Sender gibt es keine Sendezeiten.")
-                else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 24.dp)) {
+                else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
                     programs.groupBy { day(it.start) }.forEach { (label, list) ->
                         item(key = label) { Text(label, Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
                         items(list, key = { it.start }) { p ->
@@ -344,3 +346,6 @@ private fun ProgramRow(p: Program, live: Boolean, past: Boolean, replayable: Boo
         if (replayable) ActionIcon(R.drawable.ic_replay, "Von Anfang an ansehen", tint = MaterialTheme.colorScheme.primary, onClick = onReplay)
     }
 }
+
+@Composable
+private fun glassButton() = ButtonDefaults.buttonColors(Glass, Color.White)

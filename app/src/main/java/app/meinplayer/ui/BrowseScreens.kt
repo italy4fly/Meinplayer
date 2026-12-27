@@ -1,5 +1,8 @@
 package app.meinplayer.ui
 
+import app.meinplayer.core.Names
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,7 +58,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 const val FAVORITES = "favorites"
-internal val screenPadding = PaddingValues(bottom = 24.dp)
+@Composable
+internal fun screenPadding() = PaddingValues(bottom = 24.dp + LocalBelow.current)
 internal val posterWidth = 124.dp
 
 internal fun <T> LazyListScope.row(
@@ -117,7 +121,7 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
             if (library.channels.isEmpty() && child) NothingForKids(R.drawable.ic_live)
             else if (category == FAVORITES) Message(R.drawable.ic_favorite_border, "Noch keine Lieblingssender", "Tippe bei einem Sender auf das Herz, dann steht er hier und auf der Startseite.", action = "Alle Sender") { nav.liveCategory = null }
             else Message(R.drawable.ic_live, "Keine Sender in dieser Kategorie", null, action = "Alle Sender") { nav.liveCategory = null }
-        } else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding) {
+        } else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
             items(channels, key = { it.key }) { c ->
                 ProgramCard(
                     c, if (graph.remote) library.channelNumber[c.key] else null, Keys.live(c.key) in user.favorites, playing = play.item?.key == Keys.live(c.key), evening,
@@ -155,13 +159,14 @@ fun MoviesScreen(library: Library, nav: NavViewModel) {
         CategoryChips(library.movieCategories, category) { nav.movieCategory = it }
         if (movies.isEmpty() && child) NothingForKids(R.drawable.ic_movie)
         else if (movies.isEmpty()) Message(R.drawable.ic_movie, "Keine Filme gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", action = "Kategorien") { nav.open(Screen.Categories(ContentType.MOVIE)) }
-        else LazyVerticalGrid(GridCells.Adaptive(if (child) 150.dp else 108.dp), Modifier.fillMaxSize(), state, gridPadding, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        else LazyVerticalGrid(GridCells.Adaptive(if (child) 150.dp else 108.dp), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(movies, key = { it.id }) { m -> MovieCard(m, user) { nav.open(Screen.MovieDetail(m.id)) } }
         }
     }
 }
 
-private val gridPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp)
+@Composable
+private fun gridPadding() = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBelow.current)
 
 @Composable
 fun SeriesScreen(library: Library, nav: NavViewModel) {
@@ -174,7 +179,7 @@ fun SeriesScreen(library: Library, nav: NavViewModel) {
         CategoryChips(library.seriesCategories, category) { nav.seriesCategory = it }
         if (series.isEmpty() && child) NothingForKids(R.drawable.ic_series)
         else if (series.isEmpty()) Message(R.drawable.ic_series, "Keine Serien gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", action = "Kategorien") { nav.open(Screen.Categories(ContentType.SERIES)) }
-        else LazyVerticalGrid(GridCells.Adaptive(if (child) 150.dp else 108.dp), Modifier.fillMaxSize(), state, gridPadding, verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        else LazyVerticalGrid(GridCells.Adaptive(if (child) 150.dp else 108.dp), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(series, key = { it.id }) { s -> SeriesCard(s) { nav.open(Screen.SeriesDetail(s.id)) } }
         }
     }
@@ -195,7 +200,7 @@ fun SearchScreen(library: Library, nav: NavViewModel) {
         value = query to withContext(Dispatchers.Default) { library.search(query) }
     }
     LaunchedEffect(Unit) { if (query.isBlank()) focus.requestFocus() }
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         OutlinedTextField(
             query, { nav.query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus), singleLine = true, shape = CircleShape,
             placeholder = { Text("Sender, Filme, Serien") }, leadingIcon = { AppIcon(R.drawable.ic_search, null) },
@@ -207,18 +212,26 @@ fun SearchScreen(library: Library, nav: NavViewModel) {
             h == null -> Message(R.drawable.ic_search, "Wonach ist dir heute?", "Die Suche findet Sender, Filme und Serien gleichzeitig.")
             h.isEmpty -> Message(R.drawable.ic_search, "Nichts gefunden für „$query“", "Prüfe die Schreibweise oder versuche es mit weniger Wörtern.")
             // Neue Suche, neue Liste: sonst bliebe sie auf halber Höhe stehen.
-            else -> key(hits?.first) { LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding) {
-                if (h.movies.isNotEmpty()) row("Filme", h.movies, { it.id }) { MovieCard(it, user, Modifier.width(posterWidth)) { nav.open(Screen.MovieDetail(it.id)) } }
-                if (h.series.isNotEmpty()) row("Serien", h.series, { it.id }) { SeriesCard(it, Modifier.width(posterWidth)) { nav.open(Screen.SeriesDetail(it.id)) } }
-                if (h.channels.isNotEmpty()) {
+            else -> key(hits?.first) {
+            val list = rememberLazyListState()
+            // Wer blättert, ist fertig mit Tippen.
+            LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (it) keyboard?.hide() } }
+            // "rtl" meint den Sender und nicht den Film, in dem es irgendwo vorkommt.
+            val channelsFirst = remember { Names.searchable(query).trim().let { q -> h.channels.any { Names.searchable(it.name).startsWith(q) } } }
+            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = screenPadding()) {
+                fun channels() { if (h.channels.isNotEmpty()) {
                     item(key = "sender") { SectionTitle("Sender") }
                     items(h.channels, key = { "c" + it.key }) { c ->
                         ChannelRow(c, Keys.live(c.key) in user.favorites, false, { graph.user.toggleFavorite(Keys.live(c.key)) }, { nav.open(Screen.Guide(c.key)) }) {
                             keyboard?.hide()
-                            graph.player.playLive(c, h.channels)
+                            graph.player.playLive(c, library.channels)
                         }
                     }
-                }
+                } }
+                if (channelsFirst) channels()
+                if (h.movies.isNotEmpty()) row("Filme", h.movies, { it.id }) { MovieCard(it, user, Modifier.width(posterWidth)) { nav.open(Screen.MovieDetail(it.id)) } }
+                if (h.series.isNotEmpty()) row("Serien", h.series, { it.id }) { SeriesCard(it, Modifier.width(posterWidth)) { nav.open(Screen.SeriesDetail(it.id)) } }
+                if (!channelsFirst) channels()
             } }
         }
     }

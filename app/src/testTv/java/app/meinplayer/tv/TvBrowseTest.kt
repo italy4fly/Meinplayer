@@ -20,6 +20,17 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi-notouch-dpad")
 class TvBrowseTest : TvRobot() {
+    private fun settle() { val end = System.nanoTime() + 1_500_000_000; until("Bilder da") { System.nanoTime() > end } }
+
+    @Test fun colorsFollowTheCover() {
+        server.showCovers(ui.activity)
+        login { history() }
+        see("Weiterschauen"); until("Fokus") { focus().isNotEmpty() }
+        focusOn("Das Boot"); settle(); shot("70-farbe-start")
+        left(8); down(2); focusOn("Filme"); ok(); focusOn("Manitu"); ok(); see("Blutsbrüder")
+        settle(); shot("71-farbe-film")
+    }
+
     @Test fun homeAndMovie() {
         login { history() }
         see("Weiterschauen")

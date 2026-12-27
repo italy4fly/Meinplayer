@@ -69,6 +69,10 @@ data class UserData(
     val dismissed: List<String> = emptyList(),
 )
 
+/** Ein selbst gestaltetes Gesicht. Die Zahlen zeigen auf die Möglichkeiten in [app.meinplayer.ui.Part]; neue kommen immer hinten dazu. */
+@Serializable
+data class Look(val figure: Int = 0, val skin: Int = 1, val hair: Int = 0, val hairColor: Int = 2, val face: Int = 0, val extra: Int = 0)
+
 @Serializable
 data class Profile(
     val id: String,
@@ -77,6 +81,8 @@ data class Profile(
     val child: Boolean = false,
     val data: UserData = UserData(),
     val access: KidsAccess = KidsAccess(),
+    /** Ohne eigenen Avatar steht der Anfangsbuchstabe da. */
+    val look: Look? = null,
 )
 
 @Serializable
@@ -224,9 +230,9 @@ class UserStore(dir: File, scope: CoroutineScope) {
     /** Nicht direkt aufrufen, sondern über [app.meinplayer.Graph.switchProfile]: Vorher muss die Wiedergabe enden. */
     fun activate(id: String) = commit { f -> if (f.profiles.any { it.id == id }) f.copy(activeId = id) else f }
 
-    fun addProfile(name: String, color: Int, child: Boolean): String {
+    fun addProfile(name: String, color: Int, child: Boolean, look: Look? = null): String {
         val id = Family.newId()
-        val profile = Profile(id, name, color, child, UserData(settings = Settings(autoNext = !child)))
+        val profile = Profile(id, name, color, child, UserData(settings = Settings(autoNext = !child)), look = look)
         commit { it.copy(profiles = (it.profiles + profile).take(Family.MAX_PROFILES), introSeen = true) }
         return id
     }

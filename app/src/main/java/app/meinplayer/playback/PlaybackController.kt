@@ -22,6 +22,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.session.MediaSession
@@ -35,6 +37,7 @@ import app.meinplayer.core.LiveVariant
 import app.meinplayer.core.Program
 import app.meinplayer.core.Movie
 import app.meinplayer.core.XtreamException
+import app.meinplayer.data.Keys
 import app.meinplayer.data.Progress
 import app.meinplayer.data.Repository
 import app.meinplayer.data.Tv
@@ -104,7 +107,10 @@ class PlaybackController(
     private var sourceIndex = 0
     private var retries = 0
     /** Diese Quelle hat seit dem Einschalten schon ein Bild geliefert. */
-    private var sourceWorked = false
+    @Volatile private var sourceWorked = false
+    /** Seit [startedAt] kam von irgendeiner Quelle ein Bild. */
+    private var everWorked = false
+    private var startedAt = 0L
     private var retryJob: Job? = null
     private var playingSince = 0L
     private var waitingSince = 0L
@@ -135,12 +141,12 @@ class PlaybackController(
         val lock = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeinPlayer:sleep").apply { setReferenceCounted(false) }
         val bedtime = combine(_state, user.family) { s, f -> s.casting && s.item is Playable.Live && s.status != Status.ERROR && f.active.child && f.active.access.daytimeOnly }
             .distinctUntilChanged().map { limited -> if (limited) SystemClock.elapsedRealtime() + untilEvening() else null }
-        combine(_sleepAt, _state.map { it.casting }.distinctUntilChanged(), bedtime) { at, casting, end -> listOfNotNull(at.takeIf { casting }, end).maxOrNull() }.distinctUntilChanged().onEach { at ->
-            if (at != null) lock.acquire((at - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 60_000) else if (lock.isHeld) lock.release()
+        combine(_sleepAt, _state.map { it.casting }.distinctUntilChanged(), bedtime) { at, casting, end -> listOfNotNull(at.takeIf { casting || remote }, end).maxOrNull() }.distinctUntilChanged().onEach { at ->
+            if (at != null) lock.acquire((at - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 60_000) else if (lock.isHeld) lock.acquire(30_000) // das Ausschalten des Fernsehers braucht noch einen Moment
         }.launchIn(scope)
         repository.library.onEach { library ->
             val media = unresolved
-            if (library != null && media != null && _state.value.item is Playable.External) _state.update { it.copy(item = restore(media)) }
+            if (library != null && media != null && _state.value.item is Playable.External) { _state.update { it.copy(item = restore(media)) }; recognise(media) }
         }.launchIn(scope)
         scope.launch {
             while (true) {
@@ -154,8 +160,8 @@ class PlaybackController(
 
     fun playLive(channel: LiveChannel, siblings: List<LiveChannel>, variant: LiveVariant? = null) {
         val chosen = variant ?: variantOf(channel)
-        // Auf der Fernbedienung sollen die Sendertasten auch nach einem einzelnen Suchtreffer weiterschalten.
-        val list = if (remote && siblings.size < 2) repository.library.value?.channels.orEmpty() else siblings
+        // Auch nach einem einzelnen Suchtreffer oder Favoriten soll man weiterschalten können.
+        val list = if (siblings.size < 2) repository.library.value?.channels.orEmpty() else siblings
         val item = Playable.Live(channel, chosen, list.ifEmpty { listOf(channel) })
         if (refused(item)) return
         if (variant != null) user.update { it.copy(variants = it.variants + (channel.key to variant.streamId)) }
@@ -433,6 +439,7 @@ class PlaybackController(
         _state.value = PlayState()
         expanded.value = false
         _sleepAt.value = null
+        cast.timer = false
         if (casting) cast.stop()
         stopLocal()
     }
@@ -444,6 +451,7 @@ class PlaybackController(
 
     fun setSleepTimer(minutes: Int?) {
         _sleepAt.value = minutes?.let { SystemClock.elapsedRealtime() + it * 60_000L }
+        cast.timer = minutes != null
     }
 
     fun selectTrack(group: Tracks.Group, index: Int) {
@@ -452,9 +460,47 @@ class PlaybackController(
             .setTrackTypeDisabled(group.type, false)
             .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, index))
             .build()
+        val language = group.getTrackFormat(index).language?.takeIf { it != "und" }
+        val before = choice()
+        choice = if (group.type == C.TRACK_TYPE_AUDIO) before.copy(audio = language) else before.copy(text = language, subtitles = language != null)
+    }
+
+    /** Was bei einer Serie oder einem Film eingestellt wurde, gilt auch für die nächste Folge und nach einer Pause. */
+    private data class Choice(val of: String, val audio: String? = null, val text: String? = null, val subtitles: Boolean = false)
+    private var choice: Choice? = null
+    private fun owner(item: Playable?) = (item as? Playable.Show)?.series?.id?.toString() ?: item?.key.orEmpty()
+    private fun choice() = owner(_state.value.item).let { of -> choice?.takeIf { it.of == of } ?: Choice(of) }
+
+    private fun applyChoice(p: ExoPlayer) {
+        val c = choice()
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+            .clearOverridesOfType(C.TRACK_TYPE_AUDIO).clearOverridesOfType(C.TRACK_TYPE_TEXT)
+            .setPreferredAudioLanguages(*listOfNotNull(c.audio, "de", "deu", "ger").toTypedArray())
+            .setPreferredTextLanguage(c.text).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, !c.subtitles)
+            .build()
+    }
+
+    /** "Einfacher Ton" mitten im Bild umschalten: Der Player wird dafür neu aufgebaut und macht an derselben Stelle weiter. */
+    fun plainSound(on: Boolean) {
+        user.bigScreen(plainSound = on)
+        val s = _state.value
+        val item = s.item ?: return
+        if (s.casting) return
+        saveProgress()
+        startJob?.cancel()
+        zapJob?.cancel()
+        stopLocal()
+        _state.update { it.copy(status = Status.LOADING, error = null) }
+        zapJob = scope.launch {
+            // Dem Anbieter Zeit geben, die alte Verbindung zu vergessen.
+            delay(800)
+            zapJob = null
+            begin(item, if (item.isLive) 0 else s.positionMs)
+        }
     }
 
     fun disableSubtitles() {
+        choice = choice().copy(text = null, subtitles = false)
         val p = _local.value ?: return
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true).build()
@@ -469,9 +515,12 @@ class PlaybackController(
         val s = _state.value
         if (s.casting || s.item == null || s.status == Status.ERROR) return
         backgrounded = s.status == Status.PLAYING || s.status == Status.LOADING
-        // Live-Verbindung ganz schließen, damit sie kein Datenvolumen und keinen Stream-Platz belegt.
-        // Am Fernseher auch bei Filmen: Der Anbieter zählt offene Verbindungen, und die Box steht oft stundenlang so.
-        if (s.item.isLive || checking || broken() || BuildConfig.TV) park() else _local.value?.pause()
+        // Zu Ende bleibt zu Ende: Play beginnt dann von vorn und nicht in der letzten Sekunde.
+        if (s.status == Status.ENDED) return stopLocal()
+        // Verbindung ganz schließen, auch bei Filmen: Der Anbieter zählt offene Verbindungen, und oft ist nur eine erlaubt.
+        // Sofort und nicht später, denn Android friert die App im Hintergrund bald ein.
+        val alone = (repository.account.value?.maxConnections ?: 1) <= 1
+        if (s.item.isLive || checking || broken() || BuildConfig.TV || alone) park() else _local.value?.pause()
     }
 
     fun onForeground() {
@@ -495,8 +544,10 @@ class PlaybackController(
             .setExtensionRendererMode(if (user.family.value.plainSound) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http), extractors))
-            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_000, 2_500).build())
+            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http), extractors).setLoadErrorHandlingPolicy(patience))
+            .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_000, 2_500)
+                // Eine TV-Box hat wenig Speicher und beendet bei Knappheit gern die ganze App.
+                .apply { if (BuildConfig.TV) setTargetBufferBytes(64 * 1024 * 1024) }.build())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             // Am Fernseher meldet schon der Wechsel der Bildfrequenz "Ton weg" – das ist kein gezogener Kopfhörer.
             .setHandleAudioBecomingNoisy(!BuildConfig.TV)
@@ -514,9 +565,19 @@ class PlaybackController(
             }
     }
 
+    /** Was es noch gar nicht gab, wird durch Wiederholen nicht besser. Fehlt mitten im laufenden Sender ein Stück, dagegen schon. */
+    private val patience = object : DefaultLoadErrorHandlingPolicy() {
+        override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+            val code = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            return if (!sourceWorked && (code == 404 || code == 410)) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
+        }
+    }
+
     private fun startLocal(item: Playable, startMs: Long) {
         val api = repository.api ?: return
-        sources = Sources.local(item, api, formats())
+        sources = Sources.local(item, api, formats(), if (BuildConfig.TV) user.family.value.uhd else null)
+        startedAt = SystemClock.elapsedRealtime()
+        everWorked = false
         sourceIndex = 0
         retries = 0
         sourceWorked = false
@@ -524,6 +585,7 @@ class PlaybackController(
             _state.update { it.copy(status = Status.ERROR, error = "Dafür liefert der Anbieter keinen Stream.") }
             return
         }
+        applyChoice(ensurePlayer())
         prepare(startMs, play = true)
     }
 
@@ -546,6 +608,7 @@ class PlaybackController(
     private fun stopLocal() {
         retryJob?.cancel()
         silenceJob?.cancel()
+        _soundHint.value = null
         val p = _local.value ?: return
         _local.value = null
         _tracks.value = Tracks.EMPTY
@@ -562,6 +625,7 @@ class PlaybackController(
             if (player.isPlaying) {
                 if (playingSince == 0L) playingSince = now
                 sourceWorked = true
+                everWorked = true
             }
             val waiting = player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
             waitingSince = if (!waiting) 0 else if (waitingSince > 0) waitingSince else now
@@ -589,11 +653,21 @@ class PlaybackController(
         override fun onTracksChanged(tracks: Tracks) { _tracks.value = tracks; listen(tracks) }
     }
 
+    private val _soundHint = MutableStateFlow<String?>(null)
+    /** Warum gerade nichts zu hören ist; null, solange nichts auffällt. */
+    val soundHint: StateFlow<String?> = _soundHint.asStateFlow()
+
+    private fun noSound(why: String) {
+        _soundHint.value = why
+        Toast.makeText(context, why, Toast.LENGTH_LONG).show()
+    }
+
     private var silenceJob: Job? = null
     private val ear = Ear()
     /** Bild ohne Ton ist kein Fehler für den Player, für den Menschen aber schon: Sagen, woran es liegt. */
     private fun listen(tracks: Tracks) {
         silenceJob?.cancel()
+        _soundHint.value = null
         val p = _local.value ?: return
         if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)) return
         if (tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)) {
@@ -601,7 +675,9 @@ class PlaybackController(
             silenceJob = scope.launch {
                 delay(1_000)
                 while (!ear.silent()) { if (ear.heard) return@launch; delay(1_000) }
-                if (_local.value === p && p.isPlaying) Toast.makeText(context, "Der Anbieter schickt hier zurzeit nur Stille. An deinem Gerät liegt es nicht.", Toast.LENGTH_LONG).show()
+                if (_local.value === p && p.isPlaying) noSound("Der Anbieter schickt hier zurzeit nur Stille. An deinem Gerät liegt es nicht.")
+                while (!ear.heard) delay(1_000)
+                _soundHint.value = null
             }
             return
         }
@@ -610,8 +686,8 @@ class PlaybackController(
             delay(4_000)
             if (_local.value !== p || !p.isPlaying) return@launch
             val more = ((_state.value.item as? Playable.Live)?.channel?.variants?.size ?: 0) > 1
-            val why = if (tracks.containsType(C.TRACK_TYPE_AUDIO)) "Dieses Tonformat kann das Gerät nicht abspielen." else "Der Anbieter schickt hier gerade keinen Ton mit."
-            Toast.makeText(context, why + if (more) " Probiere eine andere Qualität." else "", Toast.LENGTH_LONG).show()
+            val why = if (tracks.containsType(C.TRACK_TYPE_AUDIO)) "Dieses Tonformat kann das Gerät nicht abspielen." + (if (BuildConfig.TV) " „Einfacher Ton“ unter „Ton“ hilft oft." else "") else "Der Anbieter schickt hier gerade keinen Ton mit."
+            noSound(why + if (more) " Probiere eine andere Qualität." else "")
         }
     }
 
@@ -642,7 +718,9 @@ class PlaybackController(
         val position = if (item.isLive) 0 else _state.value.positionMs
 
         val sameSource = !format && retries < 3 && (sourceWorked || !item.isLive && http == null)
-        if (sameSource || sourceIndex + 1 < sources.size) {
+        // Ein toter Sender mit vielen Varianten soll nicht minutenlang laden.
+        val givenUp = item.isLive && !everWorked && now - startedAt > 40_000
+        if (!givenUp && (sameSource || sourceIndex + 1 < sources.size)) {
             if (sameSource) retries++ else { sourceIndex++; retries = 0; sourceWorked = false }
             val source = sources[sourceIndex]
             _state.update { s ->
@@ -663,11 +741,16 @@ class PlaybackController(
         }
         player.stop()
         _state.update { it.copy(status = Status.ERROR, notice = null, error = message(item, http, format)) }
+        if (http == 401 || http == 403) scope.launch {
+            val reason = repository.refusal() ?: return@launch
+            _state.update { if (it.item?.key == item.key && it.status == Status.ERROR) it.copy(error = reason) else it }
+        }
     }
 
     private fun message(item: Playable, http: Int?, format: Boolean): String {
         val max = repository.account.value?.maxConnections
         return when {
+            http != null && http in 401..403 && repository.account.value?.expiresAt?.let { it < System.currentTimeMillis() / 1000 } == true -> "Dein Abo ist abgelaufen."
             http == 401 || http == 403 || http == 429 || http == 458 || http == 509 ->
                 "Der Anbieter lehnt den Stream ab." + if (max != null) " Dein Zugang erlaubt $max gleichzeitige${if (max == 1) "n Stream" else " Streams"} – läuft er noch woanders?" else " Läuft er noch auf einem anderen Gerät?"
             http == 404 || http == 410 -> if (item.isLive) "Dieser Sender ist beim Anbieter gerade offline." else "Diese Datei gibt es beim Anbieter nicht mehr."
@@ -678,15 +761,24 @@ class PlaybackController(
         }
     }
 
+    /** Ersetzt auf der Fernbedienung, was der Schlummer-Timer beim Übertragen tut. */
+    var onSleep: (() -> Unit)? = null
+
     private fun ended() {
         markFinished()
+        // Ganz fertig: Die Serie belegt keinen Platz mehr bei "Weiterschauen". Wer wieder eine Folge schaut, sieht sie dort wieder.
+        (_state.value.item as? Playable.Show)?.takeIf { it.next == null }?.let { user.hideSeries(it.series.id) }
         val next = (_state.value.item as? Playable.Show)?.takeIf { user.data.value.settings.autoNext }?.let { show -> show.next?.let { show.copy(episode = it) } }
         if (next != null) begin(next, 0) else _state.update { it.copy(status = Status.ENDED, positionMs = it.durationMs) }
     }
 
     private fun tick() {
         val s = _state.value
-        _sleepAt.value?.let { if (SystemClock.elapsedRealtime() >= it) { stop(); _sleepAt.value = null; return } }
+        _sleepAt.value?.let { if (SystemClock.elapsedRealtime() >= it) {
+            _sleepAt.value = null
+            onSleep?.invoke() ?: stop()
+            return
+        } }
         if (s.item == null) return
         if (s.item is Playable.Live && s.status != Status.ERROR) blocked(s.item)?.let { saveProgress(); return block(s.item, it) }
         countViewing(s)
@@ -697,7 +789,8 @@ class PlaybackController(
                 if (position != s.positionMs) _state.update { it.copy(positionMs = position) }
             }
             // Manche Server nehmen die Verbindung an und schicken dann nichts.
-            if (s.status == Status.LOADING && waitingSince > 0 && SystemClock.elapsedRealtime() - waitingSince > 18_000) {
+            val patience = if (s.item.isLive && !sourceWorked) 12_000 else 18_000
+            if (s.status == Status.LOADING && waitingSince > 0 && SystemClock.elapsedRealtime() - waitingSince > patience) {
                 waitingSince = SystemClock.elapsedRealtime()
                 failure(null)
             }
@@ -726,7 +819,7 @@ class PlaybackController(
         val s = _state.value
         val item = s.item ?: return
         viewing?.takeIf { item is Playable.Live && it.key == item.channel.key && it.ms >= 180_000 }?.let { user.addView(ChannelView(it.key, it.startedAt, (it.ms / 1000).toInt())) }
-        if (s.durationMs < 60_000 || s.positionMs < 5_000 || s.status == Status.LOADING && s.positionMs == 0L) return
+        if (s.durationMs < 60_000 || s.positionMs < 5_000 || s.status == Status.ENDED || s.status == Status.LOADING && s.positionMs == 0L) return
         store(item, s.positionMs, s.durationMs)
     }
 
@@ -777,6 +870,26 @@ class PlaybackController(
         if (_state.value.item != null) return
         unresolved = running.takeIf { repository.library.value == null }
         _state.value = PlayState(restore(running), Status.LOADING, cast.device.value)
+        recognise(running)
+    }
+
+    private var recogniseJob: Job? = null
+
+    /** Der Fernseher nennt nur die Nummer der Folge. Zu welcher Serie sie gehört, steht im gemerkten Stand; damit gehen nächste Folge und Weiterschauen wieder. */
+    private fun recognise(media: RemoteMedia) {
+        recogniseJob?.cancel()
+        val shown = _state.value.item as? Playable.External ?: return
+        val key = media.key?.takeIf { it.startsWith("episode:") } ?: return
+        val profile = user.active.id
+        if (media.owner != null && media.owner != profile) return
+        val library = repository.library.value?.takeIf { it.profileId == profile } ?: return
+        val series = user.data.value.progress[key]?.seriesId?.let { library.seriesById[it] } ?: return
+        recogniseJob = scope.launch {
+            val details = try { repository.seriesDetails(series.id) } catch (_: XtreamException) { null } ?: return@launch
+            val episode = details.episodes.firstOrNull { Keys.episode(it.id) == key } ?: return@launch
+            val show = Playable.Show(if (user.active.child) series.copy(genre = details.genre.orEmpty()) else series, episode, details.episodes)
+            if (user.active.id == profile && blocked(show) == null) _state.update { if (it.item === shown) it.copy(item = show) else it }
+        }
     }
 
     private fun restore(media: RemoteMedia): Playable {
@@ -806,6 +919,7 @@ class PlaybackController(
             _state.value = PlayState()
             expanded.value = false
             _sleepAt.value = null
+            cast.timer = false
             return
         }
         // Zu Ende bleibt zu Ende: Play beginnt dann von vorn und nicht in der letzten Sekunde.
@@ -832,6 +946,7 @@ class PlaybackController(
         _state.value = PlayState()
         expanded.value = false
         _sleepAt.value = null
+        cast.timer = false
     }
 
     override fun onSourceChosen(source: CastSource) {

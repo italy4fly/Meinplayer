@@ -51,6 +51,9 @@ class MainActivity : FragmentActivity() {
     private val nav: NavViewModel by viewModels()
     private var leftAt = 0L
 
+    /** Listen und Detailseiten haben quer auf einem Handy keinen Platz. Tablets dürfen sich drehen. */
+    private val resting get() = if (resources.configuration.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+
     /** Läuft gerade ein Bild auf dem Handy, das Vollbild und Bild-im-Bild rechtfertigt? */
     private var watching = false
 
@@ -61,12 +64,13 @@ class MainActivity : FragmentActivity() {
         if (graph.remote && !onlyHome()) return
         // Die App ist immer dunkel, also auch bei hellem Systemthema helle Symbole in der Statusleiste.
         SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
+        if (player.state.value.item == null || !player.expanded.value) requestedOrientation = resting
         setContent { MeinPlayerTheme { Root(inPip) } }
 
         addOnPictureInPictureModeChangedListener(Consumer<PictureInPictureModeChangedInfo> { info ->
             inPip = info.isInPictureInPictureMode
             // Bild-im-Bild weggewischt: Die Activity ist dann nur noch "erstellt".
-            if (!inPip && !watching) requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            if (!inPip && !watching) requestedOrientation = resting
             if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !player.state.value.casting) player.stop()
         })
 
@@ -114,7 +118,7 @@ class MainActivity : FragmentActivity() {
         if (now && active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 31 && canPip) setPictureInPictureParams(pipParams().setAutoEnterEnabled(now && active).build())
         if (now == before) return
-        if (!inPip) requestedOrientation = if (now) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        if (!inPip) requestedOrientation = if (now) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else resting
         showSystemBars(!now)
         if (!now) resetBrightness()
         // Zu Ende (Schlummer-Timer, Übertragen): kein leeres Fensterchen stehen lassen.
@@ -188,6 +192,10 @@ class MainActivity : FragmentActivity() {
     /** Die Lautstärketasten regeln beim Übertragen den Fernseher. */
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val step = volumeStep(keyCode) ?: return super.onKeyDown(keyCode, event)
+        // Gehalten kommt die Taste zwanzigmal pro Sekunde: Der Fernseher wäre im Nu auf voller Lautstärke.
+        val now = SystemClock.elapsedRealtime()
+        if ((event?.repeatCount ?: 0) > 0 && now - steppedAt < 130) return true
+        steppedAt = now
         if (graph.remote && graph.buttons.control != null) {
             graph.buttons.press(if (step > 0) TvKey.VOLUME_UP else TvKey.VOLUME_DOWN)
             if (graph.cast.device.value != null) graph.cast.follow(step)
@@ -199,10 +207,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean = volumeStep(keyCode) != null || super.onKeyUp(keyCode, event)
 
+    private var steppedAt = 0L
+
     private fun volumeStep(keyCode: Int): Float? = when {
         graph.cast.device.value == null && !graph.remote -> null
-        keyCode == KeyEvent.KEYCODE_VOLUME_UP -> 0.05f
-        keyCode == KeyEvent.KEYCODE_VOLUME_DOWN -> -0.05f
+        keyCode == KeyEvent.KEYCODE_VOLUME_UP -> 0.04f
+        keyCode == KeyEvent.KEYCODE_VOLUME_DOWN -> -0.04f
         else -> null
     }
 }

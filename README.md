@@ -56,6 +56,8 @@ Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK 
 - **Programm:** laufende und nächste Sendung, Programmübersicht (Uhr-Symbol neben dem Sender), Rückblick bei Sendern mit Archiv.
 - **Startseite, die dich kennt:** ein großer Vorschlag, laufendes Programm deiner Sender und Filme, die zu dir passen – jeweils mit dem wahren Grund („Weil du … gesehen hast“). Alles wird auf dem Handy berechnet, nichts geht ins Netz.
 - **Profile für die Familie:** eigener Verlauf, eigene Merkliste und eigene Vorschläge für bis zu sechs Personen (Kreis oben rechts).
+- **Avatare:** Jedes Profil bekommt ein eigenes Gesicht: Mensch oder Tier, mit Frisur, Haar- und Hautfarbe, Ausdruck, Brille, Mütze und mehr.
+- **Farben aus dem Cover:** Seite, Player und Fernbedienung nehmen die Farben des Films oder Senders an, Leisten und Fenster sind durchscheinend.
 - **Kinderprofile:** Kinder sehen nur, was die Eltern freigegeben haben. Heraus geht es nur mit der Eltern-PIN, Sender laufen auf Wunsch nur von 6 bis 20 Uhr.
 - **Programmübersicht:** Live-TV zeigt zu jedem Sender, was gerade läuft, worum es geht, wie lange noch und was danach kommt. Antippen schaltet ein. Oben lässt sich auf das Abendprogramm um 20:15 umschalten (ab 22 Uhr das von morgen). Die Programmdaten kommen nicht vom Anbieter, sondern aus freien XMLTV-Quellen ([TV7_EPG_Data](https://github.com/mathewmeconry/TV7_EPG_Data), [Zattoo-EPG](https://github.com/Fellfresse/Zattoo-EPG)). Die App lädt sie im Hintergrund und ordnet sie auf dem Gerät den Sendern zu; nur was dort fehlt, fragt sie beim Anbieter nach.
 - **Weiterschauen,** Favoriten, Suche über alles, nächste Folge automatisch, Schlummer-Timer, Bild im Bild, Ton- und Untertitelwahl.

@@ -20,7 +20,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,7 +63,7 @@ internal fun ControlScreen() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ControlSheet(onClose: () -> Unit) = ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(true), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+internal fun ControlSheet(onClose: () -> Unit) = GlassSheet(onClose, sheetState = rememberModalBottomSheetState(true)) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
         Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally,

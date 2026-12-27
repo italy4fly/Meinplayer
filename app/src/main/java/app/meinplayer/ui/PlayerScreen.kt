@@ -2,6 +2,11 @@
 
 package app.meinplayer.ui
 
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.runtime.DisposableEffect
+import android.widget.Toast
+import android.view.accessibility.AccessibilityManager
 import android.content.Context
 import android.media.AudioManager
 import android.view.ViewGroup
@@ -49,7 +54,6 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -95,7 +99,7 @@ import app.meinplayer.playback.Status
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-internal enum class Sheet { QUALITY, TRACKS, SLEEP }
+internal enum class Sheet { QUALITY, TRACKS, SLEEP, SOUND }
 
 private enum class Aspect(val label: String, val mode: Int) {
     @OptIn(UnstableApi::class) FIT("Original", AspectRatioFrameLayout.RESIZE_MODE_FIT),
@@ -143,8 +147,24 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     }
 
     LaunchedEffect(hintAt) { if (hint != null) { delay(900); hint = null } }
-    LaunchedEffect(controls, touched, state.status, sheet, channels) {
-        if (controls && state.status == Status.PLAYING && sheet == null && !channels) { delay(4_000); controls = false }
+    var dragging by remember { mutableStateOf(false) }
+    val timeouts = LocalAccessibilityManager.current
+    LaunchedEffect(controls, touched, state.status, sheet, channels, dragging) {
+        if (!controls || dragging || state.status != Status.PLAYING || sheet != null || channels) return@LaunchedEffect
+        // Mit TalkBack muss man die Knöpfe erst finden: Dann bleiben sie stehen.
+        if (activity?.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true) return@LaunchedEffect
+        delay(timeouts?.calculateRecommendedTimeoutMillis(4_000, containsControls = true) ?: 4_000)
+        controls = false
+    }
+    // Zu Ende oder von aussen angehalten: Ein stehendes Bild ohne Knöpfe sieht aus wie abgestürzt.
+    LaunchedEffect(state.status) { if (state.status == Status.ENDED) { locked = false; touch() } else if (state.status == Status.PAUSED) touch() }
+    var told by remember { mutableStateOf(false) }
+    LaunchedEffect(state.status == Status.PLAYING) {
+        val audio = activity?.getSystemService(AudioManager::class.java) ?: return@LaunchedEffect
+        if (!told && state.status == Status.PLAYING && !inPip && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
+            told = true
+            Toast.makeText(activity, "Dein Handy ist auf lautlos. Mit der Lautstärketaste kommt der Ton.", Toast.LENGTH_LONG).show()
+        }
     }
     LaunchedEffect(controls, inPip) { activity?.showSystemBars(false) }
 
@@ -197,7 +217,8 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                         level = (level - amount / (size.height * 0.7f)).coerceIn(0f, 1f)
                         if (brightness) activity.brightness = level
                         else audio.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(level * max), 0)
-                        hint(if (brightness) R.drawable.ic_brightness else R.drawable.ic_volume, "${Math.round(level * 100)} %")
+                        if (!brightness && Math.round(level * max) == 0) hint(R.drawable.ic_mute, "Stumm")
+                        else hint(if (brightness) R.drawable.ic_brightness else R.drawable.ic_volume, "${Math.round(level * 100)} %")
                     }
                 }
                 .pointerInput(locked) { if (!locked) zapGesture { if (current.item is Playable.Live) controller.step(it) } }
@@ -224,7 +245,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                         aspect = Aspect.entries[(aspect.ordinal + 1) % Aspect.entries.size]
                         hint(R.drawable.ic_aspect, aspect.label)
                     },
-                    onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.let { a -> { a.toggleOrientation() } },
+                    onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.let { a -> { a.toggleOrientation() } }, onDrag = { dragging = it },
                 )
             }
         }
@@ -254,7 +275,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
 @Composable
 private fun Controls(
     state: PlayState, controller: PlaybackController, onTouch: () -> Unit, onLock: () -> Unit, onChannels: () -> Unit, onSheet: (Sheet) -> Unit,
-    onAspect: () -> Unit, onPip: (() -> Unit)?, onRotate: (() -> Unit)?,
+    onAspect: () -> Unit, onPip: (() -> Unit)?, onRotate: (() -> Unit)?, onDrag: (Boolean) -> Unit,
 ) {
     val item = state.item ?: return
     val live = item as? Playable.Live
@@ -283,7 +304,14 @@ private fun Controls(
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp)) {
-            if (live != null) NowNext(live) else SeekBar(state, controller, onTouch)
+            val quiet by controller.soundHint.collectAsStateWithLifecycle()
+            quiet?.let {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AppIcon(R.drawable.ic_mute, null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
+                    Text(it, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            if (live != null) NowNext(live) else SeekBar(state, controller, onDrag, onTouch)
             BoxWithConstraints { val room = maxWidth; Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // Hochkant reicht der Platz nur für die Symbole; "Drehen" muss erreichbar bleiben.
                 val labels = room >= 440.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -349,16 +377,17 @@ private fun BigIcon(icon: Int, description: String, enabled: Boolean, onClick: (
 }
 
 @Composable
-internal fun SeekBar(state: PlayState, controller: PlaybackController, onTouch: () -> Unit) {
+internal fun SeekBar(state: PlayState, controller: PlaybackController, onDrag: (Boolean) -> Unit = {}, onTouch: () -> Unit) {
     var dragging by remember { mutableStateOf<Float?>(null) }
     val max = state.durationMs.coerceAtLeast(1)
+    DisposableEffect(Unit) { onDispose { onDrag(false) } }
     val shown = dragging?.let { (it * max).toLong() } ?: state.positionMs
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(duration(shown), Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium)
         SlimSlider(
-            dragging ?: (state.positionMs.toFloat() / max).coerceIn(0f, 1f), { dragging = it; onTouch() }, "Position",
+            dragging ?: (state.positionMs.toFloat() / max).coerceIn(0f, 1f), { dragging = it; onDrag(true); onTouch() }, "Position",
             Modifier.weight(1f).padding(horizontal = 8.dp), state.canSeek,
-        ) { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null }
+        ) { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null; onDrag(false) }
         Text(if (state.durationMs > 0) "−" + duration(state.durationMs - shown) else "--:--", Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End)
     }
 }
@@ -432,7 +461,7 @@ private fun ChannelPanel(visible: Boolean, state: PlayState, controller: Playbac
 
 @Composable
 internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackController, onClose: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onClose, containerColor = MaterialTheme.colorScheme.surfaceContainer, contentColor = MaterialTheme.colorScheme.onSurface) {
+    GlassSheet(onClose) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             when (sheet) {
                 Sheet.QUALITY -> (state.item as? Playable.Live)?.let { item ->
@@ -442,6 +471,18 @@ internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackCo
                     }
                 }
                 Sheet.TRACKS -> TrackOptions(controller, onClose)
+                Sheet.SOUND -> {
+                    val live = state.item as? Playable.Live
+                    SheetTitle("Kein Ton am Fernseher?")
+                    Text(
+                        "Prüfe zuerst die Lautstärke. Kommt trotzdem nichts, nutzt " + (if (live != null) "dieser Sender" else "dieser Film") + " vielleicht ein Tonformat wie Dolby, das beim Übertragen stumm bleibt. " +
+                            (if ((live?.channel?.variants?.size ?: 0) > 1) "Dann hilft oft eine andere Qualität. " else "") + "Die App „MeinPlayer TV“ direkt auf der Google-TV-Box spielt solche Formate.",
+                        Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (live != null && live.channel.variants.size > 1) live.channel.variants.forEach { v ->
+                        Option(v.label, v.rawName, v.streamId == live.variant.streamId) { onClose(); controller.playLive(live.channel, live.siblings, v) }
+                    }
+                }
                 Sheet.SLEEP -> {
                     SheetTitle("Schlummer-Timer")
                     val at by controller.sleepAt.collectAsStateWithLifecycle()
@@ -449,6 +490,8 @@ internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackCo
                         val left = ((it - android.os.SystemClock.elapsedRealtime()) / 60_000 + 1).coerceAtLeast(1)
                         Option("Timer ausschalten", "Stoppt in etwa $left Min.", false) { onClose(); controller.setSleepTimer(null) }
                     }
+                    val graph = LocalContext.current.graph
+                    if (graph.remote && graph.buttons.control != null) Text("Danach geht auch der Fernseher aus.", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     listOf(15, 30, 45, 60, 90, 120).forEach { m -> Option("$m Minuten", null, false) { onClose(); controller.setSleepTimer(m) } }
                 }
             }
@@ -487,10 +530,14 @@ private fun TrackOptions(controller: PlaybackController, onClose: () -> Unit) {
     val audio = tracks.choices(C.TRACK_TYPE_AUDIO)
     val text = tracks.choices(C.TRACK_TYPE_TEXT)
     SheetTitle("Ton")
+    val quiet by controller.soundHint.collectAsStateWithLifecycle()
+    quiet?.let { Text(it, Modifier.padding(horizontal = 24.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.primary) }
     if (audio.isEmpty()) Option("Keine Auswahl verfügbar", null, false, onClose)
     audio.forEachIndexed { n, (g, i) ->
         Option(trackLabel(g, i, n + 1), surround(g, i), g.isTrackSelected(i)) { onClose(); controller.selectTrack(g, i) }
     }
+    val plain = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.plainSound
+    Option(if (plain) "Einfachen Ton ausschalten" else "Kein Ton? Einfachen Ton einschalten", "Startet die Wiedergabe kurz neu", false) { onClose(); controller.plainSound(!plain) }
     if (text.isNotEmpty()) {
         SheetTitle("Untertitel")
         Option("Aus", null, text.none { (g, i) -> g.isTrackSelected(i) }) { onClose(); controller.disableSubtitles() }
@@ -513,7 +560,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
         // Lautstärke kann sich auch über die TV-Fernbedienung ändern.
         while (true) { delay(2_000); volume = cast.volume }
     }
-    val light = remember(item.title) { ambienceOf(item.title) }
+    val light = rememberMood(item.title, item.art).softly()
     val base = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize().background(base).background(Brush.verticalGradient(0f to light.top, 0.45f to light.bottom, 1f to base))) {
         Column(
@@ -541,7 +588,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             if (state.status == Status.ERROR) Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 Button({ controller.retry() }) { Text("Nochmal versuchen") }
-                FilledTonalButton({ cast.disconnect() }) { AppIcon(R.drawable.ic_phone, null); Spacer(Modifier.width(8.dp)); Text("Auf dem Handy ansehen") }
+                FilledTonalButton({ cast.disconnect() }, colors = ButtonDefaults.filledTonalButtonColors(GlassStrong, Color.White)) { AppIcon(R.drawable.ic_phone, null); Spacer(Modifier.width(8.dp)); Text("Auf dem Handy ansehen") }
             } else {
                 Column(Modifier.padding(horizontal = 12.dp)) { if (item is Playable.Live) NowNext(item) else if (!item.isLive) SeekBar(state, controller) {} }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Transport(state, controller) {} }
@@ -555,8 +602,9 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
                     ActionIcon(R.drawable.ic_list, "Senderliste") { channels = true }
                     if (item.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität") { sheet = Sheet.QUALITY }
                 }
+                ActionIcon(R.drawable.ic_audio, "Kein Ton?") { sheet = Sheet.SOUND }
                 ActionIcon(R.drawable.ic_timer, "Schlummer-Timer") { sheet = Sheet.SLEEP }
-                FilledTonalButton({ controller.stop() }) { AppIcon(R.drawable.ic_stop, null); Spacer(Modifier.width(8.dp)); Text("Beenden") }
+                FilledTonalButton({ controller.stop() }, colors = ButtonDefaults.filledTonalButtonColors(GlassStrong, Color.White)) { AppIcon(R.drawable.ic_stop, null); Spacer(Modifier.width(8.dp)); Text("Beenden") }
             }
             Spacer(Modifier.height(16.dp))
         }

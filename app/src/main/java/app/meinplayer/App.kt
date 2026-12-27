@@ -1,5 +1,7 @@
 package app.meinplayer
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
 import android.app.Application
 import android.content.Context
 import app.meinplayer.core.ProgramGuide
@@ -48,7 +50,11 @@ class Graph(context: Context) {
         .build()
 
     /** Ein hängender Live-Stream soll schnell auffallen, damit neu verbunden wird. */
-    val streamHttp: OkHttpClient = http.newBuilder().readTimeout(12, TimeUnit.SECONDS).build()
+    val streamHttp: OkHttpClient = http.newBuilder()
+        // Sonst wartet der Stream in derselben Schlange wie das Nachladen von Programm und Filmlisten.
+        .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 16 })
+        .readTimeout(12, TimeUnit.SECONDS)
+        .build()
 
     /** Eigener Dispatcher: Hunderte Sender-Logos dürfen die Wiedergabe nicht ausbremsen. */
     val imageHttp: OkHttpClient = http.newBuilder()
@@ -67,6 +73,17 @@ class Graph(context: Context) {
 
     /** Ton und Strom am Fernseher, wo Google Cast nicht hinkommt. */
     val buttons = TvButtons(user, cast, linksFactory(context, http), scope)
+
+    init {
+        // Am Fernseher eingeschlafen: Auf der Fernbedienung geht auch der Fernseher selbst aus, wie mit der Aus-Taste.
+        if (remote) player.onSleep = {
+            // Der Dienst, der dieses Gerät wach hält, endet mit der Wiedergabe. Darum erst den Fernseher ausschalten, dann aufhören.
+            scope.launch {
+                if (buttons.control != null) buttons.power(off = true)?.let { withTimeoutOrNull(20_000) { it.await() } }
+                player.powerOff()
+            }
+        }
+    }
 
     val pin = PinLock(user)
 

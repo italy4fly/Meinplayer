@@ -69,6 +69,10 @@ internal fun channelActions(c: LiveChannel, favorites: List<String>, graph: Grap
     )
 }
 
+internal fun listAction(key: String, favorites: List<String>, graph: Graph) = (key in favorites).let { on ->
+    TvAction(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, if (on) "Aus „Meine Liste“ entfernen" else "Auf „Meine Liste“ setzen") { graph.user.toggleFavorite(key) }
+}
+
 /** Links die Kategorien: Es genügt, darüberzufahren, rechts erscheint gleich der Inhalt. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -204,6 +208,7 @@ private fun TitleGrid(titles: List<Tile>, entries: List<Pair<String?, String>>, 
     val left = remember { Group() }
     val right = remember { Group() }
     val state = rememberLazyGridState()
+    var menu by remember { mutableStateOf<Tile?>(null) }
     var shown by rememberSaveable { mutableStateOf(category.orEmpty()) }
     LaunchedEffect(category) { if (shown != category.orEmpty()) { shown = category.orEmpty(); state.scrollToItem(0) } }
     right.entry = titles.firstOrNull()?.key
@@ -218,10 +223,11 @@ private fun TitleGrid(titles: List<Tile>, entries: List<Pair<String?, String>>, 
                     verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     items(titles, key = { it.key }) { t ->
-                        TvPoster(t.key, t.name, t.poster, Dp.Unspecified, progress = user.progress[t.key]?.fraction, caption = t.year?.toString() ?: "") { nav.open(t.screen) }
+                        TvPoster(t.key, t.name, t.poster, Dp.Unspecified, progress = user.progress[t.key]?.fraction, caption = t.year?.toString() ?: "", onLong = { menu = t }) { nav.open(t.screen) }
                     }
                 }
             }
         }
     }
+    menu?.let { t -> TvMenu(t.name, listOf(listAction(t.key, user.favorites, graph))) { menu = null } }
 }

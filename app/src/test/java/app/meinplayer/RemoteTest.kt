@@ -520,8 +520,10 @@ class RemoteTest : AppRobot() {
         press("Ein oder aus"); press("Ein oder aus"); arrived("POWER")
         Thread.sleep(1_600)
         press("Einschalten")
+        cast.muted = true
         play()
         waitFor("Tatort")
+        until { !cast.muted } // sonst bliebe die Box stumm, obwohl der Fernseher laut ist
         press("Aus"); arrived("POWER", "OFF")
         waitFor("Bereit")
         assertNull(cast.device.value)

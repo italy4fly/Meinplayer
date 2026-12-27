@@ -29,6 +29,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * Am Fernseher ist der Fokus alles: Er ist Zeigefinger und Lesezeichen zugleich. Jede Stelle, die man ansteuern kann, hat einen festen Namen.
@@ -50,7 +51,8 @@ class Spots {
     internal var heir: String? = null
 
     fun go(id: String?): Boolean = id != null && placed[id]?.tryFocus() == true
-    internal fun goAnywhere() = placed.keys.toList().any(::go)
+    /** Lieber in den Inhalt als in die Kategorien daneben. */
+    fun goAnywhere() = placed.keys.toList().sortedBy { it.startsWith("kat/") }.any(::go)
     internal fun place(id: String, at: FocusRequester) { placed[id] = at }
     internal fun remove(id: String, at: FocusRequester) { if (placed[id] === at) placed.remove(id) }
 }
@@ -96,12 +98,22 @@ suspend fun Spots.settle(arrived: () -> Boolean) {
     lost = null
     heir = null
     var tries = 0
-    while (!arrived() && tries < 200) {
-        wanted = if (tries < 12) last ?: entry else entry
-        delay(50)
-        tries++
-    }
-    wanted = null
+    try {
+        while (!arrived() && tries < 200) {
+            wanted = if (tries < 12) last ?: entry else entry
+            delay(50)
+            tries++
+            // Gibt es die Stelle nicht mehr und liegt der Anfang der Liste ausser Sicht, ist jede andere besser als keine.
+            if (tries > 20 && entry != null && !arrived()) goAnywhere()
+        }
+    } finally { wanted = null }
+}
+
+/** Steht der Fokus nirgends, hört keine Taste mehr auf den Menschen. Das darf nie länger als einen Augenblick so bleiben. */
+suspend fun Spots.watch(somewhere: () -> Boolean) = snapshotFlow(somewhere).collectLatest { ok ->
+    if (ok) return@collectLatest
+    delay(500)
+    while (true) { settle(somewhere); delay(500) }
 }
 
 /**

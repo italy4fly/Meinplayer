@@ -70,6 +70,7 @@ import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.PoweredBy
 import app.meinplayer.ui.Screen
 import app.meinplayer.ui.Tab
+import kotlinx.coroutines.launch
 
 val RailWidth = 84.dp
 
@@ -131,11 +132,11 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
 
     // Nach jedem Seitenwechsel und nach dem Player steht der Fokus wieder dort, wo man war.
     val ready = library?.takeIf { it.profileId == profile.id }.let { it?.isEmpty == false || !load.loading && (load.error != null || it != null) }
-    LaunchedEffect(page, covered, ready) { if (!covered) spots.tend({ onRail }) { inside } }
+    LaunchedEffect(page, covered, ready) { if (!covered) { launch { spots.tend({ onRail }) { inside } }; launch { spots.watch { inside || onRail } } } }
 
     /** Freigaben, die aus dem Kinderprofil heraus geöffnet wurden: Wer sie verlässt, ist wieder das Kind. */
     val visiting = (nav.stack.lastOrNull() as? Screen.Access)?.fromChild == true
-    val into = { spots.go(spots.last) || spots.go(spots.entry) }
+    val into = { spots.go(spots.last) || spots.go(spots.entry) || spots.goAnywhere() }
 
     BackHandler(!covered && !(onRail && nav.stack.isEmpty() && nav.tab == Tab.HOME)) {
         when {
@@ -226,7 +227,11 @@ private fun Rail(spots: Spots, here: String, child: Boolean, covered: Boolean, o
         Box(Modifier.fillMaxHeight().width(460.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to Color(0xFF070A10), 0.5f to Color(0xF2070A10), 1f to Color.Transparent)))
         Column(
             Modifier.fillMaxHeight().width(width).onFocusChanged { open = it.hasFocus; onFocus(it.hasFocus) }
-                .focusProperties { onEnter = { if (covered) cancelFocusChange() else if (requestedFocusDirection != FocusDirection.Enter) spots.go(here) } }
+                .focusProperties { 
+                    // Nur nach links geht es hierher. Sonst klappte die Leiste auf, wenn man am Ende einer Liste weiterdrückt
+                    // oder Android den Fokus nach einem Seitenwechsel von sich aus auf das Erstbeste setzt, und läge dann über den Filmen.
+                    onEnter = { if (covered || requestedFocusDirection != FocusDirection.Enter && requestedFocusDirection != FocusDirection.Left) cancelFocusChange() else if (requestedFocusDirection == FocusDirection.Left) spots.go(here) }
+                 }
                 // Ausgeklappt verdeckt die Leiste den Anfang der Reihen. Nach rechts geht es deshalb ausdrücklich dorthin, wo man herkam.
                 .onKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && onLeave() }.focusGroup()
                 .padding(start = 16.dp, top = EdgeY, bottom = EdgeY, end = 8.dp),

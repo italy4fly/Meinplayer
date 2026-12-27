@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowManager
@@ -28,10 +29,22 @@ class TvActivity : ComponentActivity() {
         lifecycleScope.launch {
             combine(graph.player.state, graph.player.expanded) { s, expanded -> expanded && s.item != null && (s.status == Status.PLAYING || s.status == Status.LOADING) }
                 .distinctUntilChanged().collect { on ->
+                    if (on) audible()
                     // Pausiert darf der Bildschirmschoner kommen; das schont auch das Panel.
                     if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
         }
+    }
+
+    /** Eine stumme Box lässt sich mit den Lautstärketasten oft nicht wecken, denn die regeln den Fernseher. Wer etwas einschaltet, will es hören. */
+    private fun audible() {
+        val audio = getSystemService(AudioManager::class.java)
+        if (audio.isVolumeFixed) return
+        val music = AudioManager.STREAM_MUSIC
+        if (audio.isStreamMute(music)) audio.adjustStreamVolume(music, AudioManager.ADJUST_UNMUTE, 0)
+        val max = audio.getStreamMaxVolume(music)
+        // Nur bei null eingreifen, und leise: Manche Boxen zeigen hier die Lautstärke des Fernsehers, und es könnte Nacht sein.
+        if (audio.getStreamVolume(music) == 0) audio.setStreamVolume(music, (max * 0.15f).toInt().coerceAtLeast(1), AudioManager.FLAG_SHOW_UI)
     }
 
     override fun onStart() {

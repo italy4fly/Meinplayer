@@ -55,6 +55,7 @@ focus_on("Das Erste")
 shot("03-live")
 press("ok")
 until("Stream läuft", lambda: number("live") > 0)
+until("Ton beim Sender (MP2)", sounding)
 time.sleep(6); shot("04-player")
 assert not find("Nochmal versuchen"), "Live-Bild startet nicht"
 press("programm_hoch"); until("ZDF", lambda: find("ZDF"))
@@ -74,7 +75,7 @@ until("Filme", lambda: find("Alle Filme"))
 focus_on("Manitu"); press("ok")
 focus_on("Abspielen"); shot("07-film")
 press("ok")
-until("Film läuft", lambda: number("movie") > 0); time.sleep(5)
+until("Film läuft", lambda: number("movie") > 0); until("Ton beim Film (AC-3)", sounding); time.sleep(5)
 press("rechts", "rechts", "rechts", "rechts"); shot("08-spulen"); time.sleep(4)
 def position():
     m = next((re.fullmatch(r"Position (\d+):(\d+)", n.get("content-desc", "")) for n in screen() if n.get("content-desc", "").startswith("Position ")), None)
@@ -85,6 +86,33 @@ press("ok"); time.sleep(3)
 until("Film verlassen", lambda: find("Merken") or press("zurueck"))
 until("Weiterschauen gemerkt", lambda: find("Weiterschauen ab", False)); shot("10-weiterschauen")
 press("zurueck"); focus_on("Manitu")
+
+# Filme durchblättern, so ungeduldig wie im echten Leben: Die Leiste darf nie von selbst über den Filmen aufgehen.
+RAIL = {"Start", "Live-TV", "Filme", "Serien", "Suche", "Einstellungen", "Ich", ""}
+def burst(*names): shell("input keyevent " + " ".join(str(KEYS[n]) for n in names))
+def leftover():
+    f = focus().strip()
+    return f in RAIL or len(set(f.split())) == 1 and f.split()[0] in RAIL
+def in_films(what):
+    time.sleep(1.5)
+    if leftover(): time.sleep(2)
+    if leftover(): shot("fehler-leiste"); raise SystemExit(f"FEHLT: nach {what} steht der Fokus auf „{focus()}“ statt in den Filmen")
+    print("ok  ", what, flush=True)
+in_films("Zurück aus dem Film")
+for n in range(6):
+    burst(*["runter"] * 15); in_films(f"15-mal runter ({n})")
+    burst("ok"); time.sleep(0.2 * n); burst("zurueck"); time.sleep(1)
+    if find("Merken"): burst("zurueck")
+    if not find("Alle Filme"): raise SystemExit("FEHLT: Filmliste nach dem Zurück")
+    # Kam das Zurück vor dem Öffnen an, steht man zu Recht auf der Leiste: Rechts muss dann immer zurückführen.
+    if leftover(): burst("rechts")
+    in_films(f"Film auf und gleich wieder zu ({n})")
+burst(*["hoch"] * 100); in_films("ganz nach oben")
+shot("12-filme")
+for n in range(4):
+    burst("zurueck"); until("Leiste", leftover); burst("runter", "ok"); time.sleep(0.5 * n)
+    until("zurück zur Leiste", lambda: leftover() and focus() or press("links")); move("hoch", "Filme"); press("ok")
+    until("wieder in den Filmen", lambda: find("Alle Filme") and not leftover())
 
 # Suche mit den Tasten auf dem Bildschirm
 press("links", "links"); move("runter", "Suche"); press("ok"); focus_on("A")

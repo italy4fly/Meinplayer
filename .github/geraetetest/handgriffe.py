@@ -53,6 +53,11 @@ def shot(name):
 
 def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if "app.meinplayer" in l]
 
+def sounding():
+    """Gibt die App gerade wirklich Ton aus? Android führt Buch über jeden laufenden Player."""
+    pids = shell("pidof app.meinplayer app.meinplayer.tv").split()
+    return any("state:started" in l and any(f"/{p}" in l for p in pids) for l in shell("dumpsys audio").splitlines() if "AudioPlaybackConfiguration" in l)
+
 def requests(part): return [l for l in open(LOG) if part in l]
 
 def install():

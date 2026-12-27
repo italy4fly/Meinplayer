@@ -117,6 +117,8 @@ data class Family(
     val uhd: Boolean = false,
     /** Fernseher: Bildwechsel des Fernsehers an die Sendung anpassen, damit Schwenks nicht ruckeln. */
     val matchRate: Boolean = true,
+    /** Fernseher: Ton selbst entschlüsseln statt ihn als Dolby weiterzureichen. Kein Surround, dafür an jedem Gerät zu hören. */
+    val plainSound: Boolean = false,
     /** Fernseher: Steht im Wohnzimmer, also braucht auch das Öffnen eines Erwachsenen-Profils die PIN. */
     val lockAdults: Boolean = true,
 ) {
@@ -246,8 +248,8 @@ class UserStore(dir: File, scope: CoroutineScope) {
     fun startAsked() = commit { it.copy(startAsked = true) }
     fun returnShown() = commit { it.copy(returnShown = true) }
     /** Was am Fernseher für alle Profile gilt. */
-    fun bigScreen(uhd: Boolean = family.value.uhd, matchRate: Boolean = family.value.matchRate, lockAdults: Boolean = family.value.lockAdults) =
-        commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults) }
+    fun bigScreen(uhd: Boolean = family.value.uhd, matchRate: Boolean = family.value.matchRate, lockAdults: Boolean = family.value.lockAdults, plainSound: Boolean = family.value.plainSound) =
+        commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults, plainSound = plainSound) }
     fun introSeen() = commit { it.copy(introSeen = true) }
 
     // ---- Datei ----

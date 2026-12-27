@@ -189,10 +189,7 @@ class MainActivity : FragmentActivity() {
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         val step = volumeStep(keyCode) ?: return super.onKeyDown(keyCode, event)
         if (graph.remote && graph.buttons.control != null) graph.buttons.press(if (step > 0) TvKey.VOLUME_UP else TvKey.VOLUME_DOWN)
-        else if (graph.cast.device.value != null) {
-            if (graph.remote && graph.cast.muted) graph.cast.muted = false
-            graph.cast.volume += step
-        }
+        else if (graph.cast.device.value != null) graph.cast.louder(step)
         else if (event?.repeatCount == 0) Toast.makeText(this, "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft.", Toast.LENGTH_SHORT).show()
         return true
     }

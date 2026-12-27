@@ -184,14 +184,16 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
 
     val family by graph.user.family.collectAsStateWithLifecycle()
     val control = family.controls[family.tv?.id]
+    // "Stumm" gilt hier dem Fernseher. Ist zusätzlich die Box noch stumm, von früher oder aus einer anderen App, käme man da nicht mehr heraus.
+    LaunchedEffect(device, control != null) { if (device != null && control != null) { delay(1_500); if (cast.muted) cast.muted = false } }
     LaunchedEffect(Unit) { graph.buttons.problems.collect { hint = it } }
 
     fun louder(by: Float) {
         // Der Fernseher zeigt seine Lautstärke dann selbst an.
         if (control != null) { graph.buttons.press(if (by > 0) TvKey.VOLUME_UP else TvKey.VOLUME_DOWN); return }
         if (device == null) { hint = "Die Lautstärke geht, sobald auf dem Fernseher etwas läuft."; return }
-        if (cast.muted) { cast.muted = false; muted = false }
-        cast.volume += by
+        cast.louder(by)
+        muted = cast.muted
         volume = cast.volume
         volumeAt = System.nanoTime()
     }

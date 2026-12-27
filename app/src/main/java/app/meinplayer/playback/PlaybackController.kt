@@ -486,7 +486,7 @@ class PlaybackController(
             .setTsExtractorTimestampSearchBytes(1500 * 188)
         val renderers = DefaultRenderersFactory(context)
             // Software-Decoder für AC-3, E-AC-3, DTS und MP2, die vielen Handys fehlen.
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+            .setExtensionRendererMode(if (user.family.value.plainSound) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http), extractors))
@@ -539,6 +539,7 @@ class PlaybackController(
 
     private fun stopLocal() {
         retryJob?.cancel()
+        silenceJob?.cancel()
         val p = _local.value ?: return
         _local.value = null
         _tracks.value = Tracks.EMPTY
@@ -579,7 +580,30 @@ class PlaybackController(
         }
 
         override fun onPlayerError(error: PlaybackException) = failure(error)
-        override fun onTracksChanged(tracks: Tracks) { _tracks.value = tracks }
+        override fun onTracksChanged(tracks: Tracks) { _tracks.value = tracks; listen(tracks) }
+    }
+
+    private var silenceJob: Job? = null
+    /** Bild ohne Ton ist kein Fehler für den Player, für den Menschen aber schon: Sagen, woran es liegt. */
+    private fun listen(tracks: Tracks) {
+        silenceJob?.cancel()
+        val p = _local.value ?: return
+        if (!tracks.isTypeSelected(C.TRACK_TYPE_VIDEO) || tracks.isTypeSelected(C.TRACK_TYPE_AUDIO) || C.TRACK_TYPE_AUDIO in p.trackSelectionParameters.disabledTrackTypes) return
+        silenceJob = scope.launch {
+            delay(4_000)
+            if (_local.value !== p || !p.isPlaying) return@launch
+            val more = ((_state.value.item as? Playable.Live)?.channel?.variants?.size ?: 0) > 1
+            val why = if (tracks.containsType(C.TRACK_TYPE_AUDIO)) "Dieses Tonformat kann das Gerät nicht abspielen." else "Der Anbieter schickt hier gerade keinen Ton mit."
+            Toast.makeText(context, why + if (more) " Probiere eine andere Qualität." else "", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Baut nur den Ton neu auf. Das Bild läuft weiter. */
+    fun restartAudio() {
+        val p = _local.value ?: return
+        fun off(value: Boolean) { p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, value).build() }
+        off(true)
+        scope.launch { delay(250); if (_local.value === p) off(false) }
     }
 
     /** Verbindungsabriss, kaputter Stream, unbekanntes Format: erst still reparieren, dann verständlich melden. */

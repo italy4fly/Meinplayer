@@ -548,7 +548,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             }
             Row(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(R.drawable.ic_volume, null)
-                SlimSlider(volume, { volume = it; cast.volume = it }, "Lautstärke am Fernseher", Modifier.weight(1f).padding(start = 12.dp))
+                SlimSlider(volume, { volume = it; if (cast.muted) cast.muted = false; cast.volume = it }, "Lautstärke am Fernseher", Modifier.weight(1f).padding(start = 12.dp))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (item is Playable.Live) {

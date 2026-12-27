@@ -12,6 +12,10 @@ class DemoServer {
     val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
     var maxConnections = 1
     @Volatile var epgDown = false
+    /** So viele weitere Filme im Drama, für lange Listen. */
+    @Volatile var moreMovies = 0
+    /** Bringt der Anbieter neue Filme, verschwinden die alten. */
+    @Volatile var movieEdition = 0
     /** Der Anbieter antwortet, weiß aber zu keinem Sender etwas. */
     @Volatile var epgEmpty = false
     /** Die unabhängige Programmquelle: eine XMLTV-Datei. */
@@ -70,6 +74,7 @@ class DemoServer {
         "get_vod_categories" -> cats("20" to "DE | KLASSIKER", "21" to "DE | DRAMA", "23" to "DE | KINDERFILME", "22" to "FR | FILMS DE NOEL")
         "get_vod_streams" -> movies.mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${i + 1},"rating":"${7 + i % 3}.${i % 10}","added":"${1_700_000_000 - i}","category_id":"${20 + i % 2}","container_extension":"mkv"}""" }
             .plus(listOf("Der Räuber Hotzenplotz (2022)", "Die Biene Maja (2014)", "Das Sams (2001)", "Krieg der Knöpfe (2011)").mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${50 + i},"rating":"7.5","added":"${1_600_000_000 - i}","category_id":"23","container_extension":"mp4"}""" })
+            .plus(List(moreMovies) { i -> """{"name":"DE - Heimatfilm ${movieEdition * 1000 + i}","stream_id":${1000 + movieEdition * 1000 + i},"added":"${1_650_000_000 - i}","category_id":"21","container_extension":"mkv"}""" })
             .plus("""{"name":"Le Père Noël","stream_id":99,"category_id":"22"}""").joinToString(",", "[", "]")
         "get_series_categories" -> cats("30" to "DE | SERIEN", "31" to "EN | SERIES")
         "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30","genre":"Drama"}""" }.joinToString(",", "[", "]")

@@ -10,6 +10,7 @@ import app.meinplayer.core.StreamRelay
 import app.meinplayer.data.Tv
 import com.google.android.gms.cast.CastDevice
 import com.google.android.gms.cast.CastMediaControlIntent
+import com.google.android.gms.cast.Cast
 import com.google.android.gms.cast.HlsSegmentFormat
 import com.google.android.gms.cast.HlsVideoSegmentFormat
 import com.google.android.gms.cast.MediaInfo
@@ -85,6 +86,8 @@ interface CastTarget {
     fun refreshPosition()
     var volume: Float
     var muted: Boolean
+    /** Lauter oder leiser. Wer die Lautstärke verstellt, will etwas hören: Stumm gilt dann nicht mehr. */
+    fun louder(by: Float) { if (muted) muted = false; volume += by }
 }
 
 class CastManager(
@@ -246,10 +249,14 @@ class CastManager(
         if (chosen) selected()
         val again = session === s
         session?.remoteMediaClient?.unregisterCallback(callback)
+        if (!again) session?.removeCastListener(volumes)
         session = s
         s.remoteMediaClient?.registerCallback(callback)
         _device.value = s.castDevice?.friendlyName ?: "Chromecast"
         if (again) return
+        volumeKnown = false
+        s.addCastListener(volumes)
+        scope.launch { delay(3_000); if (session === s) volumeKnown = true }
         val running = running(s.remoteMediaClient?.mediaStatus)
         adopted = running != null
         mayAdopt = running == null
@@ -277,6 +284,7 @@ class CastManager(
         val position = _state.value.positionMs
         loading?.cancel()
         session?.remoteMediaClient?.unregisterCallback(callback)
+        session?.removeCastListener(volumes)
         session = null
         current = null
         adopted = false
@@ -526,6 +534,18 @@ class CastManager(
     /** Der Fernseher bestätigt erst nach einem Moment; schnelle Tastendrücke sollen sich trotzdem addieren. */
     private var wanted = 0f
     private var wantedAt = 0L
+
+    /**
+     * Gleich nach dem Verbinden heisst 0 nur "noch nicht gemeldet". Von dort aus einen Schritt lauter zu stellen, würde das Gerät
+     * auf 5 % setzen, und zwar für alles, was darauf läuft.
+     */
+    private var volumeKnown = false
+    private val volumes = object : Cast.Listener() { override fun onVolumeChanged() { volumeKnown = true } }
+
+    override fun louder(by: Float) {
+        if (!volumeKnown && volume == 0f) return
+        super.louder(by)
+    }
 
     override var volume: Float
         get() = if (SystemClock.elapsedRealtime() - wantedAt < 1_500) wanted else try { session?.volume?.toFloat() ?: 0f } catch (_: IllegalStateException) { 0f }

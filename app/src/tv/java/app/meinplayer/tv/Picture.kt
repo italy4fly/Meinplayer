@@ -3,6 +3,7 @@ package app.meinplayer.tv
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import android.view.Display
 import androidx.annotation.OptIn
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
@@ -12,6 +13,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import app.meinplayer.Graph
 import app.meinplayer.core.FrameRate
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Stellt den Fernseher auf den Takt der Sendung ein. Die Streams verraten ihre Bildfrequenz meist nicht,
@@ -62,8 +65,21 @@ class Picture(private val activity: Activity, private val graph: Graph) {
         if (activity.isDestroyed || graph.player.local.value == null) return
         @Suppress("DEPRECATION") val display = activity.windowManager.defaultDisplay ?: return
         fun of(m: android.view.Display.Mode) = FrameRate.Mode(m.modeId, m.physicalWidth, m.physicalHeight, m.refreshRate)
-        FrameRate.choose(fps, of(display.mode), display.supportedModes.map(::of))?.let { mode(it.id) }
+        FrameRate.choose(fps, of(display.mode), display.supportedModes.map(::of))?.let { if (it.id != display.mode.modeId) soundAfterSwitch(display); mode(it.id) }
     }
+
+    /** Beim Umschalten handeln Box und Fernseher die HDMI-Verbindung neu aus. Ton, der schon lief, bleibt danach bei manchen Geräten stumm. */
+    private fun soundAfterSwitch(display: Display) {
+        val before = display.mode.modeId
+        switching?.cancel()
+        switching = (activity as LifecycleOwner).lifecycleScope.launch {
+            val player = graph.player.local.value
+            withTimeoutOrNull(6_000) { while (display.mode.modeId == before) delay(100) } ?: return@launch
+            delay(1_500)
+            if (graph.player.local.value === player) graph.player.restartAudio()
+        }
+    }
+    private var switching: Job? = null
 
     private fun mode(id: Int) {
         val now = activity.window.attributes

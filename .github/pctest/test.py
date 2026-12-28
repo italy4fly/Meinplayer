@@ -30,6 +30,31 @@ if WIN:
         w=window()
         if w: u.SetForegroundWindow(w[0]); move(w[1]+w[3]/2,w[2]+14); click()
     def close(): u.PostMessageW(window()[0],0x10,0,0)
+    u.WindowFromPoint.argtypes=[wintypes.POINT]
+    for f in (u.WindowFromPoint,u.GetForegroundWindow,u.FindWindowW): f.restype=wintypes.HWND
+    for f in (u.IsIconic,u.SetForegroundWindow): f.argtypes=[wintypes.HWND]
+    u.GetWindowThreadProcessId.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.DWORD)]
+    u.ShowWindow.argtypes=[wintypes.HWND,ctypes.c_int]
+    def owner(h): p=wintypes.DWORD(); u.GetWindowThreadProcessId(h,ctypes.byref(p)); return p.value
+    def mine():
+        """Gehen Tasten an die App?"""
+        h=u.FindWindowW(None,'MeinPlayer-PC'); return bool(h) and owner(u.GetForegroundWindow())==owner(h)
+    def under():
+        """Träfe ein Klick jetzt die App? Dahinter liegt das Fenster, das diesen Rechner steuert."""
+        h=u.FindWindowW(None,'MeinPlayer-PC'); p=wintypes.POINT(); u.GetCursorPos(ctypes.byref(p)); return bool(h) and owner(u.WindowFromPoint(p))==owner(h)
+    def recover():
+        """Holt die App zurück und räumt weg, was davor liegt."""
+        for _ in range(12):
+            w=window()
+            if not w or mine(): return
+            f=u.GetForegroundWindow(); c=ctypes.create_unicode_buffer(200); u.GetClassNameW(f,c,200)
+            if f and owner(f)!=owner(w[0]) and c.value not in ('Progman','WorkerW','Shell_TrayWnd'): u.ShowWindow(f,6); time.sleep(.3)
+            if u.IsIconic(w[0]): u.ShowWindow(w[0],9); time.sleep(.3)
+            u.SetForegroundWindow(w[0]); time.sleep(.2)
+            if not mine():
+                w=window()
+                if w: move(w[1]+w[3]/2,w[2]+14); under() and click()
+            time.sleep(.3)
     def ahead():
         h=u.GetForegroundWindow(); t=ctypes.create_unicode_buffer(200); c=ctypes.create_unicode_buffer(200); u.GetWindowTextW(h,t,200); u.GetClassNameW(h,c,200); return f'{t.value} [{c.value}]'
     def clip(t): subprocess.run('clip',input=t.encode(),check=True)
@@ -41,6 +66,8 @@ else:
         i=x('search','--onlyvisible','--name','^MeinPlayer-PC$').split()
         if not i: return None
         g=dict(l.split('=') for l in x('getwindowgeometry','--shell',i[-1]).split()); return i[-1],int(g['X']),int(g['Y']),int(g['WIDTH']),int(g['HEIGHT'])
+    mine=under=lambda:True
+    recover=lambda:None
     ahead=lambda:x('getactivewindow','getwindowname').strip()
     front=lambda:x('windowactivate','--sync',window()[0])
     def close(): subprocess.run(['xdotool','key','alt+F4'])
@@ -138,23 +165,24 @@ try:
     if w[1:]==(0,0,*grab().size): key('f'); time.sleep(1.5)
     elif w[3]<700: key('p'); time.sleep(1.5)
     front(); time.sleep(.5); until(f'{n} Umbauten des Fensters',moving); shot('10_umbauten')
-    print('Speicher vorher',memory(),'MB'); end=time.time()+STRESS; n=0; high=[]; random.seed(SEED); did=[]; last=time.time()
+    print('Speicher vorher',memory(),'MB'); end=time.time()+STRESS; n=0; high=[]; random.seed(SEED); did=[]; last=time.time(); lost=there=0
     keys=['Left','Right','Up','Down','space','m','l','p','f','Escape','Escape','Tab','Return','ctrl+1','ctrl+2','ctrl+3','ctrl+4','ctrl+5','Prior','Next','alt+Left','a']
     while time.time()<end:
         if app.poll() is not None: shot('absturz'); print('Zuletzt:',' '.join(did[-25:])); print(log()[-6000:]); crash(); sys.exit(f'FEHLER: abgestürzt nach {n} Eingaben, Code {app.poll()}')
+        if not mine(): lost+=1; recover()
         w=window()
         r=random.random()
-        if r<.5: k=random.choice(keys); did.append(k); key(k)
+        if r<.5: k=random.choice(keys); did.append(k); mine() and key(k)
         elif w and r<.9:
             fx,fy=random.uniform(.02,.98),random.uniform(.1,.97); did.append(f'({fx:.2f},{fy:.2f})')
             # Im kleinen Fenster liegt das X in Reichweite; ein Treffer schliesst die App zu Recht.
-            if w[3]*(1-fx)>80 or w[4]*fy>50: move(w[1]+w[3]*fx,w[2]+w[4]*fy); click()
-        else: did.append('Rad'); wheel(random.choice((3,-3,-6)))
-        n+=1; time.sleep(random.uniform(0,.12))
+            if w[3]*(1-fx)>80 or w[4]*fy>50: move(w[1]+w[3]*fx,w[2]+w[4]*fy); under() and click()
+        else: did.append('Rad'); z=random.choice((3,-3,-6)); under() and wheel(z)
+        n+=1; there+=mine(); time.sleep(random.uniform(0,.12))
         if time.time()-last>10:
             last=time.time(); high.append(memory()); print(f'   {n} Eingaben, {high[-1]} MB, {w and w[1:]}, vorn: {ahead()}, zuletzt',*did[-60:],flush=True)
             if len(high)%2: shot(f'belastung_{len(high)}')
-    print('ok:',n,'zufällige Eingaben. Speicher',high,'MB'); time.sleep(2.5); shot('11_danach')
+    print('ok:',n,'zufällige Eingaben,',there,'davon in der App,',lost,'mal zurückgeholt. Speicher',high,'MB'); assert there>n*.9,'Die Eingaben gingen an ein anderes Fenster'; time.sleep(2.5); shot('11_danach')
     for _ in range(4): key('Escape'); time.sleep(.4)
     if app.poll() is None: front(); time.sleep(.5); close()
     t=time.time()

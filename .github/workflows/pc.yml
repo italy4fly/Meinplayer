@@ -55,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
-        folge: [3, 4, 5]
+        folge: [3, 4, 5, 6]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -85,6 +85,8 @@ jobs:
         shell: pwsh
         env:
           PYTHONIOENCODING: utf-8
+          # Eine der Folgen täuscht vor, dass Direct3D mittendrin ausfällt.
+          JAVA_TOOL_OPTIONS: ${{ matrix.folge == 5 && '-Dmeinplayer.grafikfehler=3' || '-Dmeinplayer.grafikfehler=0' }}
 
   # Ein Entwurf ist nicht öffentlich: Er dient nur dazu, den geprüften Installer abzuholen.
   ablegen:

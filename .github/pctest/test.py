@@ -146,6 +146,8 @@ try:
     if WIN: assert b'geheim' not in open(os.path.join(DATA,'zugang.bin'),'rb').read(),'Zugangsdaten unverschlüsselt'
     before=requests().count('player_api.php?username=test&password=geheim HTTP'); start()
     until('nach Neustart noch angemeldet',lambda:requests().count('player_api.php?username=test&password=geheim HTTP')>before); time.sleep(4); shot('12_neustart')
+    drawing=[l for l in log().splitlines() if 'Bildpuffer' in l]; print('Zeichnen:',drawing)
+    if 'grafikfehler=3' in os.environ.get('JAVA_TOOL_OPTIONS',''): assert drawing,'vorgetäuschter Ausfall blieb aus'
     bad=[l for l in log().splitlines() if 'Fehler in' in l or 'Befehl an VLC' in l or 'nicht lesbar' in l]
     if bad: print(log()[-6000:]); sys.exit(f'FEHLER im Protokoll: {bad[:3]}')
     assert 'geheim' not in log(),'Zugangsdaten im Protokoll'

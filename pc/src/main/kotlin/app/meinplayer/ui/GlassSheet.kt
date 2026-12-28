@@ -25,6 +25,7 @@ import androidx.compose.ui.window.Dialog
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GlassSheet(onClose: () -> Unit, @Suppress("UNUSED_PARAMETER") sheetState: SheetState = rememberModalBottomSheetState(), content: @Composable ColumnScope.() -> Unit) = Dialog(onDismissRequest = onClose) {
+    CountDialog()
     val shape = RoundedCornerShape(28.dp)
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(

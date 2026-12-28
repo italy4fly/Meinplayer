@@ -2,6 +2,17 @@
 
 package app.meinplayer.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import app.meinplayer.ui.Face
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.key.utf16CodePoint
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
 import app.meinplayer.keyboardOpen
 import app.meinplayer.ON_PC
 import app.meinplayer.rememberToast
@@ -42,7 +53,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -182,6 +192,17 @@ private fun Line(icon: Int, text: String, onClick: () -> Unit) = Row(
 
 // ---- PIN ----
 
+/** Die Ziffern lassen sich auch auf der Tastatur tippen, oben wie im Ziffernblock. */
+private fun Modifier.typing(entry: PinEntry, focus: FocusRequester) = focusRequester(focus).onPreviewKeyEvent { e ->
+    val digit = e.utf16CodePoint.toChar()
+    when {
+        e.type != KeyEventType.KeyDown -> false
+        digit in '0'..'9' -> { entry.press(digit); true }
+        e.key == Key.Backspace -> { entry.erase(); true }
+        else -> false
+    }
+}.focusable()
+
 /** Fragt die Eltern-PIN ab oder legt sie fest, falls es noch keine gibt. */
 @Composable
 fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
@@ -194,10 +215,12 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
         scope.launch { repeat(3) { shake.animateTo(8f, tween(45)); shake.animateTo(-8f, tween(45)) }; shake.animateTo(0f, tween(45)) }
     }
     val step = entry.step
+    val focus = remember { FocusRequester() }
+    if (ON_PC) LaunchedEffect(step == PinStep.PASSWORD) { focus.requestFocus() }
 
     GlassSheet(onClose, sheetState = rememberModalBottomSheetState(true)) {
         Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            (if (ON_PC && step != PinStep.PASSWORD) Modifier.typing(entry, focus) else Modifier).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(entry.heading(title), style = MaterialTheme.typography.headlineSmall)
@@ -207,7 +230,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
                 var password by remember { mutableStateOf("") }
                 fun send() = entry.password(password)
                 OutlinedTextField(
-                    password, { password = it }, Modifier.fillMaxWidth(), label = { Text("Passwort des TV-Zugangs") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    password, { password = it }, Modifier.focusRequester(focus).fillMaxWidth(), label = { Text("Passwort des TV-Zugangs") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { send() }),
                 )
@@ -264,8 +287,8 @@ fun FamilyScreen(nav: NavViewModel) {
         if (family.profiles.size < Family.MAX_PROFILES) Line(R.drawable.ic_add, "Profil hinzufügen") { nav.open(Screen.EditProfile(null)) }
         if (family.pin != null) Line(R.drawable.ic_lock, "Eltern-PIN ändern") { changePin = true }
         Text(
-            "Profile gelten nur auf diesem Handy." + if (family.children.isEmpty()) "" else
-                "\n\nDie PIN schützt MeinPlayer, nicht das ganze Handy. Tipp: Mit „App anpinnen“ in den Android-Einstellungen bleibt ein Kind in der App.",
+            (if (ON_PC) "Profile gelten nur auf diesem PC." else "Profile gelten nur auf diesem Handy.") + if (family.children.isEmpty()) "" else
+                if (ON_PC) "\n\nDie PIN schützt MeinPlayer, nicht den ganzen PC. Tipp: Ein eigenes Windows-Konto für dein Kind hält es von allem anderen fern." else "\n\nDie PIN schützt MeinPlayer, nicht das ganze Handy. Tipp: Mit „App anpinnen“ in den Android-Einstellungen bleibt ein Kind in der App.",
             Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

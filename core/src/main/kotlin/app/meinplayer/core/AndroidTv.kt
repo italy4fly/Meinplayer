@@ -56,7 +56,7 @@ class TvIdentity private constructor(internal val key: PrivateKey, internal val 
             val key = pair.private.encoded
             val fresh = File(file.path + ".neu")
             fresh.writeBytes(BigInteger.valueOf(key.size.toLong()).toByteArray().let { ByteArray(4 - it.size) + it } + key + der)
-            if (!fresh.renameTo(file)) throw IOException("Schlüssel nicht gespeichert")
+            fresh.replace(file)
             return TvIdentity(pair.private, certificate(der))
         }
 

@@ -1,5 +1,6 @@
 package app.meinplayer.data
 
+import app.meinplayer.core.replace
 import app.meinplayer.core.CategoryRule
 import app.meinplayer.core.ChannelView
 import app.meinplayer.core.KidsAccess
@@ -269,7 +270,7 @@ class UserStore(dir: File, scope: CoroutineScope) {
                 return if (childMarker.exists() && !family.active.child) lockedTo(family) else family
             }
         } catch (_: Exception) {
-            if (file.exists()) file.renameTo(File(file.path + ".defekt"))
+            if (file.exists()) runCatching { file.replace(File(file.path + ".defekt")) }
         }
         val old = Family.of(try { json.decodeFromString<UserData>(oldFile.readText()) } catch (_: Exception) { UserData() })
         // Im Zweifel zu: ein leeres Kinderprofil, das nur mit dem Passwort des TV-Zugangs zu verlassen ist.
@@ -287,7 +288,8 @@ class UserStore(dir: File, scope: CoroutineScope) {
         try {
             val tmp = File(file.path + ".tmp")
             tmp.outputStream().use { it.write(json.encodeToString(family).toByteArray()); it.fd.sync() }
-            if (tmp.renameTo(file) && !family.active.child) childMarker.delete()
+            tmp.replace(file)
+            if (!family.active.child) childMarker.delete()
             Unit
         } catch (_: java.io.IOException) {
             // Speicher voll: Die App läuft weiter, nur ohne Merken.

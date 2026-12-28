@@ -61,7 +61,8 @@ interface Engine {
     fun open(url: String, startMs: Long, live: Boolean)
     fun close()
     fun pause(on: Boolean)
-    fun seek(ms: Long)
+    /** @param of Länge des Ganzen, falls der Stream sie nicht selbst nennt */
+    fun seek(ms: Long, of: Long)
     fun volume(percent: Int, muted: Boolean)
     fun audio(id: Int)
     /** @param id -1 = keine Untertitel */

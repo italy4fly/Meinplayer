@@ -1,5 +1,6 @@
 package app.meinplayer.data
 
+import app.meinplayer.core.replace
 import app.meinplayer.core.Account
 import app.meinplayer.core.Catalog
 import app.meinplayer.core.CatalogLoader
@@ -322,7 +323,7 @@ class Repository(
             val tmp = File(file.path + ".tmp")
             tmp.outputStream().buffered().use { json.encodeToStream(catalog, it) }
             // Zwischenzeitlich abgemeldet? Dann nichts liegen lassen.
-            if (api != null) tmp.renameTo(file) else tmp.delete()
+            if (api != null) tmp.replace(file) else tmp.delete()
         } catch (_: java.io.IOException) {
             file.delete()
         }

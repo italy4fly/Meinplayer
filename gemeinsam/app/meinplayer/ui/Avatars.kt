@@ -1,5 +1,8 @@
 package app.meinplayer.ui
 
+import app.meinplayer.ui.Face
+import androidx.compose.foundation.lazy.rememberLazyListState
+import app.meinplayer.Sideways
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
@@ -72,12 +75,13 @@ fun LookPicker(look: Look, color: Color, modifier: Modifier = Modifier, onChange
     var part by remember { mutableStateOf(Part.FIGURE) }
     val parts = Part.of(look)
     val shown = part.takeIf { it in parts } ?: Part.FIGURE
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val top = rememberLazyListState()
+    Sideways(top) { LazyRow(state = top, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(parts, key = { _, p -> p }) { _, p -> FilterChip(p == shown, { part = p }, { Text(p.label) }, shape = CircleShape, colors = glassChip()) }
-    }
+    } }
     val list = remember(shown) { LazyListState() }
     LaunchedEffect(shown) { shown.get(look).let { if (it > 2) list.scrollToItem(it - 1) } }
-    LazyRow(state = list, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Sideways(list) { LazyRow(state = list, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         itemsIndexed(shown.choices(look)) { i, name ->
             val on = shown.current(look) == name
             Column(
@@ -87,7 +91,7 @@ fun LookPicker(look: Look, color: Color, modifier: Modifier = Modifier, onChange
                 Text(name, style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
-    }
+    } }
 }
 
 // ---- Zeichnung ----

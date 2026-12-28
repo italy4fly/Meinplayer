@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import app.meinplayer.Sideways
 import androidx.compose.foundation.layout.widthIn
 import app.meinplayer.ON_PC
 import androidx.compose.ui.platform.LocalDensity
@@ -240,11 +241,13 @@ fun SeriesDetailScreen(series: Series) {
                 val all = loaded.value.episodes
                 if (all.isEmpty()) item { Message(R.drawable.ic_series, "Noch keine Folgen vorhanden", null) }
                 if (loaded.value.seasons.size > 1) item {
-                    LazyRow(contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val row = rememberLazyListState()
+                    LaunchedEffect(season != null) { loaded.value.seasons.indexOf(season).let { if (it > 2) row.scrollToItem(it - 1) } }
+                    Sideways(row) { LazyRow(state = row, contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(loaded.value.seasons) { s ->
                             FilterChip(s == season, { season = s }, { Text(if (s == 0) "Extras" else "Staffel $s") }, shape = CircleShape, colors = glassChip())
                         }
-                    }
+                    } }
                 }
                 items(all.filter { it.season == (season ?: it.season) }, key = { it.id }) { e ->
                     EpisodeRow(e, series.poster, user.progress[Keys.episode(e.id)]) { graph.player.playEpisode(Playable.Show(playable, e, all)) }

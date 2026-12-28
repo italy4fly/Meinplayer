@@ -128,6 +128,40 @@ class PlaybackTest {
         assertTrue("release" in engine.calls)
     }
 
+    @Test fun `Gemerktes ueberlebt mehrmaliges Speichern`() {
+        // Unter Windows ersetzt ein einfaches Umbenennen keine Datei: Es zaehlte sonst nur das erste Mal.
+        ui { listOf("live:a", "live:b", "live:c").forEach { graph.user.toggleFavorite(it); graph.user.flush() } }
+        val again = ui { Graph(folder.root, FakeEngine(), emptyList()) }
+        assertEquals(listOf("live:c", "live:b", "live:a"), again.user.data.value.favorites)
+        assertTrue(folder.root.listFiles()!!.none { it.name.endsWith(".tmp") })
+    }
+
+    @Test fun `ein Rueckblick ohne Laenge laesst sich spulen und bricht nicht als Ende ab`() {
+        engine.length = 0
+        val channel = library.channels.first { it.archive != null }
+        val now = System.currentTimeMillis() / 1000
+        ui { player.playCatchUp(channel, app.meinplayer.core.Program("Test", "", now - 7200, now - 3600, "2026-01-31 20:15:00", true)) }
+        assertTrue(engine.url!!, "m3u8" in engine.url!!)
+        until("Laenge") { engine.listener!!.onTime(System.nanoTime() / 1_000_000 % 100_000 + 1_000); state.canSeek }
+        assertEquals(3_600_000, state.durationMs)
+        ui { engine.listener!!.onTime(1_500_000); engine.listener!!.onEnd() }
+        assertEquals(Status.LOADING, state.status)
+        until("Fortsetzung") { state.status == Status.PLAYING }
+        assertEquals(1_500_000, engine.start)
+    }
+
+    @Test fun `ein eingefrorener Sender gilt nicht als lebendig`() {
+        live("ZDF")
+        until("neue Verbindung", 30) { engine.listener!!.onTime(5_000); engine.calls.count { it.startsWith("open") } > 1 }
+    }
+
+    @Test fun `waehrend der Pause getrennt geht es an derselben Stelle weiter`() {
+        ui { player.playMovie(library.movies.first()); engine.listener!!.onTime(1_200_000); player.pause(); engine.listener!!.onEnd() }
+        assertEquals(Status.PAUSED, state.status)
+        ui { player.togglePlay() }
+        assertEquals(1_200_000, engine.start)
+    }
+
     @Test fun `der Schlummer-Timer schaltet aus`() {
         live("ZDF")
         ui { player.setSleepTimer(0) }

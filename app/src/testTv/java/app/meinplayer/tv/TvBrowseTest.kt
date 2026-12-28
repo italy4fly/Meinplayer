@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import app.meinplayer.showCovers
 import app.meinplayer.graph
 import app.meinplayer.playback.Playable
 import org.junit.Assert.assertEquals

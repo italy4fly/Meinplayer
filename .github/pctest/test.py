@@ -21,7 +21,10 @@ if WIN:
         h=u.FindWindowW(None,'MeinPlayer-PC')
         if not h: return None
         r=wintypes.RECT(); u.GetWindowRect(h,ctypes.byref(r)); return h,r.left,r.top,r.right-r.left,r.bottom-r.top
-    def front(): w=window(); key('alt'); w and u.SetForegroundWindow(w[0])
+    def front():
+        # Ein Klick auf die Titelleiste holt jedes Fenster nach vorn; die Taste Alt würde dort das Fenstermenü öffnen.
+        w=window()
+        if w: u.SetForegroundWindow(w[0]); move(w[1]+w[3]/2,w[2]+14); click()
     def close(): u.PostMessageW(window()[0],0x10,0,0)
     def clip(t): subprocess.run('clip',input=t.encode(),check=True)
     grab=ImageGrab.grab
@@ -70,6 +73,7 @@ try:
     clip('http://localhost:18080/get.php?username=test&password=geheim&type=m3u_plus')
     start(); shot('1_anmelden')
     until('VLC bereit',lambda:'bereit' in log())
+    assert log().splitlines()[0].endswith('tag') or 'Mittwoch' in log(),'Datum ist nicht deutsch: '+log().splitlines()[0]
     key('Tab'); time.sleep(.3); key('Return')
     until('angemeldet',lambda:'get_series ' in requests()); time.sleep(4); shot('2_start')
     key('ctrl+2'); time.sleep(4); shot('3_live')
@@ -94,7 +98,7 @@ try:
     key('Right'); key('Right'); time.sleep(3); shot('10_film'); key('space'); time.sleep(1.5); assert not moving(),'Pause hält das Bild nicht an'
     key('space'); time.sleep(1.5); until('geht weiter',moving)
     # Ein zweiter Start holt nur das erste Fenster nach vorn.
-    second=subprocess.Popen([APP]); assert second.wait(40)==0; print('ok: zweiter Start beendet sich'); front()
+    second=subprocess.Popen([APP]); assert second.wait(40)==0; print('ok: zweiter Start beendet sich'); time.sleep(1.5)
     print('Speicher vorher',memory(),'MB'); end=time.time()+STRESS; n=0; high=[]; random.seed(3); last=time.time()
     keys=['Left','Right','Up','Down','space','m','l','p','f','Escape','Escape','Tab','Return','ctrl+1','ctrl+2','ctrl+3','ctrl+4','ctrl+5','Prior','Next','alt+Left','a']
     while time.time()<end:
@@ -105,7 +109,7 @@ try:
         elif w and r<.9: move(w[1]+w[3]*random.uniform(.02,.98),w[2]+w[4]*random.uniform(.1,.97)); click()
         else: wheel(random.choice((3,-3,-6)))
         n+=1; time.sleep(random.uniform(0,.12))
-        if time.time()-last>10: last=time.time(); high.append(memory()); front() if w else None
+        if time.time()-last>10: last=time.time(); high.append(memory())
     print('ok:',n,'zufällige Eingaben. Speicher',high,'MB'); time.sleep(2.5); shot('11_danach')
     for _ in range(4): key('Escape'); time.sleep(.4)
     if app.poll() is None: front(); time.sleep(.5); close()

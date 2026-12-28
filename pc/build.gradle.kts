@@ -9,7 +9,9 @@ plugins {
     alias(libs.plugins.compose.desktop)
 }
 
-val appVersion = "3.0.0"
+/** Windows ersetzt eine installierte App nur durch eine mit höherer Nummer, darum zählt jeder Bau weiter. */
+val appVersion = "3.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+val onWindows = System.getProperty("os.name").startsWith("Windows")
 val vlcVersion = "3.0.23.1"
 
 /** Die Symbole der Android-App: Die Zeichnungen kommen mit, dazu ein R wie auf dem Handy. */
@@ -70,6 +72,8 @@ val fetchVlc = tasks.register("fetchVlc") {
     val zip = layout.buildDirectory.file("vlc/vlc-$vlcVersion.nupkg")
     val into = layout.buildDirectory.dir("vlc/windows-x64/vlc")
     val license = rootProject.file("LICENSE")
+    val notes = file("lizenzen")
+    inputs.dir(notes)
     inputs.property("version", vlcVersion)
     outputs.dir(into)
     doLast {
@@ -91,8 +95,7 @@ val fetchVlc = tasks.register("fetchVlc") {
             }
         }
         check(target.resolve("libvlc.dll").exists())
-        // MeinPlayer steht unter der GPL, VLC unter der LGPL: Der Text der Lizenz reist mit.
-        license.copyTo(target.resolve("LIZENZ.txt"), overwrite = true)
+        target.resolve("lizenzen").let { to -> notes.copyRecursively(to, overwrite = true); license.copyTo(to.resolve("GPL-3.txt"), overwrite = true) }
     }
 }
 
@@ -108,10 +111,13 @@ compose.desktop {
             vendor = "Mascaro Intelligence"
             copyright = "GPL-3.0"
             appResourcesRootDir = layout.buildDirectory.dir("vlc")
-            modules("java.instrument", "java.management", "jdk.unsupported", "jdk.crypto.ec", "java.naming")
+            modules("java.instrument", "java.management", "jdk.unsupported", "jdk.crypto.ec", "java.naming", "jdk.localedata")
+            // Der Zertifikatsspeicher von Windows; dieses Modul gibt es nur dort.
+            if (onWindows) modules("jdk.crypto.mscapi")
             windows {
                 iconFile = file("symbol.ico")
                 menu = true
+                menuGroup = "MeinPlayer"
                 shortcut = true
                 perUserInstall = true
                 // Daran erkennt Windows eine neue Version derselben App.
@@ -120,7 +126,7 @@ compose.desktop {
         }
     }
 }
-if (System.getProperty("os.name").startsWith("Windows")) tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(fetchVlc) }
+if (onWindows) tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(fetchVlc) }
 
 tasks.test {
     maxParallelForks = 2

@@ -1,0 +1,3 @@
+Manifest-Version: 1.0
+Class-Path: hot-reload-gradle-plugin-1.0.0.jar
+

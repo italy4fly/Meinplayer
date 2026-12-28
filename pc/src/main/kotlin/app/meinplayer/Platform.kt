@@ -138,5 +138,11 @@ fun LoginExtras() = Unit
 @Composable
 fun keyboardOpen() = false
 
+/** Alles ist gesichert: sofort Schluss, ohne auf fremde Fäden von VLC zu warten. */
+fun quit() {
+    if (onWindows) Kernel32.INSTANCE.run { TerminateProcess(GetCurrentProcess(), 0) }
+    Runtime.getRuntime().halt(0)
+}
+
 /** Solange etwas läuft, soll der Bildschirm nicht dunkel werden. */
 fun keepAwake() { if (onWindows) runCatching { Kernel32.INSTANCE.SetThreadExecutionState(WinBase.ES_DISPLAY_REQUIRED or WinBase.ES_SYSTEM_REQUIRED) } }

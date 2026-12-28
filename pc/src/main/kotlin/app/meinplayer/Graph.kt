@@ -1,5 +1,6 @@
 package app.meinplayer
 
+import javax.net.ssl.SSLContext
 import app.meinplayer.core.ProgramGuide
 import app.meinplayer.data.PinLock
 import app.meinplayer.data.Repository
@@ -21,7 +22,7 @@ import java.util.concurrent.TimeUnit
 class Graph(dir: File, engine: Engine, guideSources: List<ProgramGuide.Feed> = ProgramGuide.SOURCES) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    val http: OkHttpClient = OkHttpClient.Builder()
+    val http: OkHttpClient = Trust().let { trust -> OkHttpClient.Builder().sslSocketFactory(SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }.socketFactory, trust) }
         .connectTimeout(12, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
         .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", USER_AGENT).build()) }

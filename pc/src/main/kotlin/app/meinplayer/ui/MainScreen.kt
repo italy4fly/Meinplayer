@@ -143,8 +143,10 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel) {
     var locked by remember { mutableStateOf(false) }
     LaunchedEffect(screen) {
         locked = false
-        while (screen?.behindPin == true) { delay(5_000); if (!graph.pin.managing && !(screen is Screen.Access && screen.fromChild)) locked = true }
+        while (screen?.behindPin == true) { if (!graph.pin.managing && !(screen is Screen.Access && screen.fromChild)) locked = true; delay(5_000) }
     }
+    /** Von den Freigaben weg geht es nie, ohne sie abzuschließen: Wer aus dem Kinderprofil kam, steht danach wieder dort. */
+    fun away(then: () -> Unit) { if (nav.guard?.invoke() != true) { if (screen is Screen.Access) nav.leave(graph); then() } }
     fun leave() { if (nav.guard?.invoke() != true) nav.leave(graph) }
 
     // Unter dem kleinen Bild in der Ecke muss sich das Ende einer Liste hervorholen lassen.
@@ -155,8 +157,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel) {
         },
     ) {
         Row(Modifier.fillMaxSize()) {
-            SideBar(nav.tab.takeIf { screen == null }, profile, screen == Screen.Settings, onProfile = { choosing = true }, onSettings = { nav.open(Screen.Settings) }) { t ->
-                if (nav.guard?.invoke() != true) { if (screen is Screen.Access) nav.leave(graph); nav.select(t) }
+            SideBar(nav.tab.takeIf { screen == null }, profile, screen == Screen.Settings, onProfile = { away { choosing = true } }, onSettings = { away { if (!graph.user.active.child) nav.open(Screen.Settings) } }) { t ->
+                away { nav.select(t) }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth().height(64.dp).padding(start = if (screen == null) 16.dp else 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -172,7 +174,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel) {
                     LaunchedEffect(Unit) { fade.animateTo(1f, tween(160)) }
                     // Listen nutzen die ganze Breite. Lange Zeilen mit Text liest niemand gern, die bleiben schmal.
                     val width = when (screen) { null -> 1900.dp; is Screen.MovieDetail, is Screen.SeriesDetail -> 1100.dp; else -> 780.dp }
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (locked) 0f else fade.value }, Alignment.TopCenter) { Box(Modifier.widthIn(max = width).fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (locked) 0f else fade.value }, Alignment.TopCenter) { Box(Modifier.widthIn(max = width).fillMaxSize().padding(bottom = if (screen?.parental == true) LocalBelow.current else 0.dp)) {
                         when {
                             screen == Screen.Settings -> SettingsScreen(nav)
                             screen is Screen.Categories -> CategoriesScreen(screen.type)
@@ -196,7 +198,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel) {
         }
         if (play.item != null && !covered) MiniPlayer(play, Modifier.align(Alignment.BottomEnd).padding(20.dp))
     } }
-    if (locked) PinSheet("Eltern-PIN", { locked = false; nav.stack.removeAll { it.behindPin } }) { locked = false }
+    // Nicht mitten im Film fragen: Die Seite darunter bleibt zu, bis man zu ihr zurückkehrt.
+    if (locked && !covered) PinSheet("Eltern-PIN", { locked = false; nav.stack.removeAll { it.behindPin } }) { locked = false }
     if (choosing) ProfileSheet(nav) { choosing = false }
 }
 

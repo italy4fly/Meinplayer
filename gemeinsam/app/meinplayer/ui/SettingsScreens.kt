@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -252,6 +251,7 @@ private fun MixedCategory(category: Category, rule: CategoryRule, onChange: (Cat
         Box {
             Text(rule.label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             DropdownMenu(open, { open = false }) {
+                CountDialog()
                 CategoryRule.entries.forEach { r ->
                     DropdownMenuItem({ Text(r.label) }, { open = false; onChange(r) }, trailingIcon = { if (r == rule) AppIcon(R.drawable.ic_check, "Ausgewählt") })
                 }

@@ -8,6 +8,7 @@ import coil3.imageDecoderEnabled
 import java.io.ByteArrayOutputStream
 
 /** Den neuen Bild-Decoder von Android gibt es ohne Gerät nicht. */
+@OptIn(coil3.annotation.DelicateCoilApi::class)
 fun DemoServer.showCovers(context: android.content.Context) {
     covers = true
     painter = { a, b ->

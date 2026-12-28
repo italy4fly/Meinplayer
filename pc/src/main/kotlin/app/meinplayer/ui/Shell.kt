@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import app.meinplayer.sinceBoot
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,7 +30,8 @@ class Shell(private val window: WindowState) {
     val fullscreen get() = mode == Mode.FULL
     /** Kleines Bild über allen anderen Fenstern. */
     val small get() = mode == Mode.SMALL
-    private var arranged = Mode.NORMAL
+    /** null = gerade unterwegs */
+    private var arranged: Mode? = Mode.NORMAL
 
     /** Wie das gewöhnliche Fenster zuletzt aussah. */
     var size = window.size; private set
@@ -58,14 +60,20 @@ class Shell(private val window: WindowState) {
 
     fun keep() {
         if (mode != Mode.NORMAL || arranged != Mode.NORMAL) return
+        if (window.placement == WindowPlacement.Fullscreen) return
         placement = window.placement
-        if (placement == WindowPlacement.Floating) { size = window.size; position = window.position }
+        if (placement == WindowPlacement.Floating) { size = window.size; position = window.position; return }
+        // Maximiert auf einen anderen Bildschirm geschoben: Dorthin soll es auch zurückgehen.
+        val here = room() ?: return
+        val old = position
+        if (!old.isSpecified || !here.contains(old.x.value.toInt() + 60, old.y.value.toInt() + 20)) position = WindowPosition((here.x + 40).dp, (here.y + 40).dp)
     }
 
     /** Bringt das Fenster in die gewünschte Form. Windows braucht nach dem Vollbild einen Moment, bis es eine neue Größe annimmt. */
     suspend fun arrange() {
         if (mode == arranged) return
         val was = window.placement
+        arranged = null
         when (mode) {
             Mode.FULL -> window.placement = WindowPlacement.Fullscreen
             Mode.SMALL -> {
@@ -89,18 +97,26 @@ class Shell(private val window: WindowState) {
 
     private fun watching(graph: Graph) = graph.player.expanded.value && graph.player.state.value.item != null
 
+    private val down = mutableMapOf<Key, Long>()
+    /** Eine gehaltene Taste meldet sich immer wieder. Umschalter sollen davon nicht flattern. */
+    private fun held(key: Key): Boolean {
+        val now = sinceBoot()
+        return down.put(key, now).let { it != null && now - it < 700 }
+    }
+
     /** Zuerst gefragt, noch vor Feldern und Knöpfen. true = erledigt */
     fun key(e: KeyEvent, graph: Graph, nav: NavViewModel): Boolean {
-        if (e.type != KeyEventType.KeyDown) return watching(graph) && e.key in playerKeys
+        if (e.type != KeyEventType.KeyDown) { down.remove(e.key); return openDialogs == 0 && watching(graph) && e.key in playerKeys }
+        if (held(e.key) && e.key in switches) return watching(graph) && openDialogs == 0
         val player = graph.player
         when {
-            e.key == Key.F11 -> { if (watching(graph)) toggleFullscreen(); return true }
+            e.key == Key.F11 && openDialogs == 0 -> { if (watching(graph)) toggleFullscreen(); return true }
             e.key == Key.MediaPlayPause -> { player.togglePlay(); return true }
             e.key == Key.MediaStop -> { player.stop(); return true }
             e.key == Key.MediaNext -> { player.step(1); return true }
             e.key == Key.MediaPrevious -> { player.step(-1); return true }
         }
-        if (!watching(graph) || e.isCtrlPressed || e.isAltPressed) return false
+        if (openDialogs > 0 || !watching(graph) || e.isCtrlPressed || e.isAltPressed) return false
         val live = player.state.value.item?.isLive == true
         when (e.key) {
             Key.Escape -> when { channels -> channels = false; fullscreen -> toggleFullscreen(); small -> toggleSmall(); else -> player.expanded.value = false }
@@ -123,7 +139,7 @@ class Shell(private val window: WindowState) {
 
     /** Was kein Feld für sich gebraucht hat. */
     fun lateKey(e: KeyEvent, graph: Graph, nav: NavViewModel): Boolean {
-        if (e.type != KeyEventType.KeyDown || watching(graph) || graph.repository.api == null) return false
+        if (e.type != KeyEventType.KeyDown || watching(graph) || openDialogs > 0 || graph.repository.api == null) return false
         val tab = when (e.key) { Key.One -> Tab.HOME; Key.Two -> Tab.LIVE; Key.Three -> Tab.MOVIES; Key.Four -> Tab.SERIES; Key.Five, Key.F -> Tab.SEARCH; else -> null }
         return when {
             e.isCtrlPressed && tab != null -> { if (nav.guard?.invoke() != true) { if (nav.stack.lastOrNull() is Screen.Access) nav.leave(graph); nav.select(tab) }; true }
@@ -135,6 +151,7 @@ class Shell(private val window: WindowState) {
     fun back(graph: Graph, nav: NavViewModel) { if (nav.canGoBack && nav.guard?.invoke() != true) nav.leave(graph) }
 
     private companion object {
+        val switches = setOf(Key.F11, Key.F, Key.P, Key.M, Key.L, Key.Spacebar, Key.K, Key.Escape, Key.MediaPlayPause)
         val playerKeys = setOf(Key.Escape, Key.Spacebar, Key.K, Key.F, Key.P, Key.M, Key.L, Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight, Key.PageUp, Key.PageDown)
     }
 }

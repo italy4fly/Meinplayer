@@ -73,6 +73,12 @@ class PlaybackController(
     private var wantsPlay = false
     /** Ist gerade ein Stream geöffnet? */
     private var open = false
+    private var lastTime = -1L
+    /** Hier soll es losgehen; manche Dateien überhören das beim Öffnen und werden nachträglich dorthin gespult. */
+    private var startAt = 0L
+    /** Die Länge stammt nicht aus dem Stream, sondern aus dem Programm oder der Liste. */
+    private var guessed = false
+    private var pausedAt = 0L
     private var retryJob: Job? = null
     private var checkJob: Job? = null
     private var silenceJob: Job? = null
@@ -121,6 +127,8 @@ class PlaybackController(
         _state.value = PlayState(item, Status.LOADING, null, startMs, _state.value.durationMs.takeIf { _state.value.item?.key == item.key } ?: 0)
         val api = repository.api ?: return
         sources = Sources.local(item, api, repository.account.value?.formats.orEmpty(), big = false)
+        // In einer .ts-Aufnahme kann VLC nur grob springen, im HLS-Stream genau.
+        if (item is Playable.CatchUp) sources = sources.sortedBy { !it.url.substringBefore('?').endsWith(".m3u8") }
         sourceIndex = 0; retries = 0; sourceWorked = false; everWorked = false
         startedAt = sinceBoot()
         if (sources.isEmpty()) return fail("Dafür liefert der Anbieter keinen Stream.")
@@ -137,6 +145,9 @@ class PlaybackController(
         playingSince = 0
         aliveAt = sinceBoot()
         chosen = false
+        lastTime = -1
+        startAt = startMs
+        guessed = false
         Log.write("Öffne ${kind(item)}, Quelle ${sourceIndex + 1}/${sources.size}")
         engine.open(source.url, startMs, item.isLive)
     }
@@ -247,7 +258,7 @@ class PlaybackController(
         diary.save(s)
         listOf(zapJob, checkJob).forEach { it?.cancel() }
         // Einen Sender anzuhalten heißt, ihn abzugeben: Die Verbindung zählt beim Anbieter sonst weiter.
-        if (s.item.isLive || s.status == Status.LOADING || retryJob?.isActive == true) close() else { wantsPlay = false; engine.pause(true) }
+        if (s.item.isLive || s.status == Status.LOADING || retryJob?.isActive == true) close() else { wantsPlay = false; pausedAt = sinceBoot(); engine.pause(true) }
         _state.update { it.copy(status = Status.PAUSED, notice = null) }
     }
 
@@ -262,7 +273,8 @@ class PlaybackController(
         }
         aliveAt = sinceBoot()
         _state.update { it.copy(positionMs = target) }
-        engine.seek(target)
+        startAt = 0
+        engine.seek(target, s.durationMs)
     }
 
     fun seekBy(deltaMs: Long) = seekTo(_state.value.positionMs + deltaMs)
@@ -356,20 +368,39 @@ class PlaybackController(
 
     override fun onTime(ms: Long) {
         if (!open || !wantsPlay) return
+        // Bleibt ein Sender stehen, meldet VLC weiter dieselbe Zeit. Das zählt nicht als Leben.
+        if (ms == lastTime) return
+        lastTime = ms
         aliveAt = sinceBoot()
         running()
         applyChoice()
-        if (_state.value.item?.isLive == false) _state.update { it.copy(positionMs = ms.coerceAtLeast(0)) }
+        if (_state.value.item?.isLive != false) return
+        if (_state.value.durationMs <= 0 && sinceBoot() - playingSince > 1_500) expected()?.let { d -> guessed = true; _state.update { it.copy(durationMs = d) } }
+        if (startAt > 0) {
+            if (ms >= startAt - 15_000) startAt = 0
+            else if (_state.value.durationMs > startAt) { engine.seek(startAt, _state.value.durationMs); startAt = 0; return }
+            else if (sinceBoot() - playingSince < 4_000) return
+        }
+        _state.update { it.copy(positionMs = ms.coerceAtLeast(0)) }
     }
 
-    override fun onLength(ms: Long) { if (open && _state.value.item?.isLive == false && ms > 0) _state.update { it.copy(durationMs = ms) } }
+    /** Wie lang es sein müsste, wenn der Stream selbst nichts sagt. */
+    private fun expected(): Long? = when (val item = _state.value.item) {
+        is Playable.CatchUp -> (item.program.end - item.program.start) * 1000
+        is Playable.Show -> item.episode.durationSecs?.let { it * 1000L }
+        else -> null
+    }?.takeIf { it > 0 } ?: _state.value.item?.let { user.data.value.progress[it.key]?.durationMs?.takeIf { d -> d > 0 } }
+
+    override fun onLength(ms: Long) { if (ms > 0) guessed = false; if (open && _state.value.item?.isLive == false && ms > 0) _state.update { it.copy(durationMs = ms) } }
 
     override fun onEnd() {
         if (!open) return
         val s = _state.value
         val item = s.item ?: return
+        // Während der Pause getrennt: Weiter geht es dann an derselben Stelle.
+        if (!wantsPlay) return close()
         // Bricht die Verbindung ab, meldet VLC das wie ein normales Ende. Weit vor dem Schluss ist es keines.
-        val early = s.durationMs > 0 && s.positionMs < s.durationMs - maxOf(30_000, s.durationMs / 20)
+        val early = s.durationMs > 0 && s.positionMs < s.durationMs - maxOf(30_000, s.durationMs / if (guessed) 8 else 20)
         if (item.isLive || !sourceWorked || early) failure() else ended()
     }
 
@@ -418,6 +449,8 @@ class PlaybackController(
         // VLC verrät nicht, was der Server gesagt hat. Einmal selbst nachfragen, damit die Meldung stimmt.
         _state.update { it.copy(notice = null) }
         retryJob = scope.launch {
+            // Der Anbieter soll den alten Stream erst als beendet zählen.
+            delay(1_000)
             val code = url?.let { ask(it) }
             Log.write("Aufgegeben, Antwort ${code ?: "keine"}")
             val refusal = if (code == 401 || code == 403) repository.refusal() else null
@@ -440,6 +473,8 @@ class PlaybackController(
         diary.count(s)
         val now = sinceBoot()
         if (s.status == Status.PLAYING) keepAwake()
+        // Darf nur ein Gerät schauen, soll ein angehaltener Film es nicht ewig für sich behalten.
+        if (open && !wantsPlay && s.status == Status.PAUSED && now - pausedAt > 60_000 && (repository.account.value?.maxConnections ?: 1) <= 1) close()
         // Manche Server nehmen die Verbindung an und schicken dann nichts.
         if (open && wantsPlay && retryJob?.isActive != true) {
             val patience = if (item.isLive && !sourceWorked) 12_000 else 18_000

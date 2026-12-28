@@ -1,10 +1,9 @@
 package app.meinplayer
 
+import app.meinplayer.core.replace
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 
 /** Was zu diesem PC gehört und zu keinem Profil: Fenster und Lautstärke. */
 class Prefs(dir: File) {
@@ -24,7 +23,7 @@ class Prefs(dir: File) {
         values = next
         runCatching {
             val part = File(file.path + ".neu").apply { writeText(json.encodeToString(next)) }
-            Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            part.replace(file)
         }
     }
 }

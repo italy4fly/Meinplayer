@@ -26,11 +26,11 @@ class FakeEngine : Engine {
         if (!works(url)) return listener!!.onError()
         tracks.value = TrackList(listOf(Track(1, "Deutsch", "ger"), Track(2, "Englisch", "eng")), 1, listOf(Track(3, "Deutsch", "ger")), 3)
         picture.write(16, 9) { it.fill(-1) }
-        listener!!.run { onPlaying(); if (!live) onLength(length); onTime(startMs) }
+        listener!!.run { onPlaying(); if (!live && length > 0) onLength(length); onTime(startMs) }
     }
     override fun close() { url = null; calls += "close"; picture.clear() }
     override fun pause(on: Boolean) { calls += if (on) "pause" else "weiter"; if (on) listener!!.onPaused() else listener!!.onPlaying() }
-    override fun seek(ms: Long) { calls += "seek $ms" }
+    override fun seek(ms: Long, of: Long) { calls += "seek $ms" }
     override fun volume(percent: Int, muted: Boolean) { calls += "laut $percent $muted" }
     override fun audio(id: Int) { calls += "ton $id"; tracks.value = tracks.value.copy(audioId = id) }
     override fun subtitles(id: Int) { calls += "text $id"; tracks.value = tracks.value.copy(textId = id) }

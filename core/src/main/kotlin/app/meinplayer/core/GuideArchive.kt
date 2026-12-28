@@ -148,7 +148,7 @@ class GuideArchive(private val file: File) {
                 raw.fd.sync()
             }
             synchronized(this) {
-                if (!tmp.renameTo(file)) throw IOException("Programmdaten nicht gespeichert")
+                tmp.replace(file)
                 index = null
                 if (!open()) throw IOException("Programmdaten nicht lesbar")
             }

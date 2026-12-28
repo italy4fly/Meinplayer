@@ -53,7 +53,7 @@ class VlcEngine(private val scope: CoroutineScope, private val library: File?) :
             // Entschlüsselt wird ohne Grafikkarte: Normales Fernsehen schafft jeder PC, und Treiberfehler bleiben außen vor.
             "--quiet", "--no-video-title-show", "--no-snapshot-preview", "--no-osd", "--no-stats", "--no-metadata-network-access", "--avcodec-hw=none",
             // Zeilensprung kommt im Fernsehen noch oft vor.
-            "--deinterlace=-1", "--deinterlace-mode=yadif2x", "--no-sub-autodetect-file", "--http-user-agent=${Graph.USER_AGENT}",
+            "--deinterlace=-1", "--deinterlace-mode=yadif2x", "--no-sub-autodetect-file",
         )
         factory = made
         val p = made.mediaPlayers().newEmbeddedMediaPlayer()
@@ -63,7 +63,7 @@ class VlcEngine(private val scope: CoroutineScope, private val library: File?) :
         Log.write("VLC ${made.application().version()} bereit")
     } catch (e: Throwable) {
         Log.error("VLC startet nicht", e)
-        broken.value = "Der eingebaute Player startet nicht. Installiere MeinPlayer-PC noch einmal."
+        broken.value = "Der eingebaute Player startet nicht. Entferne MeinPlayer-PC in Windows und installiere es neu."
     }
 
     private fun command(action: () -> Unit) {
@@ -142,6 +142,8 @@ class VlcEngine(private val scope: CoroutineScope, private val library: File?) :
             opened = number
             val options = buildList {
                 add(":network-caching=${if (live) 1500 else 2500}")
+                // Als Startoption nimmt VLC das nicht an.
+                add(":http-user-agent=${Graph.USER_AGENT}")
                 add(":audio-language=de,deu,ger")
                 add(":sub-language=none")
                 if (live) add(":http-reconnect")
@@ -159,7 +161,11 @@ class VlcEngine(private val scope: CoroutineScope, private val library: File?) :
     }
 
     override fun pause(on: Boolean) = command { player?.controls()?.setPause(on) }
-    override fun seek(ms: Long) = command { player?.controls()?.setTime(ms) }
+    override fun seek(ms: Long, of: Long) = command {
+        val p = player ?: return@command
+        // Ohne Länge im Stream findet VLC keine Zeit, wohl aber einen Anteil.
+        if (p.status().length() > 0 || of <= 0) p.controls().setTime(ms) else p.controls().setPosition((ms.toFloat() / of).coerceIn(0f, 1f))
+    }
     override fun volume(percent: Int, muted: Boolean) { volume = percent; this.muted = muted; sound() }
     override fun audio(id: Int) { command { player?.audio()?.setTrack(id) }; list() }
     override fun subtitles(id: Int) { command { player?.subpictures()?.setTrack(id) }; list() }

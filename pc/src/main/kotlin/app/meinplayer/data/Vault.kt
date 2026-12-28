@@ -1,5 +1,6 @@
 package app.meinplayer.data
 
+import app.meinplayer.core.replace
 import app.meinplayer.Log
 import app.meinplayer.core.Credentials
 import app.meinplayer.onWindows
@@ -7,7 +8,6 @@ import com.sun.jna.platform.win32.Crypt32Util
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
 
 /** Speichert die Zugangsdaten so, wie Windows es für Passwörter vorsieht: Nur dieses Benutzerkonto auf diesem PC kann sie wieder lesen. */
@@ -30,7 +30,7 @@ class Vault(dir: File) {
         part.delete()
         if (!onWindows) Files.createFile(part.toPath(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
         part.writeBytes(seal(Json.encodeToString(credentials).toByteArray()))
-        Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        part.replace(file)
     }
 
     fun clear() { file.delete() }

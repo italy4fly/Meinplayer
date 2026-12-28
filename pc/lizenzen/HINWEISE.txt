@@ -1,0 +1,13 @@
+MeinPlayer-PC steht unter der GNU General Public License, Version 3 (siehe GPL-3.txt).
+Quellcode: https://github.com/italy4fly/meinplayer
+
+Mitgeliefert wird VLC (libVLC) 3.0.23 von VideoLAN, unverändert, aber ohne die Teile, die ein reiner Player nicht braucht.
+libVLC steht unter der GNU Lesser General Public License 2.1 oder später (LGPL-2.1.txt), einige Module unter der
+GNU General Public License 2 oder später (GPL-2.txt).
+Copyright (c) VideoLAN und die Autoren von VLC. VLC ist eine Marke von VideoLAN.
+Quellcode: https://download.videolan.org/pub/videolan/vlc/3.0.23/
+Paket: https://www.nuget.org/packages/VideoLAN.LibVLC.Windows/3.0.23.1
+
+vlcj 4.12.1: Copyright Caprica Software Limited, GNU General Public License 3. https://github.com/caprica/vlcj
+Compose Multiplatform, Kotlin, OkHttp, Coil: Apache License 2.0.
+JNA: Apache License 2.0 oder LGPL 2.1. OpenJDK: GPL 2 mit Classpath Exception.

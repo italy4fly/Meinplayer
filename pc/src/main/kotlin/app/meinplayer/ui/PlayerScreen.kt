@@ -1,5 +1,7 @@
 package app.meinplayer.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -88,10 +90,13 @@ import androidx.compose.foundation.Canvas
 import app.meinplayer.R
 import org.jetbrains.skia.Image as SkiaImage
 
-private enum class Sheet { TRACKS, QUALITY, SLEEP }
+private enum class Sheet { MORE, TRACKS, QUALITY, SLEEP }
 
 /** Wie das Bild in ein anders geformtes Fenster passt. */
-private enum class Aspect(val label: String) { FIT("Ganzes Bild"), FILL("Ausfüllen"), WIDE("Gestreckt auf 16:9") }
+private enum class Aspect(val label: String) { FIT("Ganzes Bild"), FILL("Ausfüllen"), WIDE("Gestreckt auf 16:9");
+
+    fun next() = entries[(ordinal + 1) % entries.size]
+}
 
 /** Zeichnet das laufende Video. */
 @Composable
@@ -129,6 +134,7 @@ fun PlayerScreen(state: PlayState, shell: Shell) {
     var sheet by remember { mutableStateOf<Sheet?>(null) }
     var aspect by remember { mutableStateOf(Aspect.FIT) }
     val focus = remember { FocusRequester() }
+    var wheel by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(sheet) { if (sheet == null) focus.requestFocus() }
     LaunchedEffect(moved, shell.stirred, over, dragging, sheet, state.status, shell.channels) {
         controls = true
@@ -141,7 +147,13 @@ fun PlayerScreen(state: PlayState, shell: Shell) {
         Modifier.fillMaxSize().background(Color.Black).focusRequester(focus).focusable()
             .pointerHoverIcon(if (controls) PointerIcon.Default else hidden)
             .onPointerEvent(PointerEventType.Move) { moved++ }
-            .onPointerEvent(PointerEventType.Scroll) { e -> if (!shell.channels) { controller.louder(if (e.changes.first().scrollDelta.y < 0) 5 else -5); moved++ } },
+            .onPointerEvent(PointerEventType.Scroll) { e ->
+                if (shell.channels) return@onPointerEvent
+                // Ein Touchpad schickt viele winzige Schritte, ein Mausrad ganze.
+                wheel -= e.changes.first().scrollDelta.y
+                val steps = wheel.toInt()
+                if (steps != 0) { wheel -= steps; controller.louder(steps * 5); moved++ }
+            },
     ) {
         Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onDoubleTap = { shell.toggleFullscreen() }, onTap = { if (shell.channels) shell.channels = false else controller.togglePlay() }) }) {
             VideoImage(controller.picture, Modifier.fillMaxSize(), aspect == Aspect.FILL, aspect == Aspect.WIDE)
@@ -152,7 +164,7 @@ fun PlayerScreen(state: PlayState, shell: Shell) {
         }
         if (state.status == Status.ERROR) Problem(state, controller, shell)
         AnimatedVisibility(controls && !shell.small, enter = fadeIn(tween(120)), exit = fadeOut(tween(300))) {
-            Controls(state, controller, shell, aspect, { over = it }, { dragging = it }, { aspect = Aspect.entries[(aspect.ordinal + 1) % Aspect.entries.size] }) { sheet = it }
+            Controls(state, controller, shell, aspect, { over = it }, { dragging = it }, { aspect = aspect.next() }) { sheet = it }
         }
         if (shell.small && controls) SmallControls(state, controller, shell)
         val quiet by controller.soundHint.collectAsStateWithLifecycle()
@@ -162,7 +174,7 @@ fun PlayerScreen(state: PlayState, shell: Shell) {
         Loud(controller)
         ChannelPanel(state, controller, shell)
     }
-    sheet?.let { Options(it, state, controller) { sheet = null } }
+    sheet?.let { Options(it, state, controller, aspect, { aspect = aspect.next() }, { s -> sheet = s }) { sheet = null } }
 }
 
 /** Beim Drehen am Mausrad kurz zeigen, wie laut es ist. */
@@ -216,7 +228,9 @@ private fun Controls(state: PlayState, controller: PlaybackController, shell: Sh
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().watched(onOver).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) {
             if (live != null) NowNext(live) else SeekBar(state, controller, onDrag)
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            BoxWithConstraints { val room = maxWidth; Row(verticalAlignment = Alignment.CenterVertically) {
+                // Wird es eng, wandert das Seltenere in ein eigenes Fenster. Vollbild bleibt immer da.
+                val wide = room >= 640.dp
                 val steps = item is Playable.Live || item is Playable.Show
                 if (steps) ActionIcon(R.drawable.ic_previous, if (live != null) "Voriger Sender (←)" else "Vorige Folge", tint = Color.White, enabled = controller.canStep(-1)) { controller.step(-1) }
                 if (live == null) ActionIcon(R.drawable.ic_replay10, "10 Sekunden zurück (←)", tint = Color.White, enabled = state.canSeek) { controller.seekBy(-10_000) }
@@ -230,16 +244,17 @@ private fun Controls(state: PlayState, controller: PlaybackController, shell: Sh
                 if (steps) ActionIcon(R.drawable.ic_next, if (live != null) "Nächster Sender (→)" else "Nächste Folge", tint = Color.White, enabled = controller.canStep(1)) { controller.step(1) }
                 val volume by controller.volume.collectAsStateWithLifecycle()
                 ActionIcon(if (volume.muted || volume.percent == 0) R.drawable.ic_mute else R.drawable.ic_volume, if (volume.muted) "Ton einschalten (M)" else "Stumm schalten (M)", tint = Color.White) { controller.toggleMute() }
-                SlimSlider(if (volume.muted) 0f else volume.percent / 100f, { controller.setVolume((it * 100).roundToInt()) }, "Lautstärke", Modifier.width(110.dp))
+                if (room >= 760.dp) SlimSlider(if (volume.muted) 0f else volume.percent / 100f, { controller.setVolume((it * 100).roundToInt()) }, "Lautstärke", Modifier.width(110.dp))
                 Spacer(Modifier.weight(1f))
                 if (live != null) ActionIcon(R.drawable.ic_list, "Senderliste (L)", tint = Color.White) { shell.channels = !shell.channels }
-                ActionIcon(R.drawable.ic_audio, "Ton und Untertitel", tint = Color.White) { onSheet(Sheet.TRACKS) }
-                if (live != null && live.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität", tint = Color.White) { onSheet(Sheet.QUALITY) }
-                ActionIcon(R.drawable.ic_aspect, "Bildformat: ${aspect.label}", tint = Color.White, onClick = onAspect)
-                ActionIcon(R.drawable.ic_timer, "Schlummer-Timer", tint = Color.White) { onSheet(Sheet.SLEEP) }
+                if (!wide) ActionIcon(R.drawable.ic_more, "Ton, Qualität, Bildformat und Timer", tint = Color.White) { onSheet(Sheet.MORE) }
+                if (wide) ActionIcon(R.drawable.ic_audio, "Ton und Untertitel", tint = Color.White) { onSheet(Sheet.TRACKS) }
+                if (wide && live != null && live.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität", tint = Color.White) { onSheet(Sheet.QUALITY) }
+                if (wide) ActionIcon(R.drawable.ic_aspect, "Bildformat: ${aspect.label}", tint = Color.White, onClick = onAspect)
+                if (wide) ActionIcon(R.drawable.ic_timer, "Schlummer-Timer", tint = Color.White) { onSheet(Sheet.SLEEP) }
                 ActionIcon(R.drawable.ic_pip, "Kleines Fenster über allen anderen (P)", tint = Color.White) { shell.toggleSmall() }
                 ActionIcon(R.drawable.ic_fullscreen, if (shell.fullscreen) "Vollbild verlassen (F)" else "Vollbild (F)", tint = Color.White) { shell.toggleFullscreen() }
-            }
+            } }
         }
     }
 }
@@ -310,9 +325,15 @@ private fun BoxScope.ChannelPanel(state: PlayState, controller: PlaybackControll
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Options(sheet: Sheet, state: PlayState, controller: PlaybackController, onClose: () -> Unit) = GlassSheet(onClose) {
+private fun Options(sheet: Sheet, state: PlayState, controller: PlaybackController, aspect: Aspect, onAspect: () -> Unit, onSheet: (Sheet) -> Unit, onClose: () -> Unit) = GlassSheet(onClose) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         when (sheet) {
+            Sheet.MORE -> {
+                Option("Ton und Untertitel", null, false) { onSheet(Sheet.TRACKS) }
+                if (((state.item as? Playable.Live)?.channel?.variants?.size ?: 0) > 1) Option("Qualität", null, false) { onSheet(Sheet.QUALITY) }
+                Option("Bildformat", aspect.label, false, onAspect)
+                Option("Schlummer-Timer", null, false) { onSheet(Sheet.SLEEP) }
+            }
             Sheet.QUALITY -> (state.item as? Playable.Live)?.let { item ->
                 SheetTitle("Qualität")
                 item.channel.variants.forEach { v -> Option(v.label, v.rawName, v.streamId == item.variant.streamId) { onClose(); controller.playLive(item.channel, item.siblings, v) } }

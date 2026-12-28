@@ -35,7 +35,10 @@ import java.awt.Toolkit
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileLock
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.concurrent.thread
 import javax.imageio.ImageIO
 
 /** Ein Ordner im Benutzerkonto; Windows lässt ihn beim Aktualisieren und Entfernen der App stehen. */
@@ -57,7 +60,7 @@ fun main() {
     if (!alone(dir)) return
     Locale.setDefault(Locale.GERMANY)
     Log.open(dir)
-    Log.write("MeinPlayer-PC ${BuildConfig.VERSION_NAME}, ${System.getProperty("os.name")} ${System.getProperty("os.version")}")
+    Log.write("MeinPlayer-PC ${BuildConfig.VERSION_NAME}, ${System.getProperty("os.name")} ${System.getProperty("os.version")}, ${LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE"))}")
     val calls = File(dir, "zeigen").apply { delete() }
     val graph = Graph(dir, VlcEngine(CoroutineScope(SupervisorJob() + Dispatchers.Main), VlcEngine.bundled()))
     SingletonImageLoader.setSafe { context ->
@@ -78,15 +81,19 @@ fun main() {
         fun close() {
             if (closing) return
             closing = true
+            // Bleibt beim Aufräumen etwas hängen, ließe sich die App sonst nicht wieder öffnen.
+            thread(isDaemon = true) { Thread.sleep(8_000); quit() }
             shell.keep()
             graph.prefs.update {
                 val at = shell.position
                 it.copy(shell.size.width.value.toInt(), shell.size.height.value.toInt(), if (at.isSpecified) at.x.value.toInt() else null, if (at.isSpecified) at.y.value.toInt() else null, shell.placement == WindowPlacement.Maximized)
             }
             Log.write("Geschlossen")
+            graph.user.flush()
+            java.awt.Window.getWindows().forEach { it.isVisible = false }
             graph.player.shutdown()
             graph.user.flush()
-            exitApplication()
+            quit()
         }
         Window(::close, state, title = "MeinPlayer-PC", icon = icon, alwaysOnTop = shell.small, onPreviewKeyEvent = { shell.key(it, graph, nav) }, onKeyEvent = { shell.lateKey(it, graph, nav) }) {
             LaunchedEffect(Unit) {

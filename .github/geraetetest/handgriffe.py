@@ -54,7 +54,10 @@ def scroll_to(text, exact=True):
     until(f"„{text}“ auf der Startseite", probe)
 
 def shot(name):
-    open(f"{OUT}/{name}.png", "wb").write(adb("exec-out", "screencap", "-p", raw=True))
+    # Faltbare haben zwei Bildschirme. Einer ist aus, sein Bild ist schwarz und darum das kleinere.
+    screens = re.findall(r"^Display (\d+)", shell("dumpsys SurfaceFlinger --display-id"), re.M)
+    shots = [adb("exec-out", "screencap", "-p", *(["-d", s] if len(screens) > 1 else []), raw=True) for s in screens or [""]]
+    open(f"{OUT}/{name}.png", "wb").write(max((s[max(s.find(b"\x89PNG"), 0):] for s in shots), key=len))
     small = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale='if(gt(iw,ih),640,300)':-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
     print(f"BILD {name} {base64.b64encode(small).decode()}", flush=True)
 
@@ -120,7 +123,7 @@ def update_from_old(start):
     """Wie zu Hause: Die Version 3.1 ist angemeldet, dann kommt die neue darüber."""
     print(adb("install", "-r", "MeinPlayer-3.1.apk")); start()
     until("Vorspann der alten Version vorbei", lambda: find("Willkommen", False), 60)
-    enter_link(); tap("Anmelden")
+    enter_link(); sign_in()
     until("Alte Version angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
     print(adb("install", "-r", APK)); start()
     until("Nach dem Update noch angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
@@ -140,6 +143,14 @@ def enter_link():
         shell("input keyevent 123; for i in $(seq 70); do echo 67; done | xargs input keyevent")
     until("Link vollständig getippt", lambda: find(link))
     shell("input keyevent 111")
+
+def sign_in():
+    """Auf einem niedrigen Bildschirm liegt der Knopf unter der Tastatur: dann hochwischen wie von Hand."""
+    def probe():
+        if find("Anmelden"): return True
+        w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+        shell(f"input swipe {w // 2} {h * 45 // 100} {w // 2} {h * 20 // 100} 500")
+    until("Knopf zum Anmelden", probe); time.sleep(1); tap("Anmelden")
 
 class Peer:
     """Ein zweites Gerät im Netz (Peer.kt), mit dem die App ihre Profile abgleicht."""

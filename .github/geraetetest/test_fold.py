@@ -17,25 +17,31 @@ def swing(start, end, seconds=1.2):
     n = 24
     for i in range(n + 1): bend(start + (end - start) * i / n); time.sleep(seconds / n)
 
+def rail(name):
+    """Tippt auf die Leiste links. Dasselbe Wort steht oft auch als Überschrift da, aber immer weiter oben."""
+    tap_node(max((n for n in screen() if name in (n.get("text"), n.get("content-desc"))), key=lambda n: int(re.findall(r"\d+", n.get("bounds"))[1])))
+
 def pid(): return shell("pidof app.meinplayer").strip()
 
 print("Zustände:", shell("cmd device_state print-states"), "Scharnier:", adb("emu", "sensor", "get", "hinge-angle0"), shell("wm size"), shell("wm density"))
 install(); bend(180); time.sleep(3)
 if os.path.exists("MeinPlayer-3.1.apk"): update_from_old(open_app)
-open_app(); intro(); enter_link(); tap("Anmelden")
+# Ohne Animationen lässt die App das Milchglas weg.
+shell("settings put global animator_duration_scale 1")
+open_app(); intro(); enter_link(); sign_in()
 until("Begrüßung auf der Startseite", lambda: find("Deine Startseite lernt dich kennen")); shot("fold-1-start")
 print("Fenster", width(), "dp"); assert width() >= 700, "Nicht aufgeklappt"
 rail = until("Leiste", lambda: find("Live-TV")); x = int(re.findall(r"\d+", rail["bounds"])[2])
 w = int(re.findall(r"(\d+)x", shell("wm size"))[-1]); assert x < w * 0.2, f"Leiste nicht an der Seite: {rail['bounds']}"
-tap("Live-TV"); until("Programm steht daneben", lambda: find("Live ansehen")); shot("fold-2-live")
-tap("Filme"); tap("Das Boot"); until("Film neben der Liste", lambda: find("Abspielen", False) and find("Metropolis")); shot("fold-3-film")
+rail("Live-TV"); until("Programm steht daneben", lambda: find("Live ansehen")); shot("fold-2-live")
+rail("Filme"); tap("Das Boot"); until("Film neben der Liste", lambda: find("Abspielen", False) and find("Metropolis")); shot("fold-3-film")
 me = pid()
 
 # Mitten in der Bewegung liegt das Milchglas darüber.
 threading.Thread(target=lambda: swing(180, 120, 6)).start(); time.sleep(4); shot("fold-4-glas")
 time.sleep(5); shot("fold-5-klar"); bend(180); time.sleep(2)
 
-tap("Live-TV"); tap("Das Erste"); until("Sender läuft", playing); time.sleep(6); shot("fold-6-player")
+rail("Live-TV"); tap("Live ansehen"); until("Sender läuft", playing); time.sleep(6); shot("fold-6-player")
 until("Sender unter dem Bild", lambda: find("ZDF"))
 threading.Thread(target=lambda: swing(180, 120, 6)).start(); time.sleep(4); shot("fold-7-glas-video"); time.sleep(4)
 bend(180); time.sleep(3); assert playing(), "Nach dem Klappen steht das Bild"

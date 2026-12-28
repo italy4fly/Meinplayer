@@ -340,6 +340,8 @@ class RemoteTest : AppRobot() {
         setUp()
         tap("Live-TV")
         waitFor("Danach")
+        // Ob die Beschreibung gekürzt ist, weiß die Karte erst, wenn sie gezeichnet wurde.
+        waitFor("Mehr")
         ui.onAllNodesWithText("Mehr").onFirst().performClick()
         waitFor("Weniger")
         shot("r24-programm-gross")

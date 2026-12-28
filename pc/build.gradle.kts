@@ -10,7 +10,7 @@ plugins {
 }
 
 /** Windows ersetzt eine installierte App nur durch eine mit höherer Nummer, darum zählt jeder Bau weiter. */
-val appVersion = "3.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+val appVersion = "3.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
 val onWindows = System.getProperty("os.name").startsWith("Windows")
 val vlcVersion = "3.0.23.1"
 
@@ -65,6 +65,16 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(compose.desktop.uiTestJUnit4)
+}
+
+/** Ein zweites Gerät ohne Bildschirm: Damit gleichen die Gerätetests ihre Profile ab. */
+tasks.register<Jar>("gegenstelle") {
+    archiveFileName = "Gegenstelle.jar"
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest { attributes("Main-Class" to "app.meinplayer.PeerKt") }
+    from(sourceSets.test.map { it.output }) { include("app/meinplayer/Peer*") }
+    from(sourceSets.main.map { it.output }) { include("app/meinplayer/data/**", "app/meinplayer/BuildConfig*") }
+    from(configurations.runtimeClasspath.map { c -> c.filter { f -> f.name.endsWith(".jar") && listOf("core", "kotlin").any { f.name.startsWith(it) } }.map(::zipTree) }) { exclude("META-INF/**") }
 }
 
 /** Holt den VLC-Kern für Windows und lässt weg, was ein reiner Player nicht braucht. */

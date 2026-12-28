@@ -34,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -178,7 +179,7 @@ fun TvProfiles(nav: NavViewModel, hub: TvHub) {
         Column(Modifier.fillMaxSize().padding(EdgeX, EdgeY), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(1f))
             Text("Wer schaut?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Row(Modifier.padding(top = 36.dp), Arrangement.spacedBy(20.dp)) {
+            Row(Modifier.padding(top = 36.dp).then(if (family.profiles.size > Family.MAX_PROFILES) Modifier.horizontalScroll(rememberScrollState()) else Modifier), Arrangement.spacedBy(20.dp)) {
                 family.profiles.forEach { p -> Person("p/${p.id}", p.name, { Avatar(p, 104.dp) }) { choose(p) } }
                 if (!active.child && !hub.fresh && family.profiles.size < Family.MAX_PROFILES) Person("neu", "Hinzufügen", {
                     Box(Modifier.size(104.dp).background(Color.White.copy(alpha = 0.1f), CircleShape), Alignment.Center) { AppIcon(R.drawable.ic_add, null, Modifier.size(44.dp), Color.White) }
@@ -238,7 +239,7 @@ fun TvFamily(nav: NavViewModel) {
                     TvToggle("sperre", "PIN vor Erwachsenen-Profilen", "Beim Einschalten kommt ein Kind so nur in sein eigenes Profil", family.lockAdults) { graph.user.bigScreen(lockAdults = it) }
                     TvEntry("pin", "Eltern-PIN ändern", icon = R.drawable.ic_lock) { changePin = true }
                 }
-                Text("Diese Profile gelten nur auf diesem Fernseher. Auf dem Handy hast du eigene.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (family.link != null) "Diese Profile werden mit deinen anderen Geräten abgeglichen." else "Diese Profile gelten nur auf diesem Fernseher. Unter „Einstellungen“ kannst du sie mit anderen Geräten abgleichen.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -323,7 +324,7 @@ fun TvEditProfile(id: String?, nav: NavViewModel) {
     if (styling) look?.let { l -> TvLook(l, color, { styling = false }, ::wear) }
     if (typing) TvTextDialog("Name", name, { typing = false }, max = 14) { name = it; typing = false; if (existing != null) graph.user.editProfile(existing.id) { p -> p.copy(name = it) } }
     if (createPin) TvPin("Eltern-PIN", { createPin = false }) { createPin = false; save() }
-    if (delete && existing != null) TvConfirm("${name.ifEmpty { existing.name }} löschen?", "Verlauf, Merkliste und Freigaben dieses Profils sind dann weg.", "Löschen", { delete = false }) { nav.back(); graph.user.removeProfile(existing.id) }
+    if (delete && existing != null) TvConfirm("${name.ifEmpty { existing.name }} löschen?", "Verlauf, Merkliste und Freigaben dieses Profils sind dann weg" + if (family.link != null) ", auch auf deinen anderen Geräten." else ".", "Löschen", { delete = false }) { nav.back(); graph.user.removeProfile(existing.id) }
 }
 
 /** OK blättert ein Merkmal weiter; das Gesicht darüber zeigt sofort, wie es aussieht. */

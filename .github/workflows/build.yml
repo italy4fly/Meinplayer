@@ -36,15 +36,20 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testTvDebugUnitTest :app:lintHandyDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease
+      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testTvDebugUnitTest :app:lintHandyDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease :pc:gegenstelle
       - run: |
           mv app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer.apk
           mv app/build/outputs/apk/fernbedienung/release/app-fernbedienung-release.apk Fernbedienung.apk
           mv app/build/outputs/apk/tv/release/app-tv-release.apk MeinPlayer-TV.apk
+          mv pc/build/libs/Gegenstelle.jar .
       - uses: actions/upload-artifact@v4
         with:
           name: MeinPlayer
           path: "*.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gegenstelle
+          path: Gegenstelle.jar
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -72,6 +77,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: MeinPlayer
+      - uses: actions/download-artifact@v4
+        with:
+          name: Gegenstelle
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
       - run: sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg > /dev/null
       - name: Hardware-Beschleunigung erlauben
         run: |

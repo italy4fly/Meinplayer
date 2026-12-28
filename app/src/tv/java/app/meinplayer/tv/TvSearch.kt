@@ -160,24 +160,25 @@ fun TvSearch(library: Library, nav: NavViewModel) {
 
 /** Ein Textfeld als eigenes Fenster: oben, was schon dasteht, darunter die Tasten. */
 @Composable
-fun TvTextDialog(title: String, initial: String, onClose: () -> Unit, secret: Boolean = false, max: Int = 200, address: Boolean = false, done: String = "Fertig", onDone: (String) -> Unit) {
+fun TvTextDialog(title: String, initial: String, onClose: () -> Unit, secret: Boolean = false, max: Int = 200, address: Boolean = false, digits: Boolean = false, done: String = "Fertig", onDone: (String) -> Unit) {
     var text by remember { mutableStateOf(initial) }
     var upper by remember { mutableStateOf(!secret && !address && initial.isEmpty()) }
     var signs by remember { mutableStateOf(false) }
-    fun add(s: String) { if (text.length + s.length <= max) text += s; if (!secret) upper = false }
-    TvDialog("t/q", onClose, 620.dp) {
+    fun add(s: String) { if (digits && !s.all { it in '0'..'9' }) return; if (text.length + s.length <= max) text += s; if (!secret) upper = false }
+    TvDialog(if (digits) "t/00" else "t/q", onClose, 620.dp) {
         Column(Modifier.typing({ add(if (upper) it.uppercase() else it.toString()) }) { text = text.dropLast(1) }, Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             // Bewusst lesbar: Mit der Fernbedienung vertippt man sich, und Punkte helfen niemandem.
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(50.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp), Alignment.CenterStart) {
                 Text(text + "│", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.semantics { contentDescription = "Eingabe: $text" })
             }
-            val rows = if (signs) listOf("1234567890", "!@#$%&*()=", "+-_/\\?:;'\"", ".,<>[]{}|~") else listOf("1234567890", "qwertzuiop", "asdfghjklö", "yxcvbnmäü.")
+            val rows = if (digits) listOf("1234567890") else if (signs) listOf("1234567890", "!@#$%&*()=", "+-_/\\?:;'\"", ".,<>[]{}|~") else listOf("1234567890", "qwertzuiop", "asdfghjklö", "yxcvbnmäü.")
             rows.forEachIndexed { y, line ->
                 // Feste Namen nach Platz: Beim Umschalten auf Zeichen oder Grossbuchstaben bleibt der Fokus stehen.
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { line.forEachIndexed { x, c -> val s = if (upper) c.uppercase() else c.toString(); KeyCap(if (y == 1 && x == 0) "t/q" else "t/$y$x", s) { add(s) } } }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (digits) { KeyCap("t/weg", "Löschen", 1.4f, R.drawable.ic_backspace) { text = text.dropLast(1) }; return@Row }
                 KeyCap("t/gross", "ABC", 1.4f, on = upper) { upper = !upper; signs = false }
                 KeyCap("t/zeichen", if (signs) "abc" else "?!#", 1.4f, on = signs) { signs = !signs }
                 if (address) { KeyCap("t/:", ":") { add(":") }; KeyCap("t//", "/") { add("/") }; KeyCap("t/http", "http://", 2f) { add("http://") } } else KeyCap("t/leer", "Leerzeichen", 3f) { add(" ") }

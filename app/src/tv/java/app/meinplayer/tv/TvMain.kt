@@ -138,7 +138,8 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
 
     // Hinter der Tür für Eltern hat ein Kind nichts verloren, egal wie es dorthin geriete.
     val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
-    val page = "${profile.id}/${screen?.toString() ?: nav.tab.name}"
+    // Beim Koppeln bekommt das Profil eine neue Kennung; das Fenster dazu soll dabei stehen bleiben.
+    val page = if (screen == Screen.Devices) "geraete" else "${profile.id}/${screen?.toString() ?: nav.tab.name}"
     val spots = hub.spots(page)
     val rail = remember { Spots() }
     /** Links wird gerade gehalten: Wer an den Anfang einer Reihe zurückfährt, will nicht ins Menü. */
@@ -211,6 +212,7 @@ private fun Page(screen: Screen?, lib: Library?, load: LoadState, nothingForKids
         screen == Screen.Settings -> TvSettings(nav)
         screen is Screen.Categories -> TvCategories(screen.type)
         screen == Screen.Family -> TvFamily(nav)
+        screen == Screen.Devices -> TvDevices()
         screen is Screen.EditProfile -> TvEditProfile(screen.id, nav)
         screen is Screen.Access -> TvAccess(screen.id) { nav.leave(graph) }
         lib != null && lib.isEmpty && nothingForKids -> TvKidsEmpty(nav, hub)

@@ -4,5 +4,5 @@ package app.meinplayer
 object BuildConfig {
     const val REMOTE = false
     const val TV = false
-    const val VERSION_NAME = "3.0"
+    const val VERSION_NAME = "3.1"
 }

@@ -140,6 +140,7 @@ class MainActivity : FragmentActivity() {
         }
         player.onForeground()
         graph.repository.refreshIfStale()
+        graph.sync.start()
     }
 
     override fun onStop() {
@@ -148,6 +149,7 @@ class MainActivity : FragmentActivity() {
         leftAt = SystemClock.elapsedRealtime()
         player.onBackground() // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
+        graph.sync.stop()
     }
 
     /** Home-Taste, wenn die App der Startbildschirm ist: zurück zu den Tasten. */

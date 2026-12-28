@@ -1,0 +1,223 @@
+package app.meinplayer
+
+import app.meinplayer.core.CategoryRule
+import app.meinplayer.core.ChannelView
+import app.meinplayer.core.Grant
+import app.meinplayer.data.Look
+import app.meinplayer.data.PinHash
+import app.meinplayer.data.Progress
+import app.meinplayer.data.Shared
+import app.meinplayer.data.Sync
+import app.meinplayer.data.UserStore
+import app.meinplayer.data.merge
+import app.meinplayer.data.shared
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
+
+/** Mehrere Geräte im selben Netz, jedes mit eigenem Ordner. */
+class SyncTest {
+    @get:Rule val folder = TemporaryFolder()
+    private val port = ports.incrementAndGet()
+
+    private inner class Gadget(val name: String, canHost: Boolean = true, val dir: File = folder.newFolder(name)) {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val user = UserStore(dir, scope)
+        val reloads = AtomicInteger()
+        val sync = Sync(dir, user, scope, name, canHost, port = port, onRules = { reloads.incrementAndGet() })
+        val data get() = user.data.value
+        val family get() = user.family.value
+        fun shared() = family.shared(0)
+        fun open() { sync.start(); if (sync.canHost && sync.linked) Thread.sleep(300) }
+        fun now() = runBlocking { sync.now() }
+    }
+
+    private fun until(what: String, test: () -> Boolean) { val end = System.nanoTime() + 20_000_000_000; while (!test()) { if (System.nanoTime() > end) throw AssertionError(what); Thread.sleep(50) } }
+
+    private fun pair(host: Gadget, guest: Gadget, who: (Sync.Invitation) -> Map<String, String> = { emptyMap() }) {
+        host.open()
+        host.sync.host()
+        Thread.sleep(300)
+        val i = runBlocking { guest.sync.knock(host.sync.code.value!!) }
+        guest.sync.join(i, Sync.matches(guest.family, i.shared) + who(i))
+        guest.open()
+        until("verbunden") { host.sync.joined.value == guest.name && host.family.shared(0).digest() == guest.family.shared(0).digest() }
+        assertNull("Der Code gilt nur einmal", host.sync.code.value)
+    }
+
+    @Test fun `vier Geraete werden gleich`() {
+        val tv = Gadget("Fernseher")
+        val phone = Gadget("Handy")
+        val pc = Gadget("PC", canHost = false)
+        val remote = Gadget("Fernbedienung")
+        tv.user.toggleFavorite("live:zdf")
+        phone.user.toggleFavorite("movie:1"); phone.user.toggleFavorite("movie:2")
+        phone.user.saveProgress("movie:7", Progress(600_000, 5_400_000, System.currentTimeMillis()))
+        // "Ich" heisst überall gleich und ist darum dieselbe Person
+        pair(tv, phone)
+        pair(tv, pc)
+        // Auch über ein anderes Gerät als das erste
+        pair(phone, remote)
+        val all = listOf(tv, phone, pc, remote)
+        until("alle gleich") { all.forEach { it.now() }; all.map { it.shared().digest() }.distinct().size == 1 }
+        all.forEach { g ->
+            assertEquals(g.name, 1, g.family.profiles.size)
+            assertEquals(g.name, setOf("live:zdf", "movie:1", "movie:2"), g.data.favorites.toSet())
+            assertEquals(g.name, 600_000L, g.data.progress.getValue("movie:7").positionMs)
+        }
+        assertEquals(tv.data.favorites, pc.data.favorites)
+
+        // Am PC weitergeschaut und einen Favoriten entfernt: Der Fernseher weiss es, ohne dass jemand etwas antippt.
+        pc.user.saveProgress("movie:7", Progress(1_200_000, 5_400_000, System.currentTimeMillis()))
+        pc.user.toggleFavorite("live:zdf")
+        until("Änderung kommt von selbst an") { tv.data.progress["movie:7"]?.positionMs == 1_200_000L && "live:zdf" !in tv.data.favorites }
+        until("und weiter") { remote.data.progress["movie:7"]?.positionMs == 1_200_000L && "live:zdf" !in remote.data.favorites && "live:zdf" !in phone.data.favorites }
+        assertTrue(pc.sync.peers.value.any { it.name == "Fernseher" })
+        all.forEach { it.sync.stop() }
+    }
+
+    @Test fun `falscher Code und kein Geraet`() {
+        val host = Gadget("Handy")
+        val guest = Gadget("PC", canHost = false)
+        assertThrows(Sync.JoinException::class.java) { runBlocking { guest.sync.knock("123456") } }
+        host.sync.host(); Thread.sleep(300)
+        val code = host.sync.code.value!!
+        val wrong = if (code == "000000") "000001" else "000000"
+        repeat(5) { assertEquals("Der Code stimmt nicht.", assertThrows(Sync.JoinException::class.java) { runBlocking { guest.sync.knock(wrong) } }.message) }
+        assertFalse("Nach fünf Versuchen gibt es einen neuen Code", host.sync.code.value == code)
+        assertFalse(host.sync.linked); assertFalse(guest.sync.linked)
+        host.sync.stopHosting(); Thread.sleep(300)
+        assertThrows(Sync.JoinException::class.java) { runBlocking { guest.sync.knock(code) } }
+    }
+
+    @Test fun `Familie kommt zusammen`() {
+        val tv = Gadget("Fernseher")
+        tv.user.editProfile(tv.user.active.id) { it.copy(name = "Stefan", look = Look(1, 2, 3)) }
+        val mia = tv.user.addProfile("Mia", 2, child = true)
+        tv.user.setPin(PinHash("s", "h"))
+        tv.user.editProfile(mia) { it.copy(access = it.access.copy(allowed = listOf(Grant("movie:1", "x")), confirmed = true)) }
+        tv.user.update { it.copy(rules = mapOf("LIVE:5" to CategoryRule.SHOW)) }
+        val pc = Gadget("PC", canHost = false)
+        pc.user.settings { it.copy(haptics = false) }
+        pc.user.toggleFavorite("movie:9")
+        val alex = pc.user.addProfile("Alex", 1, child = false)
+        pc.user.toggleFavorite("series:3")
+        // "Ich" ist hier Stefan, Alex ist neu
+        pair(tv, pc) { i -> mapOf(pc.user.active.id to i.shared.profiles.single { it.name == "Stefan" }.id) }
+        assertEquals(setOf("Stefan", "Mia", "Alex"), pc.family.profiles.map { it.name }.toSet())
+        assertEquals("Stefan", pc.user.active.name)
+        assertEquals(Look(1, 2, 3), pc.user.active.look)
+        assertEquals(PinHash("s", "h"), pc.family.pin)
+        assertTrue(pc.family.children.single().access.confirmed)
+        assertEquals(CategoryRule.SHOW, pc.data.rules["LIVE:5"])
+        assertEquals("Andere Kategorien brauchen neue Inhalte", 1, pc.reloads.get())
+        assertFalse("bleibt Sache des Geräts", pc.data.settings.haptics)
+        assertTrue(tv.data.settings.haptics)
+        assertEquals(setOf("movie:9", "series:3"), tv.data.favorites.toSet())
+
+        // Mia schaut am PC, während der Fernseher ihr Profil löscht: Sie fällt nicht hinaus, danach ist es überall weg.
+        pc.user.activate(mia)
+        tv.user.removeProfile(mia)
+        assertNull(tv.family.pin)
+        until("gelöscht") { pc.now(); mia in pc.family.removed }
+        assertEquals("Mia", pc.user.active.name)
+        assertNotNull("Die Sperre bleibt, solange ein Kind davorsitzt", pc.family.pin)
+        assertEquals(tv.shared().digest(), pc.shared().digest())
+        pc.user.activate(alex)
+        assertEquals(setOf("Stefan", "Alex"), pc.family.profiles.map { it.name }.toSet())
+        assertNull(pc.family.pin)
+        pc.now()
+        assertEquals(setOf("Stefan", "Alex"), tv.family.profiles.map { it.name }.toSet())
+        listOf(tv, pc).forEach { it.sync.stop() }
+    }
+
+    @Test fun `Abgleich beenden und kaputte Datei`() {
+        val a = Gadget("Handy"); val b = Gadget("Fernseher")
+        pair(a, b)
+        b.sync.leave()
+        b.user.toggleFavorite("movie:5")
+        a.now(); Thread.sleep(500)
+        assertTrue(b.now().isEmpty())
+        assertFalse("movie:5" in a.data.favorites)
+        assertTrue(b.sync.peers.value.isEmpty())
+        a.sync.stop(); a.user.flush()
+        assertNotNull(Gadget("Handy", dir = a.dir).family.link)
+        File(a.dir, "family.json").writeText("{kaputt")
+        assertNull("Leere Profile dürfen sich nicht verteilen", Gadget("Handy", dir = a.dir).family.link)
+    }
+
+    @Test fun `neuere Aenderung gewinnt, egal in welcher Reihenfolge`() {
+        fun store(n: Int) = UserStore(folder.newFolder("z$n"), CoroutineScope(Dispatchers.Unconfined))
+        for (seed in 1..60) {
+            val r = Random(seed)
+            val s = List(3) { store(seed * 10 + it) }
+            s[0].lead("k")
+            s.drop(1).forEach { it.join("k", s[0].family.value.shared(), mapOf(it.active.id to s[0].active.id)) }
+            fun swap(a: UserStore, b: UserStore) { val x = a.family.value.shared(); b.merge(x); a.merge(b.family.value.shared()) }
+            repeat(120) {
+                val g = s.random(r)
+                val k = "movie:${r.nextInt(8)}"
+                when (r.nextInt(13)) {
+                    0, 1 -> g.toggleFavorite(k)
+                    2, 3 -> g.saveProgress(k, Progress(r.nextLong(1000), 1000, System.currentTimeMillis() - r.nextLong(5)))
+                    4 -> g.clearProgress(k)
+                    5 -> g.addRecent("k${r.nextInt(30)}")
+                    6 -> g.addView(ChannelView("k${r.nextInt(3)}", r.nextLong(4), r.nextInt(900)))
+                    7 -> g.dismiss(k)
+                    8 -> g.hideSeries(r.nextInt(4))
+                    9 -> g.update { d -> d.copy(variants = d.variants + (k to r.nextInt(3)), rules = if (r.nextBoolean()) d.rules + (k to CategoryRule.HIDE) else d.rules - k) }
+                    10 -> g.settings { it.copy(autoNext = r.nextBoolean()) }
+                    11 -> g.editProfile(g.active.id) { it.copy(name = "N${r.nextInt(5)}") }
+                    else -> { val (a, b) = s.shuffled(r); swap(a, b) }
+                }
+            }
+            // Zusammenführen ist unabhängig davon, wer anfängt
+            val (x, y, z) = s.map { it.family.value.shared(0) }
+            assertEquals(merge(x, y, 0).digest(), merge(y, x, 0).digest())
+            assertEquals(merge(merge(x, y, 0), z, 0).digest(), merge(x, merge(y, z, 0), 0).digest())
+            assertEquals(x.digest(), merge(x, x, 0).digest())
+            assertEquals("Übertragen ändert nichts", x.digest(), Shared.of(x.bytes()).digest())
+            swap(s[0], s[1]); swap(s[1], s[2]); swap(s[0], s[1])
+            assertEquals("Lauf $seed", 1, s.map { it.family.value.shared(0).digest() }.distinct().size)
+            assertEquals(s[0].data.value.favorites, s[2].data.value.favorites)
+        }
+    }
+
+    @Test fun `was zuletzt geschah, gilt`() {
+        val a = UserStore(folder.newFolder("a"), CoroutineScope(Dispatchers.Unconfined))
+        val b = UserStore(folder.newFolder("b"), CoroutineScope(Dispatchers.Unconfined))
+        a.toggleFavorite("movie:1")
+        a.lead("k"); b.join("k", a.family.value.shared(), mapOf(b.active.id to a.active.id))
+        fun swap() { b.merge(a.family.value.shared()); a.merge(b.family.value.shared()) }
+        // Entfernt bleibt entfernt, auch wenn das andere Gerät es noch hat
+        a.toggleFavorite("movie:1"); swap()
+        assertTrue(a.data.value.favorites.isEmpty() && b.data.value.favorites.isEmpty())
+        // Uhr des einen Geräts geht eine Stunde vor: Danach muss das andere trotzdem noch etwas ändern können
+        val ahead = System.currentTimeMillis() + 3_600_000
+        a.saveProgress("movie:2", Progress(10, 100, ahead)); swap()
+        b.saveProgress("movie:2", Progress(50, 100, System.currentTimeMillis())); swap()
+        assertEquals(50L, a.data.value.progress.getValue("movie:2").positionMs)
+        b.clearProgress("movie:2"); swap()
+        assertNull(a.data.value.progress["movie:2"])
+        a.saveProgress("movie:2", Progress(20, 100, System.currentTimeMillis())); swap()
+        assertEquals(20L, b.data.value.progress.getValue("movie:2").positionMs)
+        // Reihenfolge der zuletzt gesehenen Sender
+        a.addRecent("zdf"); Thread.sleep(3); b.addRecent("rtl"); Thread.sleep(3); a.addRecent("ard"); Thread.sleep(3); swap(); a.addRecent("rtl"); swap()
+        assertEquals(listOf("rtl", "ard", "zdf"), b.data.value.recentChannels)
+    }
+
+    private companion object { val ports = AtomicInteger(18_900) }
+}

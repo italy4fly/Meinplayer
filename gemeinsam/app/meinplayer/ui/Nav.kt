@@ -28,13 +28,15 @@ sealed interface Screen {
     data object Settings : Screen
     data class Categories(val type: ContentType) : Screen
     data object Family : Screen
+    /** Profile mit den anderen Geräten abgleichen. */
+    data object Devices : Screen
     /** @param id null = neues Profil */
     data class EditProfile(val id: String?) : Screen
     /** @param fromChild aus dem Kinderprofil geöffnet; danach geht es dorthin zurück */
     data class Access(val id: String, val fromChild: Boolean = false) : Screen
 
     /** Nur für Erwachsene. */
-    val parental get() = this is Settings || this is Categories || behindPin
+    val parental get() = this is Settings || this is Devices || this is Categories || behindPin
     /** Nur mit Eltern-PIN. */
     val behindPin get() = this is Family || this is EditProfile || this is Access
 }

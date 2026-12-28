@@ -64,6 +64,7 @@ class TvActivity : ComponentActivity() {
         if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 3 * 3_600_000L) hub.askAgain(graph)
         graph.player.onForeground()
         graph.repository.refreshIfStale()
+        graph.sync.start()
     }
 
     override fun onStop() {
@@ -71,5 +72,6 @@ class TvActivity : ComponentActivity() {
         leftAt = SystemClock.elapsedRealtime()
         graph.player.onBackground()
         graph.user.flush()
+        graph.sync.stop()
     }
 }

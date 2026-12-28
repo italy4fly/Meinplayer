@@ -86,6 +86,7 @@ data class Profile(
     val access: KidsAccess = KidsAccess(),
     /** Ohne eigenen Avatar steht der Anfangsbuchstabe da. */
     val look: Look? = null,
+    val marks: Marks = Marks(),
 )
 
 @Serializable
@@ -132,6 +133,12 @@ data class Family(
     val plainSound: Boolean = false,
     /** Fernseher: Steht im Wohnzimmer, also braucht auch das Öffnen eines Erwachsenen-Profils die PIN. */
     val lockAdults: Boolean = true,
+    /** Gelöschte Profile mit Zeitpunkt, damit kein anderes Gerät sie zurückbringt. */
+    val removed: Map<String, Long> = emptyMap(),
+    val ruleMarks: Map<String, Long> = emptyMap(),
+    val pinMark: Long = 0,
+    /** Schlüssel der gekoppelten Geräte. Steht bei den Profilen: Geht die Datei kaputt, endet auch der Abgleich, statt leere Profile zu verteilen. */
+    val link: String? = null,
 ) {
     val active: Profile get() = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
     val children: List<Profile> get() = profiles.filter { it.child }
@@ -190,8 +197,9 @@ class UserStore(dir: File, scope: CoroutineScope) {
     }
 
     @Synchronized
-    private fun set(change: (Family) -> Family) {
-        val next = change(_family.value)
+    private fun set(marked: Boolean = true, change: (Family) -> Family) {
+        val old = _family.value
+        val next = change(old).let { if (marked) it.stamped(old, System.currentTimeMillis()) else it }
         _family.value = next
         _data.value = next.view()
     }
@@ -199,7 +207,7 @@ class UserStore(dir: File, scope: CoroutineScope) {
     fun update(change: (UserData) -> UserData) = set { it.with(change(it.view())) }
 
     /** Für alles, was ein Kind nicht durch schnelles Beenden der App rückgängig machen können soll. */
-    private fun commit(change: (Family) -> Family) { set(change); write() }
+    private fun commit(marked: Boolean = true, change: (Family) -> Family) { set(marked, change); write() }
 
     /** Sofort sichern – aufrufen, bevor das System den Prozess beenden könnte. */
     fun flush() = write()
@@ -222,7 +230,10 @@ class UserStore(dir: File, scope: CoroutineScope) {
         d.copy(progress = if (all.size <= 600) all else all.entries.sortedByDescending { it.value.updatedAt }.take(500).associate { it.toPair() })
     }
 
-    fun clearProgress(key: String) = update { it.copy(progress = it.progress - key) }
+    fun clearProgress(key: String) = set { f ->
+        val now = maxOf(System.currentTimeMillis(), f.active.data.progress[key]?.updatedAt ?: 0)
+        f.copy(profiles = f.profiles.map { p -> if (p.id == f.active.id) p.copy(data = p.data.copy(progress = p.data.progress - key), marks = p.marks.copy(cleared = p.marks.cleared + (key to now))) else p })
+    }
 
     fun hideSeries(id: Int) = update { it.copy(hiddenSeries = it.hiddenSeries + (id to System.currentTimeMillis())) }
 
@@ -233,12 +244,17 @@ class UserStore(dir: File, scope: CoroutineScope) {
     // ---- Familie ----
 
     /** Nicht direkt aufrufen, sondern über [app.meinplayer.Graph.switchProfile]: Vorher muss die Wiedergabe enden. */
-    fun activate(id: String) = commit { f -> if (f.profiles.any { it.id == id }) f.copy(activeId = id) else f }
+    fun activate(id: String) = commit { f ->
+        if (f.profiles.none { it.id == id }) return@commit f
+        // Woanders gelöschte Profile gehen, sobald sie niemand mehr benutzt.
+        val left = f.profiles.filter { it.id == id || it.id !in f.removed }
+        f.copy(activeId = id, profiles = left, pin = f.pin.takeIf { left.any { it.child } })
+    }
 
     fun addProfile(name: String, color: Int, child: Boolean, look: Look? = null): String {
         val id = Family.newId()
         val profile = Profile(id, name, color, child, UserData(settings = Settings(autoNext = !child)), look = look)
-        commit { it.copy(profiles = (it.profiles + profile).take(Family.MAX_PROFILES), introSeen = true) }
+        commit { it.copy(profiles = it.profiles + profile, introSeen = true) }
         return id
     }
 
@@ -263,9 +279,43 @@ class UserStore(dir: File, scope: CoroutineScope) {
         commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults, plainSound = plainSound) }
     fun introSeen() = commit { it.copy(introSeen = true) }
 
+    // ---- Abgleich mit den anderen Geräten ----
+
+    /** Führt den Stand eines anderen Geräts mit diesem zusammen. */
+    fun merge(other: Shared) {
+        val before = _family.value
+        if (merge(before.shared(), other).digest() == before.shared().digest()) return
+        set(false) { it.with(merge(it.shared(), other)) }
+    }
+
+    fun link(key: String?) = commit { it.copy(link = key) }
+
+    /**
+     * Beim ersten Koppeln: Profile derselben Person bekommen dieselbe Kennung, dann erst lässt sich zusammenführen.
+     * Name, Avatar, Freigaben und PIN kommen vom anderen Gerät, gesammelt wird von beiden.
+     * @param same eigene Kennung zu der auf dem anderen Gerät
+     */
+    fun join(key: String, other: Shared, same: Map<String, String>) = commit(false) { f ->
+        val renamed = f.copy(
+            link = key, activeId = same[f.active.id] ?: f.active.id, pinMark = if (other.pin != null) 0 else f.pinMark,
+            profiles = f.profiles.map { p -> same[p.id]?.let { id -> p.copy(id = id, marks = p.marks.copy(settings = 0, look = 0, access = 0)) } ?: p },
+            // Was dieses Gerät früher einmal gelöscht hat, geht die anderen nichts an.
+            removed = f.removed.filterKeys { id -> other.profiles.none { it.id == id } },
+        )
+        renamed.with(merge(renamed.shared(), other))
+    }
+
+    /** Vor dem ersten Teilen: Was hier steht, gilt mehr als das eines neu dazukommenden Geräts. */
+    fun lead(key: String) = commit(false) { f ->
+        val now = System.currentTimeMillis()
+        f.copy(link = key, profiles = f.profiles.map { it.first(1) }, pinMark = if (f.pin != null && f.pinMark == 0L) now else f.pinMark)
+    }
+
     // ---- Datei ----
 
-    private fun read(): Family {
+    private fun read(): Family = load().first()
+
+    private fun load(): Family {
         try {
             val family = json.decodeFromString<Family>(file.readText())
             if (family.profiles.isNotEmpty()) {

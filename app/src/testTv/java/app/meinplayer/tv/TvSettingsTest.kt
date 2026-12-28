@@ -17,16 +17,16 @@ class TvSettingsTest : TvRobot() {
         left(8); down(6); focusOn("Einstellungen"); ok()
         focusOn("Inhalte aktualisieren")
         shot("50-einstellungen")
-        down(6); focusOn("4K")
+        down(7); focusOn("4K")
         ok(); until("4K an") { graph.user.family.value.uhd }
         up(); focusOn("Einfacher Ton"); ok(); until("Einfacher Ton an") { graph.user.family.value.plainSound }
-        up(4); focusOn("Kategorien"); ok()
+        up(5); focusOn("Kategorien"); ok()
         focusOn("Live-TV")
         right()
         until("Fokus auf Kategorie") { "|" in focus() }
         shot("51-kategorien")
         back(); focusOn("Kategorien")
-        down(7); focusOn("Abmelden"); ok()
+        down(8); focusOn("Abmelden"); ok()
         see("Abmelden?")
         focusOn("Abbrechen")
         shot("52-abmelden")

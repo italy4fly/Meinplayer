@@ -1,0 +1,286 @@
+package app.meinplayer.data
+
+import app.meinplayer.core.Device
+import app.meinplayer.core.HomeLink
+import app.meinplayer.core.WrongCodeException
+import app.meinplayer.core.replace
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.IOException
+import java.util.Base64
+import java.util.UUID
+
+/** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden */
+@Serializable
+data class Peer(val id: String, val name: String, val host: String, val port: Int, val at: Long)
+
+@Serializable
+private data class Book(val id: String = UUID.randomUUID().toString().take(12), val peers: List<Peer> = emptyList())
+
+@Serializable
+private data class Hello(val device: Device, val digest: String)
+
+@Serializable
+private data class Welcome(val key: String, val device: Device)
+
+/** Hält die Profile auf allen eigenen Geräten gleich. Jedes gleicht sich mit jedem ab, das gerade erreichbar ist; einen Server braucht es nicht. */
+class Sync(
+    dir: File, private val user: UserStore, private val scope: CoroutineScope, private val name: String,
+    /** Der PC ruft nur an: Nähme er Anrufe entgegen, würde die Windows-Firewall fragen. */
+    val canHost: Boolean,
+    /** Auch mit ausgeschaltetem Bildschirm erreichbar: die Fernbedienung, die immer zuhause liegt. */
+    private val always: Boolean = false,
+    private val port: Int = HomeLink.PORT,
+    /** Hält das WLAN für Rundrufe offen, solange die App zu sehen ist. */
+    private val radio: (Boolean) -> Unit = { },
+    /** Andere Kategorien gelten erst, wenn die Inhalte neu geladen sind. */
+    private val onRules: () -> Unit = { },
+) {
+    private val file = File(dir, "geraete.json")
+    private val json = Json { ignoreUnknownKeys = true }
+    private var book = try { json.decodeFromString<Book>(file.readText()) } catch (_: Exception) { Book() }
+    private val _peers = MutableStateFlow(book.peers)
+    val peers: StateFlow<List<Peer>> = _peers.asStateFlow()
+
+    /** Der gerade gezeigte Code. */
+    private val _code = MutableStateFlow<String?>(null)
+    val code: StateFlow<String?> = _code.asStateFlow()
+    private var wrong = 0
+    private val _joined = MutableStateFlow<String?>(null)
+    /** Wer sich eben mit dem Code verbunden hat. */
+    val joined: StateFlow<String?> = _joined.asStateFlow()
+
+    private val _busy = MutableStateFlow(false)
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
+
+    private val key get() = user.family.value.link?.let { Base64.getDecoder().decode(it) }
+    val linked get() = user.family.value.link != null
+
+    @Volatile private var server: HomeLink.Server? = null
+    @Volatile private var visible = false
+    private var loop: Job? = null
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val round = Mutex()
+    private var soughtAt = System.nanoTime() - 60_000_000_000
+
+    init { if (!file.exists()) save(); if (always) scope.launch(Dispatchers.IO) { tend() } }
+
+    // ---- Lebenslauf ----
+
+    /** Die App ist zu sehen. */
+    fun start() {
+        visible = true
+        radio(true)
+        if (loop?.isActive == true) return
+        loop = scope.launch {
+            withContext(Dispatchers.IO) { tend() }
+            launch { user.family.drop(1).collect { wake.trySend(Unit) } }
+            while (true) {
+                if (linked) round()
+                // Mehrere Änderungen auf einmal mitnehmen; ohne Änderung einmal pro Minute nachsehen.
+                val changed = withTimeoutOrNull(60_000) { wake.receive() } != null
+                if (changed) delay(12_000)
+            }
+        }
+    }
+
+    /** Die App ist nicht mehr zu sehen: noch einmal abgleichen, dann Ruhe. */
+    fun stop() {
+        visible = false
+        loop?.cancel()
+        loop = null
+        stopHosting()
+        scope.launch {
+            last(5_000)
+            if (!visible) { radio(false); withContext(Dispatchers.IO) { tend() } }
+        }
+    }
+
+    /** Vor dem Beenden. Wartet höchstens so lange, auch wenn eine Verbindung hängt. */
+    suspend fun last(timeoutMs: Long) { if (linked) { val work = scope.launch(Dispatchers.IO) { round() }; withTimeoutOrNull(timeoutMs) { work.join() } } }
+
+    /** Hört genau dann zu, wenn es etwas zu hören gibt. */
+    @Synchronized
+    private fun tend() {
+        val wanted = canHost && (_code.value != null || linked && (visible || always))
+        if (wanted && server == null) server = try {
+            HomeLink.Server(book.id, { key }, { _code.value }, ::wrongCode, ::answer, ::welcome, port)
+        } catch (_: IOException) { null }
+        if (!wanted) { server?.close(); server = null }
+    }
+
+    private fun me() = Device(book.id, name, server?.port ?: 0)
+
+    // ---- Abgleichen ----
+
+    /** Von Hand angestossen. @return Namen der erreichten Geräte */
+    suspend fun now(): List<String> { _busy.value = true; return try { round(seek = true) } finally { _busy.value = false } }
+
+    /** Alle erreichbaren Geräte einmal durch. Danach haben alle denselben Stand, auch die untereinander nicht erreichbaren. */
+    private suspend fun round(seek: Boolean = false): List<String> = round.withLock {
+        withContext(Dispatchers.IO) {
+            val key = key ?: return@withContext emptyList()
+            if (!HomeLink.online() && port == HomeLink.PORT) return@withContext emptyList()
+            // Beim Schauen ändert sich die Stelle ständig. Dann reichen die bekannten Adressen, gerufen wird einmal pro Minute.
+            val fresh = !seek && _peers.value.any { it.port > 0 } && System.nanoTime() - soughtAt < 55_000_000_000
+            val found = if (fresh) emptyList() else HomeLink.find(HomeLink.tag(key), book.id, port = port).also { soughtAt = System.nanoTime() }
+            // Schläft das Funkmodul eines Geräts, hört es Rundrufe nicht, an seiner letzten Adresse antwortet es trotzdem.
+            val asleep = _peers.value.filter { p -> p.port > 0 && found.none { it.id == p.id } }.map { HomeLink.Found(it.host, it.port, it.id) }
+            coroutineScope { (found + asleep).map { f -> async { call(f, key) } }.awaitAll() }.filterNotNull()
+        }
+    }
+
+    private fun call(f: HomeLink.Found, key: ByteArray): String? = try {
+        var name: String? = null
+        HomeLink.call(f.host, f.port, key) { line ->
+            if (!valid(key)) return@call
+            val mine = user.family.value.shared()
+            line.write(json.encodeToString(Hello(me(), mine.digest())).toByteArray())
+            val hello = json.decodeFromString<Hello>(String(line.read() ?: throw IOException("aufgelegt")))
+            if (hello.digest != mine.digest()) {
+                line.write(mine.bytes())
+                take(Shared.of(line.read() ?: throw IOException("aufgelegt")), key)
+            }
+            met(hello.device, f.host)
+            name = hello.device.name
+        }
+        name
+    } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
+
+    /** Ein anderes Gerät ruft an. */
+    private fun answer(line: HomeLink.Line, host: String) {
+        val key = key ?: return
+        try {
+            val hello = json.decodeFromString<Hello>(String(line.read() ?: return))
+            line.write(json.encodeToString(Hello(me(), user.family.value.shared().digest())).toByteArray())
+            line.read()?.let { take(Shared.of(it), key); line.write(user.family.value.shared().bytes()) }
+            met(hello.device, host)
+        } catch (_: IllegalArgumentException) { }
+    }
+
+    /** Hat dieses Gerät den Abgleich inzwischen beendet? Dann geht nichts mehr hinaus und nichts mehr hinein. */
+    private fun valid(key: ByteArray) = this.key?.contentEquals(key) == true
+
+    private fun take(other: Shared, key: ByteArray) {
+        if (!valid(key)) return
+        val rules = user.family.value.rules
+        user.merge(other)
+        if (user.family.value.rules != rules) onRules()
+    }
+
+    @Synchronized
+    private fun met(d: Device, host: String) {
+        if (d.id == book.id || !linked) return
+        val now = System.currentTimeMillis()
+        book = book.copy(peers = (book.peers.filter { it.id != d.id && now - it.at < 90L * 86_400_000 } + Peer(d.id, d.name, host, d.port, now)).sortedBy { it.name })
+        _peers.value = book.peers
+        save()
+    }
+
+    @Synchronized
+    private fun save() = try {
+        val tmp = File(file.path + ".tmp")
+        tmp.writeText(json.encodeToString(book))
+        tmp.replace(file)
+    } catch (_: IOException) { }
+
+    // ---- Koppeln ----
+
+    /** Zeigt einen Code, mit dem sich ein weiteres Gerät verbinden kann. */
+    fun host() {
+        _joined.value = null
+        wrong = 0
+        _code.value = HomeLink.newCode()
+        scope.launch(Dispatchers.IO) { tend() }
+    }
+
+    fun stopHosting() {
+        if (_code.value == null) return
+        _code.value = null
+        scope.launch(Dispatchers.IO) { tend() }
+    }
+
+    private fun wrongCode() { if (++wrong >= 5) { wrong = 0; _code.update { it?.let { HomeLink.newCode() } } } }
+
+    /** Das andere Gerät kennt den Code: Es bekommt den Schlüssel und sieht, welche Profile es hier gibt. */
+    private fun welcome(line: HomeLink.Line, host: String) {
+        val key = user.family.value.link ?: Base64.getEncoder().encodeToString(HomeLink.newKey()).also(user::lead)
+        line.write(json.encodeToString(Welcome(key, me())).toByteArray())
+        line.write(user.family.value.shared().bytes())
+        val guest = try { json.decodeFromString<Device>(String(line.read() ?: return)) } catch (_: IllegalArgumentException) { return }
+        met(guest, host)
+        _joined.value = guest.name
+        _code.value = null
+        tend()
+        wake.trySend(Unit)
+    }
+
+    /** Was das andere Gerät beim Koppeln geschickt hat. Hier gilt es erst mit [join]. */
+    class Invitation internal constructor(internal val key: String, internal val device: Device, internal val host: String, val shared: Shared) { val from get() = device.name }
+
+    class JoinException(message: String) : Exception(message)
+
+    suspend fun knock(code: String): Invitation = withContext(Dispatchers.IO) {
+        if (!HomeLink.online() && port == HomeLink.PORT) throw JoinException("Dieses Gerät ist gerade nicht im WLAN.")
+        val found = HomeLink.find(HomeLink.PAIRING, book.id, 3_000, knock = true, port = port)
+        if (found.isEmpty()) throw JoinException("Kein Gerät gefunden, das einen Code zeigt. Sind beide im selben WLAN?")
+        var wrong = false
+        for (f in found) try {
+            return@withContext HomeLink.pair(f.host, f.port, code) { line ->
+                val welcome = json.decodeFromString<Welcome>(String(line.read() ?: throw IOException("aufgelegt")))
+                val shared = Shared.of(line.read() ?: throw IOException("aufgelegt"))
+                line.write(json.encodeToString(me()).toByteArray())
+                Invitation(welcome.key, welcome.device, f.host, shared)
+            }
+        } catch (_: WrongCodeException) { wrong = true } catch (_: IOException) { } catch (_: IllegalArgumentException) { throw JoinException("Auf dem anderen Gerät läuft eine andere Version der App.") }
+        throw JoinException(if (wrong) "Der Code stimmt nicht." else "Die Verbindung ist abgebrochen. Versuch es noch einmal.")
+    }
+
+    /** @param same eigene Profile und wer sie auf dem anderen Gerät sind */
+    fun join(i: Invitation, same: Map<String, String>) {
+        val rules = user.family.value.rules
+        user.join(i.key, i.shared, same)
+        met(i.device, i.host)
+        if (user.family.value.rules != rules) onRules()
+        scope.launch(Dispatchers.IO) { tend(); round(seek = true) }
+    }
+
+    /** Dieses Gerät macht wieder für sich weiter. Was da ist, bleibt da. */
+    fun leave() {
+        user.link(null)
+        synchronized(this) { book = book.copy(peers = emptyList()); _peers.value = emptyList(); save() }
+        stopHosting()
+        scope.launch(Dispatchers.IO) { tend() }
+    }
+
+    companion object {
+        /** Welche Profile zweifellos dieselbe Person sind: gleiche Kennung oder gleicher Name. */
+        fun matches(own: Family, other: Shared): Map<String, String> {
+            val same = LinkedHashMap<String, String>()
+            own.profiles.forEach { p -> if (other.profiles.any { it.id == p.id }) same[p.id] = p.id }
+            own.profiles.filter { it.id !in same }.forEach { p ->
+                other.profiles.firstOrNull { it.child == p.child && it.id !in same.values && it.name.trim().equals(p.name.trim(), true) }?.let { same[p.id] = it.id }
+            }
+            return same
+        }
+    }
+}

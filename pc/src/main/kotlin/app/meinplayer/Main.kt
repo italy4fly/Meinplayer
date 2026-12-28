@@ -34,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
@@ -112,6 +113,8 @@ fun main() {
             java.awt.Window.getWindows().forEach { it.isVisible = false }
             graph.player.shutdown()
             graph.user.flush()
+            // Was eben noch geschaut wurde, sollen die anderen Geräte wissen.
+            runBlocking(Dispatchers.IO) { graph.sync.last(2_500) }
             quit()
         }
         key(Drawing.window) {
@@ -132,7 +135,7 @@ fun main() {
                     }
                 }
                 LaunchedEffect(shell.mode) { shell.arrange() }
-                LaunchedEffect(state.isMinimized) { if (!state.isMinimized) graph.repository.refreshIfStale() }
+                LaunchedEffect(state.isMinimized) { if (!state.isMinimized) { graph.repository.refreshIfStale(); graph.sync.start() } else graph.sync.stop() }
                 CompositionLocalProvider(LocalGraph provides graph) { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, graph.prefs, it) }) { Root(shell, nav) } } }
                 LaunchedEffect(intro.phase) { if (intro.phase == Intro.Phase.OVER) Log.write("Vorspann zu Ende") }
             }

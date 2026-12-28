@@ -103,3 +103,54 @@ def enter_link():
         shell("input keyevent 123; for i in $(seq 70); do echo 67; done | xargs input keyevent")
     until("Link vollständig getippt", lambda: find(link))
     shell("input keyevent 111")
+
+class Peer:
+    """Ein zweites Gerät im Netz (Peer.kt), mit dem die App ihre Profile abgleicht."""
+    def __init__(self, name):
+        # Anrufe beim Emulator laufen über den Rechner. Der Anschluss ist damit vergeben, das zweite Gerät nimmt von selbst einen anderen.
+        print(adb("forward", "tcp:8898", "tcp:8898"))
+        self.log = f"{OUT}/gegenstelle.log"
+        java = f"{os.environ['JAVA_HOME']}/bin/java" if "JAVA_HOME" in os.environ else "java"
+        self.p = subprocess.Popen([java, "-jar", "Gegenstelle.jar", f"{OUT}/gegenstelle", name], stdin=subprocess.PIPE, stdout=open(self.log, "w"), stderr=subprocess.STDOUT)
+    def say(self, line): self.p.stdin.write((line + "\n").encode()); self.p.stdin.flush()
+    def last(self, kind): return next((l.strip() for l in reversed(open(self.log).readlines()) if l.startswith(kind + " ")), "")
+    def sees(self, kind, text): return lambda: text in self.last(kind)
+    def code(self):
+        self.say("code")
+        return until("Gegenstelle zeigt einen Code", lambda: (m := re.search(r"\d{6}", self.last("CODE"))) and m[0])
+    def close(self): adb("forward", "--remove", "tcp:8898"); self.p.kill()
+
+def frames(app):
+    """Gezeichnete Bilder in drei Sekunden. Ein ruhendes Fenster zeichnet fast nichts, sonst kostet es Strom."""
+    shell(f"dumpsys gfxinfo {app} reset"); time.sleep(3)
+    m = re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {app}"))
+    return int(m[1]) if m else 0
+
+def connect(app, peer, open_page):
+    """Koppelt die App über die Einstellungen und prüft den Abgleich in beide Richtungen."""
+    open_page()
+    tap("Code eingeben")
+    tap_node(until("Feld für den Code", lambda: next((n for n in screen() if n.get("class") == "android.widget.EditText"), None)))
+    code = peer.code()
+    shell(f"input text {code}")
+    until("Code getippt", lambda: find(code))
+    n = frames(app); print(f"ok   Fenster ruht ({n} Bilder in 3 Sekunden)", flush=True)
+    assert n < 40, f"Das Fenster zeichnet ohne Pause: {n} Bilder in 3 Sekunden"
+    shell("input keyevent 66")
+    until("Frage, wer das ist", lambda: find("Wer ist „Ich“?"))
+    shot("sync-1-wer")
+    tap("Stefan")
+    until("Gekoppelt", lambda: find("Verbunden"))
+    shot("sync-2-verbunden")
+    tap("Fertig")
+    until("Das andere Gerät steht in der Liste", lambda: find("Gegenstelle", False))
+    shot("sync-3-geraete")
+    until("Gegenstelle kennt die App", peer.sees("GERAETE", ":8898"))
+
+def reached(peer, what):
+    """Die Gegenstelle ruft von sich aus an, wie es Fernseher und PC tun."""
+    peer.say("favorit movie:3")
+    def probe():
+        if "(" in peer.last("ERREICHT"): return True
+        peer.say("jetzt"); time.sleep(4)
+    until(what, probe)

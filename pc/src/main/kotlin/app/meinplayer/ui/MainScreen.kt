@@ -134,7 +134,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel) {
     val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
     val pages = rememberSaveableStateHolder()
     var choosing by remember { mutableStateOf(false) }
-    val page = "${profile.id}/${screen?.toString() ?: nav.tab.name}"
+    // Beim Koppeln bekommt das Profil eine neue Kennung; das Fenster dazu soll dabei stehen bleiben.
+    val page = if (screen == Screen.Devices) "geraete" else "${profile.id}/${screen?.toString() ?: nav.tab.name}"
     val deep = screen is Screen.MovieDetail || screen is Screen.SeriesDetail
     val glow = nav.glow?.takeIf { deep || screen is Screen.Guide || screen == null && nav.tab == Tab.HOME }
     val light by animateColorAsState(glow?.top?.copy(alpha = if (deep) 0.75f else 0.5f) ?: Color.Transparent, tween(600), label = "Licht")
@@ -179,6 +180,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel) {
                             screen == Screen.Settings -> SettingsScreen(nav)
                             screen is Screen.Categories -> CategoriesScreen(screen.type)
                             screen == Screen.Family -> FamilyScreen(nav)
+                        screen == Screen.Devices -> DevicesScreen()
                             screen is Screen.EditProfile -> EditProfileScreen(screen.id, nav)
                             screen is Screen.Access -> AccessScreen(screen.id, nav) { nav.leave(graph) }
                             lib != null && lib.isEmpty && profile.child && catalog?.isEmpty == false -> KidsEmpty(nav)
@@ -268,6 +270,7 @@ private fun title(screen: Screen?, tab: Tab) = when (screen) {
     is Screen.Categories -> "Kategorien"
     is Screen.Guide -> "Programm"
     Screen.Family -> "Familie"
+    Screen.Devices -> "Geräte abgleichen"
     is Screen.EditProfile -> if (screen.id == null) "Neues Profil" else "Profil"
     is Screen.Access -> "Freigaben"
     else -> ""

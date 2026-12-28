@@ -126,6 +126,18 @@ until("Zurück beim Erwachsenen", lambda: find("Start") and not find(", Mia", Fa
 tap("Filme")
 until("Wieder alle Filme", lambda: find("Das Boot"))
 
+# Profile mit einem zweiten Gerät abgleichen
+peer = Peer("Gegenstelle"); peer.say("name Stefan"); peer.say("favorit movie:1")
+def devices():
+    tap("Profil wechseln"); tap("Einstellungen"); scroll_to("Geräte abgleichen"); tap("Geräte abgleichen")
+connect("app.meinplayer", peer, devices)
+until("Fortschritt und Kinderprofil kommen drüben an", lambda: "movie:" in peer.last("FAVORITEN").split("WEITER")[-1] and "Mia" in peer.last("FAVORITEN"))
+reached(peer, "Gegenstelle erreicht die App von sich aus")
+tap("Filme"); tap("Das Boot")
+until("Favorit vom anderen Gerät", lambda: find("Gemerkt"))
+shot("sync-4-favorit")
+peer.close()
+
 print("\n".join(crashes()))
 assert not crashes(), "Abstürze im Protokoll"
 endurance("app.meinplayer", "app.meinplayer.MainActivity")

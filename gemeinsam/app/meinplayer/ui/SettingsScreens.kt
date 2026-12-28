@@ -75,6 +75,9 @@ fun SettingsScreen(nav: NavViewModel) {
         Entry("Kategorien", "Gilt für alle Profile. Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
         Toggle("Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", s.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
 
+        Group("Profile")
+        Entry("Geräte abgleichen", syncSummary()) { nav.open(Screen.Devices) }
+
         PlatformSettings()
 
         Group("Wiedergabe")

@@ -10,6 +10,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.isRoot
@@ -18,11 +20,16 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.WindowState
+import app.meinplayer.data.Sync
+import app.meinplayer.data.UserStore
 import app.meinplayer.playback.Status
 import app.meinplayer.ui.MeinPlayerTheme
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Root
 import app.meinplayer.ui.Shell
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import org.jetbrains.skia.EncodedImageFormat
 import org.jetbrains.skia.Image
 import org.junit.After
@@ -77,5 +84,42 @@ class UiTest {
         ui.waitUntil(5_000) { graph.player.state.value.item == null }
         press("Profil wechseln"); ui.waitForIdle()
         assertEquals(null, engine.url)
+    }
+
+    @Test fun `mit dem Handy verbinden`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val phone = UserStore(folder.newFolder("handy"), scope)
+        phone.editProfile(phone.active.id) { it.copy(name = "Stefan") }
+        phone.addProfile("Alex", 1, child = false)
+        phone.toggleFavorite("movie:1")
+        val there = Sync(folder.newFolder("handy2"), phone, scope, "Handy (Pixel 9)", canHost = true, port = 18_950)
+        there.start(); there.host()
+        ui.runOnUiThread { graph = Graph(folder.newFolder("pc"), engine, emptyList(), syncPort = 18_950) }
+        ui.setContent { CompositionLocalProvider(LocalGraph provides graph) { MeinPlayerTheme { Root(Shell(WindowState(size = DpSize(1280.dp, 800.dp))), nav) } } }
+        waitFor("Willkommen")
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Benutzername: anna\nPasswort: geheim\nServer: ${server.address}")
+        ui.onNodeWithText("Anmelden").performClick()
+        ui.waitUntil(15_000) { graph.repository.library.value?.isEmpty == false }
+        press("Einstellungen"); waitFor("Geräte abgleichen"); tap("Geräte abgleichen")
+        waitFor("Ein Profil, alle Geräte"); shot("10_abgleich")
+        assertEquals("Der PC zeigt keinen Code", 0, ui.onAllNodesWithText("Code auf diesem Gerät zeigen").fetchSemanticsNodes().size)
+        tap("Code eingeben"); waitFor("Sechs Ziffern")
+        ui.onAllNodes(hasSetTextAction()).onLast().performTextInput(if (there.code.value == "111111") "222222" else "111111")
+        tap("Verbinden"); waitFor("stimmt nicht")
+        ui.onAllNodes(hasSetTextAction()).onLast().performTextReplacement(there.code.value!!); shotLast("11_code")
+        tap("Verbinden"); waitFor("Wer ist „Ich“?"); shotLast("12_wer")
+        tap("Stefan"); waitFor("Ab jetzt geht das von selbst"); shotLast("13_verbunden")
+        tap("Fertig"); waitFor("Handy (Pixel 9)"); shot("14_geraete")
+        ui.waitUntil(5_000) { "movie:1" in graph.user.data.value.favorites }
+        assertEquals(setOf("Stefan", "Alex"), graph.user.family.value.profiles.map { it.name }.toSet())
+        tap("Jetzt abgleichen"); waitFor("Abgeglichen mit Handy")
+        tap("Abgleich beenden"); tap("Beenden"); waitFor("Ein Profil, alle Geräte")
+        assertEquals(false, graph.sync.linked)
+        there.stop()
+    }
+
+    private fun shotLast(name: String) = File("build/bilder").run {
+        mkdirs()
+        resolve("$name.png").writeBytes(Image.makeFromBitmap(ui.onAllNodes(isRoot()).onLast().captureToImage().asSkiaBitmap()).encodeToData(EncodedImageFormat.PNG)!!.bytes)
     }
 }

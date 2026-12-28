@@ -132,6 +132,18 @@ until("Verständlicher Fehler ohne Fernseher", lambda: find("▶ versucht es noc
 shot("8-fehler")
 assert not requests("/live/"), "Auf dem Gerät selbst darf nichts abgespielt werden"
 
+# Profile abgleichen. Die Fernbedienung liegt immer zuhause: Sie muss auch mit dunklem Bildschirm antworten.
+shell("input keyevent 3"); until("Tasten", lambda: find("Einschalten"))
+peer = Peer("Gegenstelle"); peer.say("name Stefan"); peer.say("favorit movie:1")
+def devices():
+    tap("Profil wechseln"); tap("Einstellungen"); scroll_to("Geräte abgleichen"); tap("Geräte abgleichen")
+connect(PKG, peer, devices)
+shell("input keyevent 223"); until("Bildschirm aus", lambda: not awake())
+time.sleep(60)
+reached(peer, "Antwortet nach einer Minute mit dunklem Bildschirm")
+shell("input keyevent 224"); until("Wieder an", awake)
+peer.close()
+
 # Das Absturzprotokoll übersteht den Neustart nicht.
 assert not crashes(), "\n".join(crashes())
 print(adb("reboot"))

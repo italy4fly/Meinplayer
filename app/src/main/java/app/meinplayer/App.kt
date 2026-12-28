@@ -4,6 +4,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import android.app.Application
 import android.content.Context
+import android.net.wifi.WifiManager
+import android.os.Build
+import app.meinplayer.core.HomeLink
+import app.meinplayer.data.SessionState
+import app.meinplayer.data.Sync
 import app.meinplayer.core.ProgramGuide
 import app.meinplayer.core.StreamRelay
 import app.meinplayer.data.PinLock
@@ -87,6 +92,13 @@ class Graph(context: Context) {
 
     val pin = PinLock(user)
 
+    private val radio = context.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock("abgleich")?.apply { setReferenceCounted(false) }
+    /** Hält die Profile mit den anderen Geräten gleich. */
+    val sync = Sync(
+        context.filesDir, user, scope, deviceName(context, remote), canHost = true, always = remote, port = syncPort,
+        radio = { on -> runCatching { if (on) radio?.acquire() else radio?.release() } }, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } },
+    )
+
     /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */
     fun switchProfile(id: String) {
         if (id == user.active.id) return
@@ -101,6 +113,13 @@ class Graph(context: Context) {
         internal var linksFactory: (Context, OkHttpClient) -> TvLinks = ::HomeTvLinks
         internal var guideSources = ProgramGuide.SOURCES
         internal var asRemote = BuildConfig.REMOTE
+        internal var syncPort = HomeLink.PORT
+
+        private fun deviceName(context: Context, remote: Boolean): String {
+            val model = android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)?.ifBlank { null } ?: Build.MODEL ?: "Android"
+            return (if (remote) "Fernbedienung" else if (BuildConfig.TV) "Fernseher" else "Handy") + " ($model)"
+        }
+
         private const val USER_AGENT = "MeinPlayer/${BuildConfig.VERSION_NAME} (Android)"
     }
 }

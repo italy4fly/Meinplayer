@@ -287,7 +287,7 @@ fun FamilyScreen(nav: NavViewModel) {
         if (family.profiles.size < Family.MAX_PROFILES) Line(R.drawable.ic_add, "Profil hinzufügen") { nav.open(Screen.EditProfile(null)) }
         if (family.pin != null) Line(R.drawable.ic_lock, "Eltern-PIN ändern") { changePin = true }
         Text(
-            (if (ON_PC) "Profile gelten nur auf diesem PC." else "Profile gelten nur auf diesem Handy.") + if (family.children.isEmpty()) "" else
+            (if (family.link != null) "Diese Profile werden mit deinen anderen Geräten abgeglichen." else if (ON_PC) "Profile gelten nur auf diesem PC. Unter „Einstellungen“ kannst du sie mit anderen Geräten abgleichen." else "Profile gelten nur auf diesem Handy. Unter „Einstellungen“ kannst du sie mit anderen Geräten abgleichen.") + if (family.children.isEmpty()) "" else
                 if (ON_PC) "\n\nDie PIN schützt MeinPlayer, nicht den ganzen PC. Tipp: Ein eigenes Windows-Konto für dein Kind hält es von allem anderen fern." else "\n\nDie PIN schützt MeinPlayer, nicht das ganze Handy. Tipp: Mit „App anpinnen“ in den Android-Einstellungen bleibt ein Kind in der App.",
             Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -381,7 +381,7 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
     }
     if (createPin) PinSheet("Eltern-PIN", { createPin = false }) { createPin = false; save() }
     if (delete && existing != null) AlertDialog(
-        { delete = false }, title = { Text("${existing.name} löschen?") }, text = { Text("Verlauf, Merkliste und Freigaben dieses Profils sind dann weg.") },
+        { delete = false }, title = { Text("${existing.name} löschen?") }, text = { Text("Verlauf, Merkliste und Freigaben dieses Profils sind dann weg" + if (family.link != null) ", auch auf deinen anderen Geräten." else ".") },
         confirmButton = { TextButton({ delete = false; nav.back(); graph.user.removeProfile(existing.id) }) { Text("Löschen") } },
         dismissButton = { TextButton({ delete = false }) { Text("Abbrechen") } },
     )

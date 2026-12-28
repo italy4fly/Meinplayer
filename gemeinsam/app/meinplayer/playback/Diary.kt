@@ -43,7 +43,13 @@ class Diary(private val user: UserStore) {
         store(item, duration, duration)
     }
 
+    /** Zuletzt von hier gemerkt. */
+    private var stored: Pair<String, Long>? = null
+
     private fun store(item: Playable, position: Long, duration: Long) {
+        // Eine seit gestern angehaltene Stelle ist nicht neu: Inzwischen hat vielleicht jemand am Fernseher weitergeschaut.
+        if (stored?.let { it.first == user.active.id + item.key && kotlin.math.abs(it.second - position) < 1_000 } == true) return
+        stored = user.active.id + item.key to position
         val now = System.currentTimeMillis()
         when (item) {
             is Playable.Film -> user.saveProgress(item.key, Progress(position, duration, now))

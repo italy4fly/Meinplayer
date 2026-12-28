@@ -41,10 +41,12 @@ class UserStoreTest {
         val store = open()
         val me = store.active.id
         store.toggleFavorite("live:zdf")
+        store.settings { it.copy(intro = false) }
         store.update { it.copy(rules = mapOf("LIVE:5" to CategoryRule.SHOW)) }
         val alex = store.addProfile("Alex", 1, child = false)
         store.activate(alex)
         assertTrue(store.data.value.favorites.isEmpty())
+        assertFalse("Das Logo kommt, bevor jemand sein Profil wählt", store.data.value.settings.intro)
         assertEquals(CategoryRule.SHOW, store.data.value.rules["LIVE:5"])
         store.activate(me)
         assertEquals(listOf("live:zdf"), store.data.value.favorites)

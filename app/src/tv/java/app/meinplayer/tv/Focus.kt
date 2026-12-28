@@ -154,6 +154,8 @@ suspend fun Spots.guard(view: View, state: () -> String) {
         if (!view.hasWindowFocus() || view.marked() && !view.outside()) { missing = 0; continue }
         if (++missing < 2) continue
         if (view.marked()) { withTimeoutOrNull(1_500) { views[current ?: last]?.bringIntoView() }; if (missing == 2) Log.w("MeinPlayer", "Auswahl war nicht im Bild, jetzt ${if (view.outside()) "immer noch nicht" else "wieder"}"); continue }
+        // Die Seite lädt noch und sagt selbst, wohin es danach geht. Sonst landete man auf „Merken“ statt auf „Abspielen“.
+        if (entry == null) { go(last); continue }
         val before = "${state()} Ansicht=${view.isFocused} jetzt=${current != null} zuletzt=${last in placed} Stellen=${placed.size}"
         if (!view.isFocused) view.requestFocus()
         val back = go(last) || go(entry) || goAnywhere()

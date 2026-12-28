@@ -18,7 +18,11 @@ if WIN:
     def click(): u.mouse_event(2,0,0,0,0); u.mouse_event(4,0,0,0,0)
     def wheel(n): u.mouse_event(0x800,0,0,ctypes.c_uint(120*n),0)
     def window():
-        h=u.FindWindowW(None,'MeinPlayer-PC')
+        # Fällt die Grafikkarte aus, öffnet die App ihr Fenster neu.
+        for _ in range(15):
+            h=u.FindWindowW(None,'MeinPlayer-PC')
+            if h or app.poll() is not None: break
+            time.sleep(.1)
         if not h: return None
         r=wintypes.RECT(); u.GetWindowRect(h,ctypes.byref(r)); return h,r.left,r.top,r.right-r.left,r.bottom-r.top
     def front():
@@ -148,7 +152,7 @@ try:
     before=requests().count('player_api.php?username=test&password=geheim HTTP'); start()
     until('nach Neustart noch angemeldet',lambda:requests().count('player_api.php?username=test&password=geheim HTTP')>before); time.sleep(4); shot('12_neustart')
     drawing=[l for l in log().splitlines() if 'Bildpuffer' in l]; print('Zeichnen:',drawing)
-    if 'grafikfehler=3' in os.environ.get('JAVA_TOOL_OPTIONS',''): assert drawing,'vorgetäuschter Ausfall blieb aus'
+    if 'grafikfehler=3' in os.environ.get('JAVA_TOOL_OPTIONS',''): assert len(drawing)==2,'vorgetäuschter Ausfall blieb aus'
     bad=[l for l in log().splitlines() if 'Fehler in' in l or 'Befehl an VLC' in l or 'nicht lesbar' in l]
     if bad: print(log()[-6000:]); sys.exit(f'FEHLER im Protokoll: {bad[:3]}')
     assert 'geheim' not in log(),'Zugangsdaten im Protokoll'

@@ -1,5 +1,6 @@
 package org.jetbrains.skiko.context;
 
+import app.meinplayer.Drawing;
 import app.meinplayer.Log;
 import com.sun.jna.Function;
 import com.sun.jna.Memory;
@@ -18,7 +19,7 @@ import org.jetbrains.skiko.redrawer.Direct3DRedrawer;
 /**
  * Ersetzt die gleichnamige Klasse aus Skiko 0.9.37 (Apache 2.0, JetBrains); das Programm steht im Klassenpfad vor der Bibliothek.
  * Das Original prüft nicht, ob Windows nach einer neuen Fenstergröße neue Bildpuffer hergibt. Tut es das nicht, stürzt die ganze App ab.
- * Hier wird es noch einmal versucht und sonst auf eine andere Art zu zeichnen gewechselt.
+ * Hier wird es noch einmal versucht und sonst ein neues Fenster geöffnet.
  * Beim Wechsel von Skiko prüfen, ob das noch nötig ist: Die Abstände unten gelten nur für diese Version.
  */
 public final class Direct3DContextHandler extends ContextBasedContextHandler {
@@ -74,6 +75,7 @@ public final class Direct3DContextHandler extends ContextBasedContextHandler {
             if (answer >= 0 && usable(chain)) { Log.INSTANCE.write("Bildpuffer erst beim " + (n + 1) + ". Mal, " + width + "x" + height); return; }
         }
         Log.INSTANCE.write("Keine Bildpuffer für " + width + "x" + height + ": " + Integer.toHexString(answer) + ". Direct3D wird abgelöst.");
+        Drawing.INSTANCE.failed();
         throw new RenderException("Keine Bildpuffer", null);
     }
 

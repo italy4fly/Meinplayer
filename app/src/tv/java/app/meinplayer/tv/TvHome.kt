@@ -69,6 +69,7 @@ import app.meinplayer.ui.showOf
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -102,7 +103,7 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
         r.movie?.let { return graph.player.playMovie(it) }
         if (busy) return
         busy = true
-        scope.launch { val show = graph.repository.showOf(r); busy = false; if (show != null) graph.player.playEpisode(show) else nav.open(r.screen) }
+        scope.launch(Dispatchers.Main) { val show = graph.repository.showOf(r); busy = false; if (show != null) graph.player.playEpisode(show) else nav.open(r.screen) }
     }
     fun remember(t: Title) = listAction(t.key, user.favorites, graph)
     fun options(r: Resume) {

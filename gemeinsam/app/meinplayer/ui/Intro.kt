@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -64,7 +65,11 @@ fun WithIntro(intro: Intro, film: @Composable (Modifier) -> Unit, content: @Comp
         // Erst danach aufbauen: So ruckelt nichts, und keine Taste trifft etwas, das noch niemand sieht.
         if (intro.phase != Intro.Phase.PLAYING) content()
         if (intro.phase == Intro.Phase.OVER) return@Box
-        LaunchedEffect(intro.started) { delay(if (intro.started) Intro.SHOWN else Intro.PATIENCE); intro.skip() }
+        LaunchedEffect(intro.started) {
+            // Langsame Geräte brauchen lange, bis überhaupt etwas zu sehen ist. Das zählt nicht mit.
+            if (!intro.started) repeat(2) { withFrameNanos { } }
+            delay(if (intro.started) Intro.SHOWN else Intro.PATIENCE); intro.skip()
+        }
         LaunchedEffect(intro.phase) { if (intro.phase == Intro.Phase.LEAVING) { intro.strength.animateTo(0f, tween(Intro.LEAVE)); intro.phase = Intro.Phase.OVER } }
         val focus = remember { FocusRequester() }
         val playing = intro.phase == Intro.Phase.PLAYING

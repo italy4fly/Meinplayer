@@ -3,6 +3,7 @@ package app.meinplayer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -113,25 +114,28 @@ fun main() {
             graph.user.flush()
             quit()
         }
-        Window(::close, state, title = "MeinPlayer-PC", icon = icon, alwaysOnTop = shell.small, onPreviewKeyEvent = { if (intro.phase == Intro.Phase.PLAYING) { if (it.type == KeyEventType.KeyDown) intro.skip(); true } else shell.key(it, graph, nav) }, onKeyEvent = { shell.lateKey(it, graph, nav) }) {
-            LaunchedEffect(Unit) {
-                shell.room = {
-                    val at = window.graphicsConfiguration
-                    val edge = Toolkit.getDefaultToolkit().getScreenInsets(at)
-                    at.bounds.run { Rectangle(x + edge.left, y + edge.top, width - edge.left - edge.right, height - edge.top - edge.bottom) }
+        key(Drawing.window) {
+            Window(::close, state, title = "MeinPlayer-PC", icon = icon, alwaysOnTop = shell.small, onPreviewKeyEvent = { if (intro.phase == Intro.Phase.PLAYING) { if (it.type == KeyEventType.KeyDown) intro.skip(); true } else shell.key(it, graph, nav) }, onKeyEvent = { shell.lateKey(it, graph, nav) }) {
+                LaunchedEffect(Unit) {
+                    shell.renewed()
+                    shell.room = {
+                        val at = window.graphicsConfiguration
+                        val edge = Toolkit.getDefaultToolkit().getScreenInsets(at)
+                        at.bounds.run { Rectangle(x + edge.left, y + edge.top, width - edge.left - edge.right, height - edge.top - edge.bottom) }
+                    }
+                    if (onWindows) shell.cover = Borderless { window.windowHandle }::set
+                    window.minimumSize = Dimension(360, 220)
+                    java.awt.Color(0x0B, 0x0F, 0x17).let { window.background = it; window.contentPane.background = it; window.rootPane.background = it }
+                    while (true) {
+                        delay(700)
+                        if (calls.exists()) { calls.delete(); state.isMinimized = false; window.toFront(); window.requestFocus() }
+                    }
                 }
-                if (onWindows) shell.cover = Borderless { window.windowHandle }::set
-                window.minimumSize = Dimension(360, 220)
-                java.awt.Color(0x0B, 0x0F, 0x17).let { window.background = it; window.contentPane.background = it; window.rootPane.background = it }
-                while (true) {
-                    delay(700)
-                    if (calls.exists()) { calls.delete(); state.isMinimized = false; window.toFront(); window.requestFocus() }
-                }
+                LaunchedEffect(shell.mode) { shell.arrange() }
+                LaunchedEffect(state.isMinimized) { if (!state.isMinimized) graph.repository.refreshIfStale() }
+                CompositionLocalProvider(LocalGraph provides graph) { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, graph.prefs, it) }) { Root(shell, nav) } } }
+                LaunchedEffect(intro.phase) { if (intro.phase == Intro.Phase.OVER) Log.write("Vorspann zu Ende") }
             }
-            LaunchedEffect(shell.mode) { shell.arrange() }
-            LaunchedEffect(state.isMinimized) { if (!state.isMinimized) graph.repository.refreshIfStale() }
-            CompositionLocalProvider(LocalGraph provides graph) { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, graph.prefs, it) }) { Root(shell, nav) } } }
-            LaunchedEffect(intro.phase) { if (intro.phase == Intro.Phase.OVER) Log.write("Vorspann zu Ende") }
         }
     }
 }

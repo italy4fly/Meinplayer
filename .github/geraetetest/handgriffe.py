@@ -69,7 +69,7 @@ def intro():
     """Beim ersten Öffnen spielen Logo und Klang. Beide dauern nur Sekunden, darum ohne Umwege nachsehen."""
     end = time.time() + 25
     while not sounding():
-        if time.time() > end: shot("fehler"); print(shell("dumpsys audio")[-3000:]); raise SystemExit("FEHLT: Klang beim Start")
+        if time.time() > end: shot("fehler"); print(shell("dumpsys audio")[-1500:], adb("logcat", "-d", "-v", "time", "-s", "MeinPlayer", "MediaPlayer", "MediaPlayerNative", "MediaCodec", "ACodec", "NuPlayer", "Choreographer", "ActivityManager")[-6000:]); raise SystemExit("FEHLT: Klang beim Start")
         time.sleep(0.2)
     shot("00-logo"); print("ok   Logo und Klang beim Start", flush=True)
 

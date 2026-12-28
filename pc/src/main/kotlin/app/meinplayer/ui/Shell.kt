@@ -45,6 +45,9 @@ class Shell(private val window: WindowState) {
     var cover: ((Boolean) -> Unit)? = null
     private var covered = false
 
+    /** Das Fenster ist ein neues: Vollbild oder kleines Bild muss es erst wieder werden. */
+    fun renewed() { covered = false; if (mode != Mode.NORMAL) arranged = null }
+
     /** Zählt Tastendrücke im Player, damit die Bedienung kurz erscheint. */
     var stirred by mutableIntStateOf(0); private set
     /** Senderliste neben dem Bild. */

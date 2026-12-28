@@ -113,6 +113,8 @@ data class Family(
     val pinFails: Int = 0,
     /** Der Hinweis auf die Profile wurde gesehen oder ist überflüssig. */
     val introSeen: Boolean = false,
+    /** Logo und Klang beim Start. Gilt für das Gerät, denn sie kommen, bevor jemand sein Profil wählt. */
+    val intro: Boolean = true,
     /** Fernbedienung: der eingestellte Fernseher. */
     val tv: Tv? = null,
     /** Fernbedienung: Die Frage nach dem automatischen Start wurde beantwortet. */
@@ -136,11 +138,11 @@ data class Family(
 
     /** So sieht das aktive Profil seine Daten. */
     internal fun view(): UserData = active.let { p ->
-        p.data.copy(rules = rules, settings = p.data.settings.copy(castMode = castMode, hideAdult = p.child || p.data.settings.hideAdult))
+        p.data.copy(rules = rules, settings = p.data.settings.copy(castMode = castMode, intro = intro, hideAdult = p.child || p.data.settings.hideAdult))
     }
 
     internal fun with(d: UserData): Family {
-        val saved = copy(profiles = profiles.map { if (it.id == active.id) it.copy(data = d.copy(rules = emptyMap())) else it })
+        val saved = copy(intro = d.settings.intro, profiles = profiles.map { if (it.id == active.id) it.copy(data = d.copy(rules = emptyMap())) else it })
         return if (active.child) saved else saved.copy(rules = d.rules, castMode = d.settings.castMode)
     }
 

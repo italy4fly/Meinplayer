@@ -104,6 +104,8 @@ shell("input keyevent 3")
 until("Home-Taste führt zurück", lambda: front() and find("Einschalten"))
 tap("Zuhause")
 until("Google Home offen, diesmal sofort", google)
+# Offen heißt noch nicht, dass das Fenster schon Tasten annimmt.
+until("Google Home nimmt Tasten an", lambda: "com.google.android.apps.chromecast.app" in "".join(l for l in shell("dumpsys window").splitlines() if "mCurrentFocus" in l))
 shell("input keyevent 4")
 until("Zurück-Taste führt zurück", lambda: front() and find("Einschalten"))
 tap("Zuhause")

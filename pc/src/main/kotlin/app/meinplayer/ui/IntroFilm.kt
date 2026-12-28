@@ -60,6 +60,8 @@ fun IntroFilm(intro: Intro, prefs: Prefs, modifier: Modifier) {
     var shown by remember { mutableStateOf<Image?>(null) }
     DisposableEffect(Unit) { onDispose { shown?.close(); shown = null } }
     LaunchedEffect(Unit) {
+        // Neues Fenster mitten im Vorspann: nicht nochmals von vorn.
+        if (intro.started) { intro.skip(); return@LaunchedEffect }
         val volume = if (prefs.values.muted) 0f else prefs.values.volume.coerceIn(0, 100) / 100f
         var clip: Clip? = null
         try {

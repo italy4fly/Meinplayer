@@ -25,6 +25,14 @@ fun main(args: Array<String>) {
             "name" -> user.editProfile(user.active.id) { it.copy(name = line[1]) }
             "favorit" -> user.toggleFavorite(line[1])
             "code" -> sync.host()
+            // Das andere Gerät zeigt den Code. Wer hier schaut, ist dort das erste erwachsene Profil.
+            "verbinden" -> scope.launch {
+                try {
+                    val i = sync.knock(line[1])
+                    sync.join(i, mapOf(user.active.id to i.shared.profiles.first { !it.child }.id))
+                    say("VERBUNDEN mit ${i.from}")
+                } catch (e: Sync.JoinException) { say("VERBUNDEN nicht: ${e.message}") }
+            }
             "jetzt" -> scope.launch { say("ERREICHT ${sync.now()}") }
         }
     }

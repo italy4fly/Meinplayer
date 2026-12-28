@@ -98,6 +98,8 @@ object HomeLink {
                     }
                     buffer.length = 200
                     try { socket.receive(buffer) } catch (_: SocketTimeoutException) { continue } catch (_: IOException) { continue }
+                    // Manche Netze antworten unter der Rundruf-Adresse selbst. Dort lässt sich niemand anrufen.
+                    if (buffer.address in everyone) continue
                     val p = String(buffer.data, 0, buffer.length).split(' ')
                     if (p.size == 4 && p[0] == "$MAGIC!" && p[1] == tag && p[3] != own) found[p[3]] = Found(buffer.address.hostAddress!!, p[2].toIntOrNull() ?: continue, p[3]).also {
                         // Zeigt schon jemand einen Code, muss niemand die volle Zeit warten.

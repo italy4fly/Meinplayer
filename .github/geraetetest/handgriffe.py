@@ -1,5 +1,5 @@
 """Handgriffe für die Gerätetests: Was steht da, tippen, warten, fotografieren."""
-import base64, os, re, subprocess, sys, time
+import base64, os, re, socket, subprocess, sys, threading, time
 import xml.etree.ElementTree as ET
 
 APK, OUT, LOG = sys.argv[1:4]
@@ -128,7 +128,10 @@ def frames(app):
 
 def connect(app, peer, open_page):
     """Koppelt die App über die Einstellungen und prüft den Abgleich in beide Richtungen."""
+    print(shell("ip -4 -o addr"))
     open_page()
+    # Alte Emulatoren stehen hinter einem eigenen Router, von dort ist der Rechner nicht zu finden. Dann zeigt die App den Code.
+    if int(shell("getprop ro.build.version.sdk")) < 29: return show_code(peer)
     tap("Code eingeben")
     tap_node(until("Feld für den Code", lambda: next((n for n in screen() if n.get("class") == "android.widget.EditText"), None)))
     code = peer.code()
@@ -137,10 +140,57 @@ def connect(app, peer, open_page):
     n = frames(app); print(f"ok   Fenster ruht ({n} Bilder in 3 Sekunden)", flush=True)
     assert n < 40, f"Das Fenster zeichnet ohne Pause: {n} Bilder in 3 Sekunden"
     shell("input keyevent 66")
-    until("Frage, wer das ist", lambda: find("Wer ist „Ich“?"))
+    def asked():
+        if find("Verbindung ist abgebrochen", False) or find("Kein Gerät gefunden", False): print("Netz:", shell("ip route; ip neigh")); print("Protokoll:", open(peer.log).read()[-1500:]); shot("sync-fehler"); raise SystemExit("FEHLT: Verbindung zur Gegenstelle")
+        return find("Wer ist „Ich“?")
+    until("Frage, wer das ist", asked)
     shot("sync-1-wer")
     tap("Stefan")
     until("Gekoppelt", lambda: find("Verbunden"))
+    shot("sync-2-verbunden")
+    tap("Fertig")
+    until("Das andere Gerät steht in der Liste", lambda: find("Gegenstelle", False))
+    shot("sync-3-geraete")
+    until("Gegenstelle kennt die App", peer.sees("GERAETE", ":8898"))
+
+class Bridge:
+    """Antwortet auf Rundrufe anstelle der App und reicht Anrufe an sie weiter: Der Emulator ist im Netz des Rechners nicht zu sehen."""
+    def __init__(self, port=8898, target=("127.0.0.1", 8898)):
+        self.port, self.target, self.known = port, target, set()
+        self.ear = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); self.ear.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); self.ear.bind(("", port))
+        threading.Thread(target=self.listen, daemon=True).start()
+    def listen(self):
+        while True:
+            try: data, who = self.ear.recvfrom(200)
+            except OSError: return
+            p = data.decode(errors="replace").split(" ")
+            if len(p) != 3 or not p[0].endswith("?"): continue
+            if who[0] not in self.known:
+                self.known.add(who[0]); s = socket.create_server((who[0], self.port)); threading.Thread(target=self.accept, args=(s,), daemon=True).start()
+            try: self.ear.sendto(f"{p[0][:-1]}! {p[1]} {self.port} app".encode(), who)
+            except OSError: return
+    def accept(self, s):
+        while True:
+            a, _ = s.accept(); b = socket.create_connection(self.target)
+            for x, y in ((a, b), (b, a)): threading.Thread(target=self.pump, args=(x, y), daemon=True).start()
+    def pump(self, x, y):
+        try:
+            while d := x.recv(65536): y.sendall(d)
+            y.shutdown(socket.SHUT_WR)
+        except OSError: x.close(); y.close()
+    def quiet(self): self.ear.close()
+
+def show_code(peer):
+    """Die App zeigt den Code, das andere Gerät gibt ihn ein."""
+    bridge = Bridge()
+    tap("Code auf diesem Gerät zeigen")
+    def read():
+        for n in screen():
+            for v in (n.get("text"), n.get("content-desc")):
+                if re.fullmatch(r"(Code )?(\d ?){6}", v or ""): return re.sub(r"\D", "", v)
+    peer.say(f"verbinden {until('App zeigt einen Code', read)}")
+    until("Verbunden", lambda: find("Verbunden") and find("ist dabei", False), 60)
+    bridge.quiet()
     shot("sync-2-verbunden")
     tap("Fertig")
     until("Das andere Gerät steht in der Liste", lambda: find("Gegenstelle", False))

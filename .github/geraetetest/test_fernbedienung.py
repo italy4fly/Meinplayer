@@ -133,7 +133,7 @@ shot("8-fehler")
 assert not requests("/live/"), "Auf dem Gerät selbst darf nichts abgespielt werden"
 
 # Profile abgleichen. Die Fernbedienung liegt immer zuhause: Sie muss auch mit dunklem Bildschirm antworten.
-shell("input keyevent 3"); until("Tasten", lambda: find("Einschalten"))
+shell("input keyevent 3"); until("Tasten", lambda: find("Lauter"))
 peer = Peer("Gegenstelle"); peer.say("name Stefan"); peer.say("favorit movie:1")
 def devices():
     tap("Profil wechseln"); tap("Einstellungen"); scroll_to("Geräte abgleichen"); tap("Geräte abgleichen")

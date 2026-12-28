@@ -51,6 +51,10 @@ android {
         keyPassword = "meinplayer"
     }
 
+    // Daten, Regeln und Seiten, die auch die PC-App benutzt.
+    sourceSets["main"].java.srcDir("../gemeinsam")
+    sourceSets["test"].java.srcDir("../gemeinsam-test")
+
     buildTypes {
         release {
             signingConfig = signingConfigs.findByName("personal") ?: signingConfigs.getByName("debug")

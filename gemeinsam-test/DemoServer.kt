@@ -1,6 +1,5 @@
 package app.meinplayer
 
-import coil3.imageDecoderEnabled
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -21,22 +20,10 @@ class DemoServer {
     @Volatile var videoCode = 404
     /** Mit Covern: je Film und Serie ein Bild in eigenen Farben. */
     @Volatile var covers = false
-    /** Den neuen Bild-Decoder von Android gibt es ohne Gerät nicht. */
-    fun showCovers(context: android.content.Context) {
-        covers = true
-        coil3.SingletonImageLoader.setUnsafe(coil3.ImageLoader.Builder(context).components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { context.graph.imageHttp })) }.imageDecoderEnabled(false).build())
-    }
+    /** Malt die Cover: Nummer, erste und zweite Farbe. */
+    var painter: (Int, Int) -> ByteArray = { _, _ -> ByteArray(0) }
     private val coverColors = listOf(0xFFE2662B to 0xFF1B6E8C, 0xFF134B7A to 0xFFBFD9E8, 0xFFC2203A to 0xFFF4D35E, 0xFFD9A21B to 0xFFB3122A, 0xFF4F7F4A to 0xFFD8D2B0, 0xFF6E6E6E to 0xFFBDBDBD)
-    private fun cover(id: Int): okio.Buffer {
-        val (a, b) = coverColors[id % coverColors.size]
-        val image = android.graphics.Bitmap.createBitmap(200, 300, android.graphics.Bitmap.Config.ARGB_8888)
-        val paint = android.graphics.Paint(1)
-        android.graphics.Canvas(image).run {
-            drawColor(a.toInt()); paint.color = 0xFF101014.toInt(); drawRect(0f, 220f, 200f, 300f, paint)
-            paint.color = b.toInt(); drawCircle(120f, 110f, 62f, paint); paint.color = android.graphics.Color.WHITE; drawRect(20f, 240f, 150f, 256f, paint)
-        }
-        return okio.Buffer().apply { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, outputStream()) }
-    }
+    private fun cover(id: Int) = coverColors[id % coverColors.size].let { (a, b) -> okio.Buffer().write(painter(a.toInt(), b.toInt())) }
     /** Bringt der Anbieter neue Filme, verschwinden die alten. */
     @Volatile var movieEdition = 0
     /** Der Anbieter antwortet, weiß aber zu keinem Sender etwas. */

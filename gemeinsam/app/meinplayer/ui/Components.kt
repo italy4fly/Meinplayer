@@ -1,5 +1,10 @@
 package app.meinplayer.ui
 
+import app.meinplayer.Sideways
+import app.meinplayer.onRightClick
+import app.meinplayer.Hint
+import app.meinplayer.picture
+import app.meinplayer.appGraph
 import kotlin.math.roundToInt
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.ripple
@@ -17,10 +22,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.sp
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -65,9 +68,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -77,16 +77,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.mediarouter.app.MediaRouteButton
 import app.meinplayer.R
 import app.meinplayer.core.Category
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.Program
-import app.meinplayer.graph
 import coil3.compose.AsyncImage
-import com.google.android.gms.cast.framework.CastButtonFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -97,38 +93,18 @@ import java.util.Locale
 
 @Composable
 fun AppIcon(@DrawableRes id: Int, description: String?, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current) =
-    Icon(painterResource(id), description, modifier, tint)
+    Icon(picture(id), description, modifier, tint)
 
 @Composable
 fun ActionIcon(@DrawableRes id: Int, description: String, modifier: Modifier = Modifier, tint: Color = LocalContentColor.current, enabled: Boolean = true, feel: Feel = Feel.SOFT, onClick: () -> Unit) =
-    IconButton(onClick, modifier, enabled, feel) { AppIcon(id, description, tint = if (enabled) tint else tint.copy(alpha = 0.3f)) }
+    Hint(description, modifier) { IconButton(onClick, Modifier, enabled, feel) { AppIcon(id, description, tint = if (enabled) tint else tint.copy(alpha = 0.3f)) } }
 
 /** Das Zeichen von Mascaro Intelligence in seinen eigenen Farben. */
 @Composable
-fun BrandMark(modifier: Modifier = Modifier) = Image(painterResource(R.drawable.brand_mark), null, modifier)
+fun BrandMark(modifier: Modifier = Modifier) = Image(picture(R.drawable.brand_mark), null, modifier)
 
 @Composable
-fun PoweredBy(modifier: Modifier = Modifier) = Image(painterResource(R.drawable.brand_powered), "Powered by Mascaro Intelligence", modifier.height(56.dp).aspectRatio(1940f / 680f))
-
-/** Der offizielle Google-Cast-Knopf: öffnet Geräteauswahl bzw. "Verbindung trennen". */
-@Composable
-fun CastButton(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    if (context.graph.remote) return TvButton(modifier)
-    val available by context.graph.cast.available.collectAsStateWithLifecycle()
-    if (!available || LocalInspectionMode.current) return
-    AndroidView(
-        factory = { c ->
-            AppCompatDelegate.setCompatVectorFromResourcesEnabled(true)
-            MediaRouteButton(c).apply {
-                // Auch ohne gefundenes Gerät sichtbar – sonst sucht man den Knopf vergeblich.
-                @Suppress("DEPRECATION") setAlwaysVisible(true)
-                CastButtonFactory.setUpMediaRouteButton(c.applicationContext, this)
-            }
-        },
-        modifier = modifier.size(48.dp),
-    )
-}
+fun PoweredBy(modifier: Modifier = Modifier) = Image(picture(R.drawable.brand_powered), "Powered by Mascaro Intelligence", modifier.height(56.dp).aspectRatio(1940f / 680f))
 
 /** Wo der Name steht, solange oder falls es kein Bild gibt. */
 enum class Label { NONE, CENTER, POSTER }
@@ -172,7 +148,7 @@ fun Modifier.pressable(shape: Shape, onLongClick: (() -> Unit)? = null, longLabe
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(0.55f, 600f), label = "Druck")
-    return graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape)
+    return graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).onRightClick(onLongClick)
         .combinedClickable(source, TouchIndication(onLongClick != null), onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longLabel)
 }
 
@@ -246,11 +222,11 @@ fun CategoryChips(categories: List<Category>, selected: String?, extra: List<Pai
         val i = entries.indexOfFirst { it.first == selected }
         if (i > 2) state.scrollToItem(i - 1)
     }
-    LazyRow(state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Sideways(state) { LazyRow(state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(entries, key = { it.first ?: "" }) { (id, label) ->
             FilterChip(selected = id == selected, onClick = { onSelect(id) }, label = { Text(label, maxLines = 1) }, shape = CircleShape, colors = glassChip())
         }
-    }
+    } }
 }
 
 @Composable
@@ -287,7 +263,7 @@ fun PosterCard(
 /** Für die Einstellungen: Für wie viele Sender gibt es ein Programm, und wie frisch ist es? */
 @Composable
 fun rememberGuideInfo(library: app.meinplayer.data.Library?): String? {
-    val guide = LocalContext.current.graph.repository.programGuide
+    val guide = appGraph().repository.programGuide
     val state by guide.state.collectAsStateWithLifecycle()
     // Nur zählen, wenn sich etwas geändert hat; das sind je nach Anbieter Hunderte Sender.
     val known by produceState<Int?>(null, library, state.version) { value = withContext(Dispatchers.Default) { library?.channels?.count(guide::knows) } }
@@ -305,7 +281,7 @@ fun rememberPrograms(channel: LiveChannel): List<Program> = rememberKnownProgram
 /** Wie [rememberPrograms], aber null, solange noch geladen wird. Bekanntes steht sofort da, damit beim Zurückscrollen nichts flackert. */
 @Composable
 fun rememberKnownPrograms(channel: LiveChannel): List<Program>? {
-    val repository = LocalContext.current.graph.repository
+    val repository = appGraph().repository
     val now = rememberNow()
     // key: Beim Umschalten darf nicht kurz das Programm des vorigen Senders stehen bleiben.
     return key(channel.key) {
@@ -321,7 +297,7 @@ fun rememberKnownPrograms(channel: LiveChannel): List<Program>? {
 /** Die Sendung um 20:15 und die danach; null, solange geladen wird. */
 @Composable
 fun rememberEvening(channel: LiveChannel, at: Long): List<Program>? {
-    val repository = LocalContext.current.graph.repository
+    val repository = appGraph().repository
     val now = rememberNow()
     return key(channel.key, at) {
         val guide by repository.programGuide.state.collectAsStateWithLifecycle()
@@ -374,7 +350,7 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
     Row(
         Modifier.fillMaxWidth()
             .background(if (playing) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else Color.Transparent)
-            .combinedClickable(null, TouchIndication(true), onClick = onClick, onLongClick = onGuide, onLongClickLabel = "Programm anzeigen")
+            .onRightClick(onGuide).combinedClickable(null, TouchIndication(true), onClick = onClick, onLongClick = onGuide, onLongClickLabel = "Programm anzeigen")
             .padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

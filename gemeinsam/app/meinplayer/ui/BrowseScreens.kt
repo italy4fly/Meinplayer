@@ -1,5 +1,12 @@
 package app.meinplayer.ui
 
+import app.meinplayer.core.LiveChannel
+import app.meinplayer.playback.KidsGate
+import app.meinplayer.TAP
+import app.meinplayer.WithScrollbar
+import app.meinplayer.Sideways
+import app.meinplayer.ON_PC
+import app.meinplayer.appGraph
 import app.meinplayer.core.Names
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.imePadding
@@ -37,7 +44,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -51,8 +57,6 @@ import app.meinplayer.core.Series
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
 import app.meinplayer.data.UserData
-import app.meinplayer.graph
-import app.meinplayer.playback.PlaybackController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -60,7 +64,9 @@ import kotlinx.coroutines.withContext
 const val FAVORITES = "favorites"
 @Composable
 internal fun screenPadding() = PaddingValues(bottom = 24.dp + LocalBelow.current)
-internal val posterWidth = 124.dp
+internal val posterWidth = if (ON_PC) 156.dp else 124.dp
+/** So breit darf ein Plakat im Raster mindestens sein. */
+private fun posterCell(child: Boolean) = (if (ON_PC) 148.dp else 108.dp) + if (child) 42.dp else 0.dp
 
 internal fun <T> LazyListScope.row(
     title: String, items: List<T>, key: (T) -> Any, action: String? = null, onAction: () -> Unit = {}, card: @Composable (T) -> Unit,
@@ -71,9 +77,9 @@ internal fun <T> LazyListScope.row(
         val first = items.firstOrNull()?.let(key)
         // Neues landet links; wer am Anfang steht, soll es auch sehen.
         remember(first) { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0); first }
-        LazyRow(state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Sideways(state) { LazyRow(state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items, key = key) { card(it) }
-        }
+        } }
     }
 }
 
@@ -89,7 +95,7 @@ internal fun SeriesCard(series: Series, modifier: Modifier = Modifier, onClick: 
 
 @Composable
 fun LiveScreen(library: Library, nav: NavViewModel) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     val play by graph.player.state.collectAsStateWithLifecycle()
     val profile = graph.user.active
@@ -115,19 +121,25 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
         ) { nav.evening = it }
         CategoryChips(library.liveCategories, category, listOf(FAVORITES to "♥ Favoriten")) { nav.liveCategory = it }
         if (limited && !KidsPolicy.daytime(rememberNow())) Text(
-            PlaybackController.BEDTIME, Modifier.fillMaxWidth().padding(16.dp, 12.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium,
+            KidsGate.BEDTIME, Modifier.fillMaxWidth().padding(16.dp, 12.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium,
         )
         if (channels.isEmpty()) {
             if (library.channels.isEmpty() && child) NothingForKids(R.drawable.ic_live)
-            else if (category == FAVORITES) Message(R.drawable.ic_favorite_border, "Noch keine Lieblingssender", "Tippe bei einem Sender auf das Herz, dann steht er hier und auf der Startseite.", action = "Alle Sender") { nav.liveCategory = null }
+            else if (category == FAVORITES) Message(R.drawable.ic_favorite_border, "Noch keine Lieblingssender", "$TAP bei einem Sender auf das Herz, dann steht er hier und auf der Startseite.", action = "Alle Sender") { nav.liveCategory = null }
             else Message(R.drawable.ic_live, "Keine Sender in dieser Kategorie", null, action = "Alle Sender") { nav.liveCategory = null }
-        } else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
-            items(channels, key = { it.key }) { c ->
+        } else {
+            val card = @Composable { c: LiveChannel ->
                 ProgramCard(
                     c, if (graph.remote) library.channelNumber[c.key] else null, Keys.live(c.key) in user.favorites, playing = play.item?.key == Keys.live(c.key), evening,
                     onFavorite = { graph.user.toggleFavorite(Keys.live(c.key)) }, onGuide = { nav.open(Screen.Guide(c.key)) },
                 ) { graph.player.playLive(c, channels) }
             }
+            // Auf dem breiten Bildschirm stehen die Karten nebeneinander.
+            if (ON_PC) {
+                val grid = rememberLazyGridState()
+                ScrollToTopOnChange(category, nav.jumps[Tab.LIVE]) { grid.scrollToItem(0) }
+                WithScrollbar(grid) { LazyVerticalGrid(GridCells.Adaptive(400.dp), Modifier.fillMaxSize(), grid, contentPadding = screenPadding()) { items(channels, key = { it.key }) { card(it) } } }
+            } else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) { items(channels, key = { it.key }) { card(it) } }
         }
     }
 }
@@ -148,7 +160,7 @@ private fun ScrollToTopOnChange(category: String?, jumps: Int?, scroll: suspend 
 
 @Composable
 fun MoviesScreen(library: Library, nav: NavViewModel) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     val child = graph.user.active.child
     val category = nav.movieCategory
@@ -159,9 +171,9 @@ fun MoviesScreen(library: Library, nav: NavViewModel) {
         CategoryChips(library.movieCategories, category) { nav.movieCategory = it }
         if (movies.isEmpty() && child) NothingForKids(R.drawable.ic_movie)
         else if (movies.isEmpty()) Message(R.drawable.ic_movie, "Keine Filme gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", action = "Kategorien") { nav.open(Screen.Categories(ContentType.MOVIE)) }
-        else LazyVerticalGrid(GridCells.Adaptive(if (child) 150.dp else 108.dp), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        else WithScrollbar(state) { LazyVerticalGrid(GridCells.Adaptive(posterCell(child)), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(movies, key = { it.id }) { m -> MovieCard(m, user) { nav.open(Screen.MovieDetail(m.id)) } }
-        }
+        } }
     }
 }
 
@@ -170,7 +182,7 @@ private fun gridPadding() = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp
 
 @Composable
 fun SeriesScreen(library: Library, nav: NavViewModel) {
-    val child = LocalContext.current.graph.user.active.child
+    val child = appGraph().user.active.child
     val category = nav.seriesCategory
     val series = remember(library, category) { if (category == null) library.series else library.series.filter { category in it.categoryIds } }
     val state = rememberLazyGridState()
@@ -179,9 +191,9 @@ fun SeriesScreen(library: Library, nav: NavViewModel) {
         CategoryChips(library.seriesCategories, category) { nav.seriesCategory = it }
         if (series.isEmpty() && child) NothingForKids(R.drawable.ic_series)
         else if (series.isEmpty()) Message(R.drawable.ic_series, "Keine Serien gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", action = "Kategorien") { nav.open(Screen.Categories(ContentType.SERIES)) }
-        else LazyVerticalGrid(GridCells.Adaptive(if (child) 150.dp else 108.dp), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        else WithScrollbar(state) { LazyVerticalGrid(GridCells.Adaptive(posterCell(child)), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(series, key = { it.id }) { s -> SeriesCard(s) { nav.open(Screen.SeriesDetail(s.id)) } }
-        }
+        } }
     }
 }
 
@@ -189,7 +201,7 @@ fun SeriesScreen(library: Library, nav: NavViewModel) {
 
 @Composable
 fun SearchScreen(library: Library, nav: NavViewModel) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }

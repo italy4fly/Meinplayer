@@ -1,0 +1,118 @@
+package app.meinplayer
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.toPainter
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import app.meinplayer.playback.VlcEngine
+import app.meinplayer.ui.MeinPlayerTheme
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.Root
+import app.meinplayer.ui.Shell
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import java.awt.Dimension
+import java.awt.GraphicsEnvironment
+import java.awt.Rectangle
+import java.awt.Toolkit
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.channels.FileLock
+import java.util.Locale
+import javax.imageio.ImageIO
+
+/** Ein Ordner im Benutzerkonto; Windows lässt ihn beim Aktualisieren und Entfernen der App stehen. */
+private fun dataDir(): File =
+    (System.getProperty("meinplayer.daten")?.let(::File) ?: System.getenv("LOCALAPPDATA")?.let { File(it, "MeinPlayer") } ?: File(System.getProperty("user.home"), ".meinplayer")).apply { mkdirs() }
+
+private var lock: FileLock? = null
+
+/** Zweimal offen würden sich beide Fenster die Daten überschreiben. Das zweite holt darum nur das erste nach vorn. */
+private fun alone(dir: File): Boolean {
+    lock = runCatching { RandomAccessFile(File(dir, "offen"), "rw").channel.tryLock() }.getOrNull()
+    if (lock != null) return true
+    File(dir, "zeigen").writeText("")
+    return false
+}
+
+fun main() {
+    val dir = dataDir()
+    if (!alone(dir)) return
+    Locale.setDefault(Locale.GERMANY)
+    Log.open(dir)
+    Log.write("MeinPlayer-PC ${BuildConfig.VERSION_NAME}, ${System.getProperty("os.name")} ${System.getProperty("os.version")}")
+    val calls = File(dir, "zeigen").apply { delete() }
+    val graph = Graph(dir, VlcEngine(CoroutineScope(SupervisorJob() + Dispatchers.Main), VlcEngine.bundled()))
+    SingletonImageLoader.setSafe { context ->
+        ImageLoader.Builder(context).components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.imageHttp })) }.crossfade(true).build()
+    }
+    val icon = ImageIO.read(Log::class.java.getResource("/symbol.png")).toPainter()
+
+    application(exitProcessOnExit = true) {
+        val saved = remember { graph.prefs.values.onScreen() }
+        val state = rememberWindowState(
+            if (saved.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+            position = if (saved.x != null && saved.y != null) WindowPosition(saved.x.dp, saved.y.dp) else WindowPosition(Alignment.Center),
+            size = DpSize(saved.width.dp, saved.height.dp),
+        )
+        val shell = remember { Shell(state) }
+        val nav = remember { NavViewModel() }
+        var closing by remember { mutableStateOf(false) }
+        fun close() {
+            if (closing) return
+            closing = true
+            shell.keep()
+            graph.prefs.update {
+                val at = shell.position
+                it.copy(shell.size.width.value.toInt(), shell.size.height.value.toInt(), if (at.isSpecified) at.x.value.toInt() else null, if (at.isSpecified) at.y.value.toInt() else null, shell.placement == WindowPlacement.Maximized)
+            }
+            Log.write("Geschlossen")
+            graph.player.shutdown()
+            graph.user.flush()
+            exitApplication()
+        }
+        Window(::close, state, title = "MeinPlayer-PC", icon = icon, alwaysOnTop = shell.small, onPreviewKeyEvent = { shell.key(it, graph, nav) }, onKeyEvent = { shell.lateKey(it, graph, nav) }) {
+            LaunchedEffect(Unit) {
+                shell.room = {
+                    val at = window.graphicsConfiguration
+                    val edge = Toolkit.getDefaultToolkit().getScreenInsets(at)
+                    at.bounds.run { Rectangle(x + edge.left, y + edge.top, width - edge.left - edge.right, height - edge.top - edge.bottom) }
+                }
+                window.minimumSize = Dimension(360, 220)
+                java.awt.Color(0x0B, 0x0F, 0x17).let { window.background = it; window.contentPane.background = it; window.rootPane.background = it }
+                while (true) {
+                    delay(700)
+                    if (calls.exists()) { calls.delete(); state.isMinimized = false; window.toFront(); window.requestFocus() }
+                }
+            }
+            LaunchedEffect(shell.mode) { shell.arrange() }
+            LaunchedEffect(state.isMinimized) { if (!state.isMinimized) graph.repository.refreshIfStale() }
+            CompositionLocalProvider(LocalGraph provides graph) { MeinPlayerTheme { Root(shell, nav) } }
+        }
+    }
+}
+
+/** Ein Fenster, das zuletzt auf einem inzwischen abgesteckten Bildschirm stand, käme sonst unsichtbar zurück. */
+private fun Prefs.Values.onScreen(): Prefs.Values {
+    val screens = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { it.defaultConfiguration.bounds }
+    val seen = x != null && y != null && screens.any { it.intersects(Rectangle(x + 40, y, 120, 40)) }
+    val most = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+    return copy(width = width.coerceIn(480, maxOf(480, most.width)), height = height.coerceIn(320, maxOf(320, most.height)), x = x.takeIf { seen }, y = y.takeIf { seen })
+}

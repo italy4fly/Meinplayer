@@ -11,17 +11,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -248,3 +245,7 @@ fun RemoteSettings() {
     if (choosing) TvSheet { choosing = false }
     if (linking) ControlSheet { linking = false }
 }
+
+/** Beim ersten Start kommt man sonst nicht ins WLAN: Die App ist der Startbildschirm. */
+@Composable
+internal fun HomeRoleButton() { val context = LocalContext.current; TextButton({ HomeRole.open(context, Settings.ACTION_WIFI_SETTINGS) }) { Text("WLAN einstellen") } }

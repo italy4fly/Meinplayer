@@ -1,7 +1,9 @@
 package app.meinplayer.ui
 
-import android.content.ClipboardManager
-import android.content.Context
+import app.meinplayer.LoginExtras
+import app.meinplayer.TAP
+import app.meinplayer.rememberClipboard
+import app.meinplayer.appGraph
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,7 +33,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -40,17 +41,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import app.meinplayer.HomeRole
 import app.meinplayer.R
 import app.meinplayer.core.Credentials
 import app.meinplayer.core.CredentialsParser
 import app.meinplayer.core.XtreamException
-import app.meinplayer.graph
 import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen() {
-    val context = LocalContext.current
+    val graph = appGraph()
+    val clipboard = rememberClipboard()
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var server by rememberSaveable { mutableStateOf("") }
@@ -74,7 +74,7 @@ fun LoginScreen() {
         error = null
         scope.launch {
             try {
-                context.graph.repository.login(Credentials(address, username.trim(), password.trim()))
+                graph.repository.login(Credentials(address, username.trim(), password.trim()))
             } catch (e: XtreamException) {
                 error = e.message
             } finally {
@@ -97,16 +97,14 @@ fun LoginScreen() {
             verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             BrandMark(Modifier.size(72.dp))
-            Text(if (context.graph.remote) "Willkommen bei deiner Fernbedienung" else "Willkommen bei MeinPlayer", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Text(if (graph.remote) "Willkommen bei deiner Fernbedienung" else "Willkommen bei MeinPlayer", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
             Text(
-                "Kopiere die Nachricht deines Anbieters mit den Xtream-Zugangsdaten oder deinen Playlist-Link und tippe auf „Einfügen“.",
+                "Kopiere die Nachricht deines Anbieters mit den Xtream-Zugangsdaten oder deinen Playlist-Link und ${TAP.lowercase()} auf „Einfügen“.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
             )
             FilledTonalButton(
                 onClick = {
-                    val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
-                    val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty()
-                    val parsed = CredentialsParser.parse(text)
+                    val parsed = CredentialsParser.parse(clipboard())
                     if (parsed != null) { fill(parsed); login() }
                     else error = "In der Zwischenablage sind keine Zugangsdaten. Kopiere die ganze Nachricht mit Benutzername, Passwort und Server."
                 },
@@ -144,7 +142,7 @@ fun LoginScreen() {
                 ::login, Modifier.fillMaxWidth().height(52.dp),
                 enabled = !busy && (link != null || server.isNotBlank() && username.isNotBlank() && password.isNotBlank()),
             ) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text("Anmelden") }
-            if (context.graph.remote) TextButton({ HomeRole.open(context, android.provider.Settings.ACTION_WIFI_SETTINGS) }) { Text("WLAN einstellen") }
+            LoginExtras()
             Text(
                 "Die Zugangsdaten bleiben verschlüsselt auf diesem Gerät.", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,

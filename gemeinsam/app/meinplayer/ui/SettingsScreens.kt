@@ -1,8 +1,10 @@
 package app.meinplayer.ui
 
+import app.meinplayer.PlatformSettings
+import androidx.compose.ui.platform.LocalUriHandler
+import app.meinplayer.ON_PC
+import app.meinplayer.appGraph
 import androidx.compose.foundation.layout.imePadding
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -51,12 +52,11 @@ import app.meinplayer.core.ContentType
 import app.meinplayer.core.Language
 import app.meinplayer.core.Names
 import app.meinplayer.data.CastMode
-import app.meinplayer.graph
 
 @Composable
 fun SettingsScreen(nav: NavViewModel) {
-    val context = LocalContext.current
-    val graph = context.graph
+    val graph = appGraph()
+    val browser = LocalUriHandler.current
     val user by graph.user.data.collectAsStateWithLifecycle()
     val account by graph.repository.account.collectAsStateWithLifecycle()
     val library by graph.repository.library.collectAsStateWithLifecycle()
@@ -76,25 +76,13 @@ fun SettingsScreen(nav: NavViewModel) {
         Entry("Kategorien", "Gilt für alle Profile. Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
         Toggle("Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", s.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
 
-        if (graph.remote) RemoteSettings()
+        PlatformSettings()
 
         Group("Wiedergabe")
         Toggle("Nächste Folge automatisch starten", null, s.autoNext) { on -> graph.user.settings { it.copy(autoNext = on) } }
-        Toggle("Tasten und Tippen spüren", "Feine Vibration, je nach Taste verschieden", s.haptics) { on -> graph.user.settings { it.copy(haptics = on) } }
+        if (!ON_PC) Toggle("Tasten und Tippen spüren", "Feine Vibration, je nach Taste verschieden", s.haptics) { on -> graph.user.settings { it.copy(haptics = on) } }
 
-        Group("Übertragen auf Google-Geräte")
-        CastMode.entries.forEach { mode ->
-            Row(
-                Modifier.fillMaxWidth().selectable(s.castMode == mode, role = Role.RadioButton) { graph.user.settings { it.copy(castMode = mode) } }
-                    .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RadioButton(s.castMode == mode, null)
-                Column(Modifier.padding(start = 16.dp)) {
-                    Text(mode.label, style = MaterialTheme.typography.bodyLarge)
-                    Text(mode.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        if (!ON_PC) CastModes(s.castMode) { mode -> graph.user.settings { it.copy(castMode = mode) } }
 
         Group("Konto")
         account?.let { a ->
@@ -107,7 +95,7 @@ fun SettingsScreen(nav: NavViewModel) {
         Group("Über")
         Info("Version", BuildConfig.VERSION_NAME)
         Entry("Quellcode & Lizenz", "GPL-3.0 · github.com/italy4fly/Meinplayer") {
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/italy4fly/Meinplayer"))) }
+            runCatching { browser.openUri("https://github.com/italy4fly/Meinplayer") }
         }
         PoweredBy(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp))
     }
@@ -118,6 +106,23 @@ fun SettingsScreen(nav: NavViewModel) {
         confirmButton = { TextButton({ confirmLogout = false; graph.player.stop(); nav.select(Tab.HOME); graph.repository.logout() }) { Text("Abmelden") } },
         dismissButton = { TextButton({ confirmLogout = false }) { Text("Abbrechen") } },
     )
+}
+
+@Composable
+private fun CastModes(selected: CastMode, onSelect: (CastMode) -> Unit) {
+    Group("Übertragen auf Google-Geräte")
+    CastMode.entries.forEach { mode ->
+        Row(
+            Modifier.fillMaxWidth().selectable(selected == mode, role = Role.RadioButton) { onSelect(mode) }
+                .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected == mode, null)
+            Column(Modifier.padding(start = 16.dp)) {
+                Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                Text(mode.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
 }
 
 @Composable
@@ -152,7 +157,7 @@ private fun Toggle(title: String, text: String?, on: Boolean, onChange: (Boolean
 /** Feinsteuerung des Deutsch-Filters. Änderungen werden beim Verlassen der Seite geladen. */
 @Composable
 fun CategoriesScreen(initial: ContentType) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     val catalog by graph.repository.catalog.collectAsStateWithLifecycle()
     var type by remember { mutableStateOf(initial) }

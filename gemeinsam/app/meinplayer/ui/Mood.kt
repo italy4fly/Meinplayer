@@ -1,47 +1,25 @@
 package app.meinplayer.ui
 
-import androidx.compose.foundation.shape.RoundedCornerShape
+import coil3.compose.LocalPlatformContext
+import coil3.SingletonImageLoader
+import coil3.PlatformContext
+import app.meinplayer.readable
+import app.meinplayer.pixels
 import coil3.request.CachePolicy
-import android.content.Context
-import android.os.Build
-import android.util.LruCache
-import android.view.WindowManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogWindowProvider
-import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -49,16 +27,16 @@ import kotlinx.coroutines.withContext
 
 /** Zieht die Stimmung aus einem Bild. Gemerkt je Adresse, denn dieselben Cover begegnen einem auf vielen Seiten. */
 object Moods {
-    private val known = LruCache<String, Ambience>(200)
-    fun known(url: String): Ambience? = known[url]
+    private val known = object : LinkedHashMap<String, Ambience>(64, 0.75f, true) { override fun removeEldestEntry(eldest: Map.Entry<String, Ambience>?) = size > 200 }
+    fun known(url: String): Ambience? = synchronized(known) { known[url] }
 
-    suspend fun of(context: Context, url: String): Ambience? {
-        known[url]?.let { return it }
+    suspend fun of(context: PlatformContext, url: String): Ambience? {
+        known(url)?.let { return it }
         // Winzig genügt: Es geht um die Farben, nicht um das Motiv. Coil darf sich das nicht merken, sonst verdrängte es das große Bild unter derselben Adresse.
-        val result = context.imageLoader.execute(ImageRequest.Builder(context).data(url).size(48, 48).allowHardware(false).memoryCachePolicy(CachePolicy.DISABLED).build()) as? SuccessResult ?: return null
+        val result = SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).size(48, 48).readable().memoryCachePolicy(CachePolicy.DISABLED).build()) as? SuccessResult ?: return null
         return withContext(Dispatchers.Default) {
-            runCatching { result.image.toBitmap().let { b -> IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) } } }.getOrNull()?.let(::moodOf)
-        }?.also { known.put(url, it) }
+            runCatching { result.image.pixels() }.getOrNull()?.let(::moodOf)
+        }?.also { synchronized(known) { known[url] = it } }
     }
 }
 
@@ -70,16 +48,18 @@ private const val HUES = 12
  */
 internal fun moodOf(pixels: IntArray): Ambience? {
     val weight = FloatArray(HUES); val x = FloatArray(HUES); val y = FloatArray(HUES); val sat = FloatArray(HUES)
-    val hsv = FloatArray(3)
     var solid = 0
     for (p in pixels) {
         if (p ushr 24 < 128) continue
         solid++
-        android.graphics.Color.colorToHSV(p, hsv)
-        val (h, s, v) = hsv
+        val r = p shr 16 and 255; val g = p shr 8 and 255; val b = p and 255
+        val max = maxOf(r, g, b); val range = max - minOf(r, g, b)
+        val v = max / 255f
+        val s = if (max == 0) 0f else range.toFloat() / max
         // Fast Schwarz und fast Grau haben zwar einen Farbton, aber keine Farbe.
         if (v < 0.15f || s < 0.15f) continue
         val w = s * v
+        val h = 60f * when (max) { r -> ((g - b).toFloat() / range).mod(6f); g -> (b - r).toFloat() / range + 2; else -> (r - g).toFloat() / range + 4 }
         val i = (h / 360f * HUES).toInt().coerceIn(0, HUES - 1)
         val a = Math.toRadians(h.toDouble())
         weight[i] += w; x[i] += (Math.cos(a) * w).toFloat(); y[i] += (Math.sin(a) * w).toFloat(); sat[i] += s * w
@@ -105,7 +85,7 @@ internal fun moodOf(pixels: IntArray): Ambience? {
 fun rememberMood(name: String, art: String?): Ambience {
     val own = remember(name) { ambienceOf(name) }
     var cover by remember(art) { mutableStateOf(art?.let(Moods::known)) }
-    val context = LocalContext.current
+    val context = LocalPlatformContext.current
     LaunchedEffect(art) { if (art != null && cover == null) cover = Moods.of(context, art) }
     return cover ?: own
 }
@@ -126,42 +106,3 @@ val GlassStrong = Color.White.copy(alpha = 0.16f)
 
 /** So viel verdeckt die Leiste unten. Listen laufen darunter durch und enden erst darüber. */
 val LocalBelow = staticCompositionLocalOf { 0.dp }
-
-internal val canBlur = Build.VERSION.SDK_INT >= 31
-
-class Backdrop internal constructor(internal val layer: GraphicsLayer) {
-    internal var at by mutableStateOf(Offset.Zero)
-}
-
-@Composable
-fun rememberBackdrop(): Backdrop { val layer = rememberGraphicsLayer(); return remember(layer) { Backdrop(layer) } }
-
-/** Was hierin gezeichnet wird, schimmert durch das Glas. */
-fun Modifier.behindGlass(b: Backdrop): Modifier = if (!canBlur) this else onGloballyPositioned { b.at = it.positionInRoot() }.drawWithContent {
-    b.layer.record { this@drawWithContent.drawContent() }
-    drawLayer(b.layer)
-}
-
-/** Von unten kommende Fenster aus demselben Glas: Die Seite dahinter bleibt als Farbe spürbar, lenkt aber nicht ab. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun GlassSheet(onClose: () -> Unit, sheetState: SheetState = rememberModalBottomSheetState(), content: @Composable ColumnScope.() -> Unit) {
-    val context = LocalContext.current
-    // Im Energiesparmodus und auf schwachen Geräten schaltet Android den Weichzeichner ab.
-    val blur = remember { canBlur && context.getSystemService(WindowManager::class.java).isCrossWindowBlurEnabled }
-    ModalBottomSheet(
-        onClose, sheetState = sheetState, shape = RoundedCornerShape(topStart = 36.dp, topEnd = 36.dp), contentColor = MaterialTheme.colorScheme.onSurface,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = if (blur) 0.8f else 0.97f),
-    ) {
-        val view = LocalView.current
-        val radius = with(LocalDensity.current) { 20.dp.roundToPx() }
-        if (blur) SideEffect {
-            val window = generateSequence(view.parent) { it.parent }.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window
-            if (Build.VERSION.SDK_INT >= 31 && window != null && window.attributes.blurBehindRadius != radius) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                window.attributes = window.attributes.apply { blurBehindRadius = radius }
-            }
-        }
-        content()
-    }
-}

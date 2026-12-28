@@ -1,5 +1,10 @@
 package app.meinplayer.ui
 
+import androidx.compose.foundation.layout.widthIn
+import app.meinplayer.ON_PC
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import app.meinplayer.appGraph
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,7 +19,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,8 +50,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,7 +64,6 @@ import app.meinplayer.core.SeriesDetails
 import app.meinplayer.core.XtreamException
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Progress
-import app.meinplayer.graph
 import app.meinplayer.playback.Playable
 
 internal sealed interface Loaded<out T> {
@@ -91,13 +92,13 @@ private fun Header(title: String, poster: String?, backdrop: String?, meta: @Com
         // Nach unten hin löst sich das Bild in die Farbstimmung der Seite auf.
         if (backdrop ?: poster != null) Artwork(
             backdrop ?: poster, title,
-            Modifier.fillMaxWidth().height(minOf(LocalConfiguration.current.screenWidthDp.dp * 9 / 16, 340.dp)).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+            Modifier.fillMaxWidth().height(minOf(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } * 9 / 16, 340.dp)).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                 drawContent()
                 drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, 0.97f to Color.Transparent), blendMode = BlendMode.DstIn)
             },
         ) else Spacer(Modifier.fillMaxWidth().height(184.dp))
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
-            Artwork(poster, title, Modifier.width(112.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
+            Artwork(poster, title, Modifier.width(if (ON_PC) 168.dp else 112.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
             Column(Modifier.padding(start = 16.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 meta()
@@ -124,10 +125,13 @@ private fun Fact(label: String, value: String?) {
     }
 }
 
+/** Ein Knopf quer über einen großen Bildschirm sähe aus wie ein Balken. */
+internal fun Modifier.narrow() = if (ON_PC) widthIn(max = 420.dp) else this
+
 /** Startknopf mit Hinweis, ob auf dem Fernseher oder dem Handy abgespielt wird. */
 @Composable
 private fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val device by LocalContext.current.graph.cast.device.collectAsStateWithLifecycle()
+    val device by appGraph().cast.device.collectAsStateWithLifecycle()
     Button(onClick, modifier.fillMaxWidth().height(52.dp)) {
         AppIcon(if (device != null) R.drawable.ic_cast_connected else R.drawable.ic_play, null, Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
@@ -139,7 +143,7 @@ private fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: ()
 
 @Composable
 fun MovieDetailScreen(movie: Movie) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     val details = (load(movie.id, 0) { graph.repository.movieDetails(movie.id) } as? Loaded.Ready<MovieDetails>)?.value
     val progress = user.progress[Keys.movie(movie.id)]
@@ -156,7 +160,7 @@ fun MovieDetailScreen(movie: Movie) {
             }
         }
         item {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.narrow().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PlayButton(if (resumable) "Weiterschauen ab ${duration(progress.positionMs)}" else "Abspielen") { graph.player.playMovie(playable) }
                 if (resumable) Bar(progress.fraction, Modifier.clip(CircleShape), Color.White.copy(alpha = 0.2f))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -177,7 +181,7 @@ fun MovieDetailScreen(movie: Movie) {
 
 @Composable
 private fun MyListButton(key: String, favorites: List<String>, modifier: Modifier = Modifier) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val on = key in favorites
     Button({ graph.user.toggleFavorite(key) }, modifier, colors = glassButton()) {
         AppIcon(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, null, Modifier.size(18.dp), if (on) LiveRed else MaterialTheme.colorScheme.primary)
@@ -198,7 +202,7 @@ internal fun nextUp(episodes: List<Episode>, progress: Map<String, Progress>): E
 
 @Composable
 fun SeriesDetailScreen(series: Series) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(series.id, retry) { graph.repository.seriesDetails(series.id) }
@@ -216,7 +220,7 @@ fun SeriesDetailScreen(series: Series) {
             }
         }
         item {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.narrow().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (upNext != null) {
                     val started = user.progress[Keys.episode(upNext.id)]?.let { !it.finished && it.positionMs > 30_000 } == true
                     PlayButton("S${upNext.season} F${upNext.number} ${if (started) "weiterschauen" else "abspielen"}") {
@@ -273,7 +277,7 @@ private fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?,
 
 @Composable
 fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(channel.key, retry) { graph.repository.guide(channel) }
@@ -291,7 +295,7 @@ fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>) {
             }
             FavoriteButton(Keys.live(channel.key) in user.favorites) { graph.user.toggleFavorite(Keys.live(channel.key)) }
         }
-        PlayButton("Live ansehen", Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { graph.player.playLive(channel, siblings) }
+        PlayButton("Live ansehen", Modifier.narrow().padding(horizontal = 16.dp, vertical = 8.dp)) { graph.player.playLive(channel, siblings) }
         Column(Modifier.padding(horizontal = 16.dp)) { KidsApproval(Keys.live(channel.key), channel.name, channel.adult) { it.allows(channel) } }
         when (loaded) {
             is Loaded.Loading -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() }

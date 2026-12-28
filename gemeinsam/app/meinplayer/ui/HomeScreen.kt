@@ -1,5 +1,7 @@
 package app.meinplayer.ui
 
+import app.meinplayer.TAP
+import app.meinplayer.appGraph
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -39,7 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +55,6 @@ import app.meinplayer.core.Title
 import app.meinplayer.data.Family
 import app.meinplayer.data.Library
 import app.meinplayer.data.Profile
-import app.meinplayer.graph
 import kotlinx.coroutines.launch
 import java.time.LocalTime
 
@@ -75,7 +75,7 @@ private sealed interface Hero {
 
 @Composable
 fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     val family by graph.user.family.collectAsStateWithLifecycle()
     val (picks, resume, mine, suggestions, similar, favorites, myList) = rememberHome(library, nav, covered)
@@ -156,7 +156,7 @@ private fun SuggestionCard(s: Suggestion, nav: NavViewModel, onLongClick: () -> 
 
 @Composable
 private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: (() -> Unit)?, onOptions: () -> Unit) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val scope = rememberCoroutineScope()
     var busy by remember(hero) { mutableStateOf(false) }
     val now = rememberNow()
@@ -197,7 +197,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
         }
         Hero.Welcome -> {
             reason = "Schön, dass du da bist"; title = "Deine Startseite lernt dich kennen"; poster = null
-            meta = "Tippe bei Sendern, Filmen und Serien auf das Herz. Dann passen die Vorschläge bald zu dir."
+            meta = "$TAP bei Sendern, Filmen und Serien auf das Herz. Dann passen die Vorschläge bald zu dir."
             action = "Zu den Sendern"; onAction = { nav.liveCategory = null; nav.browse(Tab.LIVE) }
         }
     }
@@ -224,7 +224,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
             Column {
                 Spacer(Modifier.height(16.dp))
                 progress?.let { Bar(it, Modifier.padding(bottom = 14.dp).clip(CircleShape), Color.White.copy(alpha = 0.2f)) }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.narrow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(onAction, Modifier.weight(1f).height(52.dp)) {
                         if (busy) CircularProgressIndicator(Modifier.size(22.dp), MaterialTheme.colorScheme.onPrimary, 2.dp)
                         else {

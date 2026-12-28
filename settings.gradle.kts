@@ -17,4 +17,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "MeinPlayer"
-include(":core", ":app")
+include(":core", ":app", ":pc")

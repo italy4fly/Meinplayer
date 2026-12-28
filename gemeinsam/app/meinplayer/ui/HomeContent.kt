@@ -1,10 +1,10 @@
 package app.meinplayer.ui
 
+import app.meinplayer.appGraph
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,7 +21,6 @@ import app.meinplayer.data.Progress
 import app.meinplayer.data.Repository
 import app.meinplayer.data.Taste
 import app.meinplayer.data.UserData
-import app.meinplayer.graph
 import app.meinplayer.playback.Playable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,7 +59,7 @@ internal data class HomeContent(
 
 @Composable
 internal fun rememberHome(library: Library, nav: NavViewModel, covered: Boolean): HomeContent {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     val resume = remember(library, user.progress, user.hiddenSeries) { resumeList(library, user) }
     val myList = remember(library, user.favorites) {

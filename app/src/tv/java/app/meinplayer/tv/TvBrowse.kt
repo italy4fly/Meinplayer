@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import app.meinplayer.playback.KidsGate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +51,6 @@ import app.meinplayer.core.LiveChannel
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
 import app.meinplayer.graph
-import app.meinplayer.playback.PlaybackController
 import app.meinplayer.ui.Bar
 import app.meinplayer.ui.ChannelLogo
 import app.meinplayer.ui.FAVORITES
@@ -163,7 +163,7 @@ private fun ProgramPanel(channel: LiveChannel, modifier: Modifier) {
     val current = programs.firstOrNull { now in it.start until it.end }
     Column(modifier, Arrangement.spacedBy(8.dp)) {
         ChannelLogo(channel, Modifier.size(112.dp, 70.dp))
-        if (profile.child && profile.access.daytimeOnly && !KidsPolicy.daytime(now)) Text(PlaybackController.BEDTIME, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+        if (profile.child && profile.access.daytimeOnly && !KidsPolicy.daytime(now)) Text(KidsGate.BEDTIME, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
         Text(current?.title ?: channel.name, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (current != null) {
             Text("${clock(current.start)} – ${clock(current.end)} Uhr", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)

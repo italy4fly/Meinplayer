@@ -2,13 +2,15 @@
 
 package app.meinplayer.ui
 
+import app.meinplayer.keyboardOpen
+import app.meinplayer.ON_PC
+import app.meinplayer.rememberToast
+import app.meinplayer.appGraph
 import androidx.compose.material3.ripple
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import android.widget.Toast
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -59,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -84,7 +85,6 @@ import app.meinplayer.core.Names
 import app.meinplayer.data.Family
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Profile
-import app.meinplayer.graph
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -113,7 +113,7 @@ fun Avatar(profile: Profile, size: Dp, modifier: Modifier = Modifier, active: Bo
 /** Fragt nur dann nach der PIN, wenn es nötig ist, und macht danach weiter. */
 @Composable
 fun rememberParentGate(): (() -> Unit) -> Unit {
-    val pin = LocalContext.current.graph.pin
+    val pin = appGraph().pin
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     pending?.let { action -> PinSheet("Eltern-PIN", onClose = { pending = null }) { pending = null; action() } }
     return { action -> if (pin.managing) action() else pending = action }
@@ -123,7 +123,7 @@ fun rememberParentGate(): (() -> Unit) -> Unit {
 
 @Composable
 fun ProfileSheet(nav: NavViewModel, onClose: () -> Unit) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val family by graph.user.family.collectAsStateWithLifecycle()
     val active = family.active
     var asking by remember { mutableStateOf<Profile?>(null) }
@@ -185,7 +185,7 @@ private fun Line(icon: Int, text: String, onClick: () -> Unit) = Row(
 /** Fragt die Eltern-PIN ab oder legt sie fest, falls es noch keine gibt. */
 @Composable
 fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val scope = rememberCoroutineScope()
     val touch = rememberTouch()
     val shake = remember { Animatable(0f) }
@@ -245,7 +245,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
 
 @Composable
 fun FamilyScreen(nav: NavViewModel) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val family by graph.user.family.collectAsStateWithLifecycle()
     var changePin by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
@@ -275,7 +275,7 @@ fun FamilyScreen(nav: NavViewModel) {
 /** Neue PIN, nachdem die alte beim Öffnen dieser Seite schon geprüft wurde. */
 @Composable
 private fun NewPinSheet(onClose: () -> Unit) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     fun save() { if (text.length == 4) scope.launch { graph.pin.set(text); onClose() } }
@@ -293,7 +293,7 @@ private fun NewPinSheet(onClose: () -> Unit) {
 
 @Composable
 fun EditProfileScreen(id: String?, nav: NavViewModel) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val family by graph.user.family.collectAsStateWithLifecycle()
     val existing = remember(id) { family.profiles.firstOrNull { it.id == id } }
     var name by remember(id) { mutableStateOf(existing?.name?.takeIf { it != Family.DEFAULT_NAME }.orEmpty()) }
@@ -387,8 +387,8 @@ internal class AccessEntry(val id: String, val name: String, val note: String?, 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AccessScreen(id: String, nav: NavViewModel, onDone: () -> Unit) {
-    val context = LocalContext.current
-    val graph = context.graph
+    val graph = appGraph()
+    val toast = rememberToast()
     val family by graph.user.family.collectAsStateWithLifecycle()
     val catalog = graph.repository.catalog.collectAsStateWithLifecycle().value
     val profile = family.profiles.firstOrNull { it.id == id && it.child }
@@ -408,7 +408,7 @@ fun AccessScreen(id: String, nav: NavViewModel, onDone: () -> Unit) {
     }
     fun release() {
         graph.user.editProfile(profile.id) { it.copy(access = draft.copy(confirmed = true)) }
-        if (!confirmed) Toast.makeText(context, "${profile.name} kann loslegen. Oben rechts wechselst du das Profil.", Toast.LENGTH_LONG).show()
+        if (!confirmed) toast("${profile.name} kann loslegen. ${if (ON_PC) "Links unten" else "Oben rechts"} wechselst du das Profil.")
         onDone()
     }
     var asking by remember { mutableStateOf(false) }
@@ -422,7 +422,7 @@ fun AccessScreen(id: String, nav: NavViewModel, onDone: () -> Unit) {
     )
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        if (!WindowInsets.isImeVisible) Text(
+        if (!keyboardOpen()) Text(
             if (profile.access.confirmed) "${profile.name} sieht nur, was hier eingeschaltet ist."
             else "Ein Vorschlag ist schon angekreuzt. Dein Anbieter liefert keine verlässlichen Altersangaben: Schau kurz hinein, bevor du freigibst.",
             Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -515,7 +515,7 @@ private fun CategoryLine(category: Category, on: Boolean, open: Boolean, onOpen:
 /** Aus der Detailseite heraus: einzelne Titel und Sender für ein Kind freigeben. */
 @Composable
 fun KidsApproval(id: String, name: String, adult: Boolean, allows: (KidsPolicy) -> Boolean) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val family by graph.user.family.collectAsStateWithLifecycle()
     val catalog = graph.repository.catalog.collectAsStateWithLifecycle().value ?: return
     if (adult || family.active.child) return
@@ -533,7 +533,7 @@ fun KidsApproval(id: String, name: String, adult: Boolean, allows: (KidsPolicy) 
 /** Kinderprofil, in dem noch nichts freigegeben ist. */
 @Composable
 fun KidsEmpty(nav: NavViewModel) {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     var asking by remember { mutableStateOf(false) }
     Message(R.drawable.ic_star, "Hier ist noch nichts freigegeben.", "Frag Mama oder Papa.", action = "Für Eltern") { asking = true }
     if (asking) PinSheet("Eltern-PIN", { asking = false }) {

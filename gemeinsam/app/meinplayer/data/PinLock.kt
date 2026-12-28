@@ -1,6 +1,6 @@
 package app.meinplayer.data
 
-import android.os.SystemClock
+import app.meinplayer.sinceBoot
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -10,7 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Die Eltern-PIN: prüfen, bremsen, vergessen. */
-class PinLock(private val user: UserStore, private val clock: () -> Long = SystemClock::elapsedRealtime) {
+class PinLock(private val user: UserStore, private val clock: () -> Long = ::sinceBoot) {
     // Neustart der App hilft nicht: Die Wartezeit beginnt dann von vorn.
     private var blockedUntil = clock() + pause(user.family.value.pinFails)
     private var unlockedUntil = 0L

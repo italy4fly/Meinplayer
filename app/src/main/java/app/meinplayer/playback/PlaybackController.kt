@@ -28,17 +28,12 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.session.MediaSession
 import app.meinplayer.BuildConfig
-import app.meinplayer.core.Catalog
-import app.meinplayer.core.ChannelView
-import app.meinplayer.core.KidsAccess
-import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.LiveVariant
 import app.meinplayer.core.Program
 import app.meinplayer.core.Movie
 import app.meinplayer.core.XtreamException
 import app.meinplayer.data.Keys
-import app.meinplayer.data.Progress
 import app.meinplayer.data.Repository
 import app.meinplayer.data.Tv
 import app.meinplayer.data.UserStore
@@ -56,24 +51,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
-import java.time.LocalDate
-import java.time.ZoneId
-
-enum class Status { IDLE, LOADING, PLAYING, PAUSED, ENDED, ERROR }
-
-data class PlayState(
-    val item: Playable? = null,
-    val status: Status = Status.IDLE,
-    /** Name des Fernsehers, falls dort abgespielt wird. */
-    val device: String? = null,
-    val positionMs: Long = 0,
-    val durationMs: Long = 0,
-    val notice: String? = null,
-    val error: String? = null,
-) {
-    val casting get() = device != null
-    val canSeek get() = item?.isLive == false && durationMs > 0
-}
 
 /** Eine Fernbedienung für alles: Zapping, Fortsetzen, Fehlerbehandlung – egal ob Handy oder Fernseher. */
 @OptIn(UnstableApi::class)
@@ -102,6 +79,8 @@ class PlaybackController(
     /** Zeitpunkt (elapsedRealtime), zu dem der Schlummer-Timer stoppt. */
     val sleepAt: StateFlow<Long?> = _sleepAt.asStateFlow()
 
+    private val kids = KidsGate(user, repository)
+    private val diary = Diary(user)
     private var mediaSession: MediaSession? = null
     private var sources: List<LocalSource> = emptyList()
     private var sourceIndex = 0
@@ -125,7 +104,6 @@ class PlaybackController(
     private var connecting = false
     /** Fernbedienung: Was vor einem Verbindungsabriss lief, mit allem, was die Meldung des Fernsehers nicht verrät. */
     private var previous: Playable? = null
-    private var viewing: Viewing? = null
     /** Vom Fernseher gemeldet, bevor die Inhalte geladen waren. */
     private var unresolved: RemoteMedia? = null
 
@@ -140,7 +118,7 @@ class PlaybackController(
         // Beim Übertragen schläft das Handy ein; ohne Wecksperre würden Schlummer-Timer und Sendeschluss für Kinder verschlafen.
         val lock = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeinPlayer:sleep").apply { setReferenceCounted(false) }
         val bedtime = combine(_state, user.family) { s, f -> s.casting && s.item is Playable.Live && s.status != Status.ERROR && f.active.child && f.active.access.daytimeOnly }
-            .distinctUntilChanged().map { limited -> if (limited) SystemClock.elapsedRealtime() + untilEvening() else null }
+            .distinctUntilChanged().map { limited -> if (limited) SystemClock.elapsedRealtime() + KidsGate.untilEvening() else null }
         combine(_sleepAt, _state.map { it.casting }.distinctUntilChanged(), bedtime) { at, casting, end -> listOfNotNull(at.takeIf { casting || remote }, end).maxOrNull() }.distinctUntilChanged().onEach { at ->
             if (at != null) lock.acquire((at - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 60_000) else if (lock.isHeld) lock.acquire(30_000) // das Ausschalten des Fernsehers braucht noch einen Moment
         }.launchIn(scope)
@@ -192,8 +170,8 @@ class PlaybackController(
         zapJob?.cancel()
         unresolved = null
         previous = null
-        blocked(item)?.let { return block(item, it) }
-        if (needsGenre(item)) return check(item, startMs)
+        kids.blocked(item)?.let { return block(item, it) }
+        if (kids.needsGenre(item)) return check(item, startMs)
         val device = cast.device.value
         if (remote && device == null) return connect(item, startMs)
         connecting = false
@@ -255,46 +233,14 @@ class PlaybackController(
 
     // ---- Kinder ----
 
-    private var policy: Triple<KidsAccess, Catalog?, KidsPolicy>? = null
-
-    /**
-     * Zweites Schloss hinter den gefilterten Listen: Hier kommt alles vorbei, auch Wiederholen, nächste Folge und Zurückkehren in die App.
-     * Liefert den Grund, warum etwas in diesem Profil nicht läuft.
-     */
-    private fun blocked(item: Playable): String? {
-        val profile = user.active
-        if (!profile.child) return null
-        val catalog = repository.catalog.value
-        val rules = policy?.takeIf { it.first == profile.access && it.second === catalog }?.third
-            ?: KidsPolicy(profile.access, catalog ?: Catalog()).also { policy = Triple(profile.access, catalog, it) }
-        val allowed = when (item) {
-            is Playable.Live -> rules.allows(item.channel)
-            is Playable.CatchUp -> rules.allows(item.channel)
-            is Playable.Film -> rules.allows(item.movie)
-            is Playable.Show -> rules.allows(item.series)
-            is Playable.External -> false
-        }
-        return when {
-            !allowed -> "Das ist hier nicht freigegeben. Frag Mama oder Papa."
-            !profile.access.daytimeOnly -> null
-            item is Playable.Live && !KidsPolicy.daytime(System.currentTimeMillis() / 1000) -> BEDTIME
-            item is Playable.CatchUp && !KidsPolicy.daytime(item.program.start, item.program.end) -> "Diese Sendung lief am Abend. Such dir eine vom Tag aus."
-            else -> null
-        }
-    }
-
     /** Läuft gerade etwas Erlaubtes, bleibt es an: Ein Tipp auf etwas Gesperrtes gibt nur den Grund an. */
     private fun refused(item: Playable): Boolean {
         val now = _state.value
         if (now.item == null || now.item.key == item.key || now.status == Status.ERROR || now.status == Status.ENDED) return false
-        val reason = blocked(item) ?: return false
+        val reason = kids.blocked(item) ?: return false
         Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
         return true
     }
-
-    private fun needsGenre(item: Playable): Boolean = user.active.child && policy?.third?.let {
-        when (item) { is Playable.Film -> it.needsGenre(item.movie); is Playable.Show -> it.needsGenre(item.series); else -> false }
-    } == true
 
     /** Viele Listen nennen kein Genre. Ein Horrorfilm in der Kinder-Kategorie fällt erst in den Details auf. */
     private fun check(item: Playable, startMs: Long) {
@@ -303,11 +249,7 @@ class PlaybackController(
         val profile = user.active.id
         checkJob = scope.launch {
             val known = try {
-                when (item) {
-                    is Playable.Film -> item.copy(movie = item.movie.copy(genre = repository.movieDetails(item.movie.id)?.genre.orEmpty()))
-                    is Playable.Show -> item.copy(series = item.series.copy(genre = repository.seriesDetails(item.series.id)?.genre.orEmpty()))
-                    else -> item
-                }
+                kids.withGenre(item)
             } catch (e: XtreamException) {
                 if (cast.device.value != null) cast.stop()
                 _state.update { it.copy(status = Status.ERROR, error = e.message ?: "Keine Verbindung. Prüfe dein Internet und versuche es erneut.") }
@@ -317,9 +259,6 @@ class PlaybackController(
             if (user.active.id == profile) begin(known, startMs)
         }
     }
-
-    private fun untilEvening(): Long =
-        (LocalDate.now().atTime(20, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(0)
 
     private fun block(item: Playable, reason: String) {
         stopLocal()
@@ -331,10 +270,7 @@ class PlaybackController(
 
     private fun formats() = repository.account.value?.formats.orEmpty()
 
-    fun resumePosition(item: Playable): Long =
-        if (item is Playable.Film || item is Playable.Show)
-            user.data.value.progress[item.key]?.takeIf { !it.finished && it.positionMs > 30_000 }?.let { it.positionMs - 3_000 } ?: 0
-        else 0
+    fun resumePosition(item: Playable): Long = diary.resumePosition(item)
 
     fun retry() {
         val s = _state.value
@@ -430,7 +366,7 @@ class PlaybackController(
         saveProgress()
         zapJob?.cancel()
         unresolved = null
-        viewing = null
+        diary.forget()
         startJob?.cancel()
         checkJob?.cancel()
         val casting = _state.value.casting || connecting
@@ -740,24 +676,10 @@ class PlaybackController(
             return
         }
         player.stop()
-        _state.update { it.copy(status = Status.ERROR, notice = null, error = message(item, http, format)) }
+        _state.update { it.copy(status = Status.ERROR, notice = null, error = trouble(item, http, format, repository.account.value)) }
         if (http == 401 || http == 403) scope.launch {
             val reason = repository.refusal() ?: return@launch
             _state.update { if (it.item?.key == item.key && it.status == Status.ERROR) it.copy(error = reason) else it }
-        }
-    }
-
-    private fun message(item: Playable, http: Int?, format: Boolean): String {
-        val max = repository.account.value?.maxConnections
-        return when {
-            http != null && http in 401..403 && repository.account.value?.expiresAt?.let { it < System.currentTimeMillis() / 1000 } == true -> "Dein Abo ist abgelaufen."
-            http == 401 || http == 403 || http == 429 || http == 458 || http == 509 ->
-                "Der Anbieter lehnt den Stream ab." + if (max != null) " Dein Zugang erlaubt $max gleichzeitige${if (max == 1) "n Stream" else " Streams"} – läuft er noch woanders?" else " Läuft er noch auf einem anderen Gerät?"
-            http == 404 || http == 410 -> if (item.isLive) "Dieser Sender ist beim Anbieter gerade offline." else "Diese Datei gibt es beim Anbieter nicht mehr."
-            http != null -> "Der Server des Anbieters hat gerade ein Problem (Fehler $http)."
-            format -> "Dieses Format kann ${if (BuildConfig.TV) "deine Box" else "dein Handy"} nicht abspielen."
-            item.isLive -> "Der Sender sendet gerade nichts oder deine Verbindung ist zu langsam."
-            else -> "Keine Verbindung. Prüfe dein Internet und versuche es erneut."
         }
     }
 
@@ -765,7 +687,7 @@ class PlaybackController(
     var onSleep: (() -> Unit)? = null
 
     private fun ended() {
-        markFinished()
+        diary.finished(_state.value)
         // Ganz fertig: Die Serie belegt keinen Platz mehr bei "Weiterschauen". Wer wieder eine Folge schaut, sieht sie dort wieder.
         (_state.value.item as? Playable.Show)?.takeIf { it.next == null }?.let { user.hideSeries(it.series.id) }
         val next = (_state.value.item as? Playable.Show)?.takeIf { user.data.value.settings.autoNext }?.let { show -> show.next?.let { show.copy(episode = it) } }
@@ -780,8 +702,8 @@ class PlaybackController(
             return
         } }
         if (s.item == null) return
-        if (s.item is Playable.Live && s.status != Status.ERROR) blocked(s.item)?.let { saveProgress(); return block(s.item, it) }
-        countViewing(s)
+        if (s.item is Playable.Live && s.status != Status.ERROR) kids.blocked(s.item)?.let { saveProgress(); return block(s.item, it) }
+        diary.count(s)
         if (s.casting) cast.refreshPosition()
         else _local.value?.let { p ->
             if (s.status == Status.PLAYING || s.status == Status.PAUSED) {
@@ -801,46 +723,7 @@ class PlaybackController(
 
     // ---- Fortschritt ----
 
-    private class Viewing(val key: String, val startedAt: Long, var last: Long) { var ms = 0L }
-
-    /** Zählt nur, was wirklich lief – Zappen und Pausen verfälschen sonst die Gewohnheiten. */
-    private fun countViewing(s: PlayState) {
-        val key = (s.item as? Playable.Live)?.channel?.key
-        val now = SystemClock.elapsedRealtime()
-        // Morgens derselbe Sender wie am Vorabend ist ein neues Mal, auch wenn die App dazwischen nur schlief.
-        if (viewing?.let { it.key != key || now - it.last > 30 * 60_000 } == true) viewing = null
-        if (key == null || s.status != Status.PLAYING) return
-        val v = viewing ?: Viewing(key, System.currentTimeMillis() / 1000, now).also { viewing = it }
-        v.ms += (now - v.last).coerceAtMost(2_000)
-        v.last = now
-    }
-
-    private fun saveProgress() {
-        val s = _state.value
-        val item = s.item ?: return
-        viewing?.takeIf { item is Playable.Live && it.key == item.channel.key && it.ms >= 180_000 }?.let { user.addView(ChannelView(it.key, it.startedAt, (it.ms / 1000).toInt())) }
-        if (s.durationMs < 60_000 || s.positionMs < 5_000 || s.status == Status.ENDED || s.status == Status.LOADING && s.positionMs == 0L) return
-        store(item, s.positionMs, s.durationMs)
-    }
-
-    private fun markFinished() {
-        val s = _state.value
-        val item = s.item ?: return
-        val duration = s.durationMs.takeIf { it > 0 } ?: user.data.value.progress[item.key]?.durationMs ?: return
-        store(item, duration, duration)
-    }
-
-    private fun store(item: Playable, position: Long, duration: Long) {
-        val now = System.currentTimeMillis()
-        when (item) {
-            is Playable.Film -> user.saveProgress(item.key, Progress(position, duration, now))
-            is Playable.Show -> user.saveProgress(
-                item.key,
-                Progress(position, duration, now, item.series.id, item.episode.season, item.episode.number, item.episode.title, item.episode.extension),
-            )
-            else -> Unit
-        }
-    }
+    private fun saveProgress() = diary.save(_state.value)
 
     // ---- Fernseher ----
 
@@ -850,7 +733,7 @@ class PlaybackController(
         val s = _state.value
         when {
             // Eine Sperrmeldung darf nicht beenden, was am Fernseher schon läuft.
-            s.item != null && blocked(s.item) != null -> {
+            s.item != null && kids.blocked(s.item) != null -> {
                 saveProgress()
                 stopLocal()
                 _state.value = PlayState()
@@ -888,7 +771,7 @@ class PlaybackController(
             val details = try { repository.seriesDetails(series.id) } catch (_: XtreamException) { null } ?: return@launch
             val episode = details.episodes.firstOrNull { Keys.episode(it.id) == key } ?: return@launch
             val show = Playable.Show(if (user.active.child) series.copy(genre = details.genre.orEmpty()) else series, episode, details.episodes)
-            if (user.active.id == profile && blocked(show) == null) _state.update { if (it.item === shown) it.copy(item = show) else it }
+            if (user.active.id == profile && kids.blocked(show) == null) _state.update { if (it.item === shown) it.copy(item = show) else it }
         }
     }
 
@@ -899,7 +782,7 @@ class PlaybackController(
         val profile = user.active
         val hidden = Playable.External("Auf dem Fernseher läuft etwas", null, media.isLive, private = true)
         if (media.owner != null && media.owner != profile.id) return hidden
-        previous?.takeIf { it.key == media.key && blocked(it) == null }?.let { return it }
+        previous?.takeIf { it.key == media.key && kids.blocked(it) == null }?.let { return it }
         return when {
             library == null || library.profileId != profile.id -> null
             key.startsWith("live:") -> library.channelByKey[id]?.let { Playable.Live(it, Sources.defaultVariant(it, null), library.channels) }
@@ -958,7 +841,6 @@ class PlaybackController(
     }
 
     companion object {
-        const val BEDTIME = "Für heute ist Sendeschluss. Filme und Serien gehen weiter."
         private const val ZAP_DELAY_MS = 400L
     }
 }

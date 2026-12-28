@@ -4,7 +4,6 @@ import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.Recommender
 import app.meinplayer.core.Signal
 import app.meinplayer.core.Suggestions
-import app.meinplayer.core.Title
 
 /** Alles Persönliche der Startseite, fertig ausgerechnet. */
 class HomePicks(val suggestions: Suggestions, val habits: List<LiveChannel>)

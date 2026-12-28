@@ -1,0 +1,74 @@
+package app.meinplayer
+
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import android.content.ClipboardManager
+import android.os.SystemClock
+import android.widget.Toast
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import app.meinplayer.ui.HomeRoleButton
+import app.meinplayer.ui.RemoteSettings
+import coil3.Image
+import coil3.request.ImageRequest
+import coil3.request.allowHardware
+import coil3.toBitmap
+
+// Was Handy und PC verschieden lösen. Das Gegenstück steht unter pc/src.
+
+const val ON_PC = false
+/** "Tippe auf …" oder "Klicke auf …" */
+const val TAP = "Tippe"
+val THIS_DEVICE = if (BuildConfig.TV) "deine Box" else "dein Handy"
+
+/** Millisekunden seit dem Einschalten; läuft auch weiter, wenn jemand die Uhr stellt. */
+fun sinceBoot(): Long = SystemClock.elapsedRealtime()
+
+@Composable
+fun appGraph(): Graph = LocalContext.current.graph
+
+@Composable
+fun picture(@DrawableRes id: Int): Painter = painterResource(id)
+
+@Composable
+fun rememberToast(): (String) -> Unit { val context = LocalContext.current; return { Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
+
+/** Liest die Zwischenablage erst beim Aufruf. */
+@Composable
+fun rememberClipboard(): () -> String {
+    val context = LocalContext.current
+    return { context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty() }
+}
+
+fun ImageRequest.Builder.readable() = allowHardware(false)
+fun Image.pixels(): IntArray = toBitmap().let { b -> IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) } }
+
+/** Am Handy leistet das langes Drücken. */
+fun Modifier.onRightClick(@Suppress("UNUSED_PARAMETER") action: (() -> Unit)?) = this
+
+/** Erklärung zu einem Symbol, wenn die Maus darauf ruht. */
+@Composable
+fun Hint(@Suppress("UNUSED_PARAMETER") text: String, modifier: Modifier, content: @Composable () -> Unit) = androidx.compose.foundation.layout.Box(modifier) { content() }
+
+@Composable
+fun Sideways(@Suppress("UNUSED_PARAMETER") state: LazyListState, content: @Composable () -> Unit) = content()
+
+@Composable
+fun WithScrollbar(@Suppress("UNUSED_PARAMETER") state: LazyGridState, content: @Composable () -> Unit) = content()
+
+@Composable
+fun PlatformSettings() { if (appGraph().remote) RemoteSettings() }
+
+@Composable
+fun LoginExtras() { if (appGraph().remote) HomeRoleButton() }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun keyboardOpen(): Boolean = WindowInsets.isImeVisible

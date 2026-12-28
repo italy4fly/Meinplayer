@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import app.meinplayer.appGraph
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -24,14 +25,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.meinplayer.R
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.Program
-import app.meinplayer.graph
 
 /**
  * Ein Sender in der Programmübersicht: was läuft, worum es geht, was danach kommt. Antippen schaltet ein.
@@ -40,7 +39,7 @@ import app.meinplayer.graph
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: Boolean, evening: Long?, onFavorite: () -> Unit, onGuide: () -> Unit, onPlay: () -> Unit) {
-    val repository = LocalContext.current.graph.repository
+    val repository = appGraph().repository
     val programs = if (evening != null) rememberEvening(channel, evening) else rememberKnownPrograms(channel)
     val now = rememberNow()
     val current = if (evening != null) programs?.firstOrNull() else programs?.firstOrNull { now in it.start until it.end }

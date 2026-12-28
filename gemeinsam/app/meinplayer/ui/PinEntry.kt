@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import app.meinplayer.appGraph
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -9,9 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import app.meinplayer.Graph
-import app.meinplayer.graph
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -86,7 +85,7 @@ internal class PinEntry(change: Boolean, private val graph: Graph, private val s
 
 @Composable
 internal fun rememberPinEntry(onDone: () -> Unit, change: Boolean = false, onWrong: () -> Unit): PinEntry {
-    val graph = LocalContext.current.graph
+    val graph = appGraph()
     val scope = rememberCoroutineScope()
     val done by rememberUpdatedState(onDone)
     val wrong by rememberUpdatedState(onWrong)

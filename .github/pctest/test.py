@@ -1,7 +1,7 @@
 """Bedient das installierte MeinPlayer-PC mit Maus und Tastatur, gegen den simulierten Anbieter. Läuft unter Windows und zum Ausprobieren unter Linux (xdotool).
-Aufruf: test.py <Programm> <Ordner mit live.ts und movie.mkv> [Sekunden Belastung]"""
-import base64,io,os,random,subprocess,sys,threading,time
-APP,MEDIA=sys.argv[1:3]; STRESS=int(sys.argv[3]) if len(sys.argv)>3 else 60
+Aufruf: test.py <Programm> <Ordner mit live.ts und movie.mkv> [Sekunden Belastung] [Zufallsfolge]"""
+import base64,glob,io,os,random,subprocess,sys,threading,time
+APP,MEDIA=sys.argv[1:3]; STRESS=int(sys.argv[3]) if len(sys.argv)>3 else 60; SEED=int(sys.argv[4]) if len(sys.argv)>4 else 3; HOME=os.path.abspath(".")
 HERE=os.path.dirname(os.path.abspath(__file__)); WIN=os.name=='nt'
 DATA=os.path.join(os.environ['LOCALAPPDATA'],'MeinPlayer') if WIN else os.environ['MEINPLAYER_DATEN']; LOG=os.path.join(DATA,'protokoll.txt')
 from PIL import Image
@@ -49,7 +49,9 @@ def until(what,ok,seconds=30):
         if ok(): print('ok:',what,flush=True); return
         if app.poll() is not None: break
         time.sleep(.3)
-    shot('fehler'); print(log()[-3000:]); sys.exit(f'FEHLER: {what}'+(f' (beendet mit {app.poll()})' if app.poll() is not None else ''))
+    shot('fehler'); print(log()[-3000:])
+    if app.poll() is not None: crash()
+    sys.exit(f'FEHLER: {what}'+(f' (beendet mit {app.poll()})' if app.poll() is not None else ''))
 def at(fx,fy): _,a,b,w,h=window(); move(a+w*fx,b+h*fy); time.sleep(.15)
 def hit(fx,fy): at(fx,fy); click(); time.sleep(.6)
 def runs(): return log().count(' Läuft (')
@@ -60,7 +62,12 @@ def moving():
     return one!=two and len(set(one))>8
 def start():
     global app
-    app=subprocess.Popen([APP]); until('Fenster da',lambda:window() is not None,60); time.sleep(3); front(); time.sleep(.5)
+    app=subprocess.Popen([APP],env={**os.environ,'JAVA_TOOL_OPTIONS':(os.environ.get('JAVA_TOOL_OPTIONS','')+' -XX:ErrorFile='+os.path.join(HOME,'hs_err_%p.log')).strip()}); until('Fenster da',lambda:window() is not None,60); time.sleep(3); front(); time.sleep(.5)
+def crash():
+    """Stürzt Java selbst ab, schreibt es auf, wo. Sonst weiß höchstens Windows etwas."""
+    for f in glob.glob(os.path.join(HOME,'hs_err*'))+glob.glob('hs_err*'):
+        t=open(f,encoding='utf-8',errors='replace').read(); print('----',f,len(t)); print(t[:14000])
+    if WIN: print(subprocess.run(['powershell','-NoProfile','-c',"Get-WinEvent -FilterHashtable @{LogName='Application';Level=1,2} -MaxEvents 4 -ErrorAction SilentlyContinue | Format-List TimeCreated,ProviderName,Message"],capture_output=True,text=True,errors='replace').stdout[:5000])
 def memory():
     if WIN:
         o=subprocess.run(['powershell','-NoProfile','-c',"(Get-Process MeinPlayer-PC | Measure-Object WorkingSet64 -Sum).Sum/1MB"],capture_output=True,text=True).stdout.strip().replace(',','.')
@@ -99,15 +106,15 @@ try:
     key('space'); time.sleep(1.5); until('geht weiter',moving)
     # Ein zweiter Start holt nur das erste Fenster nach vorn.
     second=subprocess.Popen([APP]); assert second.wait(40)==0; print('ok: zweiter Start beendet sich'); time.sleep(1.5)
-    print('Speicher vorher',memory(),'MB'); end=time.time()+STRESS; n=0; high=[]; random.seed(3); last=time.time()
+    print('Speicher vorher',memory(),'MB'); end=time.time()+STRESS; n=0; high=[]; random.seed(SEED); did=[]; last=time.time()
     keys=['Left','Right','Up','Down','space','m','l','p','f','Escape','Escape','Tab','Return','ctrl+1','ctrl+2','ctrl+3','ctrl+4','ctrl+5','Prior','Next','alt+Left','a']
     while time.time()<end:
-        if app.poll() is not None: shot('absturz'); print(log()[-6000:]); sys.exit(f'FEHLER: abgestürzt nach {n} Eingaben, Code {app.poll()}')
+        if app.poll() is not None: shot('absturz'); print('Zuletzt:',' '.join(did[-25:])); print(log()[-6000:]); crash(); sys.exit(f'FEHLER: abgestürzt nach {n} Eingaben, Code {app.poll()}')
         w=window()
         r=random.random()
-        if r<.5: key(random.choice(keys))
-        elif w and r<.9: move(w[1]+w[3]*random.uniform(.02,.98),w[2]+w[4]*random.uniform(.1,.97)); click()
-        else: wheel(random.choice((3,-3,-6)))
+        if r<.5: k=random.choice(keys); did.append(k); key(k)
+        elif w and r<.9: fx,fy=random.uniform(.02,.98),random.uniform(.1,.97); did.append(f'({fx:.2f},{fy:.2f})'); move(w[1]+w[3]*fx,w[2]+w[4]*fy); click()
+        else: did.append('Rad'); wheel(random.choice((3,-3,-6)))
         n+=1; time.sleep(random.uniform(0,.12))
         if time.time()-last>10: last=time.time(); high.append(memory())
     print('ok:',n,'zufällige Eingaben. Speicher',high,'MB'); time.sleep(2.5); shot('11_danach')

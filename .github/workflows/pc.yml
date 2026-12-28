@@ -8,53 +8,19 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  testfilme:
-    runs-on: ubuntu-latest
-    steps:
-      - run: |
-          sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg > /dev/null
-          mkdir medien
-          bild="-f lavfi -i testsrc2=s=1280x720:r=50 -f lavfi -i sine=440:r=48000 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -b:v 2M -ac 2"
-          ffmpeg -v error $bild -c:a mp2 -t 150 medien/live.ts & ffmpeg -v error $bild -c:a ac3 -t 300 medien/movie.mkv & wait
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Testfilme
-          path: medien
-
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-      - run: ./gradlew :pc:test :pc:packageExe
-        shell: bash
-      - run: mv pc/build/compose/binaries/main/exe/*.exe MeinPlayer-PC-Installation.exe && ls -l *.exe && sha256sum *.exe
-        shell: bash
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MeinPlayer-PC
-          path: MeinPlayer-PC-Installation.exe
-
-  # Der fertige Installer auf einem frischen Windows, ohne Java und ohne VLC.
   bedienen:
-    needs: [windows, testfilme]
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
+        os: [windows-2025, windows-2022]
+        folge: [3, 4, 5, 6]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -62,9 +28,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: MeinPlayer-PC
+          run-id: 52281547742
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@v4
         with:
           name: Testfilme
+          run-id: 52281547742
+          github-token: ${{ github.token }}
           path: medien
       - name: Installieren
         shell: pwsh
@@ -80,27 +50,8 @@ jobs:
           Remove-Item env:JAVA_HOME -ErrorAction SilentlyContinue
       - run: |
           pip install -q pillow
-          python -u .github/pctest/test.py "$env:EXE" medien 240
+          python -u .github/pctest/test.py "$env:EXE" medien 240 ${{ matrix.folge }}
         shell: pwsh
         env:
           PYTHONIOENCODING: utf-8
 
-  # Ein Entwurf ist nicht öffentlich: Er dient nur dazu, den geprüften Installer abzuholen.
-  ablegen:
-    needs: bedienen
-    if: startsWith(github.ref, 'refs/heads/claude/')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: MeinPlayer-PC
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          sha256sum *.exe
-          gh release view pc-entwurf > /dev/null 2>&1 || gh release create pc-entwurf --draft --title "MeinPlayer-PC (Entwurf)" --notes "Zwischenablage für den geprüften Installer."
-          gh release upload pc-entwurf *.exe --clobber
-          gh api "repos/$GH_REPO/releases" --jq '.[] | select(.tag_name=="pc-entwurf") | .assets[] | "\(.id) \(.size)"'

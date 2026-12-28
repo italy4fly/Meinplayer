@@ -64,6 +64,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -146,10 +147,11 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     var inside by remember { mutableStateOf(false) }
     var onRail by remember { mutableStateOf(false) }
     val now by rememberUpdatedState(here)
+    val view = LocalView.current
 
     // Nach jedem Seitenwechsel und nach dem Player steht der Fokus wieder dort, wo man war.
     val ready = library?.takeIf { it.profileId == profile.id }.let { it?.isEmpty == false || !load.loading && (load.error != null || it != null) }
-    LaunchedEffect(page, covered, ready) { if (!covered) { launch { spots.tend({ onRail }) { inside } }; launch { spots.watch { inside || onRail } } } }
+    LaunchedEffect(page, covered, ready) { if (!covered) { launch { spots.tend({ onRail }) { inside } }; launch { spots.watch { inside || onRail } }; launch { spots.guard(view) { "drin=$inside Leiste=$onRail" } } } }
 
     /** Freigaben, die aus dem Kinderprofil heraus geöffnet wurden: Wer sie verlässt, ist wieder das Kind. */
     val visiting = (nav.stack.lastOrNull() as? Screen.Access)?.fromChild == true

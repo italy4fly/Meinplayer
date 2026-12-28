@@ -5,6 +5,7 @@ import app.meinplayer.graph
 import app.meinplayer.playback.Playable
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.robolectric.Shadows.shadowOf
 import app.meinplayer.data.Progress
 import app.meinplayer.ui.Screen
 import app.meinplayer.ui.NavViewModel
@@ -138,6 +139,25 @@ class TvBrowseTest : TvRobot() {
         focusOn("Das Boot")
         // OK auf dem schon offenen Punkt der Leiste führt zurück in den Inhalt.
         left(3); focusOn("Filme"); ok(); focusOn("Drama")
+    }
+
+    /** Ungeduldig durch Hunderte Filme: Die Markierung darf nirgends hängen bleiben oder verschwinden. */
+    @Test fun impatientScrolling() {
+        server.moreMovies = 600
+        login()
+        until("Fokus") { focus().isNotEmpty() }
+        left(8); down(2); focusOn("Filme"); ok(); focusOn("Manitu")
+        val random = java.util.Random(7)
+        fun passes(ms: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+        repeat(60) { round ->
+            val way = if (round % 10 < 7) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+            repeat(15) {
+                send(way, KeyEvent.ACTION_DOWN); send(way, KeyEvent.ACTION_UP)
+                if (random.nextInt(3) == 0) { val ms = random.nextInt(40).toLong(); ui.mainClock.advanceTimeBy(ms); passes(ms) }
+            }
+            until("Fokus nach Runde $round") { focus().isNotEmpty() }
+            println("RUNDE $round ${focus().take(40)}")
+        }
     }
 
     /** Mitten in Staffel 12: Der Weg über die Staffeln darf nicht auf Staffel 1 zurückwerfen. */

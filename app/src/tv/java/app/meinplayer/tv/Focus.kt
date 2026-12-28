@@ -1,5 +1,8 @@
 package app.meinplayer.tv
 
+import android.graphics.Rect
+import android.util.Log
+import android.view.View
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -36,7 +39,7 @@ import kotlinx.coroutines.flow.collectLatest
  * So weiss die App nach dem Zurückkommen aus einem Film genau, auf welchem Plakat man stand – auch wenn die Liste neu aufgebaut wurde.
  */
 class Spots {
-    private val placed = HashMap<String, FocusRequester>()
+    internal val placed = HashMap<String, FocusRequester>()
     /** Hier stand der Fokus zuletzt. */
     var last: String? = null
     /** Hier beginnt die Seite, wenn man zum ersten Mal kommt. */
@@ -123,6 +126,27 @@ suspend fun Spots.watch(somewhere: () -> Boolean) = snapshotFlow(somewhere).coll
 suspend fun Spots.tend(elsewhere: () -> Boolean = { false }, arrived: () -> Boolean) {
     settle(arrived)
     snapshotFlow { lost }.collect { if (it != null) { if (!elsewhere()) recover(); lost = null } }
+}
+
+/** Ist wirklich etwas gewählt? Gefragt wird die Oberfläche selbst, denn Meldungen über den Fokus gehen beim schnellen Blättern manchmal verloren. */
+internal fun View.marked(): Boolean {
+    if (!isFocused) return false
+    val at = Rect().also(::getFocusedRect)
+    return at.width() in 1 until width || at.height() in 1 until height
+}
+
+/** Letzte Sicherung: Ist zweimal hintereinander nichts gewählt, obwohl alle anderen das glauben, geht es dorthin zurück, wo man stand. */
+suspend fun Spots.guard(view: View, state: () -> String) {
+    var missing = 0
+    while (true) {
+        delay(350)
+        if (!view.hasWindowFocus() || view.marked()) { missing = 0; continue }
+        if (++missing < 2) continue
+        val before = "${state()} Ansicht=${view.isFocused} jetzt=${current != null} zuletzt=${last in placed} Stellen=${placed.size}"
+        if (!view.isFocused) view.requestFocus()
+        val back = go(last) || go(entry) || goAnywhere()
+        if (missing == 2) Log.w("MeinPlayer", "Auswahl fehlte: $before zurück=$back gewählt=${view.marked()}")
+    }
 }
 
 private suspend fun Spots.recover() {

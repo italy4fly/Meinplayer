@@ -62,15 +62,25 @@ def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").splitlines(
 
 def sounding():
     """Gibt die App gerade wirklich Ton aus? Android führt Buch über jeden laufenden Player."""
-    pids = shell("pidof app.meinplayer app.meinplayer.tv app.meinplayer.fernbedienung").split()
-    return any("state:started" in l and any(f"/{p}" in l for p in pids) for l in shell("dumpsys audio").splitlines() if "AudioPlaybackConfiguration" in l)
+    return any("state:started" in l and any(f"u/pid:{u}/" in l for u in uids()) for l in playbacks())
+
+def playbacks(): return [l for l in shell("dumpsys audio").splitlines() if "AudioPlaybackConfiguration" in l or "u/pid:" in l]
+
+UIDS = []
+def uids():
+    """Nummern unserer Apps. Die Prozessnummer taugt nicht, Android 8 findet sie nicht für mehrere Namen zugleich."""
+    if not UIDS: UIDS.extend(re.findall(r"package:app\.meinplayer\S* uid:(\d+)", shell("cmd package list packages -U app.meinplayer")) or re.findall(r"userId=(\d+)", shell("dumpsys package app.meinplayer")))
+    return UIDS
 
 def intro():
     """Beim ersten Öffnen spielen Logo und Klang. Beide dauern nur Sekunden, darum ohne Umwege nachsehen."""
-    end = time.time() + 25
+    end = time.time() + 25; seen = []
     while not sounding():
-        if time.time() > end: shot("fehler"); print(shell("dumpsys audio")[-1500:], adb("logcat", "-d", "-v", "time", "-s", "MeinPlayer", "MediaPlayer", "MediaPlayerNative", "MediaCodec", "ACodec", "NuPlayer", "Choreographer", "ActivityManager")[-6000:]); raise SystemExit("FEHLT: Klang beim Start")
+        seen += [l for l in playbacks() if l not in seen]
+        if time.time() > end:
+            shot("fehler"); print("Apps", UIDS, *seen, adb("logcat", "-d", "-v", "time", "-s", "MeinPlayer", "MediaPlayer", "NuPlayer", "ActivityManager")[-4000:], sep="\n"); raise SystemExit("FEHLT: Klang beim Start")
         time.sleep(0.2)
+    time.sleep(1.2)
     shot("00-logo"); print("ok   Logo und Klang beim Start", flush=True)
 
 def requests(part): return [l for l in open(LOG) if part in l]

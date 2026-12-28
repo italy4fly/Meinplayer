@@ -1,7 +1,7 @@
 """Bedient das installierte MeinPlayer-PC mit Maus und Tastatur, gegen den simulierten Anbieter. Läuft unter Windows und zum Ausprobieren unter Linux (xdotool).
 Aufruf: test.py <Programm> <Ordner mit live.ts und movie.mkv> [Sekunden Belastung] [Zufallsfolge]"""
 import base64,glob,io,os,random,subprocess,sys,threading,time
-APP,MEDIA=sys.argv[1:3]; STRESS=int(sys.argv[3]) if len(sys.argv)>3 else 60; SEED=int(sys.argv[4]) if len(sys.argv)>4 else 3; HOME=os.path.abspath(".")
+APP,MEDIA=sys.argv[1:3]; STRESS=int(sys.argv[3]) if len(sys.argv)>3 else 60; SEED=int(sys.argv[4]) if len(sys.argv)>4 else 3
 HERE=os.path.dirname(os.path.abspath(__file__)); WIN=os.name=='nt'
 DATA=os.path.join(os.environ['LOCALAPPDATA'],'MeinPlayer') if WIN else os.environ['MEINPLAYER_DATEN']; LOG=os.path.join(DATA,'protokoll.txt')
 from PIL import Image
@@ -62,10 +62,10 @@ def moving():
     return one!=two and len(set(one))>8
 def start():
     global app
-    app=subprocess.Popen([APP],env={**os.environ,'JAVA_TOOL_OPTIONS':(os.environ.get('JAVA_TOOL_OPTIONS','')+' -XX:ErrorFile='+os.path.join(HOME,'hs_err_%p.log')).strip()}); until('Fenster da',lambda:window() is not None,60); time.sleep(3); front(); time.sleep(.5)
+    app=subprocess.Popen([APP]); until('Fenster da',lambda:window() is not None,60); time.sleep(3); front(); time.sleep(.5)
 def crash():
     """Stürzt Java selbst ab, schreibt es auf, wo. Sonst weiß höchstens Windows etwas."""
-    for f in glob.glob(os.path.join(HOME,'hs_err*'))+glob.glob('hs_err*'):
+    for f in glob.glob(os.path.join(os.path.dirname(APP),'**','absturz.log'),recursive=True)+glob.glob(os.path.join(os.path.dirname(os.path.dirname(APP)),'lib','app','absturz.log')):
         t=open(f,encoding='utf-8',errors='replace').read(); print('----',f,len(t)); print(t[:14000])
     if WIN: print(subprocess.run(['powershell','-NoProfile','-c',"Get-WinEvent -FilterHashtable @{LogName='Application';Level=1,2} -MaxEvents 4 -ErrorAction SilentlyContinue | Format-List TimeCreated,ProviderName,Message"],capture_output=True,text=True,errors='replace').stdout[:5000])
 def memory():
@@ -91,7 +91,13 @@ try:
     key('Right'); until('nächster Sender läuft',lambda:runs()==2)
     key('Right'); until('RTL ist tot, andere Qualität läuft',lambda:runs()==3,40)
     key('m'); time.sleep(.5); key('m')
-    key('f'); time.sleep(2.5); until('Vollbild bewegt sich',moving); shot('6_vollbild')
+    before=window()[1:]; key('f'); time.sleep(2.5); until('Vollbild bewegt sich',moving); shot('6_vollbild')
+    assert window()[1:]==(0,0,*grab().size),f'Vollbild ist {window()}, Bildschirm {grab().size}'
+    key('f'); time.sleep(2); assert window()[1:]==before,f'nach dem Vollbild {window()[1:]} statt {before}'
+    if WIN:
+        u.ShowWindow(window()[0],3); time.sleep(1.5); big=window()[1:]; key('f'); time.sleep(2); assert window()[1:]==(0,0,*grab().size); key('f'); time.sleep(2.5)
+        assert window()[1:]==big,f'nicht mehr maximiert: {window()[1:]} statt {big}'; u.ShowWindow(window()[0],9); time.sleep(1); print('ok: maximiert, Vollbild und zurück')
+    key('f'); time.sleep(2)
     key('p'); time.sleep(2.5); shot('7_klein')
     w=window(); assert w[3]<900,f'kleines Fenster ist {w}'
     key('p'); time.sleep(2.5); print('Fenster',window()[1:]); assert window()[3]>700
@@ -106,6 +112,19 @@ try:
     key('space'); time.sleep(1.5); until('geht weiter',moving)
     # Ein zweiter Start holt nur das erste Fenster nach vorn.
     second=subprocess.Popen([APP]); assert second.wait(40)==0; print('ok: zweiter Start beendet sich'); time.sleep(1.5)
+    # Fenster umbauen, während das Bild läuft: Daran scheitern Grafiktreiber am ehesten.
+    random.seed(SEED); end=time.time()+min(60,STRESS); n=0
+    while time.time()<end:
+        key(random.choice(('f','f','p','F11')))
+        if WIN and random.random()<.5:
+            h=window()
+            if h: u.ShowWindow(h[0],random.choice((3,9))) if random.random()<.4 else u.MoveWindow(h[0],random.randint(0,200),random.randint(0,100),random.randint(400,1000),random.randint(300,700),True)
+        time.sleep(random.uniform(.05,.9)); n+=1
+        if app.poll() is not None: shot('absturz'); crash(); sys.exit(f'FEHLER: abgestürzt beim {n}. Umbau, Code {app.poll()}')
+    time.sleep(2); w=window()
+    if w[1:]==(0,0,*grab().size): key('f'); time.sleep(1.5)
+    elif w[3]<700: key('p'); time.sleep(1.5)
+    front(); time.sleep(.5); until(f'{n} Umbauten des Fensters',moving); shot('10_umbauten')
     print('Speicher vorher',memory(),'MB'); end=time.time()+STRESS; n=0; high=[]; random.seed(SEED); did=[]; last=time.time()
     keys=['Left','Right','Up','Down','space','m','l','p','f','Escape','Escape','Tab','Return','ctrl+1','ctrl+2','ctrl+3','ctrl+4','ctrl+5','Prior','Next','alt+Left','a']
     while time.time()<end:

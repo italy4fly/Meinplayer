@@ -55,12 +55,24 @@ private fun alone(dir: File): Boolean {
     return false
 }
 
+/** Ist Windows oder ein Treiber letztes Mal abgestürzt? Dann zeichnet die App diesmal ohne Grafikkarte, damit sie sicher aufgeht. */
+private fun crashed(dir: File): Boolean {
+    val report = System.getProperty("compose.application.resources.dir")?.let { File(it).parentFile }?.listFiles { f -> f.name == "absturz.log" }?.firstOrNull() ?: return false
+    val text = runCatching { report.useLines { l -> l.take(120).toList() } }.getOrDefault(emptyList())
+    runCatching { File(dir, "absturz.txt").writeText(text.joinToString("\n")); report.delete() }
+    // Der Kopf nennt nur, womit das Programm gestartet wurde. Wo es passiert ist, steht danach.
+    val drawing = text.dropWhile { "T H R E A D" !in it }.any { "skiko" in it || "d3d" in it.lowercase() || "dxgi" in it.lowercase() }
+    Log.write("Letztes Mal abgestürzt, ${if (drawing) "beim Zeichnen" else "Bericht in absturz.txt"}")
+    return drawing
+}
+
 fun main() {
     val dir = dataDir()
     if (!alone(dir)) return
     Locale.setDefault(Locale.GERMANY)
     Log.open(dir)
     Log.write("MeinPlayer-PC ${BuildConfig.VERSION_NAME}, ${System.getProperty("os.name")} ${System.getProperty("os.version")}, ${LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE"))}")
+    if (crashed(dir)) System.setProperty("skiko.renderApi", "SOFTWARE")
     val calls = File(dir, "zeigen").apply { delete() }
     val graph = Graph(dir, VlcEngine(CoroutineScope(SupervisorJob() + Dispatchers.Main), VlcEngine.bundled()))
     SingletonImageLoader.setSafe { context ->
@@ -102,6 +114,7 @@ fun main() {
                     val edge = Toolkit.getDefaultToolkit().getScreenInsets(at)
                     at.bounds.run { Rectangle(x + edge.left, y + edge.top, width - edge.left - edge.right, height - edge.top - edge.bottom) }
                 }
+                if (onWindows) shell.cover = Borderless { window.windowHandle }::set
                 window.minimumSize = Dimension(360, 220)
                 java.awt.Color(0x0B, 0x0F, 0x17).let { window.background = it; window.contentPane.background = it; window.rootPane.background = it }
                 while (true) {

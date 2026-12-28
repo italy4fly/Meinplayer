@@ -41,6 +41,10 @@ class Shell(private val window: WindowState) {
     /** Der freie Platz auf dem Bildschirm, auf dem das Fenster gerade steht. */
     var room: () -> Rectangle? = { null }
 
+    /** Legt das Fenster ohne Rahmen über den Bildschirm; null = das macht der Baukasten. */
+    var cover: ((Boolean) -> Unit)? = null
+    private var covered = false
+
     /** Zählt Tastendrücke im Player, damit die Bedienung kurz erscheint. */
     var stirred by mutableIntStateOf(0); private set
     /** Senderliste neben dem Bild. */
@@ -72,10 +76,16 @@ class Shell(private val window: WindowState) {
     /** Bringt das Fenster in die gewünschte Form. Windows braucht nach dem Vollbild einen Moment, bis es eine neue Größe annimmt. */
     suspend fun arrange() {
         if (mode == arranged) return
-        val was = window.placement
         arranged = null
+        if (covered && mode != Mode.FULL) { cover?.invoke(false); covered = false; delay(150) }
+        val was = window.placement
         when (mode) {
-            Mode.FULL -> window.placement = WindowPlacement.Fullscreen
+            Mode.FULL -> if (cover == null) window.placement = WindowPlacement.Fullscreen else {
+                window.placement = WindowPlacement.Floating
+                if (was != WindowPlacement.Floating) delay(250)
+                cover?.invoke(true)
+                covered = true
+            }
             Mode.SMALL -> {
                 window.placement = WindowPlacement.Floating
                 if (was != WindowPlacement.Floating) delay(250)

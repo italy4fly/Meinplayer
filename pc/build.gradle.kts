@@ -102,7 +102,9 @@ val fetchVlc = tasks.register("fetchVlc") {
 compose.desktop {
     application {
         mainClass = "app.meinplayer.MainKt"
-        jvmArgs += listOf("-Xmx768m", "-XX:MaxHeapFreeRatio=30", "-XX:MinHeapFreeRatio=15", "-XX:G1PeriodicGCInterval=20000", "-Dfile.encoding=UTF-8", "--enable-native-access=ALL-UNNAMED")
+        jvmArgs += listOf("-Xmx768m", "-XX:MaxHeapFreeRatio=30", "-XX:MinHeapFreeRatio=15", "-XX:G1PeriodicGCInterval=20000", "-Dfile.encoding=UTF-8", "--enable-native-access=ALL-UNNAMED",
+            // Der Bericht liegt neben dem Programm; beim nächsten Start liest ihn die App.
+            "-XX:ErrorFile=\$APPDIR/absturz.log", "-XX:-CreateCoredumpOnCrash")
         nativeDistributions {
             targetFormats(TargetFormat.Exe)
             packageName = "MeinPlayer-PC"

@@ -22,6 +22,10 @@ def rail(name):
     hits = until(f"„{name}“ in der Leiste", lambda: [n for n in screen() if name in (n.get("text"), n.get("content-desc"))])
     tap_node(max(hits, key=lambda n: int(re.findall(r"\d+", n.get("bounds"))[1])))
 
+def wake():
+    """Zugeklappt sperrt Android den Bildschirm manchmal von selbst: wecken und hochwischen."""
+    shell("input keyevent 224"); shell("wm dismiss-keyguard"); time.sleep(3)
+
 def pid(): return shell("pidof app.meinplayer").strip()
 
 print("Zustände:", shell("cmd device_state print-states"), "Scharnier:", adb("emu", "sensor", "get", "hinge-angle0"), shell("wm size"), shell("wm density"))
@@ -48,12 +52,12 @@ threading.Thread(target=lambda: swing(180, 120, 6)).start(); time.sleep(4); shot
 bend(180); time.sleep(3); assert playing(), "Nach dem Klappen steht das Bild"
 
 swing(180, 0); time.sleep(4)
-if "mWakefulness=Awake" not in shell("dumpsys power"): shell("input keyevent 224"); shell("wm dismiss-keyguard"); time.sleep(3)
+wake()
 if not width() < 600: print("Der Emulator hat den Bildschirm nicht gewechselt:", width(), shell("cmd device_state state"))
 shot("fold-8-zu"); open_app(); until("Zugeklappt läuft der Sender", playing)
 swing(0, 180); time.sleep(4); shot("fold-9-wieder-offen"); until("Wieder offen läuft der Sender", playing)
 assert width() >= 700 and pid() == me, f"Die App hat neu angefangen: {me} -> {pid()}, {width()} dp"
 for _ in range(12): swing(180, 0, 0.4); swing(0, 180, 0.4)
-time.sleep(4); open_app(); until("Nach vielem Klappen läuft der Sender", playing); shot("fold-10-ende")
+time.sleep(4); wake(); open_app(); until("Nach vielem Klappen läuft der Sender", playing); shot("fold-10-ende")
 assert pid() == me and not crashes(), "\n".join(crashes()) or "Neustart"
 print("Alles gut")

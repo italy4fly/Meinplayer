@@ -146,10 +146,18 @@ def connect(app, peer, open_page):
     n = frames(app); print(f"ok   Fenster ruht ({n} Bilder in 3 Sekunden)", flush=True)
     assert n < 40, f"Das Fenster zeichnet ohne Pause: {n} Bilder in 3 Sekunden"
     shell("input keyevent 66")
+    def misled():
+        """Das Netz des Emulators schreibt in Antworten manchmal die Adresse seines Namensdienstes statt der des Rechners. Dort nimmt niemand ab, in echten Netzen gibt es das nicht."""
+        tried = re.findall(r"Koppeln mit ([\d.]+):", adb("logcat", "-d", "-s", "MeinPlayer"))
+        return find("Verbindung ist abgebrochen", False) and tried and set(tried) == {"10.0.2.3"}
     def asked():
+        if misled(): return "umgekehrt"
         if find("Verbindung ist abgebrochen", False) or find("Kein Gerät gefunden", False): print("Netz:", shell("ip route; ip neigh"), adb("logcat", "-d", "-s", "MeinPlayer")[-2500:]); print("Protokoll:", open(peer.log).read()[-1500:]); shot("sync-fehler"); raise SystemExit("FEHLT: Verbindung zur Gegenstelle")
         return find("Wer ist „Ich“?")
-    until("Frage, wer das ist", asked)
+    if until("Frage, wer das ist", asked) == "umgekehrt":
+        print("ok   Emulator nennt eine falsche Adresse, darum zeigt die App den Code", flush=True)
+        tap("Abbrechen")
+        return show_code(peer)
     shot("sync-1-wer")
     tap("Stefan")
     until("Gekoppelt", lambda: find("Verbunden"))

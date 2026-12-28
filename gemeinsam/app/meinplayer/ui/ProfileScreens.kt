@@ -331,9 +331,14 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
     // Ein leeres Feld lässt den bisherigen Namen stehen, auch das "Ich" des ersten Profils.
     val clean = name.trim().ifEmpty { existing?.name.orEmpty() }
 
+    /** Nur was hier geändert wurde: Den Rest hat inzwischen vielleicht ein anderes Gerät erneuert. */
+    fun edit(old: Profile) = graph.user.editProfile(old.id) {
+        it.copy(name = if (clean == old.name) it.name else clean, color = if (color == old.color) it.color else color, look = if (look == old.look) it.look else look)
+    }
+
     fun save() {
         if (existing != null) {
-            graph.user.editProfile(existing.id) { it.copy(name = clean, color = color, look = look) }
+            edit(existing)
             nav.back()
         } else {
             val created = graph.user.addProfile(clean, color, child == true, look)
@@ -374,7 +379,7 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
             Text(if (existing == null) "Weiter" else "Speichern")
         }
         if (existing?.child == true) OutlinedButton({
-            if (clean.isNotEmpty()) graph.user.editProfile(existing.id) { it.copy(name = clean, color = color, look = look) }
+            if (clean.isNotEmpty()) edit(existing)
             nav.open(Screen.Access(existing.id))
         }, side.fillMaxWidth().height(52.dp)) { Text("Was darf ${existing.name} sehen?") }
         if (existing != null && existing.id != family.active.id) TextButton({ delete = true }, Modifier.align(Alignment.CenterHorizontally)) { Text("Profil löschen", color = MaterialTheme.colorScheme.error) }
@@ -419,18 +424,19 @@ fun AccessScreen(id: String, nav: NavViewModel, onDone: () -> Unit) {
         Message(R.drawable.ic_schedule, "Inhalte werden noch geladen", "Schau gleich nochmal vorbei.")
         return
     }
-    var draft by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access)) }
+    var suggestion by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access)) }
     var type by remember { mutableStateOf(ContentType.LIVE) }
     var query by remember { mutableStateOf("") }
     var opened by remember { mutableStateOf<String?>(null) }
     val confirmed = profile.access.confirmed
+    // Nach der Freigabe zählt immer der gespeicherte Stand: Er kann sich auch von einem anderen Gerät aus ändern.
+    val draft = if (confirmed) profile.access else suggestion
     /** Einmal freigegeben, gilt jeder Schalter sofort. Vorher gilt nichts, bis jemand ausdrücklich freigibt. */
-    fun change(access: KidsAccess) {
-        draft = access
-        if (confirmed) graph.user.editProfile(profile.id) { it.copy(access = access.copy(confirmed = true)) }
+    fun change(edit: (KidsAccess) -> KidsAccess) {
+        if (confirmed) graph.user.editProfile(profile.id) { it.copy(access = edit(it.access).copy(confirmed = true)) } else suggestion = edit(suggestion)
     }
     fun release() {
-        graph.user.editProfile(profile.id) { it.copy(access = draft.copy(confirmed = true)) }
+        if (!confirmed) graph.user.editProfile(profile.id) { if (it.access.confirmed) it else it.copy(access = suggestion.copy(confirmed = true)) }
         if (!confirmed) toast("${profile.name} kann loslegen. ${if (ON_PC) "Links unten" else "Oben rechts"} wechselst du das Profil.")
         onDone()
     }
@@ -462,13 +468,13 @@ fun AccessScreen(id: String, nav: NavViewModel, onDone: () -> Unit) {
         val found by produceState(emptyList<AccessEntry>(), catalog, draft, type, query, opened) {
             value = withContext(Dispatchers.Default) { entries(catalog, draft, type, query, opened) }
         }
-        val toggle = { e: AccessEntry, on: Boolean -> change(draft.withItem(e.id, e.name, on)) }
+        val toggle = { e: AccessEntry, on: Boolean -> change { it.withItem(e.id, e.name, on) } }
         // Andere Art oder Suche: wieder von oben.
         val list = remember(type, query) { LazyListState() }
         LazyColumn(Modifier.weight(1f), list, PaddingValues(bottom = 16.dp)) {
             if (type == ContentType.LIVE) {
                 if (query.isBlank()) item(key = "zeit") {
-                    Choice("Sender nur von 6 bis 20 Uhr", "Abends zeigen manche Kindersender Programm für Erwachsene.", draft.daytimeOnly) { change(draft.copy(daytimeOnly = it)) }
+                    Choice("Sender nur von 6 bis 20 Uhr", "Abends zeigen manche Kindersender Programm für Erwachsene.", draft.daytimeOnly) { on -> change { it.copy(daytimeOnly = on) } }
                 }
                 titles(found, toggle)
             } else if (query.isNotBlank()) titles(found, toggle)
@@ -477,7 +483,7 @@ fun AccessScreen(id: String, nav: NavViewModel, onDone: () -> Unit) {
                 categories.forEach { c ->
                     item(key = "k${c.id}") {
                         val on = draft.categories.any { it.id == KidsPolicy.categoryId(type, c.id) && it.name == c.rawName }
-                        CategoryLine(c, on, opened == c.id, { opened = if (opened == c.id) null else c.id }) { change(draft.withCategory(type, c, it)) }
+                        CategoryLine(c, on, opened == c.id, { opened = if (opened == c.id) null else c.id }) { on -> change { it.withCategory(type, c, on) } }
                     }
                     if (opened == c.id) titles(found, toggle)
                 }

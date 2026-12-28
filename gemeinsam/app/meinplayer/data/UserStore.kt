@@ -235,7 +235,10 @@ class UserStore(dir: File, scope: CoroutineScope) {
         f.copy(profiles = f.profiles.map { p -> if (p.id == f.active.id) p.copy(data = p.data.copy(progress = p.data.progress - key), marks = p.marks.copy(cleared = p.marks.cleared + (key to now))) else p })
     }
 
-    fun hideSeries(id: Int) = update { it.copy(hiddenSeries = it.hiddenSeries + (id to System.currentTimeMillis())) }
+    fun hideSeries(id: Int) = update { d ->
+        // Geht die Uhr des Geräts vor, auf dem geschaut wurde, liegt die Stelle in der Zukunft.
+        d.copy(hiddenSeries = d.hiddenSeries + (id to maxOf(System.currentTimeMillis(), d.progress.values.filter { it.seriesId == id }.maxOfOrNull { it.updatedAt } ?: 0)))
+    }
 
     fun dismiss(key: String) = update { it.copy(dismissed = (listOf(key) + it.dismissed).distinct().take(300)) }
 
@@ -288,7 +291,11 @@ class UserStore(dir: File, scope: CoroutineScope) {
         set(false) { it.with(merge(it.shared(), other)) }
     }
 
-    fun link(key: String?) = commit { it.copy(link = key) }
+    /** Beendet den Abgleich. Was andere gelöscht haben und hier noch in Gebrauch ist, gehört ab jetzt nur diesem Gerät. */
+    fun unlink() = commit(false) { f ->
+        val ids = f.profiles.associate { it.id to if (it.id in f.removed) Family.newId() else it.id }
+        f.copy(link = null, activeId = ids.getValue(f.active.id), profiles = f.profiles.map { it.copy(id = ids.getValue(it.id)) })
+    }
 
     /**
      * Beim ersten Koppeln: Profile derselben Person bekommen dieselbe Kennung, dann erst lässt sich zusammenführen.
@@ -296,13 +303,22 @@ class UserStore(dir: File, scope: CoroutineScope) {
      * @param same eigene Kennung zu der auf dem anderen Gerät
      */
     fun join(key: String, other: Shared, same: Map<String, String>) = commit(false) { f ->
+        // Stände aus älteren Versionen haben keine Zeitpunkte. Was die anderen schon teilen, geht trotzdem vor.
+        val theirs = other.copy(profiles = other.profiles.map { it.first(1) }, pinMark = if (other.pin != null) maxOf(other.pinMark, 1) else other.pinMark)
+        val names = other.profiles.mapTo(HashSet()) { it.name }
+        // Wer hier ein eigenes Profil behält, behält es wirklich: auch wenn die anderen es früher gelöscht haben, und nicht unter demselben Namen wie jemand anderes.
+        val ids = f.profiles.associate { p -> p.id to (same[p.id] ?: if (p.id in other.removed) Family.newId() else p.id) }
         val renamed = f.copy(
-            link = key, activeId = same[f.active.id] ?: f.active.id, pinMark = if (other.pin != null) 0 else f.pinMark,
-            profiles = f.profiles.map { p -> same[p.id]?.let { id -> p.copy(id = id, marks = p.marks.copy(settings = 0, look = 0, access = 0)) } ?: p },
+            link = key, activeId = ids.getValue(f.active.id), pinMark = if (other.pin != null) 0 else f.pinMark,
+            profiles = f.profiles.map { p ->
+                val id = ids.getValue(p.id)
+                if (p.id in same) p.copy(id = id, marks = p.marks.copy(settings = 0, look = 0, access = 0))
+                else p.copy(id = id, name = if (p.name in names) (2..99).map { "${p.name.take(11)} $it" }.first { it !in names } else p.name).also { names += it.name }.first(1)
+            },
             // Was dieses Gerät früher einmal gelöscht hat, geht die anderen nichts an.
             removed = f.removed.filterKeys { id -> other.profiles.none { it.id == id } },
         )
-        renamed.with(merge(renamed.shared(), other))
+        renamed.with(merge(renamed.shared(), theirs))
     }
 
     /** Vor dem ersten Teilen: Was hier steht, gilt mehr als das eines neu dazukommenden Geräts. */

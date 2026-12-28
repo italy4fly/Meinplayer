@@ -47,14 +47,14 @@ class SyncTest {
 
     private fun until(what: String, test: () -> Boolean) { val end = System.nanoTime() + 20_000_000_000; while (!test()) { if (System.nanoTime() > end) throw AssertionError(what); Thread.sleep(50) } }
 
-    private fun pair(host: Gadget, guest: Gadget, who: (Sync.Invitation) -> Map<String, String> = { emptyMap() }) {
+    private fun pair(host: Gadget, guest: Gadget, who: (Sync.Invitation) -> Map<String, String> = { i -> if (guest.user.active.name == "Ich") mapOf(guest.user.active.id to i.shared.profiles.first().id) else emptyMap() }) {
         host.open()
         host.sync.host()
         Thread.sleep(300)
         val i = runBlocking { guest.sync.knock(host.sync.code.value!!) }
         guest.sync.join(i, Sync.matches(guest.family, i.shared) + who(i))
         guest.open()
-        until("verbunden") { host.sync.joined.value == guest.name && host.family.shared(0).digest() == guest.family.shared(0).digest() }
+        until("verbunden") { host.sync.joined.value?.name == guest.name && host.sync.peers.value.any { it.name == guest.name } && host.family.shared(0).digest() == guest.family.shared(0).digest() }
         assertNull("Der Code gilt nur einmal", host.sync.code.value)
     }
 
@@ -66,7 +66,7 @@ class SyncTest {
         tv.user.toggleFavorite("live:zdf")
         phone.user.toggleFavorite("movie:1"); phone.user.toggleFavorite("movie:2")
         phone.user.saveProgress("movie:7", Progress(600_000, 5_400_000, System.currentTimeMillis()))
-        // "Ich" heisst überall gleich und ist darum dieselbe Person
+        // "Ich" heisst jeder, darum fragt die App. Hier ist es überall dieselbe Person.
         pair(tv, phone)
         pair(tv, pc)
         // Auch über ein anderes Gerät als das erste
@@ -157,6 +157,83 @@ class SyncTest {
         assertNotNull(Gadget("Handy", dir = a.dir).family.link)
         File(a.dir, "family.json").writeText("{kaputt")
         assertNull("Leere Profile dürfen sich nicht verteilen", Gadget("Handy", dir = a.dir).family.link)
+    }
+
+    @Test fun `zu oft geraten`() {
+        val host = Gadget("Handy"); val guest = Gadget("PC", canHost = false)
+        host.sync.host(); Thread.sleep(300)
+        repeat(15) { runCatching { runBlocking { guest.sync.knock(if (host.sync.code.value == "111111") "222222" else "111111") } } }
+        until("Kein Code mehr") { host.sync.lapsed.value && host.sync.code.value == null }
+        host.sync.host()
+        assertFalse(host.sync.lapsed.value); assertNotNull(host.sync.code.value)
+        // Kurz in eine andere App und zurück: Der Code gilt noch.
+        val code = host.sync.code.value
+        host.sync.start(); host.sync.stop(); Thread.sleep(500)
+        assertEquals(code, host.sync.code.value)
+        runBlocking { guest.sync.knock(code!!) }
+        // Beim Gast abgebrochen: Verbunden ist nichts.
+        until("Code erkannt") { host.sync.joined.value?.name == "PC" }; assertTrue(host.sync.peers.value.isEmpty())
+        assertFalse(guest.sync.linked)
+    }
+
+    private fun lone(name: String) = UserStore(folder.newFolder(name), CoroutineScope(Dispatchers.Unconfined))
+
+    @Test fun `wer beim Verbinden er selbst bleiben will, bleibt es`() {
+        val a = lone("a"); val b = lone("b")
+        assertTrue("Ich ist nicht zwingend derselbe Mensch", Sync.matches(a.family.value, b.family.value.shared()).isEmpty())
+        val ben = a.addProfile("Ben", 1, child = false)
+        a.lead("k"); b.join("k", a.family.value.shared(), emptyMap())
+        assertEquals(setOf("Ich", "Ich 2", "Ben"), b.family.value.profiles.map { it.name }.toSet())
+        assertEquals("Ich 2", b.active.name)
+        b.activate(ben); b.toggleFavorite("movie:3")
+        // b macht allein weiter, inzwischen löscht a das Profil. Beim nächsten Verbinden bleibt es auf Wunsch eigenständig.
+        b.unlink(); a.removeProfile(ben)
+        b.join("k", a.family.value.shared(), Sync.matches(b.family.value, a.family.value.shared()))
+        a.merge(b.family.value.shared())
+        assertEquals("Ben", b.active.name)
+        for (s in listOf(a, b)) assertEquals(listOf("movie:3"), s.family.value.profiles.single { it.name == "Ben" }.data.favorites)
+        assertEquals(a.family.value.shared(0).digest(), b.family.value.shared(0).digest())
+    }
+
+    @Test fun `benutztes Profil ueberlebt das Ende des Abgleichs`() {
+        val a = lone("a"); val b = lone("b"); val c = lone("c")
+        val ben = a.addProfile("Ben", 1, child = false)
+        a.lead("k"); b.join("k", a.family.value.shared(), mapOf(b.active.id to a.active.id))
+        b.activate(ben); b.toggleFavorite("movie:3")
+        a.removeProfile(ben); b.merge(a.family.value.shared())
+        b.unlink()
+        // Jetzt teilt b mit jemand anderem, und auch nach einem Wechsel ist Ben noch da.
+        b.lead("k2"); c.join("k2", b.family.value.shared(), emptyMap())
+        b.activate(b.family.value.profiles.first { it.name == "Ich" }.id)
+        for (s in listOf(b, c)) assertEquals(listOf("movie:3"), s.family.value.profiles.single { it.name == "Ben" }.data.favorites)
+    }
+
+    @Test fun `ein neues Geraet aendert weder PIN noch Freigaben`() {
+        // Wie nach dem Update von 3.0: Es gibt noch keine Zeitpunkte.
+        fun old(name: String, pin: String, access: String) = File(folder.newFolder(name), "family.json").run {
+            writeText("""{"activeId":"p$name","profiles":[{"id":"p$name","name":"Stefan"},{"id":"m$name","name":"Mia","child":true,"access":{"allowed":[$access],"confirmed":true}}],"pin":{"salt":"$pin","hash":"h"}}""")
+            UserStore(parentFile, CoroutineScope(Dispatchers.Unconfined))
+        }
+        for ((x, y) in listOf("a" to "z", "z" to "a")) {
+            val phone = lone("handy$x"); phone.editProfile(phone.active.id) { it.copy(name = "Stefan") }
+            val tv = old("tv$x", x, """{"id":"movie:1","name":"x"}"""); val tablet = old("tablet$x", y, "")
+            fun join(s: UserStore) { val all = phone.family.value.shared(); s.join("k", all, Sync.matches(s.family.value, all)); phone.merge(s.family.value.shared()) }
+            phone.lead("k"); join(tv); join(tablet); tv.merge(phone.family.value.shared())
+            for (s in listOf(phone, tv, tablet)) {
+                assertEquals(x, s.family.value.pin!!.salt)
+                assertEquals(listOf("movie:1"), s.family.value.children.single().access.allowed.map { it.id })
+            }
+        }
+    }
+
+    @Test fun `Serie ausblenden trotz falscher Uhr`() {
+        val a = lone("a")
+        val ahead = System.currentTimeMillis() + 600_000
+        a.saveProgress("episode:1", Progress(10, 100, ahead, seriesId = 7))
+        a.hideSeries(7)
+        assertTrue(a.data.value.progress.getValue("episode:1").updatedAt <= a.data.value.hiddenSeries.getValue(7))
+        a.saveProgress("episode:1", Progress(20, 100, System.currentTimeMillis(), seriesId = 7))
+        assertTrue("Weitergeschaut ist sie wieder da", a.data.value.progress.getValue("episode:1").updatedAt > a.data.value.hiddenSeries.getValue(7))
     }
 
     @Test fun `neuere Aenderung gewinnt, egal in welcher Reihenfolge`() {

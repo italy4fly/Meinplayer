@@ -47,7 +47,8 @@ class SyncUiTest : AppRobot() {
         val i = scope.async { far.knock(code) }
         until { i.isCompleted }
         @Suppress("OPT_IN_USAGE") val invitation = i.getCompleted()
-        far.join(invitation, Sync.matches(tv.family.value, invitation.shared))
+        until { ui.onAllNodesWithText("Fast fertig").fetchSemanticsNodes().isNotEmpty() }
+        far.join(invitation, mapOf(tv.active.id to invitation.shared.profiles.single().id))
         until { ui.onAllNodesWithText("Verbunden").fetchSemanticsNodes().isNotEmpty() }
         sheetShot("62-verbunden"); tap("Fertig")
         until { Keys.movie(2) in graph.user.data.value.favorites }

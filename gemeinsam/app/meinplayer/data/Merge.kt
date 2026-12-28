@@ -76,8 +76,9 @@ internal fun Family.stamped(old: Family, now: Long): Family {
             val a = o.data
             var b = p.data
             // Eine Stelle, die dieses Gerät gerade gespeichert hat, ist immer die neueste.
-            val fresh = if (a.progress === b.progress) emptyMap() else b.progress.filter { (k, v) -> a.progress[k] != v && v.updatedAt <= maxOf(m.cleared[k] ?: 0, a.progress[k]?.updatedAt ?: 0) }
-            if (fresh.isNotEmpty()) b = b.copy(progress = b.progress + fresh.mapValues { (k, v) -> v.copy(updatedAt = maxOf(m.cleared[k] ?: 0, a.progress[k]?.updatedAt ?: 0) + 1) })
+            fun known(k: String, v: Progress) = maxOf(m.cleared[k] ?: 0, a.progress[k]?.updatedAt ?: 0, v.seriesId?.let { a.hiddenSeries[it] } ?: 0)
+            val fresh = if (a.progress === b.progress) emptyMap() else b.progress.filter { (k, v) -> a.progress[k] != v && v.updatedAt <= known(k, v) }
+            if (fresh.isNotEmpty()) b = b.copy(progress = b.progress + fresh.mapValues { (k, v) -> v.copy(updatedAt = known(k, v) + 1) })
             p.copy(
                 data = b,
                 marks = m.copy(

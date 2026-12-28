@@ -47,7 +47,8 @@ object HomeLink {
     private val random = SecureRandom()
 
     fun newKey() = ByteArray(32).also(random::nextBytes)
-    fun newCode() = "%06d".format(random.nextInt(1_000_000))
+    /** Ohne format(): Das schriebe die Ziffern je nach Sprache des Geräts in anderer Schrift. */
+    fun newCode() = random.nextInt(1_000_000).toString().padStart(6, '0')
 
     /** Daran erkennen sich gekoppelte Geräte beim Rundruf, ohne den Schlüssel zu verraten. */
     fun tag(key: ByteArray) = mac(key, "Erkennung".toByteArray()).take(8).joinToString("") { "%02x".format(it) }
@@ -68,8 +69,9 @@ object HomeLink {
     /**
      * Ruft ins Heimnetz und sammelt die Antworten. Manche Router lassen Rundrufe nicht zu den WLAN-Geräten durch.
      * @param knock dann der Reihe nach bei jeder Adresse einzeln anklopfen
+     * @param hurry kurz nach der ersten Antwort aufhören, statt auf alle zu warten
      */
-    fun find(tag: String, own: String, waitMs: Long = 900, knock: Boolean = false, port: Int = PORT): List<Found> {
+    fun find(tag: String, own: String, waitMs: Long = 900, knock: Boolean = false, hurry: Boolean = false, port: Int = PORT): List<Found> {
         val found = LinkedHashMap<String, Found>()
         try {
             DatagramSocket().use { socket ->
@@ -89,7 +91,7 @@ object HomeLink {
                     if (!again && System.nanoTime() > second) {
                         again = true
                         everyone.forEach(::send)
-                        if (knock && found.isEmpty()) lans.filter { it.networkPrefixLength >= 16 }.forEach { lan ->
+                        if (knock && (!hurry || found.isEmpty())) lans.filter { it.networkPrefixLength >= 16 }.forEach { lan ->
                             val a = lan.address.address
                             for (i in 1..254) { a[3] = i.toByte(); send(InetAddress.getByAddress(a)); if (i % 32 == 0) Thread.sleep(8) }
                         }
@@ -99,7 +101,7 @@ object HomeLink {
                     val p = String(buffer.data, 0, buffer.length).split(' ')
                     if (p.size == 4 && p[0] == "$MAGIC!" && p[1] == tag && p[3] != own) found[p[3]] = Found(buffer.address.hostAddress!!, p[2].toIntOrNull() ?: continue, p[3]).also {
                         // Zeigt schon jemand einen Code, muss niemand die volle Zeit warten.
-                        if (knock) end = minOf(end, System.nanoTime() + 400_000_000)
+                        if (hurry) end = minOf(end, System.nanoTime() + 400_000_000)
                     }
                 }
             }
@@ -232,7 +234,13 @@ object HomeLink {
                         // Wer hier auflegt, hat auch geraten.
                         val proof = ByteArray(32).also { try { input.readFully(it) } catch (e: IOException) { onWrong(); throw e } }
                         val answer = srp.confirm(proof)
-                        if (answer == null) { onWrong(); output.writeByte(0); output.flush(); return }
+                        if (answer == null) {
+                            onWrong()
+                            output.writeByte(0); output.flush()
+                            // Bremst jemanden, der alle Codes durchprobiert.
+                            Thread.sleep(800)
+                            return
+                        }
                         output.writeByte(1); output.write(answer); output.flush()
                         onPair(Line(input, output, session(srp.key, "her", srp.salt, srp.salt), session(srp.key, "hin", srp.salt, srp.salt)), host)
                     }

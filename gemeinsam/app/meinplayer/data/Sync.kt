@@ -64,10 +64,14 @@ class Sync(
     /** Der gerade gezeigte Code. */
     private val _code = MutableStateFlow<String?>(null)
     val code: StateFlow<String?> = _code.asStateFlow()
-    private var wrong = 0
-    private val _joined = MutableStateFlow<String?>(null)
-    /** Wer sich eben mit dem Code verbunden hat. */
-    val joined: StateFlow<String?> = _joined.asStateFlow()
+    @Volatile private var wrong = 0
+    private var expiry: Job? = null
+    private val _lapsed = MutableStateFlow(false)
+    /** Der Code gilt nicht mehr: zu lange gezeigt oder zu oft falsch eingegeben. */
+    val lapsed: StateFlow<Boolean> = _lapsed.asStateFlow()
+    private val _joined = MutableStateFlow<Device?>(null)
+    /** Wer eben den richtigen Code eingegeben hat. Fertig verbunden ist das Gerät, sobald es unter [peers] steht. */
+    val joined: StateFlow<Device?> = _joined.asStateFlow()
 
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
@@ -81,6 +85,7 @@ class Sync(
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val round = Mutex()
     private var soughtAt = System.nanoTime() - 60_000_000_000
+    private var knockedAt = System.nanoTime() - KNOCK
 
     init { if (!file.exists()) save(); if (always) scope.launch(Dispatchers.IO) { tend() } }
 
@@ -108,7 +113,7 @@ class Sync(
         visible = false
         loop?.cancel()
         loop = null
-        stopHosting()
+        // Ein gezeigter Code gilt weiter: Wer kurz die App wechselt, um ihn einzugeben, soll nicht von vorn anfangen.
         scope.launch {
             last(5_000)
             if (!visible) { radio(false); withContext(Dispatchers.IO) { tend() } }
@@ -136,16 +141,22 @@ class Sync(
     suspend fun now(): List<String> { _busy.value = true; return try { round(seek = true) } finally { _busy.value = false } }
 
     /** Alle erreichbaren Geräte einmal durch. Danach haben alle denselben Stand, auch die untereinander nicht erreichbaren. */
-    private suspend fun round(seek: Boolean = false): List<String> = round.withLock {
-        withContext(Dispatchers.IO) {
-            val key = key ?: return@withContext emptyList()
-            if (!HomeLink.online() && port == HomeLink.PORT) return@withContext emptyList()
+    private suspend fun round(seek: Boolean = false): List<String> = withContext(Dispatchers.IO) {
+        // Die Sperre nie auf dem Hauptfaden: Beim Schliessen am PC wartet er auf genau diese Runde.
+        round.withLock {
+            val key = key ?: return@withLock emptyList()
+            if (!HomeLink.online() && port == HomeLink.PORT) return@withLock emptyList()
             // Beim Schauen ändert sich die Stelle ständig. Dann reichen die bekannten Adressen, gerufen wird einmal pro Minute.
             val fresh = !seek && _peers.value.any { it.port > 0 } && System.nanoTime() - soughtAt < 55_000_000_000
-            val found = if (fresh) emptyList() else HomeLink.find(HomeLink.tag(key), book.id, port = port).also { soughtAt = System.nanoTime() }
+            val found = if (fresh) emptyList() else HomeLink.find(HomeLink.tag(key), book.id, if (seek) 2_200 else 900, knock = seek, port = port).also { soughtAt = System.nanoTime() }
             // Schläft das Funkmodul eines Geräts, hört es Rundrufe nicht, an seiner letzten Adresse antwortet es trotzdem.
             val asleep = _peers.value.filter { p -> p.port > 0 && found.none { it.id == p.id } }.map { HomeLink.Found(it.host, it.port, it.id) }
-            coroutineScope { (found + asleep).map { f -> async { call(f, key) } }.awaitAll() }.filterNotNull()
+            suspend fun reach(all: List<HomeLink.Found>) = coroutineScope { all.map { f -> async { call(f, key) } }.awaitAll() }.filterNotNull()
+            val reached = reach(found + asleep)
+            // Niemand an der alten Adresse, und auf Rundrufe kommt nichts: Vielleicht lässt der Router sie nicht durch. Dann ab und zu überall einzeln anklopfen.
+            if (reached.isNotEmpty() || seek || !visible || asleep.isEmpty() || System.nanoTime() - knockedAt < KNOCK) return@withLock reached
+            knockedAt = System.nanoTime()
+            reach(HomeLink.find(HomeLink.tag(key), book.id, 2_200, knock = true, port = port))
         }
     }
 
@@ -208,18 +219,24 @@ class Sync(
     /** Zeigt einen Code, mit dem sich ein weiteres Gerät verbinden kann. */
     fun host() {
         _joined.value = null
+        _lapsed.value = false
         wrong = 0
         _code.value = HomeLink.newCode()
+        expiry?.cancel()
+        expiry = scope.launch { delay(10 * 60_000); lapse() }
         scope.launch(Dispatchers.IO) { tend() }
     }
 
+    private fun lapse() { if (_code.value != null) { _lapsed.value = true; stopHosting() } }
+
     fun stopHosting() {
+        expiry?.cancel()
         if (_code.value == null) return
         _code.value = null
         scope.launch(Dispatchers.IO) { tend() }
     }
 
-    private fun wrongCode() { if (++wrong >= 5) { wrong = 0; _code.update { it?.let { HomeLink.newCode() } } } }
+    private fun wrongCode() { wrong++; if (wrong >= 15) lapse() else if (wrong % 5 == 0) _code.update { it?.let { HomeLink.newCode() } } }
 
     /** Das andere Gerät kennt den Code: Es bekommt den Schlüssel und sieht, welche Profile es hier gibt. */
     private fun welcome(line: HomeLink.Line, host: String) {
@@ -227,8 +244,12 @@ class Sync(
         line.write(json.encodeToString(Welcome(key, me())).toByteArray())
         line.write(user.family.value.shared().bytes())
         val guest = try { json.decodeFromString<Device>(String(line.read() ?: return)) } catch (_: IllegalArgumentException) { return }
-        met(guest, host)
-        _joined.value = guest.name
+        // Verbunden ist es erst, wenn dort alle Fragen beantwortet sind und es zum ersten Mal anruft.
+        synchronized(this) { book = book.copy(peers = book.peers.filter { it.id != guest.id }); _peers.value = book.peers; save() }
+        _joined.value = guest
+        expiry?.cancel()
+        // Bricht dort jemand ab, erfährt es dieses Gerät nicht. Es wartet darum nur eine Weile.
+        expiry = scope.launch { delay(5 * 60_000); if (_peers.value.none { it.id == guest.id }) { _joined.value = null; _lapsed.value = true } }
         _code.value = null
         tend()
         wake.trySend(Unit)
@@ -241,7 +262,7 @@ class Sync(
 
     suspend fun knock(code: String): Invitation = withContext(Dispatchers.IO) {
         if (!HomeLink.online() && port == HomeLink.PORT) throw JoinException("Dieses Gerät ist gerade nicht im WLAN.")
-        val found = HomeLink.find(HomeLink.PAIRING, book.id, 3_000, knock = true, port = port)
+        val found = HomeLink.find(HomeLink.PAIRING, book.id, 3_000, knock = true, hurry = true, port = port)
         if (found.isEmpty()) throw JoinException("Kein Gerät gefunden, das einen Code zeigt. Sind beide im selben WLAN?")
         var wrong = false
         for (f in found) try {
@@ -261,23 +282,29 @@ class Sync(
         user.join(i.key, i.shared, same)
         met(i.device, i.host)
         if (user.family.value.rules != rules) onRules()
-        scope.launch(Dispatchers.IO) { tend(); round(seek = true) }
+        scope.launch(Dispatchers.IO) {
+            tend()
+            key?.let { call(HomeLink.Found(i.host, i.device.port, i.device.id), it) }
+            round(seek = true)
+        }
     }
 
     /** Dieses Gerät macht wieder für sich weiter. Was da ist, bleibt da. */
     fun leave() {
-        user.link(null)
+        user.unlink()
         synchronized(this) { book = book.copy(peers = emptyList()); _peers.value = emptyList(); save() }
         stopHosting()
         scope.launch(Dispatchers.IO) { tend() }
     }
 
     companion object {
-        /** Welche Profile zweifellos dieselbe Person sind: gleiche Kennung oder gleicher Name. */
+        private const val KNOCK = 10 * 60_000_000_000L
+
+        /** Welche Profile zweifellos dieselbe Person sind: gleiche Kennung oder gleicher Name. "Ich" heisst jeder, der seinen Namen nie eingetragen hat. */
         fun matches(own: Family, other: Shared): Map<String, String> {
             val same = LinkedHashMap<String, String>()
             own.profiles.forEach { p -> if (other.profiles.any { it.id == p.id }) same[p.id] = p.id }
-            own.profiles.filter { it.id !in same }.forEach { p ->
+            own.profiles.filter { it.id !in same && it.name != Family.DEFAULT_NAME }.forEach { p ->
                 other.profiles.firstOrNull { it.child == p.child && it.id !in same.values && it.name.trim().equals(p.name.trim(), true) }?.let { same[p.id] = it.id }
             }
             return same

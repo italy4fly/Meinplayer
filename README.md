@@ -47,7 +47,7 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 | Zahlen | direkt zum Sender (falls die Fernbedienung welche hat) |
 | Zurück | schliessen |
 
-Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK die Optionen. Profile und Favoriten gelten nur auf der Box, sie werden nicht mit dem Handy abgeglichen.
+Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK die Optionen. Profile und Favoriten lassen sich mit den anderen Geräten abgleichen (siehe unten).
 
 ## Für den Windows-PC
 
@@ -66,7 +66,7 @@ Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK 
 | P | kleines Fenster über allen anderen |
 | Esc | zurück; das Bild läuft klein weiter |
 
-Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Profile und Favoriten gelten nur auf dem PC. Übertragen auf den Fernseher kann die PC-App nicht. Falls etwas nicht läuft: Das Protokoll liegt in `%LOCALAPPDATA%\MeinPlayer\protokoll.txt` und enthält keine Zugangsdaten.
+Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Profile und Favoriten lassen sich mit den anderen Geräten abgleichen (siehe unten). Übertragen auf den Fernseher kann die PC-App nicht. Falls etwas nicht läuft: Das Protokoll liegt in `%LOCALAPPDATA%\MeinPlayer\protokoll.txt` und enthält keine Zugangsdaten.
 
 ## Was die App kann
 
@@ -75,6 +75,7 @@ Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Pr
 - **Programm:** laufende und nächste Sendung, Programmübersicht (Uhr-Symbol neben dem Sender), Rückblick bei Sendern mit Archiv.
 - **Startseite, die dich kennt:** ein großer Vorschlag, laufendes Programm deiner Sender und Filme, die zu dir passen – jeweils mit dem wahren Grund („Weil du … gesehen hast“). Alles wird auf dem Handy berechnet, nichts geht ins Netz.
 - **Profile für die Familie:** eigener Verlauf, eigene Merkliste und eigene Vorschläge für bis zu sechs Personen (Kreis oben rechts).
+- **Überall dieselben Profile:** Favoriten, Weiterschauen, Avatare, Freigaben und Eltern-PIN gleichen sich im WLAN von selbst zwischen Handy, Fernbedienung, Fernseher und PC ab. Einrichten: auf einem Gerät „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“, auf dem anderen „Code eingeben“. Ohne Cloud, von Gerät zu Gerät verschlüsselt; Zugangsdaten werden nie übertragen.
 - **Avatare:** Jedes Profil bekommt ein eigenes Gesicht: Mensch oder Tier, mit Frisur, Haar- und Hautfarbe, Ausdruck, Brille, Mütze und mehr.
 - **Farben aus dem Cover:** Seite, Player und Fernbedienung nehmen die Farben des Films oder Senders an, Leisten und Fenster sind durchscheinend.
 - **Flüssiges Glas**: Die Leiste schwebt über den Inhalten und bricht am Rand das Licht (ab Android 13), die Auswahl gleitet als Tropfen

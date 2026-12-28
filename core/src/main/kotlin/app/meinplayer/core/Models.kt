@@ -112,6 +112,8 @@ data class Catalog(
     val loadedAt: Long = 0,
     /** false, wenn der Anbieter einen Teil nicht geliefert hat – dann bald noch einmal versuchen. */
     val complete: Boolean = true,
+    /** Mit dieser Auswahl an Kategorien geladen; null, wenn unbekannt. */
+    val rules: Map<String, CategoryRule>? = null,
 ) {
     val isEmpty get() = channels.isEmpty() && movies.isEmpty() && series.isEmpty()
     fun categories(type: ContentType) = when (type) {

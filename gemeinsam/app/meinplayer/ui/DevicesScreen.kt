@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.KeepAwake
 import app.meinplayer.R
 import app.meinplayer.appGraph
 import app.meinplayer.data.Family
@@ -61,6 +62,9 @@ class Joining(private val sync: Sync, private val family: () -> Family, private 
     var choices by mutableStateOf<List<Profile>>(emptyList())
         private set
     var from by mutableStateOf("")
+        private set
+    /** Hier gilt ab jetzt die Eltern-PIN der anderen. */
+    var newPin by mutableStateOf(false)
         private set
     private var invitation: Sync.Invitation? = null
     private val same = LinkedHashMap<String, String>()
@@ -102,6 +106,7 @@ class Joining(private val sync: Sync, private val family: () -> Family, private 
             return
         }
         asked = null
+        newPin = i.shared.pin != null && i.shared.pin != family().pin
         sync.join(i, same)
         step = Step.DONE
     }
@@ -119,6 +124,15 @@ fun rememberJoining(): Joining {
 const val SYNC_INTRO = "Favoriten, „Weiterschauen“, Avatare und Freigaben sind dann auf allen Geräten gleich. Der Abgleich läuft verschlüsselt in deinem WLAN, ganz ohne Internet-Konto."
 const val SYNC_ACCOUNT = "Alle Geräte sollten beim selben Anbieter angemeldet sein. Deine Zugangsdaten werden nicht übertragen."
 const val SYNC_WHERE = "Öffne auf dem anderen Gerät „Einstellungen“ → „Geräte abgleichen“ → „Code eingeben“."
+/** Nur ein Gerät ohne Kopplung gibt Codes ein. Ist das andere schon verbunden, geht es nur umgekehrt. */
+const val SYNC_REVERSE = "Steht dort „Weiteres Gerät verbinden“? Dann tippe darauf und gib den Code hier ein."
+const val SYNC_LEAVE = "Steht dort „Weiteres Gerät verbinden“? Dann wähle dort zuerst „Abgleich beenden“, danach erscheint „Code eingeben“."
+const val SYNC_CODE = "Den Code findest du auf dem anderen Gerät unter „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“. Ist es schon mit anderen verbunden, heisst es dort „Weiteres Gerät verbinden“."
+const val SYNC_LAPSED = "Dieser Code gilt nicht mehr."
+
+fun almost(name: String) = "$name kennt den Code. Fragt es dort nach einem Profil, beantworte das jetzt."
+fun joined(name: String) = "$name ist dabei. Ab jetzt gleichen sich beide von selbst ab."
+fun newPin(from: String) = "Hier gilt jetzt die Eltern-PIN von „$from“."
 
 /** "gerade eben", "vor 5 Min.", … */
 fun ago(at: Long, now: Long): String {
@@ -172,7 +186,7 @@ fun DevicesScreen() {
                 if (sync.canHost) {
                     OutlinedButton({ hosting = true }, Modifier.fillMaxWidth()) { Text("Code auf diesem Gerät zeigen") }
                     Text("Beginne auf einem Gerät mit „Code zeigen“ und gib ihn auf dem anderen ein. Weitere Geräte kommen danach auf dieselbe Weise dazu.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else Text("Den Code zeigst du am Handy, auf der Fernbedienung oder am Fernseher an: „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else Text("Ein Handy, die Fernbedienung oder der Fernseher zeigt den Code. $SYNC_CODE", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
             Group("Verbundene Geräte")
@@ -205,23 +219,32 @@ private fun HostDialog(onClose: () -> Unit) {
     val sync = appGraph().sync
     val code by sync.code.collectAsStateWithLifecycle()
     val joined by sync.joined.collectAsStateWithLifecycle()
+    val lapsed by sync.lapsed.collectAsStateWithLifecycle()
+    val peers by sync.peers.collectAsStateWithLifecycle()
+    val linked = remember { sync.linked }
+    val done = peers.any { it.id == joined?.id }
     LaunchedEffect(Unit) { sync.host() }
     DisposableEffect(Unit) { onDispose { sync.stopHosting() } }
+    if (!done && !lapsed) KeepAwake()
     AlertDialog(
-        onClose, title = { Text(if (joined != null && code == null) "Verbunden" else "Code für das andere Gerät") },
+        onClose, title = { Text(if (code != null || joined == null) "Code für das andere Gerät" else if (done) "Verbunden" else "Fast fertig") },
         text = {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
                 val c = code
                 if (c != null) {
                     Text(spaced(c), Modifier.semantics { contentDescription = "Code " + c.toList().joinToString(" ") }, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
                     Text(SYNC_WHERE, textAlign = TextAlign.Center)
+                    Text(if (linked) SYNC_LEAVE else SYNC_REVERSE, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (joined != null) {
-                    AppIcon(R.drawable.ic_check, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
-                    Text("$joined ist dabei. Fragt es nach einem Profil, beantworte das dort.", textAlign = TextAlign.Center)
+                    if (done) AppIcon(R.drawable.ic_check, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary) else CircularProgressIndicator()
+                    joined?.let { Text(if (done) joined(it.name) else almost(it.name), textAlign = TextAlign.Center) }
+                } else if (lapsed) {
+                    Text(SYNC_LAPSED, textAlign = TextAlign.Center)
+                    Button({ sync.host() }) { Text("Neuer Code") }
                 } else CircularProgressIndicator()
             }
         },
-        confirmButton = { TextButton(onClose) { Text(if (code == null) "Fertig" else "Abbrechen") } },
+        confirmButton = { TextButton(onClose) { Text(if (joined != null) "Fertig" else "Abbrechen") } },
     )
 }
 
@@ -237,7 +260,7 @@ private fun JoinDialog(onClose: () -> Unit) {
             Column(Modifier.fillMaxWidth().then(if (joining.step == Joining.Step.WHO) Modifier.verticalScroll(rememberScrollState()) else Modifier), Arrangement.spacedBy(12.dp)) {
                 when (joining.step) {
                     Joining.Step.CODE -> {
-                        Text("Der Code steht auf dem anderen Gerät unter „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“.")
+                        Text(SYNC_CODE)
                         OutlinedTextField(
                             text, { v -> text = v.filter { it in '0'..'9' }.take(6) }, Modifier.fillMaxWidth(), label = { Text("Sechs Ziffern") }, singleLine = true, isError = joining.error != null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { joining.submit(text) }),
@@ -250,7 +273,7 @@ private fun JoinDialog(onClose: () -> Unit) {
                         joining.choices.forEach { p -> Who(p, p.name) { joining.answer(p) } }
                         joining.asked?.let { p -> Who(p, "Jemand anderes, als eigenes Profil behalten") { joining.answer(null) } }
                     }
-                    Joining.Step.DONE -> Text("Dieses Gerät gleicht sich jetzt mit „${joining.from}“ ab. Ab jetzt geht das von selbst.")
+                    Joining.Step.DONE -> { Text("Dieses Gerät gleicht sich jetzt mit „${joining.from}“ ab. Ab jetzt geht das von selbst."); if (joining.newPin) Text(newPin(joining.from)) }
                 }
             }
         },

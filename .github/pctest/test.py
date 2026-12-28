@@ -137,7 +137,10 @@ try:
         w=window()
         r=random.random()
         if r<.5: k=random.choice(keys); did.append(k); key(k)
-        elif w and r<.9: fx,fy=random.uniform(.02,.98),random.uniform(.1,.97); did.append(f'({fx:.2f},{fy:.2f})'); move(w[1]+w[3]*fx,w[2]+w[4]*fy); click()
+        elif w and r<.9:
+            fx,fy=random.uniform(.02,.98),random.uniform(.1,.97); did.append(f'({fx:.2f},{fy:.2f})')
+            # Im kleinen Fenster liegt das X in Reichweite; ein Treffer schliesst die App zu Recht.
+            if w[3]*(1-fx)>80 or w[4]*fy>50: move(w[1]+w[3]*fx,w[2]+w[4]*fy); click()
         else: did.append('Rad'); wheel(random.choice((3,-3,-6)))
         n+=1; time.sleep(random.uniform(0,.12))
         if time.time()-last>10: last=time.time(); high.append(memory())

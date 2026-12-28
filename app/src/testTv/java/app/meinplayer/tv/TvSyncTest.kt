@@ -52,7 +52,8 @@ class TvSyncTest : TvRobot() {
         val i = scope.async { sync.knock(code) }
         until("angeklopft") { i.isCompleted }
         @Suppress("OPT_IN_USAGE") val invitation = i.getCompleted()
-        sync.join(invitation, Sync.matches(user.family.value, invitation.shared))
+        see("Fast fertig")
+        sync.join(invitation, mapOf(user.active.id to invitation.shared.profiles.single().id))
         see("Verbunden"); shot("62-verbunden")
         focusOn("Fertig"); ok(); focusOn("Jetzt abgleichen"); see("Handy (Pixel)")
         until("Favorit") { Keys.movie(1) in graph.user.data.value.favorites }

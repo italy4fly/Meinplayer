@@ -138,7 +138,9 @@ class Repository(
         if (refreshJob?.isActive == true) return
         val age = System.currentTimeMillis() - (_catalog.value?.loadedAt ?: 0)
         val maxAge = if (_catalog.value?.complete == false) RETRY_AGE_MS else MAX_AGE_MS
-        if (age !in 0..maxAge) refresh() else if (_account.value == null) scope.launch { updateAccount() }
+        // Andere Kategorien können auch vom Abgleich kommen, während hier gerade nichts zu laden war.
+        val outdated = _catalog.value?.rules.let { it != null && it != user.data.value.rules }
+        if (age !in 0..maxAge || outdated) refresh() else if (_account.value == null) scope.launch { updateAccount() }
     }
 
     fun refresh() {
@@ -148,13 +150,15 @@ class Repository(
             _load.value = LoadState(step = "Verbinde …")
             try {
                 _account.value = api.account()
+                val rules = user.data.value.rules
                 val result = withContext(Dispatchers.Default) {
-                    CatalogLoader(api).load(user.data.value.rules, _catalog.value) { _load.value = LoadState(step = it) }
+                    CatalogLoader(api).load(rules, _catalog.value) { _load.value = LoadState(step = it) }
                 }
-                _catalog.value = result.catalog
+                val catalog = result.catalog.copy(rules = rules)
+                _catalog.value = catalog
                 _load.value = LoadState(warnings = result.warnings)
                 refreshGuide()
-                withContext(Dispatchers.IO) { writeCatalog(result.catalog) }
+                withContext(Dispatchers.IO) { writeCatalog(catalog) }
             } catch (e: XtreamException) {
                 _load.value = LoadState(error = e.message)
             }

@@ -10,9 +10,11 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import app.meinplayer.ui.HomeRoleButton
 import app.meinplayer.ui.RemoteSettings
@@ -30,6 +32,13 @@ val THIS_DEVICE = if (BuildConfig.TV) "deine Box" else "dein Handy"
 
 /** Millisekunden seit dem Einschalten; läuft auch weiter, wenn jemand die Uhr stellt. */
 fun sinceBoot(): Long = SystemClock.elapsedRealtime()
+
+/** Der Bildschirm bleibt an, solange das hier zu sehen ist. */
+@Composable
+fun KeepAwake() {
+    val view = LocalView.current
+    DisposableEffect(view) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
+}
 
 @Composable
 fun appGraph(): Graph = LocalContext.current.graph

@@ -27,14 +27,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.KeepAwake
 import app.meinplayer.R
 import app.meinplayer.graph
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.Avatar
 import app.meinplayer.ui.Joining
 import app.meinplayer.ui.SYNC_ACCOUNT
+import app.meinplayer.ui.SYNC_CODE
 import app.meinplayer.ui.SYNC_INTRO
+import app.meinplayer.ui.SYNC_LAPSED
+import app.meinplayer.ui.SYNC_LEAVE
+import app.meinplayer.ui.SYNC_REVERSE
 import app.meinplayer.ui.SYNC_WHERE
+import app.meinplayer.ui.almost
+import app.meinplayer.ui.joined
+import app.meinplayer.ui.newPin
 import app.meinplayer.ui.rememberJoining
 import app.meinplayer.ui.rememberMillis
 import app.meinplayer.ui.seen
@@ -63,6 +71,7 @@ fun TvDevices() {
                 Text(SYNC_INTRO, Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TvEntry("erstes", "Code auf dem Fernseher zeigen", "Und auf Handy, Fernbedienung oder PC eingeben", icon = R.drawable.ic_tv) { hosting = true }
                 TvEntry("eingeben", "Code eingeben", "Wenn ein anderes Gerät ihn zeigt", icon = R.drawable.ic_phone) { joining = true }
+                Text(SYNC_CODE, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(SYNC_ACCOUNT, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 TvEntry("erstes", "Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: "Sonst von selbst, sobald zwei Geräte gleichzeitig im WLAN sind", icon = R.drawable.ic_refresh) {
@@ -91,8 +100,13 @@ private fun TvHost(onClose: () -> Unit) {
     val sync = LocalContext.current.graph.sync
     val code by sync.code.collectAsStateWithLifecycle()
     val joined by sync.joined.collectAsStateWithLifecycle()
+    val lapsed by sync.lapsed.collectAsStateWithLifecycle()
+    val peers by sync.peers.collectAsStateWithLifecycle()
+    val linked = remember { sync.linked }
+    val done = peers.any { it.id == joined?.id }
     LaunchedEffect(Unit) { sync.host() }
     DisposableEffect(Unit) { onDispose { sync.stopHosting() } }
+    if (!done && !lapsed) KeepAwake()
     TvDialog("zu", onClose, 520.dp) {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
             val c = code
@@ -100,12 +114,16 @@ private fun TvHost(onClose: () -> Unit) {
                 Text("Code für das andere Gerät", style = MaterialTheme.typography.titleLarge)
                 Text(spaced(c), Modifier.semantics { contentDescription = "Code " + c.toList().joinToString(" ") }, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 Text(SYNC_WHERE, textAlign = TextAlign.Center)
+                Text(if (linked) SYNC_LEAVE else SYNC_REVERSE, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (joined != null) {
-                Text("Verbunden", style = MaterialTheme.typography.titleLarge)
-                AppIcon(R.drawable.ic_check, null, Modifier.size(56.dp), MaterialTheme.colorScheme.primary)
-                Text("$joined ist dabei. Fragt es nach einem Profil, beantworte das dort.", textAlign = TextAlign.Center)
-            } else CircularProgressIndicator()
-            TvButton(if (code == null) "Fertig" else "Abbrechen", "zu", onClick = onClose)
+                Text(if (done) "Verbunden" else "Fast fertig", style = MaterialTheme.typography.titleLarge)
+                if (done) AppIcon(R.drawable.ic_check, null, Modifier.size(56.dp), MaterialTheme.colorScheme.primary) else CircularProgressIndicator()
+                joined?.let { Text(if (done) joined(it.name) else almost(it.name), textAlign = TextAlign.Center) }
+            } else if (lapsed) Text(SYNC_LAPSED, style = MaterialTheme.typography.titleLarge)
+            else CircularProgressIndicator()
+            // Eine Taste mit fester Kennung: So bleibt der Fokus, auch wenn darüber alles wechselt.
+            if (lapsed) TvButton("Neuer Code", "zu") { sync.host() }
+            else TvButton(if (joined != null) "Fertig" else "Abbrechen", "zu", onClick = onClose)
         }
     }
 }
@@ -129,6 +147,7 @@ private fun TvJoin(onClose: () -> Unit) {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
                 AppIcon(R.drawable.ic_check, null, Modifier.size(56.dp), MaterialTheme.colorScheme.primary)
                 Text("Dieser Fernseher gleicht sich jetzt mit „${joining.from}“ ab. Ab jetzt geht das von selbst.", textAlign = TextAlign.Center)
+                if (joining.newPin) Text(newPin(joining.from), textAlign = TextAlign.Center)
                 TvButton("Fertig", "zu", onClick = ::close)
             }
         }

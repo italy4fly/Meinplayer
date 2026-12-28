@@ -62,6 +62,10 @@ fun sinceBoot(): Long = System.nanoTime() / 1_000_000
 
 val LocalGraph = staticCompositionLocalOf<Graph> { error("Graph fehlt") }
 
+/** Der PC zeigt nichts, wofür er wach bleiben müsste. */
+@Composable
+fun KeepAwake() { }
+
 @Composable
 fun appGraph(): Graph = LocalGraph.current
 

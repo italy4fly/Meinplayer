@@ -131,8 +131,8 @@ class MainActivity : FragmentActivity() {
 
     override fun onStart() {
         super.onStart()
+        started++
         if (graph.remote) {
-            started++
             SmartHome.back(this)
             graph.cast.discover(true)
             // Wer die Fernbedienung nach einer Weile wieder in die Hand nimmt, will Tasten sehen und nicht die Liste von gestern.
@@ -145,11 +145,13 @@ class MainActivity : FragmentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (graph.remote && --started == 0) { graph.cast.discover(false); graph.buttons.rest() }
+        // Kurz gibt es zwei davon (siehe onlyHome): Die alte darf der neuen nichts abstellen.
+        val last = --started == 0
+        if (graph.remote && last) { graph.cast.discover(false); graph.buttons.rest() }
         leftAt = SystemClock.elapsedRealtime()
         player.onBackground() // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
-        graph.sync.stop()
+        if (last) graph.sync.stop()
     }
 
     /** Home-Taste, wenn die App der Startbildschirm ist: zurück zu den Tasten. */

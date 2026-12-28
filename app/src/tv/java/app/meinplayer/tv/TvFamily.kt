@@ -279,7 +279,7 @@ fun TvEditProfile(id: String?, nav: NavViewModel) {
 
     fun save() {
         if (existing != null) {
-            graph.user.editProfile(existing.id) { it.copy(name = name.ifEmpty { existing.name }, color = color, look = look) }
+            // Name, Farbe und Avatar sind schon beim Auswählen gespeichert.
             nav.back()
         } else {
             val created = graph.user.addProfile(name, color, child == true, look)
@@ -352,21 +352,22 @@ fun TvAccess(id: String, onDone: () -> Unit) {
     val catalog = graph.repository.catalog.collectAsStateWithLifecycle().value
     val profile = family.profiles.firstOrNull { it.id == id && it.child }
     if (profile == null || catalog == null) return TvMessage(R.drawable.ic_schedule, "Inhalte werden noch geladen", "Schau gleich nochmal vorbei.", "Zurück") { onDone() }
-    var draft by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access)) }
+    var suggestion by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access)) }
+    // Nach der Freigabe zählt immer der gespeicherte Stand: Er kann sich auch von einem anderen Gerät aus ändern.
+    val draft = if (profile.access.confirmed) profile.access else suggestion
     var type by remember { mutableStateOf(ContentType.LIVE) }
     var query by remember { mutableStateOf("") }
     var opened by remember { mutableStateOf<String?>(null) }
     var typing by remember { mutableStateOf(false) }
     val found by produceState(emptyList<AccessEntry>(), catalog, draft, type, query, opened) { value = withContext(Dispatchers.Default) { entries(catalog, draft, type, query, opened) } }
-    fun save() { graph.user.editProfile(profile.id) { it.copy(access = draft.copy(confirmed = true)) }; onDone() }
+    fun save() { if (!profile.access.confirmed) graph.user.editProfile(profile.id) { if (it.access.confirmed) it else it.copy(access = suggestion.copy(confirmed = true)) }; onDone() }
     /** Einmal freigegeben, gilt jeder Schalter sofort: Zurück darf nichts verwerfen. */
-    fun change(access: KidsAccess) {
-        draft = access
-        if (profile.access.confirmed) graph.user.editProfile(profile.id) { it.copy(access = access.copy(confirmed = true)) }
+    fun change(edit: (KidsAccess) -> KidsAccess) {
+        if (profile.access.confirmed) graph.user.editProfile(profile.id) { it.copy(access = edit(it.access).copy(confirmed = true)) } else suggestion = edit(suggestion)
     }
 
     @Composable
-    fun Choice(e: AccessEntry) = TvToggle("a/${e.id}", e.name, e.note, e.allowed) { on -> change(draft.withItem(e.id, e.name, on)) }
+    fun Choice(e: AccessEntry) = TvToggle("a/${e.id}", e.name, e.note, e.allowed) { on -> change { it.withItem(e.id, e.name, on) } }
     ParentsOnly(nav) {
         Entry("fertig")
         Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp, end = EdgeX), Arrangement.spacedBy(28.dp)) {
@@ -393,7 +394,7 @@ fun TvAccess(id: String, onDone: () -> Unit) {
                 FocusArea(right) { area ->
                     LazyColumn(area.fillMaxSize(), list, PaddingValues(vertical = EdgeY), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (type == ContentType.LIVE) {
-                            if (query.isBlank()) item("zeit") { TvToggle("zeit", "Sender nur von 6 bis 20 Uhr", "Abends zeigen manche Kindersender Programm für Erwachsene.", draft.daytimeOnly) { change(draft.copy(daytimeOnly = it)) } }
+                            if (query.isBlank()) item("zeit") { TvToggle("zeit", "Sender nur von 6 bis 20 Uhr", "Abends zeigen manche Kindersender Programm für Erwachsene.", draft.daytimeOnly) { on -> change { it.copy(daytimeOnly = on) } } }
                             items(found, key = { it.id }) { Choice(it) }
                         } else if (query.isNotBlank()) items(found, key = { it.id }) { Choice(it) }
                         else categories.forEach { c ->
@@ -405,7 +406,7 @@ fun TvAccess(id: String, onDone: () -> Unit) {
                             if (opened == c.id) {
                                 item("g${c.id}") {
                                     val on = draft.categories.any { it.id == KidsPolicy.categoryId(type, c.id) && it.name == c.rawName }
-                                    TvToggle("g${c.id}", "Alles in „${c.name}“ freigeben", null, on, Modifier.padding(start = 20.dp)) { change(draft.withCategory(type, c, it)) }
+                                    TvToggle("g${c.id}", "Alles in „${c.name}“ freigeben", null, on, Modifier.padding(start = 20.dp)) { share -> change { it.withCategory(type, c, share) } }
                                 }
                                 items(found, key = { it.id }) { Box(Modifier.padding(start = 20.dp)) { Choice(it) } }
                             }

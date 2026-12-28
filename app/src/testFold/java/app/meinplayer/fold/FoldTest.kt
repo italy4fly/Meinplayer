@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowLayoutInfo
@@ -209,6 +210,44 @@ class FoldTest : AppRobot() {
         waitFor("ZDF"); shot("77-aussen-player")
     }
 
+    /** Android hält die App beim Wechsel des Bildschirms an, und der neue Bildschirm kommt mal davor, mal danach. */
+    @Test fun filmGoesOnAfterFolding() {
+        login(); flat()
+        val film = library.movieById.getValue(1)
+        server.http.close()
+        ui.runOnUiThread { graph.player.playMovie(film) }
+        val scene = ui.activityRule.scenario
+        fun running() = graph.player.state.value.status == Status.LOADING
+        until { running() }
+        scene.moveToState(Lifecycle.State.CREATED)
+        assertEquals(Status.PAUSED, graph.player.state.value.status)
+        switchTo(OUTSIDE)
+        scene.moveToState(Lifecycle.State.RESUMED); assertTrue("Während des Anhaltens geklappt", running())
+        switchTo(INSIDE)
+        scene.moveToState(Lifecycle.State.CREATED); scene.moveToState(Lifecycle.State.RESUMED)
+        assertTrue("Vor dem Anhalten geklappt", running())
+        // Bloss den Bildschirm gesperrt: Dann bleibt der Film stehen, wie auf jedem Handy.
+        android.os.SystemClock.sleep(5_000)
+        scene.moveToState(Lifecycle.State.CREATED); scene.moveToState(Lifecycle.State.RESUMED)
+        assertEquals(Status.PAUSED, graph.player.state.value.status)
+    }
+
+    @Test fun listFollowsWhenZapping() {
+        login(); flat()
+        ui.runOnUiThread { graph.player.playLive(library.channels[0], library.channels) }
+        waitFor("Danach")
+        ui.runOnUiThread { graph.player.playLive(library.channels.last(), library.channels) }
+        ui.waitForIdle()
+        until { ui.onAllNodesWithText(library.channels.last().name).fetchSemanticsNodes().size >= 3 }
+    }
+
+    @Test fun anotherCategoryStartsAtItsTop() {
+        login(); flat()
+        tap("Filme"); tap("Lola rennt"); waitFor("Abspielen")
+        tap("Klassiker"); ui.waitForIdle(); tap("Alle"); ui.waitForIdle()
+        ui.onNodeWithText("Der Schuh des Manitu").assertIsDisplayed()
+    }
+
     @Test fun castingShowsChannelsBeside() {
         login(); flat()
         ui.runOnUiThread {
@@ -237,9 +276,10 @@ class FoldTest : AppRobot() {
         ui.mainClock.autoAdvance = false
         ui.runOnUiThread { FoldGlass.rest(); FoldGlass.turn(180f) }
         assertTrue("Der erste Wert ist noch keine Bewegung", !FoldGlass.active)
-        ui.runOnUiThread { FoldGlass.turn(179f) }
+        ui.runOnUiThread { FoldGlass.turn(177f) }
         assertTrue("Zittern auch nicht", !FoldGlass.active)
         ui.runOnUiThread { FoldGlass.turn(90f) }
+        ui.waitForIdle()
         repeat(20) { ui.mainClock.advanceTimeByFrame() }
         assertTrue(FoldGlass.active); assertEquals(90f, FoldGlass.shown, 1f); assertTrue(FoldGlass.strength > 0.9f)
         shot("80-glas")

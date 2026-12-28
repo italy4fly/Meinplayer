@@ -152,7 +152,15 @@ class MainActivity : FragmentActivity() {
         folded = watching && !large
         requestedOrientation = if (watching) cinema else resting
         // Android hält die App beim Wechsel des Bildschirms manchmal kurz an.
-        if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt < 30_000) player.resumeAfterFold()
+        turnedAt = SystemClock.elapsedRealtime()
+        resumeFilm()
+    }
+
+    private var turnedAt = 0L
+
+    /** Je nach Gerät kommt der neue Bildschirm vor, während oder nach dem Anhalten. */
+    private fun resumeFilm() {
+        if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt < 30_000 && turnedAt > leftAt - 3_000) player.resumeAfterFold()
     }
 
     override fun onUserInteraction() { super.onUserInteraction(); graph.player.still.active() }
@@ -167,7 +175,7 @@ class MainActivity : FragmentActivity() {
             if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 120_000) nav.home(graph)
         }
         player.onForeground()
-        if (BuildConfig.FOLD) turned()
+        if (BuildConfig.FOLD) { turned(); resumeFilm() }
         graph.repository.refreshIfStale()
         graph.sync.start()
     }

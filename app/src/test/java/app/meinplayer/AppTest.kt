@@ -168,8 +168,9 @@ class AppTest : AppRobot() {
         login()
         val library = graph.repository.library.value!!
         ui.runOnUiThread { graph.player.playLive(library.channels[0], library.channels) }
-        waitFor("Danach")
-        for (name in listOf("Senderliste", "Ton und Untertitel", "Qualität", "Bildformat", "Schlummer-Timer", "Bildschirm sperren", "Drehen"))
+        waitFor(if (BuildConfig.FOLD) "ZDF" else "Danach")
+        // Auf dem Fold stehen die Sender hochkant schon unter dem Bild.
+        for (name in listOf(if (BuildConfig.FOLD) "Ganzer Bildschirm" else "Senderliste", "Ton und Untertitel", "Qualität", "Bildformat", "Schlummer-Timer", "Bildschirm sperren", "Drehen"))
             ui.onNodeWithContentDescription(name).assertIsDisplayed().assertWidthIsAtLeast(40.dp)
         shot("11b-player-hochkant")
     }

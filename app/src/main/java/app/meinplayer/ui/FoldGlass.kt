@@ -60,7 +60,8 @@ object FoldGlass : SensorEventListener {
         if (to.isNaN() || to !in 0f..360f) return
         // Der erste Wert sagt nur, wie das Handy daliegt. Und ein Zittern der Hand ist noch kein Klappen.
         if (angle.isNaN()) { angle = to; shown = to; return }
-        if (abs(to - angle) < 1.5f) return
+        // Halb offen hingestellt federt das Scharnier bei jedem Tippen etwas nach: Aus der Ruhe braucht es deshalb mehr.
+        if (abs(to - angle) < if (active) 1.5f else 5f) return
         angle = to
         movedAt = SystemClock.uptimeMillis()
         active = true
@@ -178,11 +179,14 @@ fun BehindFoldGlass(inPip: Boolean, content: @Composable () -> Unit) {
         val sensors = activity.getSystemService(SensorManager::class.java)
         val hinge = sensors.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE)
         val power = activity.getSystemService(PowerManager::class.java)
+        var stopped = 0L
         val watch = LifecycleEventObserver { _, e ->
+            // Nach einer Pause ist die Lage neu: Was in der Tasche geklappt wurde, wird nicht nachgespielt.
+            if (e == Lifecycle.Event.ON_START && stopped > 0 && SystemClock.elapsedRealtime() - stopped > 2_000) FoldGlass.rest()
             // Wer Animationen abgeschaltet hat oder Strom spart, bekommt keine.
             if (e == Lifecycle.Event.ON_START && hinge != null && ValueAnimator.areAnimatorsEnabled() && !power.isPowerSaveMode) sensors.registerListener(FoldGlass, hinge, SensorManager.SENSOR_DELAY_GAME)
             // Der Winkel bleibt gemerkt: Beim Wechsel des Bildschirms hält Android die App manchmal kurz an, das Klappen geht aber weiter.
-            if (e == Lifecycle.Event.ON_STOP) sensors.unregisterListener(FoldGlass)
+            if (e == Lifecycle.Event.ON_STOP) { stopped = SystemClock.elapsedRealtime(); sensors.unregisterListener(FoldGlass) }
         }
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch); sensors.unregisterListener(FoldGlass); FoldGlass.rest() }

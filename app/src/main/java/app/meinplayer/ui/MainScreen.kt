@@ -134,7 +134,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val user by graph.user.data.collectAsStateWithLifecycle()
     // Bei Live-TV soll die rechte Seite nie leer sein: Dort steht, was auf dem laufenden oder dem obersten Sender kommt.
     val first = if (paired && nav.tab == Tab.LIVE) library?.takeIf { it.profileId == profile.id }?.let { rememberChannels(it, nav.liveCategory, user) }.orEmpty() else emptyList()
-    val suggested = if (screen == null && first.isNotEmpty()) Screen.Guide(((play.item as? Playable.Live)?.channel ?: first.first()).key) else null
+    val suggested = if (screen == null && first.isNotEmpty()) Screen.Guide((play.item as? Playable.Live)?.channel?.key?.takeIf { library?.channelByKey?.containsKey(it) == true } ?: first.first().key) else null
     val beside = (screen ?: suggested)?.takeIf { paired }
     val split = beside != null
     SideEffect { nav.beside = split }
@@ -241,7 +241,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                 }
             } }
             Row(Modifier.fillMaxSize()) {
-                if (posture.wide) SideRail(nav.tab.takeIf { screen == null || split }) { switchTo(it) }
+                if (posture.wide) SideRail(nav.tab.takeIf { screen == null || split }, low = posture.size.height < 700.dp) { switchTo(it) }
                 // Liste und Titel haben je ihren festen Platz. So bleiben beide beim Auf- und Zuklappen, wo sie waren.
                 if (screen == null || split) CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalBeside provides beside) {
                     Box(if (split) Modifier.width(left).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) { content(null) }
@@ -265,7 +265,10 @@ private val RAIL = 96.dp
 
 /** Aufgeklappt liegen die Daumen an den Seiten: Dort stehen dann die Reiter, auf halber Höhe. */
 @Composable
-private fun SideRail(selected: Tab?, onSelect: (Tab) -> Unit) = Box(Modifier.width(RAIL).fillMaxHeight().windowInsetsPadding(NavigationBarDefaults.windowInsets), Alignment.Center) {
+private fun SideRail(selected: Tab?, low: Boolean, onSelect: (Tab) -> Unit) = Box(
+    // In einem niedrigen Fenster reichte sie sonst unter die Leiste mit dem laufenden Titel.
+    Modifier.width(RAIL).fillMaxHeight().then(if (low) Modifier.padding(bottom = LocalBelow.current) else Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)), Alignment.Center,
+) {
     val count = Tab.entries.size
     var finger by remember { mutableStateOf<Float?>(null) }
     val touch = rememberTouch()

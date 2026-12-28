@@ -6,7 +6,10 @@ import android.os.Looper
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.View
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -36,7 +39,7 @@ import kotlin.coroutines.resume
 @OptIn(UnstableApi::class)
 @Composable
 internal fun VideoBehindGlass(view: PlayerView?) {
-    if (!BuildConfig.FOLD || view == null || !FoldGlass.active) return
+    if (!BuildConfig.FOLD || view == null || !FoldGlass.active || LocalActivity.current?.isInMultiWindowMode == true) return
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(view) {
         // Zwei im Wechsel: Das eine ist zu sehen, während das andere gefüllt wird.
@@ -59,6 +62,11 @@ internal fun VideoBehindGlass(view: PlayerView?) {
         val video = view.videoSurfaceView ?: return@Canvas
         val at = placeIn(video, view)
         drawImage(image, dstOffset = at, dstSize = IntSize(video.width, video.height), filterQuality = FilterQuality.Medium)
+        // Die Untertitel liegen über dem Bild und fehlen in der Kopie.
+        view.subtitleView?.let { s ->
+            val o = placeIn(s, view)
+            drawIntoCanvas { c -> c.save(); c.translate(o.x.toFloat(), o.y.toFloat()); s.draw(c.nativeCanvas); c.restore() }
+        }
     }
 }
 

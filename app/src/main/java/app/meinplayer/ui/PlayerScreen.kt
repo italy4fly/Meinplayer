@@ -146,6 +146,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     var wanted by rememberSaveable(state.item?.isLive) { mutableStateOf(state.item?.isLive == true) }
     val table = posture.table.takeIf { !inPip && !locked }
     val desk = !inPip && !locked && (table != null || tall && wanted && state.item !is Playable.External)
+    LaunchedEffect(desk) { if (desk) channels = false }
 
     // Beim Zappen steht der neue Sender sofort da, das Bild darf einen Moment später kommen.
     var zapped by remember { mutableStateOf(false) }
@@ -487,10 +488,18 @@ private fun ChannelPanel(visible: Boolean, state: PlayState, controller: Playbac
     }
 }
 
+/** Bleibt die Liste neben dem Bild stehen, wandert sie beim Umschalten mit. Was schon zu sehen ist, bewegt sich nicht. */
+@Composable
+internal fun Follow(list: androidx.compose.foundation.lazy.LazyListState, running: Any, at: Int) = LaunchedEffect(running) {
+    val seen = list.layoutInfo.visibleItemsInfo
+    if (at >= 0 && seen.isNotEmpty() && seen.none { it.index == at }) list.animateScrollToItem((at - 2).coerceAtLeast(0))
+}
+
 /** Alle Sender, der laufende ist hervorgehoben und gleich zu sehen. */
 @Composable
 internal fun ChannelList(item: Playable.Live, controller: PlaybackController, onPicked: () -> Unit) {
     val list = rememberLazyListState((item.siblings.indexOfFirst { it.key == item.channel.key } - 2).coerceAtLeast(0))
+    Follow(list, item.channel.key, item.siblings.indexOfFirst { it.key == item.channel.key })
     val user by LocalContext.current.graph.user.data.collectAsStateWithLifecycle()
     val store = LocalContext.current.graph.user
     LazyColumn(Modifier.fillMaxSize(), list) {
@@ -613,6 +622,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
         // Aufgeklappt stehen die Sender gleich neben der Fernbedienung.
         val posture = rememberPosture()
         val beside = (item as? Playable.Live)?.takeIf { posture.wide && it.siblings.size > 1 }
+        LaunchedEffect(beside != null) { if (beside != null) channels = false }
         Row(Modifier.fillMaxSize()) {
         Column(
             (if (beside != null) Modifier.width(posture.seam ?: (posture.size.width / 2)).fillMaxHeight() else Modifier.fillMaxSize()).safeDrawingPadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,

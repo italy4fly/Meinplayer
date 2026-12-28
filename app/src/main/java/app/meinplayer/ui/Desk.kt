@@ -14,7 +14,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,7 +66,9 @@ internal fun Desk(
     Row(
         modifier.background(if (table) Color.Black else MaterialTheme.colorScheme.background).graphicsLayer { this.alpha = alpha }
             // Schon der erste Griff macht wieder hell, wirkt aber trotzdem auf das, was darunter liegt.
-            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); onTouch() } }.safeDrawingPadding(),
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); onTouch() } }
+            // Oben schliesst das Bild an, dort ist keine Kamera im Weg.
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
     ) {
         val list = item is Playable.Live && item.siblings.size > 1 || item is Playable.Show
         if (table) {
@@ -84,6 +90,7 @@ private fun Companions(item: Playable, controller: PlaybackController) {
     if (item is Playable.Live) ChannelList(item, controller) {}
     else if (item is Playable.Show) {
         val state = rememberLazyListState((item.episodes.indexOfFirst { it.id == item.episode.id } - 1).coerceAtLeast(0))
+        Follow(state, item.episode.id, item.episodes.indexOfFirst { it.id == item.episode.id })
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(vertical = 8.dp)) {
             items(item.episodes, key = { it.id }) { e ->
                 EpisodeRow(e, item.series.poster, user.progress[Keys.episode(e.id)], playing = e.id == item.episode.id) {

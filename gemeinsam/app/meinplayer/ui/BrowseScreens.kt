@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -170,11 +171,15 @@ private fun NothingForKids(icon: Int) = Message(icon, "Hier ist noch nichts frei
 
 /** Neben einem offenen Titel wird das Raster schmaler und alles rutscht. Der angetippte soll trotzdem zu sehen bleiben. */
 @Composable
-private fun KeepInView(state: LazyGridState, index: Int) {
+private fun KeepInView(state: LazyGridState, id: Int?, at: Int) {
     val room = LocalRoom.current
-    LaunchedEffect(room, index) {
-        if (room == Room.USUAL || index < 0) return@LaunchedEffect
+    val where by rememberUpdatedState(at)
+    // Nur wenn sich der Titel oder der Platz ändert: Wer die Kategorie wechselt, will an ihren Anfang.
+    LaunchedEffect(room, id) {
+        if (room == Room.USUAL || id == null) return@LaunchedEffect
         withFrameNanos { } // erst nach dem neuen Anordnen steht fest, was zu sehen ist
+        val index = where
+        if (index < 0) return@LaunchedEffect
         val info = state.layoutInfo
         val at = info.visibleItemsInfo.firstOrNull { it.index == index }
         if (at == null || at.offset.y < 0 || at.offset.y + at.size.height / 2 > info.viewportEndOffset) state.scrollToItem(index)
@@ -202,7 +207,7 @@ fun MoviesScreen(library: Library, nav: NavViewModel) {
     val state = rememberLazyGridState()
     ScrollToTopOnChange(category, nav.jumps[Tab.MOVIES]) { state.scrollToItem(0) }
     val beside = (LocalBeside.current as? Screen.MovieDetail)?.id
-    KeepInView(state, remember(movies, beside) { movies.indexOfFirst { it.id == beside } })
+    KeepInView(state, beside, remember(movies, beside) { movies.indexOfFirst { it.id == beside } })
     Column(Modifier.fillMaxSize()) {
         CategoryChips(library.movieCategories, category) { nav.movieCategory = it }
         if (movies.isEmpty() && child) NothingForKids(R.drawable.ic_movie)
@@ -224,7 +229,7 @@ fun SeriesScreen(library: Library, nav: NavViewModel) {
     val state = rememberLazyGridState()
     ScrollToTopOnChange(category, nav.jumps[Tab.SERIES]) { state.scrollToItem(0) }
     val beside = (LocalBeside.current as? Screen.SeriesDetail)?.id
-    KeepInView(state, remember(series, beside) { series.indexOfFirst { it.id == beside } })
+    KeepInView(state, beside, remember(series, beside) { series.indexOfFirst { it.id == beside } })
     Column(Modifier.fillMaxSize()) {
         CategoryChips(library.seriesCategories, category) { nav.seriesCategory = it }
         if (series.isEmpty() && child) NothingForKids(R.drawable.ic_series)

@@ -178,6 +178,7 @@ class PlaybackController(
     }
 
     private fun begin(item: Playable, startMs: Long) {
+        interrupted = false
         startJob?.cancel()
         checkJob?.cancel()
         retryJob?.cancel()
@@ -380,6 +381,7 @@ class PlaybackController(
     // ---- Bedienung ----
 
     fun togglePlay() {
+        interrupted = false
         val s = _state.value
         when {
             s.item == null -> Unit
@@ -396,6 +398,7 @@ class PlaybackController(
     }
 
     fun pause() {
+        interrupted = false
         if ((zapJob?.isActive == true || checkJob?.isActive == true) && !_state.value.casting) { zapJob?.cancel(); checkJob?.cancel(); return park() }
         when {
             _state.value.casting -> cast.setPlaying(false)
@@ -428,6 +431,7 @@ class PlaybackController(
     fun seekBy(deltaMs: Long) = seekTo(_state.value.positionMs + deltaMs)
 
     fun stop() {
+        interrupted = false
         saveProgress()
         zapJob?.cancel()
         unresolved = null
@@ -510,6 +514,7 @@ class PlaybackController(
     // ---- App-Lebenszyklus ----
 
     fun onBackground() {
+        interrupted = false
         saveProgress()
         val checking = checkJob?.isActive == true && !_state.value.casting
         if (!_state.value.casting) { zapJob?.cancel(); checkJob?.cancel() }

@@ -157,8 +157,11 @@ fun ShareOnce(hidden: Boolean) {
     if (!hidden && !later && family.link != null && peers.any { it.version.isNotEmpty() } && ring?.let { it.shareMark == 0L && !it.apart && it.usable.isNotEmpty() } == true && graph.pin.managing) ShareAsk { later = true }
 }
 
-fun shareText(devices: List<String>) = (if (devices.isEmpty()) "Alle verbundenen Geräte bekommen" else "Diese Geräte bekommen") + " deine Anbieterzugänge mit Passwort, verschlüsselt über dein WLAN:\n\n" +
-    devices.joinToString("\n") { "• $it" } + "\n\nAlle müssen beim selben Anbieter sein. Stimmt die Liste nicht, beende zuerst den Abgleich und verbinde deine Geräte neu."
+fun shareText(devices: List<String>): String {
+    val how = "deine Anbieterzugänge mit Passwort, verschlüsselt über dein WLAN"
+    val who = if (devices.isEmpty()) "Alle verbundenen Geräte bekommen $how." else "Diese Geräte bekommen $how:\n\n" + devices.joinToString("\n") { "• $it" }
+    return who + "\n\nAlle Zugänge müssen beim selben Anbieter sein." + if (devices.isEmpty()) "" else " Stimmt die Liste nicht, beende zuerst den Abgleich und verbinde deine Geräte neu."
+}
 
 /** Die einzige Frage zum Verteilen. Sie nennt die Geräte, damit niemand Passwörter an eines schickt, das längst jemand anderem gehört. */
 @Composable

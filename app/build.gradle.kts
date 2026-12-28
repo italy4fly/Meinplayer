@@ -81,6 +81,7 @@ android {
         isIncludeAndroidResources = true
         all {
             it.maxParallelForks = 3 // die Testklassen laufen nebeneinander
+            it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL // ein seltener Fehler soll sich gleich beim ersten Mal erklären
             // Die übrigen Tests bedienen die Handy-Oberfläche, die es auf dem Fernseher nicht gibt.
             if ("Tv" in it.name) it.filter.includeTestsMatching("app.meinplayer.tv.*")
             // Jede App legt ihre Bilder in einen eigenen Ordner, sonst überschrieben sie sich gegenseitig.

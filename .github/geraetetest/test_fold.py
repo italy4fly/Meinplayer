@@ -19,7 +19,8 @@ def swing(start, end, seconds=1.2):
 
 def rail(name):
     """Tippt auf die Leiste links. Dasselbe Wort steht oft auch als Überschrift da, aber immer weiter oben."""
-    tap_node(max((n for n in screen() if name in (n.get("text"), n.get("content-desc"))), key=lambda n: int(re.findall(r"\d+", n.get("bounds"))[1])))
+    hits = until(f"„{name}“ in der Leiste", lambda: [n for n in screen() if name in (n.get("text"), n.get("content-desc"))])
+    tap_node(max(hits, key=lambda n: int(re.findall(r"\d+", n.get("bounds"))[1])))
 
 def pid(): return shell("pidof app.meinplayer").strip()
 

@@ -58,7 +58,7 @@ def shot(name):
     screens = re.findall(r"^Display (\d+)", shell("dumpsys SurfaceFlinger --display-id"), re.M)
     shots = [adb("exec-out", "screencap", "-p", *(["-d", s] if len(screens) > 1 else []), raw=True) for s in screens or [""]]
     open(f"{OUT}/{name}.png", "wb").write(max((s[max(s.find(b"\x89PNG"), 0):] for s in shots), key=len))
-    small = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale='if(gt(iw,ih),640,300)':-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
+    small = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale='if(gt(iw*1.1,ih),640,300)':-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
     print(f"BILD {name} {base64.b64encode(small).decode()}", flush=True)
 
 def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if "app.meinplayer" in l]

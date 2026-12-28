@@ -38,6 +38,11 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
     private var server: ServerSocket? = null
     @Volatile private var live: LiveSession? = null
 
+    /** Mit welchem Fehler der Anbieter zuletzt geantwortet hat; 0 = seit dem Zurücksetzen mit keinem. */
+    @Volatile var upstreamError = 0
+    /** Der Anbieter hat den Stream herausgegeben; scheitert es trotzdem, liegt es nicht an ihm. */
+    @Volatile var served = false
+
     val port: Int get() = server?.localPort ?: -1
 
     @Synchronized
@@ -143,6 +148,7 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
         response.use { r ->
             val type = r.header("Content-Type").orEmpty()
             val finalUrl = r.request.url
+            if (r.code >= 400) upstreamError = r.code else served = true
             val isPlaylist = r.isSuccessful && (type.contains("mpegurl", true) ||
                 target.encodedPath.endsWith(".m3u8", true) || finalUrl.encodedPath.endsWith(".m3u8", true))
             if (isPlaylist) {
@@ -266,7 +272,8 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
                     call = c
                     if (closed) break
                     c.execute().use { r ->
-                        if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                        if (!r.isSuccessful) { upstreamError = r.code; throw IOException("HTTP ${r.code}") }
+                        served = true
                         val stream = r.body.byteStream()
                         while (!closed) {
                             val n = stream.read(buffer)

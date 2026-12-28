@@ -12,12 +12,22 @@ import java.nio.file.attribute.PosixFilePermissions
 
 /** Speichert die Zugangsdaten so, wie Windows es für Passwörter vorsieht: Nur dieses Benutzerkonto auf diesem PC kann sie wieder lesen. */
 class Vault(dir: File) {
-    private val file = File(dir, "zugang.bin")
+    private val file = File(dir, "zugaenge.bin")
+    private val oldFile = File(dir, "zugang.bin")
 
-    fun load(): Credentials? {
-        if (!file.exists()) return null
+    /** Der einzige Zugang aus Versionen bis 3.1. */
+    fun old(): Credentials? = open(oldFile)?.let { runCatching { Json.decodeFromString<Credentials>(it) }.getOrNull() }
+    fun forgetOld() { oldFile.delete() }
+
+    fun read(): String? = open(file)
+    /** Liegt etwas da, ob lesbar oder nicht? */
+    fun stored() = file.exists() || oldFile.exists()
+    fun forget() { file.delete(); oldFile.delete() }
+
+    private fun open(from: File): String? {
+        if (!from.exists()) return null
         return try {
-            Json.decodeFromString<Credentials>(String(open(file.readBytes())))
+            String(open(from.readBytes()))
         } catch (e: Exception) {
             // Etwa ein kopierter Ordner von einem anderen PC. Man meldet sich neu an; das überschreibt den alten Eintrag.
             Log.error("Zugangsdaten nicht lesbar", e)
@@ -25,15 +35,13 @@ class Vault(dir: File) {
         }
     }
 
-    fun save(credentials: Credentials) {
+    fun write(text: String) {
         val part = File(file.path + ".neu")
         part.delete()
         if (!onWindows) Files.createFile(part.toPath(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")))
-        part.writeBytes(seal(Json.encodeToString(credentials).toByteArray()))
+        part.writeBytes(seal(text.toByteArray()))
         part.replace(file)
     }
-
-    fun clear() { file.delete() }
 
     // Außerhalb von Windows läuft die App nur zum Entwickeln, mit erfundenen Zugangsdaten.
     private fun seal(plain: ByteArray) = if (onWindows) Crypt32Util.cryptProtectData(plain) else plain

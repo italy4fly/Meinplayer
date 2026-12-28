@@ -11,6 +11,19 @@ class DemoServer {
     val http = MockWebServer()
     val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
     var maxConnections = 1
+    /** Weitere Zugänge neben "anna": Benutzername und Passwort. */
+    val others = java.util.concurrent.ConcurrentHashMap<String, String>()
+    /** So viele Streams laufen gerade anderswo über diesen Zugang. */
+    val active = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** Zeigt der Anbieter belegte Zugänge auch in den Zahlen? Manche hinken nach. */
+    @Volatile var countsLag = false
+    /** Diese Zugänge sind abgelaufen. */
+    val expired: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** Tage bis zum Ablauf, sonst 90. */
+    val days = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    /** Ein ganz anderer Anbieter: andere Sender hinter denselben Nummern. */
+    @Volatile var foreign = false
+    val streams = java.util.Collections.synchronizedList(mutableListOf<String>())
     @Volatile var epgDown = false
     /** So viele weitere Filme im Drama, für lange Listen. */
     @Volatile var moreMovies = 0
@@ -44,8 +57,12 @@ class DemoServer {
                 requests += request.url.encodedPath + "?" + (request.url.queryParameter("action") ?: "")
                 if (request.url.encodedPath == "/programm.xml") return MockResponse(body = xmltv())
                 Regex("/cover/(\\d+)").find(request.url.encodedPath)?.let { return MockResponse.Builder().addHeader("Content-Type", "image/png").body(cover(it.groupValues[1].toInt())).build() }
-                if (!request.url.encodedPath.endsWith("player_api.php")) return MockResponse(code = videoCode)
-                if (request.url.queryParameter("password") != "geheim") return MockResponse(body = """{"user_info":{"auth":0}}""")
+                if (!request.url.encodedPath.endsWith("player_api.php")) {
+                    val who = request.url.pathSegments.getOrNull(1).orEmpty()
+                    streams += who
+                    return MockResponse(code = if ((active[who] ?: 0) >= maxConnections) 403 else videoCode)
+                }
+                if (request.url.queryParameter("password") != (others[request.url.queryParameter("username")] ?: "geheim")) return MockResponse(body = """{"user_info":{"auth":0}}""")
                 if (epgDown && request.url.queryParameter("action") == "get_short_epg") return MockResponse(code = 500)
                 if (epgEmpty && request.url.queryParameter("action") in setOf("get_short_epg", "get_simple_data_table")) return MockResponse(body = """{"epg_listings":[]}""")
                 return MockResponse(body = answer(request))
@@ -73,12 +90,12 @@ class DemoServer {
     }
 
     private fun answer(r: RecordedRequest): String = when (r.url.queryParameter("action")) {
-        null -> """{"user_info":{"auth":1,"status":"Active","exp_date":"${now + 90 * 86400}","max_connections":"$maxConnections","active_cons":"0","allowed_output_formats":["m3u8","ts"]},"server_info":{"timezone":"Europe/Berlin"}}"""
+        null -> r.url.queryParameter("username").orEmpty().let { u -> """{"user_info":{"auth":1,"status":"${if (u in expired) "Expired" else "Active"}","exp_date":"${now + (days[u] ?: 90) * 86400L + 60}","max_connections":"$maxConnections","active_cons":"${if (countsLag) 0 else active[u] ?: 0}","allowed_output_formats":["m3u8","ts"]},"server_info":{"timezone":"Europe/Berlin"}}""" }
         "get_live_categories" -> cats("1" to "DE | VOLLPROGRAMM", "2" to "DE | DOKU & KULTUR", "3" to "AT | ÖSTERREICH", "4" to "CH | SCHWEIZ", "5" to "UK | SPORTS", "6" to "TR | ULUSAL", "7" to "DE | XXX", "8" to "PPV EVENTS")
         "get_live_streams" -> if (noChannels) "[]" else channels.flatMapIndexed { i, n ->
             val cat = when { n.startsWith("ORF") -> 3; n.startsWith("SRF") -> 4; n in setOf("3sat", "ARTE", "DMAX") -> 2; else -> 1 }
             listOf("HD", "FHD", "UHD HEVC").take(if (i < 6) 3 else 1).mapIndexed { q, tag ->
-                """{"num":${i + 1},"name":"DE: $n $tag","stream_id":${i * 10 + q + 1},"stream_icon":"","category_id":"$cat","tv_archive":${if (i < 3 && q == 0) 1 else 0},"tv_archive_duration":"3"}"""
+                """{"num":${i + 1},"name":"DE: ${if (foreign) "Anders " else ""}$n $tag","stream_id":${i * 10 + q + 1},"stream_icon":"","category_id":"$cat","tv_archive":${if (i < 3 && q == 0) 1 else 0},"tv_archive_duration":"3"}"""
             }
         }.plus(listOf("""{"num":90,"name":"UK: BBC One","stream_id":901,"category_id":"5"}""", """{"num":91,"name":"TR: TRT 1","stream_id":902,"category_id":"6"}""", """{"num":92,"name":"DE: Nachtprogramm","stream_id":903,"category_id":"7"}"""))
             .joinToString(",", "[", "]")

@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,7 +44,14 @@ import app.meinplayer.graph
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.PoweredBy
+import app.meinplayer.ui.STILL_TITLE
 import app.meinplayer.ui.Screen
+import app.meinplayer.ui.shareText
+import app.meinplayer.ui.text
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.meinplayer.ui.clock
 import app.meinplayer.ui.date
 import app.meinplayer.ui.day
@@ -61,7 +69,18 @@ fun TvSettings(nav: NavViewModel) {
     val account by graph.repository.account.collectAsStateWithLifecycle()
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val load by graph.repository.load.collectAsStateWithLifecycle()
+    val ring by graph.logins.ring.collectAsStateWithLifecycle()
+    val states by graph.repository.states.collectAsStateWithLifecycle()
+    val play by graph.player.state.collectAsStateWithLifecycle()
+    val gate = rememberTvGate()
+    LaunchedEffect(Unit) { graph.repository.checkAll() }
     var leaving by remember { mutableStateOf(false) }
+    var asking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val peers by graph.sync.peers.collectAsStateWithLifecycle()
+    if (asking) TvConfirm("Zugänge auf alle Geräte?", shareText(peers.map { it.name }), "Ja, verteilen", { asking = false }) {
+        scope.launch { withContext(Dispatchers.IO) { graph.logins.share(true) }; graph.sync.now() }
+    }
     Entry("neu")
     Row(Modifier.fillMaxSize().padding(end = EdgeX), Arrangement.spacedBy(36.dp)) {
         Sheetlike("Einstellungen") {
@@ -78,14 +97,23 @@ fun TvSettings(nav: NavViewModel) {
                 TvToggle("rate", "Ruhige Bewegungen", "Stellt den Fernseher auf den Takt der Sendung ein. Beim Start wird das Bild dafür einmal kurz schwarz.", family.matchRate) { graph.user.bigScreen(matchRate = it) }
                 TvToggle("ton", "Einfacher Ton", "Einschalten, wenn bei manchen Sendern oder Filmen kein Ton kommt. Dafür ohne Surround.", family.plainSound) { graph.user.bigScreen(plainSound = it) }
                 TvToggle("uhd", "4K bevorzugen", "Braucht eine schnelle, stabile Verbindung", family.uhd) { graph.user.bigScreen(uhd = it) }
+                TvToggle("noch", STILL_TITLE, "Fragt nach, wenn vier Stunden lang niemand etwas gedrückt hat", family.stillThere) { graph.user.stillThere(it) }
                 TvToggle("logo", "Logo und Klang beim Start", null, user.settings.intro) { on -> graph.user.settings { it.copy(intro = on) } }
                 Part("Konto")
-                TvEntry("abmelden", "Abmelden", "Entfernt die Zugangsdaten von dieser Box") { leaving = true }
+                val sharing = ring?.let { it.share && !it.apart } == true
+                if (family.link != null) TvToggle("teilen", "Zugänge auf allen Geräten", if (sharing) "Alle verbundenen Geräte kennen dieselben Anbieterzugänge" else "Die Anbieterzugänge bleiben auf diesem Gerät", sharing) { on ->
+                    gate { if (on) asking = true else scope.launch(Dispatchers.IO) { graph.logins.share(false) } }
+                }
+                TvEntry("abmelden", "Dieses Gerät abmelden", "Entfernt alle Zugänge nur von dieser Box") { gate { leaving = true } }
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(top = EdgeY + 60.dp, bottom = EdgeY), Arrangement.spacedBy(12.dp)) {
             library?.let { Fact("Inhalt", "${it.channels.size} Sender\n${it.movies.size} Filme\n${it.series.size} Serien") }
-            account?.let { a ->
+            val logins = ring?.usable.orEmpty()
+            if (logins.size > 1) {
+                logins.forEach { l -> Fact(graph.repository.nameOf(l.id), states[l.id].text(play.item != null && graph.player.line == l.id)) }
+                Text("Zugänge verwaltest du am Handy, auf der Fernbedienung oder am PC.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else account?.let { a ->
                 Fact("Status", (if (a.status.equals("active", true)) "Aktiv" else a.status) + if (a.isTrial) " (Test)" else "")
                 Fact("Läuft ab", a.expiresAt?.let(::date) ?: "unbegrenzt")
                 a.maxConnections?.let { Fact("Gleichzeitige Streams", "$it" + (a.activeConnections?.let { n -> " ($n gerade aktiv)" } ?: "")) }
@@ -96,8 +124,8 @@ fun TvSettings(nav: NavViewModel) {
             PoweredBy()
         }
     }
-    if (leaving) TvConfirm("Abmelden?", "Zum erneuten Anmelden brauchst du deine Zugangsdaten. Profile, Favoriten und Fortschritt bleiben erhalten.", "Abmelden", { leaving = false }) {
-        graph.player.stop(); nav.reset(); graph.repository.logout()
+    if (leaving) TvConfirm("Abmelden?", "Die Zugänge verschwinden nur von diesem Fernseher, und er bekommt von den anderen Geräten keine mehr. Profile, Favoriten und Fortschritt bleiben erhalten.", "Abmelden", { leaving = false }) {
+        graph.player.stop(); nav.reset(); graph.repository.logout(); graph.pin.lock()
     }
 }
 

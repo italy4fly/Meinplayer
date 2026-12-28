@@ -62,6 +62,9 @@ fun SettingsScreen(nav: NavViewModel) {
     val load by graph.repository.load.collectAsStateWithLifecycle()
     var confirmLogout by remember { mutableStateOf(false) }
     val s = user.settings
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    val ring by graph.logins.ring.collectAsStateWithLifecycle()
+    val gate = rememberParentGate()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         Group("Inhalte")
@@ -82,6 +85,7 @@ fun SettingsScreen(nav: NavViewModel) {
 
         Group("Wiedergabe")
         Toggle("Nächste Folge automatisch starten", null, s.autoNext) { on -> graph.user.settings { it.copy(autoNext = on) } }
+        if (!graph.remote) Toggle(STILL_TITLE, "Fragt nach, wenn vier Stunden lang niemand etwas gedrückt hat", family.stillThere) { graph.user.stillThere(it) }
         if (!ON_PC) Toggle("Tasten und Tippen spüren", "Feine Vibration, je nach Taste verschieden", s.haptics) { on -> graph.user.settings { it.copy(haptics = on) } }
 
         Toggle("Logo und Klang beim Start", null, s.intro) { on -> graph.user.settings { it.copy(intro = on) } }
@@ -94,7 +98,8 @@ fun SettingsScreen(nav: NavViewModel) {
             Info("Läuft ab", a.expiresAt?.let(::date) ?: "unbegrenzt")
             a.maxConnections?.let { Info("Gleichzeitige Streams", "$it" + (a.activeConnections?.let { n -> " ($n gerade aktiv)" } ?: "")) }
         }
-        Entry("Abmelden", "Entfernt die Zugangsdaten von diesem Gerät") { confirmLogout = true }
+        Entry("Anbieterzugänge", loginsSummary(ring)) { gate { nav.open(Screen.Logins) } }
+        Entry("Dieses Gerät abmelden", "Entfernt alle Zugänge nur von hier") { gate { confirmLogout = true } }
 
         Group("Über")
         Info("Version", BuildConfig.VERSION_NAME)
@@ -106,8 +111,8 @@ fun SettingsScreen(nav: NavViewModel) {
 
     if (confirmLogout) AlertDialog(
         onDismissRequest = { confirmLogout = false }, title = { Text("Abmelden?") },
-        text = { Text("Zum erneuten Anmelden brauchst du deine Zugangsdaten. Profile, Favoriten und Fortschritt bleiben erhalten.") },
-        confirmButton = { TextButton({ confirmLogout = false; graph.player.stop(); nav.select(Tab.HOME); graph.repository.logout() }) { Text("Abmelden") } },
+        text = { Text("Die Zugänge verschwinden nur von diesem Gerät, und es bekommt von den anderen keine mehr. Profile, Favoriten und Fortschritt bleiben erhalten.") },
+        confirmButton = { TextButton({ confirmLogout = false; graph.player.stop(); nav.select(Tab.HOME); graph.repository.logout(); graph.pin.lock() }) { Text("Abmelden") } },
         dismissButton = { TextButton({ confirmLogout = false }) { Text("Abbrechen") } },
     )
 }
@@ -147,7 +152,7 @@ private fun Info(label: String, value: String) = Row(Modifier.fillMaxWidth().pad
 }
 
 @Composable
-private fun Toggle(title: String, text: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+internal fun Toggle(title: String, text: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().switchable(on, onChange = onChange).padding(16.dp, 12.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Column(Modifier.weight(1f)) {

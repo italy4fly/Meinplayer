@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -60,6 +61,7 @@ class UiTest {
     private fun press(label: String) = ui.onAllNodesWithContentDescription(label).onFirst().performClick()
 
     @Test fun `anmelden, stoebern, schauen`() {
+        server.others["bert"] = "bertgeheim"
         ui.runOnUiThread { graph = Graph(folder.root, engine, emptyList()) }
         val shell = Shell(WindowState(size = DpSize(1280.dp, 800.dp)))
         ui.setContent { CompositionLocalProvider(LocalGraph provides graph) { MeinPlayerTheme { Root(shell, nav) } } }
@@ -79,7 +81,13 @@ class UiTest {
         tap("Das Boot"); waitFor("Abspielen"); shot("6_film")
         press("Serien"); waitFor("Dark"); tap("Dark"); waitFor("Staffel 2"); shot("7_serie")
         press("Suche"); ui.waitForIdle(); ui.onNode(hasSetTextAction()).performTextInput("lenin"); waitFor("Good Bye"); shot("8_suche")
-        press("Einstellungen"); waitFor("Abmelden"); shot("9_einstellungen")
+        press("Einstellungen"); waitFor("Dieses Gerät abmelden"); shot("9_einstellungen")
+        ui.onAllNodesWithText("Anbieterzugänge").onFirst().performScrollTo().performClick(); waitFor("Zugang hinzufügen"); shot("9a_zugaenge")
+        tap("Zugang hinzufügen"); waitFor("Vor dem Speichern"); shot("9b_neu")
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Benutzername: bert\nPasswort: bertgeheim\nServer: ${server.address}")
+        ui.onNodeWithText("Hinzufügen").performClick()
+        waitFor("Zugang 2"); waitFor("Frei"); shot("9c_zwei")
+        assertEquals(0, ui.onAllNodesWithText("geheim", substring = true).fetchSemanticsNodes().size)
         press("Beenden")
         ui.waitUntil(5_000) { graph.player.state.value.item == null }
         press("Profil wechseln"); ui.waitForIdle()

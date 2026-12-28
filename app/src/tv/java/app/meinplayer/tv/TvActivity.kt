@@ -58,6 +58,8 @@ class TvActivity : ComponentActivity() {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event?.repeatCount == 0 && onLost() || super.onKeyDown(keyCode, event)
 
+    override fun onUserInteraction() { super.onUserInteraction(); graph.player.still.active() }
+
     override fun onStart() {
         super.onStart()
         // Nach einigen Stunden sitzt vielleicht jemand anderes vor dem Fernseher.

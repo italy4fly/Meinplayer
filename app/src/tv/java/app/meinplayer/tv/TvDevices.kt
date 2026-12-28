@@ -62,6 +62,7 @@ fun TvDevices() {
     var leaving by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     val now = rememberMillis()
+    val gate = rememberTvGate()
 
     // Der erste Eintrag heisst in beiden Fällen gleich: Nach dem Verbinden steht der Fokus nicht im Leeren.
     Entry("erstes")
@@ -69,15 +70,15 @@ fun TvDevices() {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = EdgeY)) {
             if (family.link == null) {
                 Text(SYNC_INTRO, Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TvEntry("erstes", "Code auf dem Fernseher zeigen", "Und auf Handy, Fernbedienung oder PC eingeben", icon = R.drawable.ic_tv) { hosting = true }
-                TvEntry("eingeben", "Code eingeben", "Wenn ein anderes Gerät ihn zeigt", icon = R.drawable.ic_phone) { joining = true }
+                TvEntry("erstes", "Code auf dem Fernseher zeigen", "Und auf Handy, Fernbedienung oder PC eingeben", icon = R.drawable.ic_tv) { gate { hosting = true } }
+                TvEntry("eingeben", "Code eingeben", "Wenn ein anderes Gerät ihn zeigt", icon = R.drawable.ic_phone) { gate { joining = true } }
                 Text(SYNC_CODE, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(SYNC_ACCOUNT, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 TvEntry("erstes", "Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: "Sonst von selbst, sobald zwei Geräte gleichzeitig im WLAN sind", icon = R.drawable.ic_refresh) {
                     if (!busy) scope.launch { result = sync.now().let { if (it.isEmpty()) "Gerade ist kein anderes Gerät erreichbar. Öffne dort die App." else "Abgeglichen mit ${it.sorted().joinToString(", ")}" } }
                 }
-                TvEntry("weiteres", "Weiteres Gerät verbinden", "Zeigt einen Code", icon = R.drawable.ic_add) { hosting = true }
+                TvEntry("weiteres", "Weiteres Gerät verbinden", "Zeigt einen Code", icon = R.drawable.ic_add) { gate { hosting = true } }
                 TvEntry("beenden", "Abgleich beenden", "Die Profile bleiben auf diesem Fernseher, wie sie sind", icon = R.drawable.ic_close) { leaving = true }
                 Text("Verbundene Geräte", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 if (peers.isEmpty()) Text("Noch hat sich kein Gerät gemeldet.", Modifier.padding(16.dp, 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -129,7 +130,7 @@ private fun TvHost(onClose: () -> Unit) {
 }
 
 @Composable
-private fun TvJoin(onClose: () -> Unit) {
+internal fun TvJoin(onClose: () -> Unit) {
     val joining = rememberJoining()
     fun close() { joining.cancel(); onClose() }
     when (joining.step) {

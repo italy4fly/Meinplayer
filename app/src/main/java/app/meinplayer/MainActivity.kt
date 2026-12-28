@@ -73,6 +73,7 @@ class MainActivity : FragmentActivity() {
 
         addOnPictureInPictureModeChangedListener(Consumer<PictureInPictureModeChangedInfo> { info ->
             inPip = info.isInPictureInPictureMode
+            player.inPip = inPip
             // Bild-im-Bild weggewischt: Die Activity ist dann nur noch "erstellt".
             if (!inPip && !watching) requestedOrientation = resting
             if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !player.state.value.casting) player.stop()
@@ -128,6 +129,8 @@ class MainActivity : FragmentActivity() {
         // Zu Ende (Schlummer-Timer, Übertragen): kein leeres Fensterchen stehen lassen.
         if (!now && inPip && !moveTaskToBack(true)) finish()
     }
+
+    override fun onUserInteraction() { super.onUserInteraction(); graph.player.still.active() }
 
     override fun onStart() {
         super.onStart()

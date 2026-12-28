@@ -156,9 +156,13 @@ try:
     try: app.wait(20)
     except subprocess.TimeoutExpired: shot('haengt'); print(log()[-3000:]); sys.exit('FEHLER: schliesst nicht')
     print(f'ok: geschlossen nach {time.time()-t:.1f} s'); assert ' Geschlossen' in log()
-    if WIN: assert b'geheim' not in open(os.path.join(DATA,'zugang.bin'),'rb').read(),'Zugangsdaten unverschlüsselt'
+    new,old=os.path.join(DATA,'zugaenge.bin'),os.path.join(DATA,'zugang.bin')
+    if WIN:
+        assert b'geheim' not in open(new,'rb').read(),'Zugangsdaten unverschlüsselt'
+        # So lag der Zugang bis Version 3.1 da. Nach dem Update muss man angemeldet bleiben.
+        os.remove(new); subprocess.run(['powershell','-NoProfile','-c',"Add-Type -AssemblyName System.Security; $b=[Text.Encoding]::UTF8.GetBytes('{\"server\":\"http://localhost:18080\",\"username\":\"test\",\"password\":\"geheim\"}'); [IO.File]::WriteAllBytes($env:ALT,[Security.Cryptography.ProtectedData]::Protect($b,$null,'CurrentUser'))"],check=True,env={**os.environ,'ALT':old})
     before=requests().count('player_api.php?username=test&password=geheim HTTP'); start()
-    until('nach Neustart noch angemeldet',lambda:requests().count('player_api.php?username=test&password=geheim HTTP')>before); time.sleep(4); shot('12_neustart')
+    until('nach Neustart noch angemeldet',lambda:requests().count('player_api.php?username=test&password=geheim HTTP')>before); time.sleep(4); shot('12_neustart'); assert os.path.exists(new) and not os.path.exists(old),'Zugang aus 3.1 nicht umgezogen'
     drawing=[l for l in log().splitlines() if 'Bildpuffer' in l]; print('Zeichnen:',drawing)
     if 'grafikfehler=3' in os.environ.get('JAVA_TOOL_OPTIONS',''): assert len(drawing)==2,'vorgetäuschter Ausfall blieb aus'
     bad=[l for l in log().splitlines() if 'Fehler in' in l or 'Befehl an VLC' in l or 'nicht lesbar' in l]

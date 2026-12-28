@@ -27,7 +27,7 @@ class FakeCast : CastTarget {
     override var workedRoute: Route? = null
     override var volume = 0.5f
 
-    data class Load(val item: Playable, val sources: List<CastSource>, val startMs: Long, val owner: String)
+    data class Load(val item: Playable, val sources: List<CastSource>, val startMs: Long, val owner: String, val line: String? = null, val quick: Boolean = false)
     val loads = mutableListOf<Load>()
     var stopped = 0
 
@@ -42,10 +42,12 @@ class FakeCast : CastTarget {
     fun connect(running: RemoteMedia? = null, name: String = "Wohnzimmer TV") { device.value = name; listener?.onConnected(running) }
     fun drop(positionMs: Long) { device.value = null; state.value = CastState(); listener?.onDisconnected(positionMs) }
 
-    override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String) {
-        loads += Load(item, sources, startMs, owner)
+    override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String, line: String?, quick: Boolean) {
+        loads += Load(item, sources, startMs, owner, line, quick)
         state.value = CastState(Status.LOADING, startMs)
     }
+    var gaveUp = 0
+    override fun giveUp() { gaveUp++ }
     override fun setPlaying(play: Boolean) { state.value = state.value.copy(status = if (play) Status.PLAYING else Status.PAUSED) }
     override fun seekTo(positionMs: Long) { state.value = state.value.copy(positionMs = positionMs) }
     override fun stop() { stopped++; state.value = CastState() }

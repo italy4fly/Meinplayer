@@ -9,10 +9,14 @@ data class CastState(
     val durationMs: Long = 0,
     val notice: String? = null,
     val error: String? = null,
+    /** Der Anbieter hat den Stream unterwegs ausdrücklich abgelehnt. */
+    val refused: Boolean = false,
+    /** Der Anbieter hat ihn herausgegeben, nur abspielen liess er sich nicht. */
+    val served: Boolean = false,
 )
 
-/** Was der Fernseher beim Verbinden schon abspielt. @param owner Profil, das es gestartet hat (zufällige Kennung, kein Name) */
-data class RemoteMedia(val key: String?, val title: String, val art: String?, val isLive: Boolean, val owner: String? = null)
+/** Was der Fernseher beim Verbinden schon abspielt. @param owner Profil, das es gestartet hat (zufällige Kennung, kein Name)  @param line über welchen Zugang, ebenfalls nur eine Kennung */
+data class RemoteMedia(val key: String?, val title: String, val art: String?, val isLive: Boolean, val owner: String? = null, val line: String? = null)
 
 /** Der Fernseher aus Sicht der Wiedergabesteuerung. Als Interface, damit sich die Steuerung ohne Chromecast testen lässt. */
 interface CastTarget {
@@ -40,7 +44,13 @@ interface CastTarget {
     /** Ohne Auswahldialog mit diesem Gerät verbinden. Meldet sich über onConnected oder onConnectFailed. */
     fun select(tv: Tv)
 
-    fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String)
+    /**
+     * @param line Zugang dahinter, falls es mehrere gibt
+     * @param quick Lehnt der Anbieter ab, nicht jeden Weg probieren, sondern gleich aufgeben: Es gibt noch andere Zugänge. Danach folgt [load] oder [giveUp].
+     */
+    fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String, line: String? = null, quick: Boolean = false)
+    /** Nach einem Fehler: Es kommt kein weiterer Versuch. */
+    fun giveUp() = Unit
     fun setPlaying(play: Boolean)
     fun seekTo(positionMs: Long)
     fun stop()

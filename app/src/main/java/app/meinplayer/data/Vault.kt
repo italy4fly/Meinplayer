@@ -18,16 +18,25 @@ import javax.crypto.spec.GCMParameterSpec
 class Vault(context: Context) {
     private val prefs = context.getSharedPreferences("vault", Context.MODE_PRIVATE)
 
+    /** Der einzige Zugang aus Versionen bis 3.1. */
+    fun old(): Credentials? = open(KEY)?.let { runCatching { Json.decodeFromString<Credentials>(it) }.getOrNull() }
+    fun forgetOld() = prefs.edit { remove(KEY) }
+
+    fun read(): String? = open(RING)
+    /** Liegt etwas da, ob lesbar oder nicht? */
+    fun stored() = prefs.contains(RING) || prefs.contains(KEY)
+    fun forget() = prefs.edit(commit = true) { remove(RING); remove(KEY) }
+
     /** Der Keystore ist gleich nach dem Einschalten manchmal noch nicht bereit. Deshalb mehrmals versuchen und nie etwas löschen. */
-    fun load(): Credentials? {
-        val stored = prefs.getString(KEY, null) ?: return null
+    private fun open(place: String): String? {
+        val stored = prefs.getString(place, null) ?: return null
         repeat(4) { attempt ->
             if (attempt > 0) Thread.sleep(300L * attempt)
             try {
                 val key = known() ?: return@repeat
                 val (iv, data) = stored.split(':').map { Base64.decode(it, Base64.NO_WRAP) }
                 val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv)) }
-                return Json.decodeFromString<Credentials>(String(cipher.doFinal(data)))
+                return String(cipher.doFinal(data))
             } catch (_: Exception) {
                 // Bleibt es dabei, meldet man sich neu an; das überschreibt den alten Eintrag.
             }
@@ -36,7 +45,7 @@ class Vault(context: Context) {
     }
 
     @Throws(GeneralSecurityException::class)
-    fun save(credentials: Credentials) {
+    fun write(text: String) {
         val cipher = try {
             Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, known() ?: create()) }
         } catch (_: GeneralSecurityException) {
@@ -44,11 +53,9 @@ class Vault(context: Context) {
             store().deleteEntry(KEY)
             Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, create()) }
         }
-        val data = cipher.doFinal(Json.encodeToString(credentials).toByteArray())
-        prefs.edit { putString(KEY, listOf(cipher.iv, data).joinToString(":") { Base64.encodeToString(it, Base64.NO_WRAP) }) }
+        val data = cipher.doFinal(text.toByteArray())
+        prefs.edit { putString(RING, listOf(cipher.iv, data).joinToString(":") { Base64.encodeToString(it, Base64.NO_WRAP) }) }
     }
-
-    fun clear() = prefs.edit { remove(KEY) }
 
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     private fun known() = store().getKey(KEY, null) as? SecretKey
@@ -64,7 +71,9 @@ class Vault(context: Context) {
         }.generateKey()
 
     private companion object {
+        /** Name des Schlüssels im Keystore und Platz des alten Eintrags. */
         const val KEY = "credentials"
+        const val RING = "zugaenge"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }

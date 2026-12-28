@@ -97,7 +97,7 @@ class PlaybackTest {
         ui { player.playMovie(movie) }
         assertTrue(engine.start > 1_100_000)
         ui { player.playMovie(movie, fromStart = true) }
-        assertEquals(0, engine.start)
+        until("von vorn") { engine.start == 0L && state.status == Status.PLAYING }
     }
 
     @Test fun `bricht ein Film ab, meldet VLC ein Ende, und es geht an der Stelle weiter`() {

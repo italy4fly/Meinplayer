@@ -3,6 +3,7 @@ package app.meinplayer
 import javax.net.ssl.SSLContext
 import app.meinplayer.core.HomeLink
 import app.meinplayer.core.ProgramGuide
+import app.meinplayer.data.LoginStore
 import app.meinplayer.data.PinLock
 import app.meinplayer.data.Repository
 import app.meinplayer.data.SessionState
@@ -36,14 +37,17 @@ class Graph(dir: File, engine: Engine, guideSources: List<ProgramGuide.Feed> = P
     val imageHttp: OkHttpClient = http.newBuilder().dispatcher(Dispatcher().apply { maxRequestsPerHost = 8 }).readTimeout(15, TimeUnit.SECONDS).build()
 
     val user = UserStore(dir, scope)
-    val repository = Repository(dir, http, Vault(dir), user, scope, ProgramGuide(http, dir, guideSources))
+    val logins = LoginStore(Vault(dir))
+    val repository = Repository(dir, http, logins, user, scope, ProgramGuide(http, dir, guideSources))
     val remote = BuildConfig.REMOTE
     val cast: CastTarget = NoCast
     val prefs = Prefs(dir)
     val player = PlaybackController(engine, http, repository, user, prefs, scope)
     val pin = PinLock(user)
     /** Hält die Profile mit den anderen Geräten gleich. */
-    val sync = Sync(dir, user, scope, "PC" + (System.getenv("COMPUTERNAME")?.ifBlank { null }?.let { " ($it)" } ?: ""), canHost = false, port = syncPort, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } }, log = Log::write)
+    val sync = Sync(dir, user, scope, "PC" + (System.getenv("COMPUTERNAME")?.ifBlank { null }?.let { " ($it)" } ?: ""), canHost = false, port = syncPort, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } }, log = Log::write, logins = logins, version = BuildConfig.VERSION_NAME)
+
+    init { repository.awake = { sync.seen && player.state.value.item == null } }
 
     /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */
     fun switchProfile(id: String) {

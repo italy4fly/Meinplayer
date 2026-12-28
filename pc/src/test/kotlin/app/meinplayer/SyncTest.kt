@@ -2,7 +2,11 @@ package app.meinplayer
 
 import app.meinplayer.core.CategoryRule
 import app.meinplayer.core.ChannelView
+import app.meinplayer.core.Credentials
 import app.meinplayer.core.Grant
+import app.meinplayer.data.LoginStore
+import app.meinplayer.data.Vault
+import app.meinplayer.data.loginId
 import app.meinplayer.data.Look
 import app.meinplayer.data.PinHash
 import app.meinplayer.data.Progress
@@ -37,7 +41,9 @@ class SyncTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val user = UserStore(dir, scope)
         val reloads = AtomicInteger()
-        val sync = Sync(dir, user, scope, name, canHost, port = port, onRules = { reloads.incrementAndGet() })
+        val logins = LoginStore(Vault(dir)).also { it.open() }
+        val names get() = logins.ring.value!!.usable.map { it.credentials!!.username }
+        val sync = Sync(dir, user, scope, name, canHost, port = port, onRules = { reloads.incrementAndGet() }, logins = logins, version = "3.2")
         val data get() = user.data.value
         val family get() = user.family.value
         fun shared() = family.shared(0)
@@ -87,6 +93,60 @@ class SyncTest {
         until("und weiter") { remote.data.progress["movie:7"]?.positionMs == 1_200_000L && "live:zdf" !in remote.data.favorites && "live:zdf" !in phone.data.favorites }
         assertTrue(pc.sync.peers.value.any { it.name == "Fernseher" })
         all.forEach { it.sync.stop() }
+    }
+
+    private fun access(name: String, password: String = "p") = Credentials("http://tv.example", name, password)
+
+    @Test fun `Zugaenge kommen erst nach dem Ja auf alle Geraete`() {
+        val tv = Gadget("Fernseher"); val phone = Gadget("Handy"); val pc = Gadget("PC", canHost = false)
+        listOf(tv, phone, pc).forEach { it.logins.put(access("anna")) }
+        phone.logins.put(access("bert"))
+        pair(tv, phone); pair(tv, pc)
+        listOf(phone, pc, tv).forEach { it.now() }
+        assertEquals("Ohne Erlaubnis bleibt alles, wo es ist", listOf("anna"), tv.names)
+        assertFalse("Und nichts davon steht bei den Profilen", String(phone.shared().bytes()).contains("bert"))
+
+        phone.logins.share(true)
+        until("verteilt") { phone.now(); pc.now(); listOf(tv, pc).all { it.names == listOf("anna", "bert") && it.logins.ring.value!!.share } }
+        // Neues Passwort und Löschen kommen auch vom PC aus überall an.
+        pc.logins.put(access("bert", "neu")); pc.logins.remove(loginId(access("anna")))
+        until("überall") { pc.now(); phone.now(); listOf(tv, phone).all { g -> g.names == listOf("bert") && g.logins.ring.value!!.usable.single().credentials!!.password == "neu" } }
+
+        // Abgemeldet: Dieses Gerät bekommt nichts mehr, bis es wieder mitmacht. Den anderen fehlt nichts.
+        pc.logins.clear(); pc.now(); phone.now()
+        assertEquals(emptyList<String>(), pc.names); assertEquals(listOf("bert"), phone.names)
+        pc.logins.rejoin(); until("wieder da") { pc.now(); pc.names == listOf("bert") }
+
+        phone.logins.share(false); until("aus gilt überall") { phone.now(); pc.now(); listOf(tv, pc).none { it.logins.ring.value!!.share } }
+        phone.logins.put(access("cora")); phone.now(); pc.now()
+        assertEquals(listOf("bert"), tv.names)
+        listOf(tv, phone, pc).forEach { it.sync.stop() }
+    }
+
+    @Test fun `ein Ja gilt nicht fuer die naechsten Geraete`() {
+        val phone = Gadget("Handy"); val tv = Gadget("Fernseher"); val stranger = Gadget("Fremd")
+        phone.logins.put(access("anna")); stranger.logins.put(access("fremd"))
+        pair(phone, tv); phone.logins.share(true); until("verteilt") { tv.now(); tv.names == listOf("anna") }
+        phone.sync.leave(); until("vergessen") { phone.logins.ring.value!!.shareMark == 0L }
+        pair(stranger, phone); repeat(2) { phone.now(); stranger.now() }
+        assertEquals(listOf("anna"), phone.names); assertEquals(listOf("fremd"), stranger.names)
+        listOf(phone, tv, stranger).forEach { it.sync.stop() }
+    }
+
+    @Test fun `ein neues Geraet bekommt alles, ein altes stoert nicht`() {
+        val phone = Gadget("Handy"); phone.logins.put(access("anna"))
+        val fresh = Gadget("Neu")
+        pair(phone, fresh); phone.logins.share(true)
+        until("angemeldet") { fresh.now(); fresh.names == listOf("anna") }
+        // Version 3.1 kennt keine Zugänge. Profile gleicht sie weiter ab.
+        val dir = folder.newFolder("Alt")
+        val user = UserStore(dir, fresh.scope)
+        val old = Sync(dir, user, fresh.scope, "Alt", canHost = true, port = port)
+        phone.sync.host(); Thread.sleep(300)
+        old.join(runBlocking { old.knock(phone.sync.code.value!!) }, emptyMap())
+        until("Alt abgeglichen") { runBlocking { old.now() }; user.family.value.shared(0).digest() == phone.shared().digest() }
+        assertEquals("", phone.sync.peers.value.first { it.name == "Alt" }.version); assertEquals("3.2", phone.sync.peers.value.first { it.name == "Neu" }.version)
+        listOf(phone, fresh).forEach { it.sync.stop() }
     }
 
     @Test fun `falscher Code und kein Geraet`() {

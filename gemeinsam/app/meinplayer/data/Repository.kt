@@ -18,6 +18,7 @@ import app.meinplayer.core.XtreamException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,10 +26,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -38,6 +41,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -53,11 +57,14 @@ data class LoadState(val step: String? = null, val error: String? = null, val wa
     val loading get() = step != null
 }
 
+/** Was der Anbieter zuletzt über einen Zugang gesagt hat. @param dead abgelaufen, gesperrt oder falsches Passwort */
+data class LoginState(val account: Account? = null, val problem: String? = null, val dead: Boolean = false)
+
 @OptIn(ExperimentalSerializationApi::class)
 class Repository(
     dir: File,
     private val http: OkHttpClient,
-    private val vault: Vault,
+    private val store: LoginStore,
     private val user: UserStore,
     private val scope: CoroutineScope,
     /** Fernsehprogramm, unabhängig vom Anbieter. */
@@ -87,45 +94,127 @@ class Repository(
     private fun viewer(f: Family) = f.active.let { Viewer(it.id, it.child || it.data.settings.hideAdult, it.access.takeIf { _ -> it.child }) }
 
     /** Der Ausweg, wenn die Eltern-PIN vergessen wurde. */
-    fun isPassword(text: String): Boolean = api?.credentials?.password?.let { it == text.trim() } == true
+    fun isPassword(text: String): Boolean = logins.any { it.credentials?.password == text.trim() }
 
+    /** Der Zugang, über den Inhalte und Programm geladen werden. Womit gerade geschaut wird, bestimmt [app.meinplayer.playback.Lines]. */
     val api: XtreamApi? get() = (session.value as? SessionState.LoggedIn)?.api
 
+    // ---- Zugänge ----
+
+    val logins: List<Login> get() = store.ring.value?.usable.orEmpty()
+    private val _states = MutableStateFlow<Map<String, LoginState>>(emptyMap())
+    /** Stand je Zugang, soweit in dieser Sitzung schon gefragt. */
+    val states: StateFlow<Map<String, LoginState>> = _states.asStateFlow()
+    private val apis = ConcurrentHashMap<String, XtreamApi>()
+
+    fun apiOf(id: String?): XtreamApi? {
+        val credentials = logins.firstOrNull { it.id == id }?.credentials ?: return null
+        return apis[id!!]?.takeIf { it.credentials == credentials } ?: try { XtreamApi(http, credentials).also { apis[id] = it } } catch (_: XtreamException) { null }
+    }
+
+    fun nameOf(id: String?): String = logins.withIndex().firstOrNull { it.value.id == id }?.let { (i, l) -> l.name.ifEmpty { "Zugang ${i + 1}" } } ?: "Zugang"
+
+    /** Fragt den Anbieter, wie es um einen Zugang steht. */
+    @Throws(XtreamException::class)
+    suspend fun check(id: String): Account {
+        val api = apiOf(id) ?: throw XtreamException(XtreamException.Kind.NETWORK, "Diesen Zugang gibt es nicht mehr.")
+        return try {
+            api.account().also { a -> note(id, LoginState(a)); withContext(Dispatchers.IO) { store.proven(id) } }
+        } catch (e: XtreamException) {
+            val dead = e.kind == XtreamException.Kind.EXPIRED || e.kind == XtreamException.Kind.AUTH
+            note(id, LoginState(_states.value[id]?.account, e.message, dead))
+            throw e
+        }
+    }
+
+    private fun note(id: String, state: LoginState) { if (logins.none { it.id == id }) return; _states.update { it + (id to state) }; elect() }
+
+    suspend fun checkAll() = coroutineScope { logins.forEach { l -> launch { try { check(l.id) } catch (_: XtreamException) { } } } }
+
+    /** Der erste brauchbare Zugang der Liste ist zuständig. Läuft er ab, rückt der nächste nach. */
+    private fun elect() {
+        if (store.ring.value == null) return
+        val all = logins
+        val best = all.firstOrNull { _states.value[it.id]?.dead != true && apiOf(it.id) != null } ?: all.firstOrNull { apiOf(it.id) != null }
+        val api = apiOf(best?.id)
+        if (api == null) { if (session.value is SessionState.LoggedIn) signedOut(); return }
+        if (this.api !== api) _session.value = SessionState.LoggedIn(api)
+        _account.value = _states.value[best!!.id]?.account
+    }
+
+    /** Ein weiterer Zugang. Gespeichert wird er erst, wenn der Anbieter ihn annimmt und es derselbe Anbieter ist. */
+    @Throws(XtreamException::class)
+    suspend fun add(credentials: Credentials) {
+        val api = XtreamApi(http, credentials)
+        val account = api.account()
+        if (!sameProvider(api)) throw XtreamException(XtreamException.Kind.FORMAT, "Dieser Zugang gehört zu einem anderen Anbieter. Zusammen funktionieren nur Zugänge beim selben Anbieter.")
+        _states.update { it + (loginId(credentials) to LoginState(account)) }
+        withContext(Dispatchers.IO) { store.put(credentials) }
+        elect()
+    }
+
+    /** Derselbe Anbieter kann mehrere Adressen haben. Dann entscheidet, ob hinter denselben Nummern dieselben Sender stecken. */
+    private suspend fun sameProvider(api: XtreamApi): Boolean {
+        fun host(c: Credentials?) = c?.server?.toHttpUrlOrNull()?.host
+        if (logins.any { host(it.credentials) == host(api.credentials) }) return true
+        val known = _catalog.value?.channels.orEmpty().flatMap { it.variants }.associate { it.streamId to it.rawName }
+        if (known.isEmpty()) return true
+        val same = api.live { _, _ -> true }.count { known[it.streamId] == it.name }
+        return same * 10 >= known.size * 8
+    }
+
+    fun rename(id: String, name: String) = change { store.rename(id, name) }
+    fun move(id: String, by: Int) = change { store.move(id, by) }
+    fun remove(id: String) = change { store.remove(id) }
+    private fun change(edit: () -> Unit) { scope.launch { withContext(Dispatchers.IO) { edit() } } }
+
     private var refreshJob: Job? = null
+
+    /** Ist die App zu sehen und schaut gerade niemand? Nur dann lädt sie stündlich nach, was veraltet ist. */
+    var awake: () -> Boolean = { false }
 
     init {
         scope.launch {
             launch { programGuide.open() }
-            val credentials = withContext(Dispatchers.IO) { vault.load() }
-            if (credentials == null) {
-                _session.value = SessionState.LoggedOut
-                return@launch
-            }
-            _catalog.value = withContext(Dispatchers.IO) { readCatalog() }
-            _session.value = SessionState.LoggedIn(XtreamApi(http, credentials))
+            withContext(Dispatchers.IO) { store.open() }
+            if (logins.isEmpty()) _session.value = SessionState.LoggedOut else _catalog.value = withContext(Dispatchers.IO) { readCatalog() }
+            elect()
             refreshIfStale()
+            // Von hier oder von einem anderen Gerät geändert.
+            store.ring.map { logins }.distinctUntilChanged().drop(1).collect { all ->
+                val before = session.value
+                // Ein neues Passwort verdient eine neue Chance.
+                _states.update { s -> s.filterKeys { id -> all.any { it.id == id && apis[id].let { a -> a == null || a.credentials == it.credentials } } } }
+                elect()
+                if (before == SessionState.LoggedOut && session.value != before) refreshIfStale()
+            }
         }
+        scope.launch { while (true) { delay(60 * 60_000L); if (awake()) refreshIfStale() } }
     }
 
     /** Prüft die Zugangsdaten beim Anbieter und merkt sie sich erst dann. */
     @Throws(XtreamException::class)
     suspend fun login(credentials: Credentials) {
-        val api = XtreamApi(http, credentials)
-        _account.value = api.account()
-        withContext(Dispatchers.IO) { runCatching { vault.save(credentials) } }
-        _session.value = SessionState.LoggedIn(api)
+        val account = XtreamApi(http, credentials).account()
+        _states.update { it + (loginId(credentials) to LoginState(account)) }
+        withContext(Dispatchers.IO) { store.open(); store.put(credentials) }
+        elect()
         refresh()
     }
 
-    fun logout() {
+    /** Nur dieses Gerät. Die anderen behalten ihre Zugänge. */
+    fun logout() { store.clear(); signedOut() }
+
+    private fun signedOut() {
         refreshJob?.cancel()
         guideJob?.cancel()
-        vault.clear()
         file.delete()
         epg.clear()
         evenings.clear()
         movieDetails.clear()
         seriesDetails.clear()
+        apis.clear()
+        _states.value = emptyMap()
         _catalog.value = null
         _account.value = null
         _load.value = LoadState()
@@ -134,7 +223,10 @@ class Repository(
 
     /** Beim Öffnen der App: Katalog höchstens alle zwölf Stunden neu laden, einen lückenhaften früher. */
     fun refreshIfStale() {
+        if (api == null) return
         refreshGuide()
+        // Damit auch der Hinweis auf ein baldiges Ende stimmt.
+        if (logins.size > 1) scope.launch { checkAll() }
         if (refreshJob?.isActive == true) return
         val age = System.currentTimeMillis() - (_catalog.value?.loadedAt ?: 0)
         val maxAge = if (_catalog.value?.complete == false) RETRY_AGE_MS else MAX_AGE_MS
@@ -144,12 +236,12 @@ class Repository(
     }
 
     fun refresh() {
-        val api = api ?: return
+        if (api == null) return
         refreshJob?.cancel()
         refreshJob = scope.launch {
             _load.value = LoadState(step = "Verbinde …")
             try {
-                _account.value = api.account()
+                val api = reach()
                 val rules = user.data.value.rules
                 val result = withContext(Dispatchers.Default) {
                     CatalogLoader(api).load(rules, _catalog.value) { _load.value = LoadState(step = it) }
@@ -183,13 +275,25 @@ class Repository(
         }
     }
 
-    private suspend fun updateAccount() {
-        try { _account.value = api?.account() } catch (_: XtreamException) { /* nur Anzeige */ }
+    /** Der Reihe nach, bis ein Zugang antwortet. Ist der Server selbst weg, hilft ein zweiter Zugang dort auch nicht. */
+    private suspend fun reach(): XtreamApi {
+        var first: XtreamException? = null
+        val down = HashSet<String>()
+        for (l in logins) {
+            if (l.credentials!!.server in down) continue
+            try { check(l.id); return apiOf(l.id) ?: continue } catch (e: XtreamException) {
+                if (first == null) first = e
+                if (_states.value[l.id]?.dead != true) down += l.credentials.server
+            }
+        }
+        throw first ?: XtreamException(XtreamException.Kind.NETWORK, "Es ist kein Zugang hinterlegt.")
     }
 
+    private suspend fun updateAccount() { try { reach() } catch (_: XtreamException) { /* nur Anzeige */ } }
+
     /** Der Anbieter lehnt einen Stream ab: Liegt es am Abo selbst? Liefert dann den Grund. */
-    suspend fun refusal(): String? = try {
-        _account.value = api?.account()
+    suspend fun refusal(id: String?): String? = try {
+        id?.let { check(it) }
         null
     } catch (e: XtreamException) {
         e.message.takeIf { e.kind == XtreamException.Kind.EXPIRED || e.kind == XtreamException.Kind.AUTH }
@@ -200,11 +304,21 @@ class Repository(
     private val movieDetails = ConcurrentHashMap<Int, MovieDetails>()
     private val seriesDetails = ConcurrentHashMap<Int, Pair<Long, SeriesDetails>>()
 
-    suspend fun movieDetails(id: Int): MovieDetails? = movieDetails[id] ?: api?.movieDetails(id)?.also { movieDetails[id] = it }
+    /** Ist der zuständige Zugang eben abgelaufen, springt der nächste ein. */
+    private suspend fun <T> ask(question: suspend (XtreamApi) -> T): T? {
+        val api = api ?: return null
+        return try { question(api) } catch (e: XtreamException) {
+            if (e.kind != XtreamException.Kind.AUTH || logins.size < 2) throw e
+            updateAccount()
+            question(this.api?.takeIf { it !== api } ?: throw e)
+        }
+    }
+
+    suspend fun movieDetails(id: Int): MovieDetails? = movieDetails[id] ?: ask { it.movieDetails(id) }?.also { movieDetails[id] = it }
 
     suspend fun seriesDetails(id: Int): SeriesDetails? {
         seriesDetails[id]?.let { (at, d) -> if (System.currentTimeMillis() - at < 30 * 60_000) return d }
-        return api?.seriesDetails(id)?.also { seriesDetails[id] = System.currentTimeMillis() to it }
+        return ask { it.seriesDetails(id) }?.also { seriesDetails[id] = System.currentTimeMillis() to it }
     }
 
     private class Epg(val programs: List<Program>, val validUntil: Long, val failed: Boolean = false)
@@ -323,13 +437,14 @@ class Repository(
     }
 
     private fun writeCatalog(catalog: Catalog) {
+        val tmp = File(file.path + ".tmp")
         try {
-            val tmp = File(file.path + ".tmp")
             tmp.outputStream().buffered().use { json.encodeToStream(catalog, it) }
             // Zwischenzeitlich abgemeldet? Dann nichts liegen lassen.
             if (api != null) tmp.replace(file) else tmp.delete()
         } catch (_: java.io.IOException) {
-            file.delete()
+            // Speicher voll: Der bisherige Stand ist besser als keiner.
+            tmp.delete()
         }
     }
 

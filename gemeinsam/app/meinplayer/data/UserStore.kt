@@ -131,6 +131,10 @@ data class Family(
     val matchRate: Boolean = true,
     /** Fernseher: Ton selbst entschlüsseln statt ihn als Dolby weiterzureichen. Kein Surround, dafür an jedem Gerät zu hören. */
     val plainSound: Boolean = false,
+    /** Nach vier Stunden ohne Tastendruck nachfragen, ob noch jemand zuschaut. */
+    val stillThere: Boolean = true,
+    /** Der Hinweis auf dieses Ablaufdatum wurde weggetippt. */
+    val expirySeen: Long = 0,
     /** Fernseher: Steht im Wohnzimmer, also braucht auch das Öffnen eines Erwachsenen-Profils die PIN. */
     val lockAdults: Boolean = true,
     /** Gelöschte Profile mit Zeitpunkt, damit kein anderes Gerät sie zurückbringt. */
@@ -280,6 +284,8 @@ class UserStore(dir: File, scope: CoroutineScope) {
     /** Was am Fernseher für alle Profile gilt. */
     fun bigScreen(uhd: Boolean = family.value.uhd, matchRate: Boolean = family.value.matchRate, lockAdults: Boolean = family.value.lockAdults, plainSound: Boolean = family.value.plainSound) =
         commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults, plainSound = plainSound) }
+    fun stillThere(on: Boolean) = commit { it.copy(stillThere = on) }
+    fun expirySeen(at: Long) = commit { it.copy(expirySeen = at) }
     fun introSeen() = commit { it.copy(introSeen = true) }
 
     // ---- Abgleich mit den anderen Geräten ----

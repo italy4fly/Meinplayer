@@ -26,11 +26,34 @@ class TvSettingsTest : TvRobot() {
         until("Fokus auf Kategorie") { "|" in focus() }
         shot("51-kategorien")
         back(); focusOn("Kategorien")
-        down(8); focusOn("Abmelden"); ok()
+        down(9); focusOn("Dieses Gerät abmelden"); ok()
         see("Abmelden?")
         focusOn("Abbrechen")
         shot("52-abmelden")
         right(); ok()
         see("Willkommen")
+    }
+
+    @Test fun severalLoginsAreShownButNotChanged() {
+        server.others["bert"] = "bertgeheim"; server.active["bert"] = 1; server.days["anna"] = 3
+        login()
+        kotlinx.coroutines.runBlocking { graph.repository.add(app.meinplayer.core.Credentials(server.address.trimEnd('/'), "bert", "bertgeheim")) }
+        until("zwei") { graph.repository.logins.size == 2 }
+        see("Zugang 1 läuft in 3 Tagen ab"); shot("53-ablauf")
+        until("Fokus") { focus().isNotEmpty() }
+        left(8); down(6); focusOn("Einstellungen"); ok(); focusOn("Inhalte aktualisieren")
+        down(10); focusOn("Dieses Gerät abmelden")
+        see("Zugang 2"); see("Belegt"); shot("54-zugaenge")
+    }
+
+    @Test fun theTvCanShareItsLogins() {
+        login()
+        ui.runOnUiThread { graph.user.lead(java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 7 })) }
+        until("Fokus") { focus().isNotEmpty() }
+        left(8); down(6); focusOn("Einstellungen"); ok(); focusOn("Inhalte aktualisieren")
+        down(10); focusOn("Zugänge auf allen Geräten"); ok()
+        see("Zugänge auf alle Geräte?"); focusOn("Abbrechen"); shot("55-verteilen"); right(); ok()
+        until("geteilt") { graph.logins.ring.value!!.share }
+        focusOn("Zugänge auf allen Geräten"); ok(); until("wieder aus") { !graph.logins.ring.value!!.share }
     }
 }

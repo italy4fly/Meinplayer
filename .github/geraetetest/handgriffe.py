@@ -1,5 +1,5 @@
 """Handgriffe für die Gerätetests: Was steht da, tippen, warten, fotografieren."""
-import base64, os, re, socket, subprocess, sys, threading, time
+import base64, os, re, socket, subprocess, sys, threading, time, urllib.request
 import xml.etree.ElementTree as ET
 
 APK, OUT, LOG = sys.argv[1:4]
@@ -91,10 +91,41 @@ def intro(again=True):
 
 def requests(part): return [l for l in open(LOG) if part in l]
 
+def busy(*users):
+    """Über diese Zugänge schaut gerade jemand anderes."""
+    urllib.request.urlopen("http://127.0.0.1:18080/belegt?" + ",".join(users)).read()
+
+def unlock():
+    """Koppeln ist Sache der Eltern: Ist eine PIN gesetzt und eine Weile her, fragt die App danach."""
+    time.sleep(1)
+    if find("Vier Ziffern", False):
+        for d in "2580": tap(d)
+
+def share(peer):
+    """Einmal erlauben, dann gehen die Zugänge in beide Richtungen."""
+    until("Frage nach dem Verteilen der Zugänge", lambda: find("Zugänge auf alle Geräte?"))
+    shot("sync-3-zugaenge"); tap("Ja, verteilen")
+    def arrived():
+        if "[anna] TEILEN true" in peer.last("ZUGAENGE"): return True
+        peer.say("jetzt"); time.sleep(4)
+    until("Zugang kommt drüben an", arrived)
+    peer.say("zugang bert bertgeheim http://10.0.2.2:18080")
+
 def install():
     shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed")
     adb("logcat", "-G", "8M"); adb("logcat", "-c")
     print(adb("install", "-r", APK))
+
+def update_from_old(start):
+    """Wie zu Hause: Die Version 3.1 ist angemeldet, dann kommt die neue darüber."""
+    print(adb("install", "-r", "MeinPlayer-3.1.apk")); start()
+    until("Vorspann der alten Version vorbei", lambda: find("Willkommen", False), 60)
+    enter_link(); tap("Anmelden")
+    until("Alte Version angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
+    print(adb("install", "-r", APK)); start()
+    until("Nach dem Update noch angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
+    vault = adb("shell", "dumpsys package app.meinplayer | grep versionName"); print(vault.strip()); assert "3.2" in vault
+    shell("pm clear app.meinplayer")
 
 def enter_link():
     """Zugangsdaten als Playlist-Link eintippen."""
@@ -138,7 +169,7 @@ def connect(app, peer, open_page):
     open_page()
     # Alte Emulatoren stehen hinter einem eigenen Router, von dort ist der Rechner nicht zu finden. Dann zeigt die App den Code.
     if int(shell("getprop ro.build.version.sdk")) < 29: return show_code(peer)
-    tap("Code eingeben")
+    tap("Code eingeben"); unlock()
     tap_node(until("Feld für den Code", lambda: next((n for n in screen() if n.get("class") == "android.widget.EditText"), None)))
     code = peer.code()
     shell(f"input text {code}")
@@ -163,6 +194,7 @@ def connect(app, peer, open_page):
     until("Gekoppelt", lambda: find("Verbunden"))
     shot("sync-2-verbunden")
     tap("Fertig")
+    share(peer)
     until("Das andere Gerät steht in der Liste", lambda: find("Gegenstelle", False))
     shot("sync-3-geraete")
     until("Gegenstelle kennt die App", peer.sees("GERAETE", ":8898"))
@@ -197,7 +229,7 @@ class Bridge:
 def show_code(peer):
     """Die App zeigt den Code, das andere Gerät gibt ihn ein."""
     bridge = Bridge()
-    tap("Code auf diesem Gerät zeigen")
+    tap("Code auf diesem Gerät zeigen"); unlock()
     def read():
         for n in screen():
             for v in (n.get("text"), n.get("content-desc")):
@@ -207,6 +239,7 @@ def show_code(peer):
     bridge.quiet()
     shot("sync-2-verbunden")
     tap("Fertig")
+    share(peer)
     until("Das andere Gerät steht in der Liste", lambda: find("Gegenstelle", False))
     shot("sync-3-geraete")
     until("Gegenstelle kennt die App", peer.sees("GERAETE", ":8898"))

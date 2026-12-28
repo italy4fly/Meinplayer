@@ -32,7 +32,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /** Wer am anderen Ende ist. @param port wo dieses Gerät selbst erreichbar ist; 0, wenn es nur anruft */
 @Serializable
-data class Device(val id: String, val name: String, val port: Int = 0)
+data class Device(val id: String, val name: String, val port: Int = 0, val version: String = "")
 
 class WrongCodeException : IOException("Falscher Code")
 

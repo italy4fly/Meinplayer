@@ -84,7 +84,11 @@ import app.meinplayer.ui.BrandMark
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.PoweredBy
 import app.meinplayer.ui.Screen
+import app.meinplayer.ui.STILL_TEXT
+import app.meinplayer.ui.STILL_TITLE
 import app.meinplayer.ui.Tab
+import app.meinplayer.ui.expiryText
+import app.meinplayer.ui.rememberExpiry
 import kotlinx.coroutines.launch
 
 val RailWidth = 84.dp
@@ -119,7 +123,22 @@ fun TvRoot(hub: TvHub = viewModel()) {
                 val covered = expanded && play.item != null
                 TvMain(covered, hub)
                 if (covered) TvPlayer(play)
+                TvStill()
             }
+        }
+    }
+}
+
+@Composable
+private fun TvStill() {
+    val player = LocalContext.current.graph.player
+    val asking by player.still.asking.collectAsStateWithLifecycle()
+    if (asking) TvDialog("weiter", { player.still.touch() }) {
+        Text(STILL_TITLE, style = MaterialTheme.typography.titleLarge)
+        Text(STILL_TEXT, Modifier.padding(top = 8.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TvButton("Weiterschauen", "weiter") { player.still.touch() }
+            TvButton("Beenden", "ende") { player.still.touch(); player.stop() }
         }
     }
 }
@@ -197,6 +216,11 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
             rail, here, profile.child, covered, holding, onLeave = into, onFocus = { onRail = it }, onProfile = { if (visiting) nav.leave(graph); hub.choosing = true },
             onSettings = { if (visiting) nav.leave(graph) else if (nav.stack.singleOrNull() == Screen.Settings) into() else { nav.select(nav.tab); nav.open(Screen.Settings) } },
         ) { t -> if (visiting) nav.leave(graph); if (nav.stack.isEmpty() && nav.tab == t) into() else nav.select(t) }
+        val expiry = rememberExpiry()
+        if (expiry != null && !covered && !load.loading && nav.stack.isEmpty() && nav.tab == Tab.HOME) Text(
+            expiryText(expiry.first, expiry.second), Modifier.align(Alignment.TopEnd).padding(end = EdgeX, top = 56.dp).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f), androidx.compose.foundation.shape.CircleShape).padding(14.dp, 6.dp),
+            style = MaterialTheme.typography.labelLarge,
+        )
         if (load.loading && library?.isEmpty == false) Row(Modifier.align(Alignment.BottomEnd).padding(end = EdgeX, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
             Text(load.step.orEmpty(), Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

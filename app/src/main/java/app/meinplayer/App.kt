@@ -11,6 +11,7 @@ import app.meinplayer.data.SessionState
 import app.meinplayer.data.Sync
 import app.meinplayer.core.ProgramGuide
 import app.meinplayer.core.StreamRelay
+import app.meinplayer.data.LoginStore
 import app.meinplayer.data.PinLock
 import app.meinplayer.data.Repository
 import app.meinplayer.data.UserStore
@@ -71,7 +72,8 @@ class Graph(context: Context) {
     val remote = asRemote
 
     val user = UserStore(context.filesDir, scope)
-    val repository = Repository(context.filesDir, http, Vault(context), user, scope, ProgramGuide(http, context.filesDir, guideSources))
+    val logins = LoginStore(Vault(context))
+    val repository = Repository(context.filesDir, http, logins, user, scope, ProgramGuide(http, context.filesDir, guideSources))
     val relay = StreamRelay(streamHttp, context.cacheDir)
     val cast: CastTarget = castFactory(context, relay, scope)
     val player = PlaybackController(context, streamHttp, repository, user, cast, scope, remote)
@@ -97,8 +99,10 @@ class Graph(context: Context) {
     val sync = Sync(
         context.filesDir, user, scope, deviceName(context, remote), canHost = true, always = remote, port = syncPort,
         radio = { on -> runCatching { if (on) radio?.acquire() else radio?.release() } }, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } },
-        log = { android.util.Log.i("MeinPlayer", it) },
+        log = { android.util.Log.i("MeinPlayer", it) }, logins = logins, version = BuildConfig.VERSION_NAME,
     )
+
+    init { repository.awake = { sync.seen && player.state.value.item == null } }
 
     /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */
     fun switchProfile(id: String) {

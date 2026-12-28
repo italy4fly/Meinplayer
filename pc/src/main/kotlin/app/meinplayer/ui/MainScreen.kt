@@ -100,6 +100,7 @@ fun Root(shell: Shell, nav: NavViewModel) {
                 // Bleibt auch unter dem Player bestehen, sonst wären alle Listen danach wieder oben.
                 MainScreen(play, watching, nav)
                 if (watching) PlayerScreen(play, shell)
+                StillAsk()
             }
         }
         Notices()
@@ -181,6 +182,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel) {
                             screen is Screen.Categories -> CategoriesScreen(screen.type)
                             screen == Screen.Family -> FamilyScreen(nav)
                         screen == Screen.Devices -> DevicesScreen()
+                        screen == Screen.Logins -> LoginsScreen(nav)
+                        screen == Screen.AddLogin -> AddLoginScreen(nav)
                             screen is Screen.EditProfile -> EditProfileScreen(screen.id, nav)
                             screen is Screen.Access -> AccessScreen(screen.id, nav) { nav.leave(graph) }
                             lib != null && lib.isEmpty && profile.child && catalog?.isEmpty == false -> KidsEmpty(nav)
@@ -271,6 +274,8 @@ private fun title(screen: Screen?, tab: Tab) = when (screen) {
     is Screen.Guide -> "Programm"
     Screen.Family -> "Familie"
     Screen.Devices -> "Geräte abgleichen"
+    Screen.Logins -> "Anbieterzugänge"
+    Screen.AddLogin -> "Neuer Zugang"
     is Screen.EditProfile -> if (screen.id == null) "Neues Profil" else "Profil"
     is Screen.Access -> "Freigaben"
     else -> ""

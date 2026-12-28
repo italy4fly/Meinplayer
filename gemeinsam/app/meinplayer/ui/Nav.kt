@@ -30,6 +30,9 @@ sealed interface Screen {
     data object Family : Screen
     /** Profile mit den anderen Geräten abgleichen. */
     data object Devices : Screen
+    /** Zugänge beim Anbieter verwalten. */
+    data object Logins : Screen
+    data object AddLogin : Screen
     /** @param id null = neues Profil */
     data class EditProfile(val id: String?) : Screen
     /** @param fromChild aus dem Kinderprofil geöffnet; danach geht es dorthin zurück */
@@ -38,7 +41,7 @@ sealed interface Screen {
     /** Nur für Erwachsene. */
     val parental get() = this is Settings || this is Devices || this is Categories || behindPin
     /** Nur mit Eltern-PIN. */
-    val behindPin get() = this is Family || this is EditProfile || this is Access
+    val behindPin get() = this is Family || this is EditProfile || this is Access || this is Logins || this is AddLogin
 }
 
 /** Ein kleiner Stapel genügt: fünf Reiter, darüber Detailseiten. */

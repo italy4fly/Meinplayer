@@ -100,6 +100,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         options = r.name to SheetAction(R.drawable.ic_close, "Aus Weiterschauen entfernen") { if (r.series != null) graph.user.hideSeries(r.series.id) else graph.user.clearProgress(r.key) }
     }
 
+    val expiry = rememberExpiry()
     val state = rememberLazyListState()
     // Kommt oben ein neuer Abschnitt dazu, würde die Liste sonst an der alten Stelle kleben und ihn verstecken.
     val sections = listOf(hero == null, resume.isEmpty(), mine.isEmpty(), suggestions.isEmpty(), myList.isEmpty())
@@ -110,6 +111,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
                 when (hero) { is Hero.Continue -> resumeOptions(hero.resume); is Hero.Pick -> suggestionOptions(hero.suggestion.title); else -> Unit }
             }
         }
+        expiry?.let { (name, at) -> item(key = "ablauf") { ExpiryHint(name, at) { graph.user.expirySeen(at) } } }
         if (family.profiles.size == 1 && !family.introSeen) item(key = "familie") {
             FamilyHint(onLater = { graph.user.introSeen() }) { graph.user.introSeen(); nav.open(Screen.EditProfile(null)) }
         }

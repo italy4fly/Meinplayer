@@ -56,6 +56,11 @@ class PlaybackController(
 
     private val kids = KidsGate(user, repository)
     private val diary = Diary(user)
+    /** Über welchen Zugang geschaut wird. */
+    private val lines = Lines(repository)
+    val line get() = lines.current
+    /** "Schaust du noch?" */
+    val still = StillThere({ user.family.value.stillThere })
     private val probe = http.newBuilder().callTimeout(8, TimeUnit.SECONDS).build()
 
     private var sources: List<LocalSource> = emptyList()
@@ -125,10 +130,28 @@ class PlaybackController(
         if (kids.needsGenre(item)) return check(item, startMs)
         engine.broken.value?.let { return fail(it, item) }
         _state.value = PlayState(item, Status.LOADING, null, startMs, _state.value.durationMs.takeIf { _state.value.item?.key == item.key } ?: 0)
-        val api = repository.api ?: return
-        sources = Sources.local(item, api, repository.account.value?.formats.orEmpty(), big = false)
+        // Lief eben noch etwas, soll der Anbieter erst merken, dass es zu Ende ist.
+        val busy = open
+        if (lines.begin() && !busy) return start(item, startMs)
+        close()
+        checkJob = scope.launch {
+            if (busy) delay(ZAP_DELAY_MS)
+            if (!lines.begun) lines.choose()
+            checkJob = null
+            // Währenddessen kann schon jemand gespult haben.
+            start(item, if (item.isLive) 0 else _state.value.positionMs)
+        }
+    }
+
+    private fun load(item: Playable) {
+        val api = lines.api
+        sources = if (api == null) emptyList() else Sources.local(item, api, lines.account?.formats.orEmpty(), big = false)
         // In einer .ts-Aufnahme kann VLC nur grob springen, im HLS-Stream genau.
         if (item is Playable.CatchUp) sources = sources.sortedBy { !it.url.substringBefore('?').endsWith(".m3u8") }
+    }
+
+    private fun start(item: Playable, startMs: Long) {
+        load(item)
         sourceIndex = 0; retries = 0; sourceWorked = false; everWorked = false
         startedAt = sinceBoot()
         if (sources.isEmpty()) return fail("Dafür liefert der Anbieter keinen Stream.")
@@ -142,6 +165,7 @@ class PlaybackController(
         _soundHint.value = null
         wantsPlay = true
         open = true
+        lines.hold()
         playingSince = 0
         aliveAt = sinceBoot()
         chosen = false
@@ -158,7 +182,7 @@ class PlaybackController(
         listOf(retryJob, silenceJob).forEach { it?.cancel() }
         _soundHint.value = null
         wantsPlay = false
-        if (open) engine.close()
+        if (open) { engine.close(); lines.release() }
         open = false
     }
 
@@ -415,7 +439,7 @@ class PlaybackController(
         // Ganz fertig: Die Serie belegt keinen Platz mehr bei "Weiterschauen".
         if (show != null && show.next == null) user.hideSeries(show.series.id)
         val next = show?.next?.takeIf { user.data.value.settings.autoNext }
-        if (next != null) begin(show.copy(episode = next), 0) else _state.update { it.copy(status = Status.ENDED, positionMs = it.durationMs) }
+        if (next != null) { still.nextEpisode(); begin(show.copy(episode = next), 0) } else _state.update { it.copy(status = Status.ENDED, positionMs = it.durationMs) }
     }
 
     /** Verbindungsabriss oder toter Stream: erst still reparieren, dann verständlich melden. */
@@ -424,7 +448,7 @@ class PlaybackController(
         if (retryJob?.isActive == true) return
         if (!wantsPlay) { close(); return _state.update { it.copy(status = Status.PAUSED, notice = null) } }
         val now = sinceBoot()
-        if (playingSince > 0 && now - playingSince > 20_000) retries = 0
+        if (playingSince > 0 && now - playingSince > 20_000) { retries = 0; lines.settled() }
         val position = if (item.isLive) 0 else _state.value.positionMs
         val same = sourceWorked && retries < 3 || !item.isLive && !sourceWorked && retries < 1
         // Ein toter Sender mit vielen Varianten soll nicht minutenlang laden.
@@ -433,6 +457,19 @@ class PlaybackController(
         val url = sources.getOrNull(sourceIndex)?.url
         silenceJob?.cancel()
         engine.close()
+        // VLC verrät nicht, ob der Anbieter abgelehnt hat. Gibt es noch andere Zugänge, lohnt es sich nachzufragen.
+        if (!givenUp && lines.several && !lines.exhausted && url != null && (!sourceWorked || retries > 0) && asked != url) {
+            asked = url
+            _state.update { it.copy(status = Status.LOADING, notice = "Verbinde neu …") }
+            retryJob = scope.launch {
+                delay(300)
+                val refused = refuses(ask(url))
+                retryJob = null
+                if (refused) changeLine(position) else failure()
+            }
+            return
+        }
+        asked = null
         if (!givenUp && (same || sourceIndex + 1 < sources.size)) {
             if (same) retries++ else { sourceIndex++; retries = 0; sourceWorked = false }
             val live = item as? Playable.Live
@@ -446,6 +483,7 @@ class PlaybackController(
             return
         }
         open = false
+        if (everWorked) lines.release() else lines.releaseNow()
         // VLC verrät nicht, was der Server gesagt hat. Einmal selbst nachfragen, damit die Meldung stimmt.
         _state.update { it.copy(notice = null) }
         retryJob = scope.launch {
@@ -453,11 +491,35 @@ class PlaybackController(
             delay(1_000)
             val code = url?.let { ask(it) }
             Log.write("Aufgegeben, Antwort ${code ?: "keine"}")
-            val refusal = if (code == 401 || code == 403) repository.refusal() else null
+            val refusal = if (code == 401 || code == 403) repository.refusal(lines.current) else null
             // Antwortet der Server ganz normal, liegt es am Inhalt.
-            val text = refusal ?: trouble(item, code?.takeIf { it >= 400 }, format = code != null && code < 400 && !item.isLive, repository.account.value)
+            val text = refusal ?: trouble(item, code?.takeIf { it >= 400 }, format = code != null && code < 400 && !item.isLive, lines.account)
             retryJob = null
             fail(text)
+        }
+    }
+
+    private var asked: String? = null
+
+    /** Der Zugang ist belegt: über einen anderen an derselben Stelle weiter. */
+    private fun changeLine(position: Long) {
+        retryJob = scope.launch {
+            asked = null
+            if (lines.ghost()) delay(2_000) else {
+                val from = lines.name
+                lines.refused()
+                if (lines.choose()) {
+                    Log.write("Zugang belegt, nehme einen anderen")
+                    _state.update { it.copy(notice = switching(from, lines.name)) }
+                    delay(200)
+                } else if (lines.allBusy()) { retryJob = null; return@launch fail(Lines.ALL_BUSY) }
+                // Sonst liegt es nicht an der Zahl der Streams. Dann geht es weiter wie mit einem einzigen Zugang, der Reihe nach durch die Qualitäten.
+            }
+            retryJob = null
+            load(_state.value.item ?: return@launch)
+            sourceIndex = 0; retries = 0; sourceWorked = false
+            startedAt = sinceBoot()
+            if (sources.isEmpty()) fail("Dafür liefert der Anbieter keinen Stream.") else prepare(position)
         }
     }
 
@@ -469,12 +531,13 @@ class PlaybackController(
         val s = _state.value
         _sleepAt.value?.let { if (sinceBoot() >= it) return stop() }
         val item = s.item ?: return
-        if (item is Playable.Live && s.status != Status.ERROR) kids.blocked(item)?.let { diary.save(s); return fail(it) }
+        if (item is Playable.Live && s.status != Status.ERROR) kids.blocked(item)?.let { diary.save(s); listOf(zapJob, checkJob).forEach { j -> j?.cancel() }; return fail(it) }
         diary.count(s)
+        if (still.tick((s.status == Status.PLAYING || s.status == Status.LOADING) && _sleepAt.value == null, item.isLive)) return stop()
         val now = sinceBoot()
         if (s.status == Status.PLAYING) keepAwake()
         // Darf nur ein Gerät schauen, soll ein angehaltener Film es nicht ewig für sich behalten.
-        if (open && !wantsPlay && s.status == Status.PAUSED && now - pausedAt > 60_000 && (repository.account.value?.maxConnections ?: 1) <= 1) close()
+        if (open && !wantsPlay && s.status == Status.PAUSED && now - pausedAt > 60_000 && (lines.account?.maxConnections ?: 1) <= 1) close()
         // Manche Server nehmen die Verbindung an und schicken dann nichts.
         if (open && wantsPlay && retryJob?.isActive != true) {
             val patience = if (item.isLive && !sourceWorked) 12_000 else 18_000

@@ -10,9 +10,10 @@ def logo(w=176,h=112):
     part=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
     return b'\x89PNG\r\n\x1a\n'+part(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+part(b'IDAT',zlib.compress(rows))+part(b'IEND',b'')
 LOGO=logo()
+BUSY=set()  # Über diese Zugänge schaut gerade jemand anderes: /belegt?anna,bert
 def api(q,host):
     a=q.get('action',[None])[0]
-    if a is None: return {"user_info":{"auth":1,"status":"Active","exp_date":str(now+9000000),"max_connections":"1","active_cons":"0","allowed_output_formats":["m3u8","ts"]},"server_info":{}}
+    if a is None: return {"user_info":{"auth":1,"status":"Active","exp_date":str(now+9000000),"max_connections":"1","active_cons":"1" if q.get("username",[""])[0] in BUSY else "0","allowed_output_formats":["m3u8","ts"]},"server_info":{}}
     if a=='get_live_categories': return [{"category_id":"1","category_name":"|DE| VOLLPROGRAMM ★"},{"category_id":"2","category_name":"🇩🇪 DOKU"},{"category_id":"3","category_name":"UK | SPORTS"},{"category_id":"4","category_name":"ÖSTERREICH"}]
     if a=='get_live_streams': return [{"num":i+1,"name":f"DE ★ {n} {t}","stream_id":i*10+k,"stream_icon":f"http://{host}/logo.png" if n in ("Das Erste","KiKA") else "","category_id":"4" if 'ORF' in n else "1" if i<8 else "2","tv_archive":0} for i,n in enumerate(CH) for k,t in enumerate(["ᴴᴰ","ᶠᴴᴰ"])]+[{"num":99,"name":"UK: BBC","stream_id":999,"category_id":"3"}]
     if a=='get_vod_categories': return [{"category_id":"20","category_name":"DE - KLASSIKER"},{"category_id":"23","category_name":"DE - KINDERFILME"},{"category_id":"24","category_name":"DE - HEIMATFILME"}]
@@ -28,6 +29,8 @@ class H(http.server.BaseHTTPRequestHandler):
         u=urlparse(s.path)
         if u.path.endswith('player_api.php'):
             d=json.dumps(api(parse_qs(u.query),s.headers['Host'])).encode(); s.send_response(200); s.send_header('Content-Length',len(d)); s.end_headers(); s.wfile.write(d); return
+        if u.path=='/belegt': BUSY.clear(); BUSY.update(filter(None,u.query.split(','))); s.send_response(200); s.send_header('Content-Length',0); s.end_headers(); return
+        if ('/live/' in u.path or '/movie/' in u.path) and u.path.split('/')[2] in BUSY: s.send_response(403); s.send_header('Content-Length',0); s.end_headers(); return
         if u.path=='/logo.png': s.send_response(200); s.send_header('Content-Type','image/png'); s.send_header('Content-Length',len(LOGO)); s.end_headers(); s.wfile.write(LOGO); return
         if '/live/' in u.path:
             # 21 = beste Qualität von RTL ist "offline": Die App muss auf die andere ausweichen.

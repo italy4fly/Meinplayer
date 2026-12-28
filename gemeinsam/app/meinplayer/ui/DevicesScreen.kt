@@ -123,7 +123,7 @@ fun rememberJoining(): Joining {
 }
 
 const val SYNC_INTRO = "Favoriten, „Weiterschauen“, Avatare und Freigaben sind dann auf allen Geräten gleich. Der Abgleich läuft verschlüsselt in deinem WLAN, ganz ohne Internet-Konto."
-const val SYNC_ACCOUNT = "Alle Geräte sollten beim selben Anbieter angemeldet sein. Deine Zugangsdaten werden nicht übertragen."
+const val SYNC_ACCOUNT = "Anbieterzugänge werden nur weitergegeben, wenn das jemand ausdrücklich erlaubt hat. Hat es ein verbundenes Gerät schon erlaubt, gilt das auch für die Zugänge dieses Geräts."
 const val SYNC_WHERE = "Öffne auf dem anderen Gerät „Einstellungen“ → „Geräte abgleichen“ → „Code eingeben“."
 /** Nur ein Gerät ohne Kopplung gibt Codes ein. Ist das andere schon verbunden, geht es nur umgekehrt. */
 const val SYNC_REVERSE = "Steht dort „Weiteres Gerät verbinden“? Dann tippe darauf und gib den Code hier ein."
@@ -158,7 +158,7 @@ fun syncSummary(): String {
     return if (family.link == null) "Favoriten und „Weiterschauen“ auf allen Geräten gleich" else peers.maxOfOrNull { it.at }?.let { "Eingeschaltet · zuletzt ${ago(it, rememberMillis())}" } ?: "Eingeschaltet"
 }
 
-fun Peer.seen(now: Long) = "Abgeglichen ${ago(maxOf(at, 0), maxOf(now, at))}"
+fun Peer.seen(now: Long) = "Abgeglichen ${ago(maxOf(at, 0), maxOf(now, at))}" + if (version.isEmpty()) " · braucht noch das Update auf 3.2" else ""
 
 /** 123456 → 123 456 */
 fun spaced(code: String) = code.take(3) + " " + code.drop(3)
@@ -176,6 +176,8 @@ fun DevicesScreen() {
     var leaving by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
     val now = rememberMillis()
+    // Mit dem Code kommt ein fremdes Gerät an alle Profile und vielleicht an die Zugänge: Das ist Sache der Eltern.
+    val gate = rememberParentGate()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
         if (family.link == null) {
@@ -183,9 +185,9 @@ fun DevicesScreen() {
                 Text("Ein Profil, alle Geräte", style = MaterialTheme.typography.headlineSmall)
                 Text(SYNC_INTRO, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(SYNC_ACCOUNT, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button({ joining = true }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Code eingeben") }
+                Button({ gate { joining = true } }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Code eingeben") }
                 if (sync.canHost) {
-                    OutlinedButton({ hosting = true }, Modifier.fillMaxWidth()) { Text("Code auf diesem Gerät zeigen") }
+                    OutlinedButton({ gate { hosting = true } }, Modifier.fillMaxWidth()) { Text("Code auf diesem Gerät zeigen") }
                     Text("Beginne auf einem Gerät mit „Code zeigen“ und gib ihn auf dem anderen ein. Weitere Geräte kommen danach auf dieselbe Weise dazu.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else Text("Ein Handy, die Fernbedienung oder der Fernseher zeigt den Code. $SYNC_CODE", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -202,11 +204,12 @@ fun DevicesScreen() {
             Entry("Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: "Sonst von selbst, sobald zwei Geräte gleichzeitig im WLAN sind") {
                 if (!busy) scope.launch { result = sync.now().let { if (it.isEmpty()) "Gerade ist kein anderes Gerät erreichbar. Öffne dort die App." else "Abgeglichen mit ${it.sorted().joinToString(", ")}" } }
             }
-            if (sync.canHost) Entry("Weiteres Gerät verbinden", "Zeigt einen Code") { hosting = true }
+            if (sync.canHost) Entry("Weiteres Gerät verbinden", "Zeigt einen Code") { gate { hosting = true } }
             else Text("Weitere Geräte verbindest du mit dem Code vom Handy, von der Fernbedienung oder vom Fernseher.", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Entry("Abgleich beenden", "Die Profile bleiben auf diesem Gerät, wie sie sind") { leaving = true }
         }
     }
+    ShareOnce(hosting || joining)
     if (hosting) HostDialog { hosting = false }
     if (joining) JoinDialog { joining = false }
     if (leaving) AlertDialog(
@@ -250,7 +253,7 @@ private fun HostDialog(onClose: () -> Unit) {
 }
 
 @Composable
-private fun JoinDialog(onClose: () -> Unit) {
+internal fun JoinDialog(onClose: () -> Unit) {
     val joining = rememberJoining()
     var text by remember { mutableStateOf("") }
     fun close() { joining.cancel(); onClose() }

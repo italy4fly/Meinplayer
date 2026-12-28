@@ -10,7 +10,7 @@ plugins {
 }
 
 /** Windows ersetzt eine installierte App nur durch eine mit höherer Nummer, darum zählt jeder Bau weiter. */
-val appVersion = "3.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+val appVersion = "3.2." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
 val onWindows = System.getProperty("os.name").startsWith("Windows")
 val vlcVersion = "3.0.23.1"
 

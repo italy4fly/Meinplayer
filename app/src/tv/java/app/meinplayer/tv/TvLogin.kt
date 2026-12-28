@@ -43,7 +43,10 @@ import app.meinplayer.core.XtreamException
 import app.meinplayer.graph
 import app.meinplayer.playback.LanAddress
 import app.meinplayer.ui.BrandMark
+import app.meinplayer.ui.FETCH_HOW
 import app.meinplayer.ui.PoweredBy
+import app.meinplayer.ui.fetchLogins
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -73,6 +76,13 @@ fun TvLogin() {
     DisposableEffect(Unit) { onDispose { page.close() } }
     val address by produceState(LanAddress.find(context)) { while (true) { delay(3_000); value = LanAddress.find(context) } }
     var byHand by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    val busy by graph.sync.busy.collectAsStateWithLifecycle()
+    var joining by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+    val gate = rememberTvGate()
+    if (joining) TvJoin { joining = false }
 
     CompositionLocalProvider(LocalSpots provides spots) {
         Entry(if (byHand) "SERVER" else "tippen")
@@ -87,6 +97,10 @@ fun TvLogin() {
                     Step(2, "Kopiere die Nachricht deines Anbieters und füge sie auf der Seite ein.")
                     Step(3, "Tippe auf „Fernseher anmelden“. Hier geht es dann von selbst weiter.")
                     TvButton("Lieber mit der Fernbedienung tippen", "tippen", Modifier.padding(top = 10.dp)) { byHand = true }
+                    TvButton(if (family.link == null) "Von einem anderen Gerät übernehmen" else if (busy) "Suche deine Geräte …" else "Von verbundenen Geräten übernehmen", "andere", enabled = !busy) {
+                        gate { if (family.link == null) joining = true else scope.launch { result = fetchLogins(graph.logins, graph.sync) } }
+                    }
+                    if (family.link != null) Text(result ?: FETCH_HOW, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(Modifier.width(300.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
                     val a = address
@@ -139,7 +153,7 @@ private fun ByHand(onBack: () -> Unit) {
         Column(Modifier.width(520.dp), Arrangement.spacedBy(8.dp)) {
             Text("Zugangsdaten eintippen", Modifier.padding(start = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineMedium)
             Field.entries.forEach { f -> TvEntry(f.name, f.label, values[f] ?: "Noch leer – OK zum Eintippen", enabled = !busy) { editing = f } }
-            Text(error ?: "Die Zugangsdaten bleiben verschlüsselt auf dieser Box.", Modifier.padding(horizontal = 16.dp), color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(error ?: "Die Zugangsdaten werden nur verschlüsselt gespeichert.", Modifier.padding(horizontal = 16.dp), color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             val buttons = remember { Group() }.apply { entry = "anmelden" }
             FocusArea(buttons) { area ->
                 Row(area.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

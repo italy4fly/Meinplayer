@@ -67,6 +67,8 @@ class CastManager(
     private var adopted = false
     private var reloads = 0
     private var owner = ""
+    private var line: String? = null
+    private var quick = false
     private var playingSince = 0L
 
     init {
@@ -223,6 +225,7 @@ class CastManager(
                 art = it.metadata?.images?.firstOrNull()?.url?.toString(),
                 isLive = it.streamType == MediaInfo.STREAM_TYPE_LIVE,
                 owner = it.customData?.optString("owner")?.ifEmpty { null },
+                line = it.customData?.optString("line")?.ifEmpty { null },
             )
         }
 
@@ -249,9 +252,11 @@ class CastManager(
 
     // ---- Laden ----
 
-    override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String) {
+    override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String, line: String?, quick: Boolean) {
         reloads = 0
         this.owner = owner
+        this.line = line
+        this.quick = quick
         RelayService.start(context, _device.value)
         start(item, sources, startMs)
     }
@@ -267,6 +272,8 @@ class CastManager(
             return
         }
         _state.value = CastState(Status.LOADING, positionMs = startMs)
+        relay.upstreamError = 0
+        relay.served = false
         loading = scope.launch {
             // Kurzer WLAN-Aussetzer: Die Verbindung kommt meist von selbst zurück. Bis dahin wäre jeder Sender "offline".
             if (session?.isConnected != true || client == null) {
@@ -280,6 +287,8 @@ class CastManager(
             }
             sources.forEachIndexed { i, source ->
                 if (i > 0) _state.value = CastState(Status.LOADING, startMs, notice = "Versuche einen anderen Weg …")
+                // Mit einem anderen Zugang geht es schneller, als hier jeden Weg abzuklappern.
+                if (quick && refuses(relay.upstreamError)) return@forEachIndexed
                 val url = prepare(source) ?: return@forEachIndexed
                 when (tryLoad(item, source, url, startMs)) {
                     Outcome.PLAYING -> {
@@ -301,10 +310,18 @@ class CastManager(
                     Outcome.FAILED -> Unit
                 }
             }
-            releaseRelay()
-            _state.value = CastState(Status.ERROR, startMs, error = failureText(item, sources))
+            loading = null // sonst hielte giveUp() den Versuch noch für offen
+            broken(item, sources, startMs)
         }
     }
+
+    /** Kommt vielleicht noch ein anderer Zugang dran, bleibt der Dienst bis [giveUp]: Aus dem Hintergrund ließe er sich nicht neu starten. */
+    private fun broken(item: Playable, sources: List<CastSource>, positionMs: Long) {
+        if (quick) relay.stopLive() else releaseRelay()
+        _state.value = CastState(Status.ERROR, positionMs, error = failureText(item, sources), refused = refuses(relay.upstreamError), served = relay.served)
+    }
+
+    override fun giveUp() { if (loading?.isActive != true && selecting?.isActive != true && current == null) releaseRelay() }
 
     /** Am Fernseher beendet oder von einer anderen App übernommen – nicht dagegen ankämpfen. */
     private fun endedElsewhere() {
@@ -318,6 +335,7 @@ class CastManager(
     private fun failureText(item: Playable, sources: List<CastSource>) = when {
         sources.isEmpty() -> "Für diesen Inhalt gibt es keinen Weg zum Fernseher."
         LanAddress.find(context) == null -> (if (BuildConfig.REMOTE) "Fernbedienung" else "Handy") + " und Fernseher müssen im selben WLAN sein."
+        refuses(relay.upstreamError) -> trouble(item, relay.upstreamError, false, null)
         item.isLive -> "Der Sender lässt sich auf diesem Gerät gerade nicht abspielen. Er ist vielleicht offline oder nutzt ein Format, das es nicht kennt."
         else -> "Dieses Gerät kann das Format der Datei nicht abspielen." + if (BuildConfig.REMOTE) "" else " Auf dem Handy läuft sie trotzdem."
     }
@@ -348,7 +366,7 @@ class CastManager(
         }
         val info = MediaInfo.Builder(url).setContentUrl(url).setContentType(source.mime).setMetadata(metadata)
             .setStreamType(if (item.isLive) MediaInfo.STREAM_TYPE_LIVE else MediaInfo.STREAM_TYPE_BUFFERED)
-            .setCustomData(JSONObject().put("key", item.key).put("owner", owner))
+            .setCustomData(JSONObject().put("key", item.key).put("owner", owner).apply { line?.let { put("line", it) } })
             .apply {
                 if (source.mime.contains("mpegurl", ignoreCase = true)) {
                     setHlsSegmentFormat(HlsSegmentFormat.TS)
@@ -461,8 +479,7 @@ class CastManager(
                 if (reloads++ < 3) start(item, listOf(source) + (sources - source), position)
                 else {
                     current = null
-                    releaseRelay()
-                    _state.value = CastState(Status.ERROR, position, error = failureText(item, sources))
+                    broken(item, sources, position)
                 }
             }
         }

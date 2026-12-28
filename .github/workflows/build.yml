@@ -37,6 +37,12 @@ jobs:
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testTvDebugUnitTest :app:lintHandyDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease :pc:gegenstelle
+      # Version 3.1, wie sie auf den Geräten liegt: Der Gerätetest spielt die neue darüber.
+      - run: |
+          git fetch -q --depth 1 origin db1fb259110f15f3e92838b3d8382f85a66f9887
+          git worktree add -q ../alt db1fb259110f15f3e92838b3d8382f85a66f9887
+          (cd ../alt && ./gradlew :app:assembleHandyRelease)
+          mv ../alt/app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer-3.1.apk
       - run: |
           mv app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer.apk
           mv app/build/outputs/apk/fernbedienung/release/app-fernbedienung-release.apk Fernbedienung.apk
@@ -116,6 +122,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: MeinPlayer
-      - run: gh release create "v1.${{ github.run_number }}" MeinPlayer.apk Fernbedienung.apk MeinPlayer-TV.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+      - uses: actions/checkout@v4
+        with:
+          path: quelle
+      - run: |
+          v=$(grep -m1 -oP 'versionName = "\K[^"]+' quelle/app/build.gradle.kts)
+          for a in MeinPlayer Fernbedienung MeinPlayer-TV; do mv $a.apk $a-$v.apk; done
+          gh release create "v$v.${{ github.run_number }}" *-$v.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

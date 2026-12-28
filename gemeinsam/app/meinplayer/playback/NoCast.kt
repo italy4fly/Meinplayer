@@ -13,7 +13,7 @@ object NoCast : CastTarget {
     override val found = MutableStateFlow(emptyList<Tv>())
     override fun discover(on: Boolean) = Unit
     override fun select(tv: Tv) = Unit
-    override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String) = Unit
+    override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String, line: String?, quick: Boolean) = Unit
     override fun setPlaying(play: Boolean) = Unit
     override fun seekTo(positionMs: Long) = Unit
     override fun stop() = Unit

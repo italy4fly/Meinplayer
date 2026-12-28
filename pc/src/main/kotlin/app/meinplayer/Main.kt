@@ -1,6 +1,7 @@
 package app.meinplayer
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -35,10 +36,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import java.awt.AWTEvent
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
 import java.awt.Toolkit
+import java.awt.event.AWTEventListener
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.channels.FileLock
@@ -119,6 +122,11 @@ fun main() {
         }
         key(Drawing.window) {
             Window(::close, state, title = "MeinPlayer-PC", icon = icon, alwaysOnTop = shell.small, onPreviewKeyEvent = { if (intro.phase == Intro.Phase.PLAYING) { if (it.type == KeyEventType.KeyDown) intro.skip(); true } else shell.key(it, graph, nav) }, onKeyEvent = { shell.lateKey(it, graph, nav) }) {
+                DisposableEffect(Unit) {
+                    val hand = AWTEventListener { graph.player.still.active() }
+                    Toolkit.getDefaultToolkit().addAWTEventListener(hand, AWTEvent.KEY_EVENT_MASK or AWTEvent.MOUSE_EVENT_MASK or AWTEvent.MOUSE_MOTION_EVENT_MASK or AWTEvent.MOUSE_WHEEL_EVENT_MASK)
+                    onDispose { Toolkit.getDefaultToolkit().removeAWTEventListener(hand) }
+                }
                 LaunchedEffect(Unit) {
                     shell.renewed()
                     shell.room = {

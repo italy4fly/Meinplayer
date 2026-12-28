@@ -22,6 +22,7 @@ def sound():
     return any("state:started" in l and f"/{uid}/" not in l and (f"u/pid:{uid}/" in l) for l in shell("dumpsys audio").splitlines())
 
 install()
+if os.path.exists("MeinPlayer-3.1.apk"): update_from_old(open_app)
 open_app()
 intro()
 enter_link()
@@ -136,6 +137,18 @@ reached(peer, "Gegenstelle erreicht die App von sich aus")
 tap("Filme"); tap("Das Boot")
 until("Favorit vom anderen Gerät", lambda: find("Gemerkt"))
 shot("sync-4-favorit")
+
+# Der andere Zugang kam vom zweiten Gerät. Schaut jemand über den eigenen, nimmt die App von selbst den freien.
+shell("input keyevent 4"); tap("Profil wechseln"); tap("Einstellungen"); scroll_to("Anbieterzugänge"); tap("Anbieterzugänge"); unlock()
+until("Zwei Zugänge", lambda: find("Zugang 2") and len([n for n in screen() if n.get("text", "").startswith("Frei")]) == 2)
+shot("zugaenge-1"); assert not [n for n in screen() if "geheim" in n.get("text", "")]
+busy("anna"); tap("Live-TV"); scroll_to("ZDF"); tap("ZDF")
+until("Läuft über den freien Zugang", lambda: requests("/live/bert/") and playing())
+shell("input keyevent 4"); until("Angehalten", lambda: not playing())
+busy("anna", "bert"); tap("Das Erste")
+until("Verständliche Meldung, wenn alle belegt sind", lambda: find("Alle Zugänge sind gerade belegt", False)); shot("zugaenge-2")
+busy(); tap("Nochmal versuchen"); until("Danach geht es weiter", playing)
+shell("input keyevent 4")
 peer.close()
 
 print("\n".join(crashes()))

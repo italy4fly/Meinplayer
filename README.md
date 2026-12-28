@@ -6,15 +6,15 @@ IPTV-App für Android und Windows: Live-TV, Filme und Serien vom eigenen Xtream-
 
 ## Installieren
 
-1. `MeinPlayer.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
+1. `MeinPlayer-3.2.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
 2. Die Nachricht des Anbieters mit Benutzername, Passwort und Server kopieren.
 3. In der App auf **Einfügen und anmelden** tippen. Fertig.
 
-Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert. Sie gehören nie in dieses öffentliche Repository oder in eine gebaute APK.
+Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert und nur auf ausdrücklichen Wunsch verschlüsselt an die eigenen Geräte im WLAN weitergegeben. Sie gehören nie in dieses öffentliche Repository oder in eine gebaute APK.
 
 ## Fernbedienung für ein eigenes Gerät
 
-`Fernbedienung.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
+`Fernbedienung-3.2.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
 
 1. Installieren und einmal mit den Zugangsdaten anmelden.
 2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
@@ -32,7 +32,7 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 
 ## Für den Fernseher (Google TV Streamer)
 
-`MeinPlayer-TV.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
+`MeinPlayer-TV-3.2.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
 
 1. Auf der Box: Einstellungen → System → Info → siebenmal auf **Android TV OS-Build** drücken. Das schaltet die Entwickleroptionen frei.
 2. Die App **Send files to TV** auf Box und Handy installieren und die APK vom Handy an die Box schicken.
@@ -51,7 +51,7 @@ Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK 
 
 ## Für den Windows-PC
 
-`MeinPlayer-PC-Installation.exe` installiert die App unter Windows 10 und 11 (64 Bit), ohne Administratorrechte. VLC steckt schon darin.
+`MeinPlayer-PC-3.2-Installation.exe` installiert die App unter Windows 10 und 11 (64 Bit), ohne Administratorrechte. VLC steckt schon darin.
 
 1. Datei öffnen. Windows warnt, weil die App nicht signiert ist: **Weitere Informationen → Trotzdem ausführen**.
 2. Die Nachricht des Anbieters kopieren, MeinPlayer-PC öffnen, **Einfügen und anmelden**.
@@ -75,7 +75,9 @@ Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Pr
 - **Programm:** laufende und nächste Sendung, Programmübersicht (Uhr-Symbol neben dem Sender), Rückblick bei Sendern mit Archiv.
 - **Startseite, die dich kennt:** ein großer Vorschlag, laufendes Programm deiner Sender und Filme, die zu dir passen – jeweils mit dem wahren Grund („Weil du … gesehen hast“). Alles wird auf dem Handy berechnet, nichts geht ins Netz.
 - **Profile für die Familie:** eigener Verlauf, eigene Merkliste und eigene Vorschläge für bis zu sechs Personen (Kreis oben rechts).
-- **Überall dieselben Profile:** Favoriten, Weiterschauen, Avatare, Freigaben und Eltern-PIN gleichen sich im WLAN von selbst zwischen Handy, Fernbedienung, Fernseher und PC ab. Einrichten: auf einem Gerät „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“, auf dem anderen „Code eingeben“. Ohne Cloud, von Gerät zu Gerät verschlüsselt; Zugangsdaten werden nie übertragen.
+- **Überall dieselben Profile:** Favoriten, Weiterschauen, Avatare, Freigaben und Eltern-PIN gleichen sich im WLAN von selbst zwischen Handy, Fernbedienung, Fernseher und PC ab. Einrichten: auf einem Gerät „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“, auf dem anderen „Code eingeben“. Ohne Cloud, von Gerät zu Gerät verschlüsselt.
+- **Mehrere Anbieterzugänge:** „Einstellungen“ → „Anbieterzugänge“ (nur für Erwachsene, hinter der Eltern-PIN). Ist ein Zugang belegt, nimmt die App von selbst den nächsten freien, auch beim Übertragen; Filme gehen an derselben Stelle weiter. Alle Zugänge müssen beim selben Anbieter sein. Auf Wunsch kennen alle verbundenen Geräte dieselben Zugänge, sobald überall Version 3.2 läuft.
+- **„Schaust du noch?“** gibt nach vier Stunden ohne Tastendruck den Zugang für andere frei; abschaltbar. Zwei Wochen bevor ein Zugang abläuft, steht das auf der Startseite.
 - **Avatare:** Jedes Profil bekommt ein eigenes Gesicht: Mensch oder Tier, mit Frisur, Haar- und Hautfarbe, Ausdruck, Brille, Mütze und mehr.
 - **Farben aus dem Cover:** Seite, Player und Fernbedienung nehmen die Farben des Films oder Senders an, Leisten und Fenster sind durchscheinend.
 - **Flüssiges Glas**: Die Leiste schwebt über den Inhalten und bricht am Rand das Licht (ab Android 13), die Auswahl gleitet als Tropfen

@@ -40,6 +40,9 @@ class Diary(private val user: UserStore) {
     fun finished(s: PlayState) {
         val item = s.item ?: return
         val duration = s.durationMs.takeIf { it > 0 } ?: user.data.value.progress[item.key]?.durationMs ?: return
+        // Manche Anbieter zeigen statt des Films einen kurzen Hinweis, etwa "zu viele Verbindungen". Der zählt nicht als gesehen.
+        val expected = (item as? Playable.Show)?.episode?.durationSecs?.times(1000L) ?: user.data.value.progress[item.key]?.durationMs ?: 0
+        if (duration < 120_000 && (item is Playable.Film || expected > duration * 4)) return
         store(item, duration, duration)
     }
 

@@ -81,6 +81,15 @@ class PlaybackController(
 
     private val kids = KidsGate(user, repository)
     private val diary = Diary(user)
+    /** Über welchen Zugang geschaut wird. */
+    private val lines = Lines(repository)
+    val line get() = lines.current
+    /** "Schaust du noch?" */
+    val still = StillThere({ user.family.value.stillThere })
+    /** Bild im Bild: Man schaut, während man das Handy für anderes benutzt. */
+    var inPip = false
+    /** Seit wann die Übertragung ohne Unterbruch läuft. */
+    private var castSince = 0L
     private var mediaSession: MediaSession? = null
     private var sources: List<LocalSource> = emptyList()
     private var sourceIndex = 0
@@ -110,6 +119,11 @@ class PlaybackController(
     init {
         cast.listener = this
         cast.state.onEach { s ->
+            if (_state.value.casting) {
+                if (s.status == Status.PLAYING && castSince == 0L) castSince = SystemClock.elapsedRealtime()
+                if (s.status == Status.ERROR || s.status == Status.ENDED || s.status == Status.IDLE) lines.release(ran = !s.refused || castSince > 0)
+                if (s.status == Status.ERROR) { if (otherLine(s)) return@onEach; cast.giveUp() }
+            }
             // IDLE heißt "getrennt oder beendet" und kommt vor dem Rückruf dazu – es darf die letzte Position nicht löschen.
             if (s.status != Status.IDLE && zapJob?.isActive != true && checkJob?.isActive != true && _state.value.casting && _state.value.item != null) _state.update {
                 it.copy(status = s.status, positionMs = s.positionMs, durationMs = s.durationMs, notice = s.notice, error = s.error)
@@ -172,23 +186,73 @@ class PlaybackController(
         previous = null
         kids.blocked(item)?.let { return block(item, it) }
         if (kids.needsGenre(item)) return check(item, startMs)
+        castSince = 0
         val device = cast.device.value
         if (remote && device == null) return connect(item, startMs)
         connecting = false
         val hadLocal = _local.value?.mediaItemCount?.let { it > 0 } == true
+        val ready = lines.begin()
         _state.value = PlayState(item, Status.LOADING, device, startMs, _state.value.durationMs.takeIf { _state.value.item?.key == item.key } ?: 0)
         if (device == null) {
-            startLocal(item, startMs)
+            if (ready) return startLocal(item, startMs)
+            stopLocal()
+            checkJob = scope.launch {
+                lines.choose()
+                checkJob = null
+                // Währenddessen kann schon jemand gespult haben.
+                startLocal(item, if (item.isLive) 0 else _state.value.positionMs)
+            }
             return
         }
         stopLocal()
         startJob = scope.launch {
             // Viele Anbieter erlauben nur einen Stream gleichzeitig – dem alten kurz Zeit zum Schließen geben.
             if (hadLocal) delay(800)
-            val api = repository.api ?: return@launch
-            val list = Sources.cast(item, api, formats(), user.data.value.settings.castMode, cast.workedRoute)
-            cast.load(item, list, startMs, user.active.id)
+            if (!ready) lines.choose()
+            transmit(item, startMs)
         }
+    }
+
+    private fun transmit(item: Playable, startMs: Long) {
+        val api = lines.api ?: return
+        lines.hold()
+        cast.load(item, Sources.cast(item, api, formats(), user.data.value.settings.castMode, cast.workedRoute), startMs, user.active.id, lines.id, quick = lines.several && !lines.exhausted)
+    }
+
+    /** Am Fernseher ging es nicht: Liegt es daran, dass der Zugang belegt ist, versucht es die App über einen anderen. */
+    private fun otherLine(s: CastState): Boolean {
+        val item = _state.value.item ?: return false
+        val ran = castSince > 0
+        if (castSince > 0 && SystemClock.elapsedRealtime() - castSince > 60_000) lines.settled()
+        castSince = 0
+        if (item is Playable.External || !lines.several || lines.exhausted || cast.device.value == null) return false
+        // Gab der Anbieter den Stream eben heraus, ist der Zugang nicht belegt.
+        if (s.served && !s.refused) return false
+        val position = if (item.isLive) 0 else s.positionMs
+        startJob?.cancel()
+        startJob = scope.launch {
+            _state.update { it.copy(status = Status.LOADING, positionMs = s.positionMs, notice = "Prüfe den Zugang …", error = null) }
+            if (s.refused && lines.ghost()) { delay(2_500); return@launch transmit(item, position) }
+            if (!s.refused) {
+                // Erst den eigenen alten Stream vergessen lassen: Was dann noch zählt, ist jemand anderes.
+                if (ran) delay(4_000)
+                lines.releaseNow()
+            }
+            var error = s.error
+            if (s.refused || lines.busy()) {
+                val from = lines.name
+                lines.refused()
+                if (lines.choose()) {
+                    _state.update { it.copy(notice = switching(from, lines.name)) }
+                    return@launch transmit(item, position)
+                }
+                // Sind andere frei, liegt es nicht an der Zahl der Streams. Dann wie mit einem einzigen Zugang jeden Weg probieren.
+                if (lines.allBusy()) error = Lines.ALL_BUSY else return@launch transmit(item, position)
+            }
+            cast.giveUp()
+            _state.update { it.copy(status = Status.ERROR, notice = null, error = error) }
+        }
+        return true
     }
 
     /** Fernbedienung: Erst jetzt verbinden – nicht schon beim Entsperren, das würde den Fernseher einschalten oder etwas anderes unterbrechen. */
@@ -268,7 +332,7 @@ class PlaybackController(
         _state.value = PlayState(item, Status.ERROR, device, error = reason)
     }
 
-    private fun formats() = repository.account.value?.formats.orEmpty()
+    private fun formats() = lines.account?.formats.orEmpty()
 
     fun resumePosition(item: Playable): Long = diary.resumePosition(item)
 
@@ -295,6 +359,7 @@ class PlaybackController(
                 zapJob?.cancel()
                 saveProgress()
                 startJob?.cancel()
+                checkJob?.cancel()
                 // Sofort zeigen, wohin es geht; der alte Stream macht schon Platz.
                 stopLocal()
                 val variant = variantOf(target)
@@ -370,6 +435,7 @@ class PlaybackController(
         startJob?.cancel()
         checkJob?.cancel()
         val casting = _state.value.casting || connecting
+        if (casting) lines.release()
         connecting = false
         previous = null
         _state.value = PlayState()
@@ -423,8 +489,7 @@ class PlaybackController(
         val item = s.item ?: return
         if (s.casting) return
         saveProgress()
-        startJob?.cancel()
-        zapJob?.cancel()
+        listOf(startJob, zapJob, checkJob).forEach { it?.cancel() }
         stopLocal()
         _state.update { it.copy(status = Status.LOADING, error = null) }
         zapJob = scope.launch {
@@ -455,7 +520,7 @@ class PlaybackController(
         if (s.status == Status.ENDED) return stopLocal()
         // Verbindung ganz schließen, auch bei Filmen: Der Anbieter zählt offene Verbindungen, und oft ist nur eine erlaubt.
         // Sofort und nicht später, denn Android friert die App im Hintergrund bald ein.
-        val alone = (repository.account.value?.maxConnections ?: 1) <= 1
+        val alone = (lines.account?.maxConnections ?: 1) <= 1
         if (s.item.isLive || checking || broken() || BuildConfig.TV || alone) park() else _local.value?.pause()
     }
 
@@ -505,12 +570,12 @@ class PlaybackController(
     private val patience = object : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val code = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
-            return if (!sourceWorked && (code == 404 || code == 410)) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
+            return if (!sourceWorked && (code == 404 || code == 410 || refuses(code) && lines.several)) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
         }
     }
 
     private fun startLocal(item: Playable, startMs: Long) {
-        val api = repository.api ?: return
+        val api = lines.api ?: return
         sources = Sources.local(item, api, formats(), if (BuildConfig.TV) user.family.value.uhd else null)
         startedAt = SystemClock.elapsedRealtime()
         everWorked = false
@@ -534,6 +599,7 @@ class PlaybackController(
                 MediaMetadata.Builder().setTitle(item.title).setArtist(item.subtitle)
                     .setArtworkUri(item.art?.let(android.net.Uri::parse)).build(),
             ).build()
+        lines.hold()
         playingSince = 0
         waitingSince = if (play) SystemClock.elapsedRealtime() else 0
         if (startMs > 0) player.setMediaItem(media, startMs) else player.setMediaItem(media)
@@ -546,6 +612,7 @@ class PlaybackController(
         silenceJob?.cancel()
         _soundHint.value = null
         val p = _local.value ?: return
+        lines.release()
         _local.value = null
         _tracks.value = Tracks.EMPTY
         p.removeListener(playerEvents)
@@ -647,11 +714,12 @@ class PlaybackController(
         }
         if (!player.playWhenReady) return park()
         val now = SystemClock.elapsedRealtime()
-        if (playingSince > 0 && now - playingSince > 20_000) retries = 0
+        if (playingSince > 0 && now - playingSince > 20_000) { retries = 0; lines.settled() }
         val http = generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val format = error != null && error.errorCode in 3000..5999
         val position = if (item.isLive) 0 else _state.value.positionMs
+        if (refuses(http) && lines.several && !lines.exhausted && (!sourceWorked || retries > 0)) return changeLine(position)
 
         val sameSource = !format && retries < 3 && (sourceWorked || !item.isLive && http == null)
         // Ein toter Sender mit vielen Varianten soll nicht minutenlang laden.
@@ -676,10 +744,41 @@ class PlaybackController(
             return
         }
         player.stop()
-        _state.update { it.copy(status = Status.ERROR, notice = null, error = trouble(item, http, format, repository.account.value)) }
+        _state.update { it.copy(status = Status.ERROR, notice = null, error = trouble(item, http, format, lines.account)) }
         if (http == 401 || http == 403) scope.launch {
-            val reason = repository.refusal() ?: return@launch
+            val reason = repository.refusal(lines.current) ?: return@launch
             _state.update { if (it.item?.key == item.key && it.status == Status.ERROR) it.copy(error = reason) else it }
+        }
+    }
+
+    /** Der Zugang ist belegt: über einen anderen an derselben Stelle weiter. */
+    private fun changeLine(position: Long) {
+        _state.update { it.copy(status = Status.LOADING, notice = "Verbinde neu …") }
+        retryJob = scope.launch {
+            val patient = lines.ghost()
+            if (patient) delay(2_000) else {
+                val from = lines.name
+                lines.refused()
+                if (lines.choose()) {
+                    _state.update { it.copy(notice = switching(from, lines.name)) }
+                    delay(200)
+                } else if (lines.allBusy()) {
+                    retryJob = null
+                    _local.value?.stop()
+                    return@launch _state.update { it.copy(status = Status.ERROR, notice = null, error = Lines.ALL_BUSY) }
+                }
+                // Sonst liegt es nicht an der Zahl der Streams. Dann geht es weiter wie mit einem einzigen Zugang, der Reihe nach durch die Qualitäten.
+            }
+            val item = _state.value.item
+            val api = lines.api
+            retryJob = null
+            if (item == null || api == null) return@launch
+            sources = Sources.local(item, api, formats(), if (BuildConfig.TV) user.family.value.uhd else null)
+            sourceIndex = 0
+            retries = 0
+            sourceWorked = false
+            startedAt = SystemClock.elapsedRealtime()
+            prepare(position, play = _local.value?.playWhenReady != false)
         }
     }
 
@@ -691,7 +790,7 @@ class PlaybackController(
         // Ganz fertig: Die Serie belegt keinen Platz mehr bei "Weiterschauen". Wer wieder eine Folge schaut, sieht sie dort wieder.
         (_state.value.item as? Playable.Show)?.takeIf { it.next == null }?.let { user.hideSeries(it.series.id) }
         val next = (_state.value.item as? Playable.Show)?.takeIf { user.data.value.settings.autoNext }?.let { show -> show.next?.let { show.copy(episode = it) } }
-        if (next != null) begin(next, 0) else _state.update { it.copy(status = Status.ENDED, positionMs = it.durationMs) }
+        if (next != null) { still.nextEpisode(); begin(next, 0) } else _state.update { it.copy(status = Status.ENDED, positionMs = it.durationMs) }
     }
 
     private fun tick() {
@@ -702,8 +801,10 @@ class PlaybackController(
             return
         } }
         if (s.item == null) return
-        if (s.item is Playable.Live && s.status != Status.ERROR) kids.blocked(s.item)?.let { saveProgress(); return block(s.item, it) }
+        if (s.item is Playable.Live && s.status != Status.ERROR) kids.blocked(s.item)?.let { saveProgress(); listOf(startJob, zapJob, checkJob).forEach { j -> j?.cancel() }; return block(s.item, it) }
         diary.count(s)
+        // Beim Übertragen sähe die Frage niemand: Sie stünde auf dem Handy, nicht am Fernseher. Im kleinen Bild hat sie keinen Platz.
+        if (still.tick(!s.casting && !inPip && (s.status == Status.PLAYING || s.status == Status.LOADING) && _sleepAt.value == null, s.item.isLive)) return stop()
         if (s.casting) cast.refreshPosition()
         else _local.value?.let { p ->
             if (s.status == Status.PLAYING || s.status == Status.PAUSED) {
@@ -752,6 +853,7 @@ class PlaybackController(
     override fun onRemoteMedia(running: RemoteMedia) {
         if (_state.value.item != null) return
         unresolved = running.takeIf { repository.library.value == null }
+        lines.adopt(running.line)
         _state.value = PlayState(restore(running), Status.LOADING, cast.device.value)
         recognise(running)
     }
@@ -792,6 +894,7 @@ class PlaybackController(
     }
 
     override fun onDisconnected(lastPositionMs: Long) {
+        if (_state.value.casting) lines.release()
         startJob?.cancel()
         checkJob?.cancel()
         zapJob?.cancel()
@@ -821,6 +924,7 @@ class PlaybackController(
     override fun onFinished() { if (checkJob?.isActive != true) ended() }
 
     override fun onStoppedOnDevice() {
+        lines.release()
         startJob?.cancel()
         checkJob?.cancel()
         zapJob?.cancel()

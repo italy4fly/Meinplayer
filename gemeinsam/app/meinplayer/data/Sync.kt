@@ -29,15 +29,19 @@ import java.io.IOException
 import java.util.Base64
 import java.util.UUID
 
-/** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden */
+/** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden  @param version leer bis 3.1, dort lassen sich noch keine Zugänge teilen */
 @Serializable
-data class Peer(val id: String, val name: String, val host: String, val port: Int, val at: Long)
+data class Peer(val id: String, val name: String, val host: String, val port: Int, val at: Long, val version: String = "")
 
 @Serializable
 private data class Book(val id: String = UUID.randomUUID().toString().take(12), val peers: List<Peer> = emptyList())
 
 @Serializable
-private data class Hello(val device: Device, val digest: String)
+private data class Hello(
+    val device: Device, val digest: String,
+    /** Stand der Zugänge; null, wenn dieses Gerät dabei nicht mitmacht oder zu alt dafür ist. */
+    val logins: String? = null, val share: Boolean = false, val shareMark: Long = 0,
+)
 
 @Serializable
 private data class Welcome(val key: String, val device: Device)
@@ -56,6 +60,8 @@ class Sync(
     private val onRules: () -> Unit = { },
     /** Fürs Protokoll: woran eine Verbindung scheiterte. */
     private val log: (String) -> Unit = { },
+    private val logins: LoginStore? = null,
+    private val version: String = "",
 ) {
     private val file = File(dir, "geraete.json")
     private val json = Json { ignoreUnknownKeys = true }
@@ -101,6 +107,7 @@ class Sync(
         loop = scope.launch {
             withContext(Dispatchers.IO) { tend() }
             launch { user.family.drop(1).collect { wake.trySend(Unit) } }
+            launch { logins?.ring?.drop(1)?.collect { wake.trySend(Unit) } }
             while (true) {
                 if (linked) round()
                 // Mehrere Änderungen auf einmal mitnehmen; ohne Änderung einmal pro Minute nachsehen.
@@ -135,7 +142,7 @@ class Sync(
         if (!wanted) { server?.close(); server = null }
     }
 
-    private fun me() = Device(book.id, name, server?.port ?: 0)
+    private fun me() = Device(book.id, name, server?.port ?: 0, version)
 
     // ---- Abgleichen ----
 
@@ -167,11 +174,17 @@ class Sync(
         HomeLink.call(f.host, f.port, key) { line ->
             if (!valid(key)) return@call
             val mine = user.family.value.shared()
-            line.write(json.encodeToString(Hello(me(), mine.digest())).toByteArray())
+            val keys = logins?.shared()
+            val greeting = hello(mine, keys)
+            line.write(json.encodeToString(greeting).toByteArray())
             val hello = json.decodeFromString<Hello>(String(line.read() ?: throw IOException("aufgelegt")))
-            if (hello.digest != mine.digest()) {
+            if (hello.digest != greeting.digest) {
                 line.write(mine.bytes())
                 take(Shared.of(line.read() ?: throw IOException("aufgelegt")), key)
+            }
+            if (keys != null && sharing(greeting, hello, key)) {
+                line.write(keys.bytes())
+                takeLogins(line.read() ?: throw IOException("aufgelegt"), key)
             }
             met(hello.device, f.host)
             name = hello.device.name
@@ -181,17 +194,39 @@ class Sync(
         // Ausgeschaltete Geräte sind der Normalfall.
         if (e !is java.net.SocketException && e !is java.net.SocketTimeoutException) log("Abgleich mit ${f.host}:${f.port}: ${e.javaClass.simpleName} ${e.message}")
         null
-    } catch (_: IllegalArgumentException) { null }
+    } catch (e: IllegalArgumentException) {
+        // Der Text des Fehlers enthält Teile der Nachricht und gehört darum nicht ins Protokoll.
+        log("Abgleich mit ${f.host}:${f.port}: unverständliche Antwort (${e.javaClass.simpleName})")
+        null
+    }
+
+    private fun hello(mine: Shared, keys: SharedLogins?) =
+        logins?.ring?.value.let { Hello(me(), mine.digest(), keys?.let { k -> HomeLink.digest(k.bytes()) }, it?.share == true, it?.shareMark ?: 0) }
+
+    /**
+     * Gleicht zuerst ab, ob Zugänge überhaupt geteilt werden sollen: Die jüngste Antwort eines Erwachsenen gilt überall.
+     * Beide Seiten kommen hier zum selben Schluss, darum weiss jede, ob noch eine Nachricht folgt.
+     */
+    private fun sharing(mine: Hello, theirs: Hello, key: ByteArray): Boolean {
+        if (mine.logins == null || theirs.logins == null || !valid(key)) return false
+        logins?.answered(theirs.share, theirs.shareMark)
+        val on = if (mine.shareMark == theirs.shareMark) mine.share || theirs.share else if (mine.shareMark > theirs.shareMark) mine.share else theirs.share
+        return on && mine.logins != theirs.logins
+    }
+
+    private fun takeLogins(bytes: ByteArray, key: ByteArray) { val other = SharedLogins.of(bytes); if (valid(key)) logins?.take(other) }
 
     /** Ein anderes Gerät ruft an. */
     private fun answer(line: HomeLink.Line, host: String) {
         val key = key ?: return
         try {
             val hello = json.decodeFromString<Hello>(String(line.read() ?: return))
-            line.write(json.encodeToString(Hello(me(), user.family.value.shared().digest())).toByteArray())
-            line.read()?.let { take(Shared.of(it), key); line.write(user.family.value.shared().bytes()) }
+            val greeting = hello(user.family.value.shared(), logins?.shared())
+            line.write(json.encodeToString(greeting).toByteArray())
+            if (hello.digest != greeting.digest) line.read()?.let { take(Shared.of(it), key); line.write(user.family.value.shared().bytes()) }
+            if (sharing(greeting, hello, key)) line.read()?.let { takeLogins(it, key); logins?.shared()?.let { k -> if (valid(key)) line.write(k.bytes()) } }
             met(hello.device, host)
-        } catch (_: IllegalArgumentException) { }
+        } catch (e: IllegalArgumentException) { log("Anruf von $host: unverständlich (${e.javaClass.simpleName})") }
     }
 
     /** Hat dieses Gerät den Abgleich inzwischen beendet? Dann geht nichts mehr hinaus und nichts mehr hinein. */
@@ -208,7 +243,7 @@ class Sync(
     private fun met(d: Device, host: String) {
         if (d.id == book.id || !linked) return
         val now = System.currentTimeMillis()
-        book = book.copy(peers = (book.peers.filter { it.id != d.id && now - it.at < 90L * 86_400_000 } + Peer(d.id, d.name, host, d.port, now)).sortedBy { it.name })
+        book = book.copy(peers = (book.peers.filter { it.id != d.id && now - it.at < 90L * 86_400_000 } + Peer(d.id, d.name, host, d.port, now, d.version)).sortedBy { it.name })
         _peers.value = book.peers
         save()
     }
@@ -246,7 +281,7 @@ class Sync(
 
     /** Das andere Gerät kennt den Code: Es bekommt den Schlüssel und sieht, welche Profile es hier gibt. */
     private fun welcome(line: HomeLink.Line, host: String) {
-        val key = user.family.value.link ?: Base64.getEncoder().encodeToString(HomeLink.newKey()).also(user::lead)
+        val key = user.family.value.link ?: Base64.getEncoder().encodeToString(HomeLink.newKey()).also { logins?.fresh(); user.lead(it) }
         line.write(json.encodeToString(Welcome(key, me())).toByteArray())
         line.write(user.family.value.shared().bytes())
         val guest = try { json.decodeFromString<Device>(String(line.read() ?: return)) } catch (_: IllegalArgumentException) { return }
@@ -289,18 +324,22 @@ class Sync(
         met(i.device, i.host)
         if (user.family.value.rules != rules) onRules()
         scope.launch(Dispatchers.IO) {
+            logins?.fresh()
             tend()
             key?.let { call(HomeLink.Found(i.host, i.device.port, i.device.id), it) }
             round(seek = true)
         }
     }
 
+    /** Ist die App gerade zu sehen? */
+    val seen get() = visible
+
     /** Dieses Gerät macht wieder für sich weiter. Was da ist, bleibt da. */
     fun leave() {
         user.unlink()
         synchronized(this) { book = book.copy(peers = emptyList()); _peers.value = emptyList(); save() }
         stopHosting()
-        scope.launch(Dispatchers.IO) { tend() }
+        scope.launch(Dispatchers.IO) { if (!linked) logins?.fresh(); tend() }
     }
 
     companion object {

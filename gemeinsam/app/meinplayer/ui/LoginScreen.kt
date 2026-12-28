@@ -50,10 +50,37 @@ import kotlinx.coroutines.launch
 @Composable
 fun LoginScreen() {
     val graph = appGraph()
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            BrandMark(Modifier.size(72.dp))
+            Text(if (graph.remote) "Willkommen bei deiner Fernbedienung" else "Willkommen bei MeinPlayer", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+            Text(
+                "Kopiere die Nachricht deines Anbieters mit den Xtream-Zugangsdaten oder deinen Playlist-Link und ${TAP.lowercase()} auf „Einfügen“.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            )
+            LoginForm("Anmelden") { graph.repository.login(it) }
+            LoginFromOthers()
+            LoginExtras()
+            Text(
+                "Die Zugangsdaten werden nur verschlüsselt gespeichert.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+            )
+            PoweredBy()
+        }
+    }
+}
+
+/** Einfügen oder eintippen. @param onLogin prüft beim Anbieter und wirft, wenn es nicht geht */
+@Composable
+fun androidx.compose.foundation.layout.ColumnScope.LoginForm(submit: String, server: String = "", onLogin: suspend (Credentials) -> Unit) {
+    val prefilled = server
     val clipboard = rememberClipboard()
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    var server by rememberSaveable { mutableStateOf("") }
+    var server by rememberSaveable { mutableStateOf(prefilled) }
     var username by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var visible by remember { mutableStateOf(false) }
@@ -74,7 +101,7 @@ fun LoginScreen() {
         error = null
         scope.launch {
             try {
-                graph.repository.login(Credentials(address, username.trim(), password.trim()))
+                onLogin(Credentials(address, username.trim(), password.trim()))
             } catch (e: XtreamException) {
                 error = e.message
             } finally {
@@ -91,63 +118,44 @@ fun LoginScreen() {
         if (parsed != null) fill(parsed) else set(text.replace("\n", ""))
     }
 
-    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.widthIn(max = 480.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            BrandMark(Modifier.size(72.dp))
-            Text(if (graph.remote) "Willkommen bei deiner Fernbedienung" else "Willkommen bei MeinPlayer", style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            Text(
-                "Kopiere die Nachricht deines Anbieters mit den Xtream-Zugangsdaten oder deinen Playlist-Link und ${TAP.lowercase()} auf „Einfügen“.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-            )
-            FilledTonalButton(
-                onClick = {
-                    val parsed = CredentialsParser.parse(clipboard())
-                    if (parsed != null) { fill(parsed); login() }
-                    else error = "In der Zwischenablage sind keine Zugangsdaten. Kopiere die ganze Nachricht mit Benutzername, Passwort und Server."
-                },
-                modifier = Modifier.fillMaxWidth().height(52.dp), enabled = !busy,
-            ) {
-                AppIcon(R.drawable.ic_paste, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text("Einfügen und anmelden")
-            }
-            Text("oder selbst eintippen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            OutlinedTextField(
-                server, { typed(server, it) { v -> server = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Server") },
-                placeholder = { Text("http://beispiel.tv:8080") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-            )
-            OutlinedTextField(
-                username, { typed(username, it) { v -> username = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Benutzername") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
-            )
-            OutlinedTextField(
-                password, { typed(password, it) { v -> password = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Passwort") }, singleLine = true,
-                visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = {
-                    ActionIcon(
-                        if (visible) R.drawable.ic_visibility_off else R.drawable.ic_visibility,
-                        if (visible) "Passwort verbergen" else "Passwort anzeigen",
-                    ) { visible = !visible }
-                },
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { login() }),
-            )
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
-            Button(
-                ::login, Modifier.fillMaxWidth().height(52.dp),
-                enabled = !busy && (link != null || server.isNotBlank() && username.isNotBlank() && password.isNotBlank()),
-            ) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text("Anmelden") }
-            LoginExtras()
-            Text(
-                "Die Zugangsdaten bleiben verschlüsselt auf diesem Gerät.", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
-            )
-            PoweredBy()
-        }
+    FilledTonalButton(
+        onClick = {
+            val parsed = CredentialsParser.parse(clipboard())
+            if (parsed != null) { fill(parsed); login() }
+            else error = "In der Zwischenablage sind keine Zugangsdaten. Kopiere die ganze Nachricht mit Benutzername, Passwort und Server."
+        },
+        modifier = Modifier.fillMaxWidth().height(52.dp), enabled = !busy,
+    ) {
+        AppIcon(R.drawable.ic_paste, null, Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(if (submit == "Anmelden") "Einfügen und anmelden" else "Einfügen")
     }
+    Text("oder selbst eintippen", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+    OutlinedTextField(
+        server, { typed(server, it) { v -> server = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Server") },
+        placeholder = { Text("http://beispiel.tv:8080") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+    )
+    OutlinedTextField(
+        username, { typed(username, it) { v -> username = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Benutzername") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+    )
+    OutlinedTextField(
+        password, { typed(password, it) { v -> password = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Passwort") }, singleLine = true,
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        trailingIcon = {
+            ActionIcon(
+                if (visible) R.drawable.ic_visibility_off else R.drawable.ic_visibility,
+                if (visible) "Passwort verbergen" else "Passwort anzeigen",
+            ) { visible = !visible }
+        },
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { login() }),
+    )
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center) }
+    Button(
+        ::login, Modifier.fillMaxWidth().height(52.dp),
+        enabled = !busy && (link != null || server.isNotBlank() && username.isNotBlank() && password.isNotBlank()),
+    ) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text(submit) }
 }

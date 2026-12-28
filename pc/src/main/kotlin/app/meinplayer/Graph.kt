@@ -43,7 +43,7 @@ class Graph(dir: File, engine: Engine, guideSources: List<ProgramGuide.Feed> = P
     val player = PlaybackController(engine, http, repository, user, prefs, scope)
     val pin = PinLock(user)
     /** Hält die Profile mit den anderen Geräten gleich. */
-    val sync = Sync(dir, user, scope, "PC" + (System.getenv("COMPUTERNAME")?.ifBlank { null }?.let { " ($it)" } ?: ""), canHost = false, port = syncPort, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } })
+    val sync = Sync(dir, user, scope, "PC" + (System.getenv("COMPUTERNAME")?.ifBlank { null }?.let { " ($it)" } ?: ""), canHost = false, port = syncPort, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } }, log = Log::write)
 
     /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */
     fun switchProfile(id: String) {

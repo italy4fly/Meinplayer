@@ -72,6 +72,7 @@ class Joining(private val sync: Sync, private val family: () -> Family, private 
     private var search: Job? = null
 
     fun submit(code: String) {
+        if (step != Step.CODE) return
         val digits = code.filter { it in '0'..'9' }
         if (digits.length != 6) { error = "Der Code hat sechs Ziffern."; return }
         error = null

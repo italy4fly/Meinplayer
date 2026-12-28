@@ -67,7 +67,7 @@ object HomeLink {
     fun online() = lans().isNotEmpty()
 
     /**
-     * Ruft ins Heimnetz und sammelt die Antworten. Manche Router lassen Rundrufe nicht zu den WLAN-Geräten durch.
+     * Ruft ins Heimnetz und sammelt die Antworten. Ein Gerät mit mehreren Adressen kommt mehrmals vor. Manche Router lassen Rundrufe nicht zu den WLAN-Geräten durch.
      * @param knock dann der Reihe nach bei jeder Adresse einzeln anklopfen
      * @param hurry kurz nach der ersten Antwort aufhören, statt auf alle zu warten
      */
@@ -101,9 +101,10 @@ object HomeLink {
                     // Manche Netze antworten unter der Rundruf-Adresse selbst. Dort lässt sich niemand anrufen.
                     if (buffer.address in everyone) continue
                     val p = String(buffer.data, 0, buffer.length).split(' ')
-                    if (p.size == 4 && p[0] == "$MAGIC!" && p[1] == tag && p[3] != own) found[p[3]] = Found(buffer.address.hostAddress!!, p[2].toIntOrNull() ?: continue, p[3]).also {
+                    if (p.size == 4 && p[0] == "$MAGIC!" && p[1] == tag && p[3] != own) {
+                        val host = buffer.address.hostAddress!!
                         // Zeigt schon jemand einen Code, muss niemand die volle Zeit warten.
-                        if (hurry) end = minOf(end, System.nanoTime() + 400_000_000)
+                        if (found.put("${p[3]} $host", Found(host, p[2].toIntOrNull() ?: continue, p[3])) == null && hurry) end = minOf(end, System.nanoTime() + 400_000_000)
                     }
                 }
             }

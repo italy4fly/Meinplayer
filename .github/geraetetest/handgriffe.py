@@ -147,7 +147,7 @@ def connect(app, peer, open_page):
     assert n < 40, f"Das Fenster zeichnet ohne Pause: {n} Bilder in 3 Sekunden"
     shell("input keyevent 66")
     def asked():
-        if find("Verbindung ist abgebrochen", False) or find("Kein Gerät gefunden", False): print("Netz:", shell("ip route; ip neigh")); print("Protokoll:", open(peer.log).read()[-1500:]); shot("sync-fehler"); raise SystemExit("FEHLT: Verbindung zur Gegenstelle")
+        if find("Verbindung ist abgebrochen", False) or find("Kein Gerät gefunden", False): print("Netz:", shell("ip route; ip neigh"), adb("logcat", "-d", "-s", "MeinPlayer")[-2500:]); print("Protokoll:", open(peer.log).read()[-1500:]); shot("sync-fehler"); raise SystemExit("FEHLT: Verbindung zur Gegenstelle")
         return find("Wer ist „Ich“?")
     until("Frage, wer das ist", asked)
     shot("sync-1-wer")

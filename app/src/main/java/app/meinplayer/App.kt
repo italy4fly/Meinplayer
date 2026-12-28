@@ -97,6 +97,7 @@ class Graph(context: Context) {
     val sync = Sync(
         context.filesDir, user, scope, deviceName(context, remote), canHost = true, always = remote, port = syncPort,
         radio = { on -> runCatching { if (on) radio?.acquire() else radio?.release() } }, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } },
+        log = { android.util.Log.i("MeinPlayer", it) },
     )
 
     /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */

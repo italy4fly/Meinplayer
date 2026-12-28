@@ -46,7 +46,7 @@ class HomeLinkTest {
         val heard = LinkedBlockingQueue<String>()
         HomeLink.Server("a", { key }, { code }, { wrong.incrementAndGet() }, { line, _ -> line.read(); heard += String(line.read()!!); line.write("zurück".toByteArray()) }, { line, _ -> line.write("schluessel".toByteArray()) }, port).use { server ->
             val found = HomeLink.find(HomeLink.PAIRING, "b", port = port)
-            assertEquals("Rundruf", listOf("a"), found.map { it.id })
+            assertEquals("Rundruf", setOf("a"), found.map { it.id }.toSet())
             assertEquals(server.port, found[0].port)
             assertTrue("sich selbst nicht", HomeLink.find(HomeLink.PAIRING, "a", 400, port = port).isEmpty())
             assertThrows(WrongCodeException::class.java) { HomeLink.pair("127.0.0.1", server.port, "000000") { } }

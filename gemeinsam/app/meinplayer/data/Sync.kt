@@ -54,6 +54,8 @@ class Sync(
     private val radio: (Boolean) -> Unit = { },
     /** Andere Kategorien gelten erst, wenn die Inhalte neu geladen sind. */
     private val onRules: () -> Unit = { },
+    /** Fürs Protokoll: woran eine Verbindung scheiterte. */
+    private val log: (String) -> Unit = { },
 ) {
     private val file = File(dir, "geraete.json")
     private val json = Json { ignoreUnknownKeys = true }
@@ -151,7 +153,7 @@ class Sync(
             val found = if (fresh) emptyList() else HomeLink.find(HomeLink.tag(key), book.id, if (seek) 2_200 else 900, knock = seek, port = port).also { soughtAt = System.nanoTime() }
             // Schläft das Funkmodul eines Geräts, hört es Rundrufe nicht, an seiner letzten Adresse antwortet es trotzdem.
             val asleep = _peers.value.filter { p -> p.port > 0 && found.none { it.id == p.id } }.map { HomeLink.Found(it.host, it.port, it.id) }
-            suspend fun reach(all: List<HomeLink.Found>) = coroutineScope { all.map { f -> async { call(f, key) } }.awaitAll() }.filterNotNull()
+            suspend fun reach(all: List<HomeLink.Found>) = coroutineScope { all.groupBy { it.id }.values.map { ways -> async { ways.firstNotNullOfOrNull { call(it, key) } } }.awaitAll() }.filterNotNull()
             val reached = reach(found + asleep)
             // Niemand an der alten Adresse, und auf Rundrufe kommt nichts: Vielleicht lässt der Router sie nicht durch. Dann ab und zu überall einzeln anklopfen.
             if (reached.isNotEmpty() || seek || !visible || asleep.isEmpty() || System.nanoTime() - knockedAt < KNOCK) return@withLock reached
@@ -175,7 +177,11 @@ class Sync(
             name = hello.device.name
         }
         name
-    } catch (_: IOException) { null } catch (_: IllegalArgumentException) { null }
+    } catch (e: IOException) {
+        // Ausgeschaltete Geräte sind der Normalfall.
+        if (e !is java.net.SocketException && e !is java.net.SocketTimeoutException) log("Abgleich mit ${f.host}:${f.port}: ${e.javaClass.simpleName} ${e.message}")
+        null
+    } catch (_: IllegalArgumentException) { null }
 
     /** Ein anderes Gerät ruft an. */
     private fun answer(line: HomeLink.Line, host: String) {
@@ -272,7 +278,7 @@ class Sync(
                 line.write(json.encodeToString(me()).toByteArray())
                 Invitation(welcome.key, welcome.device, f.host, shared)
             }
-        } catch (_: WrongCodeException) { wrong = true } catch (_: IOException) { } catch (_: IllegalArgumentException) { throw JoinException("Auf dem anderen Gerät läuft eine andere Version der App.") }
+        } catch (_: WrongCodeException) { wrong = true } catch (e: IOException) { log("Koppeln mit ${f.host}:${f.port}: ${e.javaClass.simpleName} ${e.message}") } catch (_: IllegalArgumentException) { throw JoinException("Auf dem anderen Gerät läuft eine andere Version der App.") }
         throw JoinException(if (wrong) "Der Code stimmt nicht." else "Die Verbindung ist abgebrochen. Versuch es noch einmal.")
     }
 

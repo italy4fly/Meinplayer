@@ -30,6 +30,8 @@ if WIN:
         w=window()
         if w: u.SetForegroundWindow(w[0]); move(w[1]+w[3]/2,w[2]+14); click()
     def close(): u.PostMessageW(window()[0],0x10,0,0)
+    def ahead():
+        h=u.GetForegroundWindow(); t=ctypes.create_unicode_buffer(200); c=ctypes.create_unicode_buffer(200); u.GetWindowTextW(h,t,200); u.GetClassNameW(h,c,200); return f'{t.value} [{c.value}]'
     def clip(t): subprocess.run('clip',input=t.encode(),check=True)
     grab=ImageGrab.grab
 else:
@@ -39,6 +41,7 @@ else:
         i=x('search','--onlyvisible','--name','^MeinPlayer-PC$').split()
         if not i: return None
         g=dict(l.split('=') for l in x('getwindowgeometry','--shell',i[-1]).split()); return i[-1],int(g['X']),int(g['Y']),int(g['WIDTH']),int(g['HEIGHT'])
+    ahead=lambda:x('getactivewindow','getwindowname').strip()
     front=lambda:x('windowactivate','--sync',window()[0])
     def close(): subprocess.run(['xdotool','key','alt+F4'])
     def clip(t): subprocess.Popen(['xclip','-selection','clipboard'],stdin=subprocess.PIPE).communicate(t.encode())
@@ -148,7 +151,9 @@ try:
             if w[3]*(1-fx)>80 or w[4]*fy>50: move(w[1]+w[3]*fx,w[2]+w[4]*fy); click()
         else: did.append('Rad'); wheel(random.choice((3,-3,-6)))
         n+=1; time.sleep(random.uniform(0,.12))
-        if time.time()-last>10: last=time.time(); high.append(memory())
+        if time.time()-last>10:
+            last=time.time(); high.append(memory()); print(f'   {n} Eingaben, {high[-1]} MB, {w and w[1:]}, vorn: {ahead()}, zuletzt',*did[-60:],flush=True)
+            if len(high)%2: shot(f'belastung_{len(high)}')
     print('ok:',n,'zufällige Eingaben. Speicher',high,'MB'); time.sleep(2.5); shot('11_danach')
     for _ in range(4): key('Escape'); time.sleep(.4)
     if app.poll() is None: front(); time.sleep(.5); close()

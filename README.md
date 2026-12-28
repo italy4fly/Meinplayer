@@ -2,7 +2,7 @@
 
 *Powered by Mascaro Intelligence*
 
-IPTV-App für Android: Live-TV, Filme und Serien vom eigenen Xtream-Codes-Zugang – nur deutsche Inhalte, mit Übertragung auf Chromecast und Google TV.
+IPTV-App für Android und Windows: Live-TV, Filme und Serien vom eigenen Xtream-Codes-Zugang – nur deutsche Inhalte, mit Übertragung auf Chromecast und Google TV.
 
 ## Installieren
 
@@ -49,6 +49,25 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 
 Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK die Optionen. Profile und Favoriten gelten nur auf der Box, sie werden nicht mit dem Handy abgeglichen.
 
+## Für den Windows-PC
+
+`MeinPlayer-PC-Installation.exe` installiert die App unter Windows 10 und 11 (64 Bit), ohne Administratorrechte. VLC steckt schon darin.
+
+1. Datei öffnen. Windows warnt, weil die App nicht signiert ist: **Weitere Informationen → Trotzdem ausführen**.
+2. Die Nachricht des Anbieters kopieren, MeinPlayer-PC öffnen, **Einfügen und anmelden**.
+
+| Taste beim Schauen | Wirkung |
+|---|---|
+| Leertaste | Pause |
+| F, F11 oder Doppelklick | Vollbild |
+| ← → | Sender umschalten, bei Filmen 10 Sekunden spulen |
+| ↑ ↓ oder Mausrad | Lautstärke, M = stumm |
+| L | Senderliste |
+| P | kleines Fenster über allen anderen |
+| Esc | zurück; das Bild läuft klein weiter |
+
+Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Profile und Favoriten gelten nur auf dem PC. Übertragen auf den Fernseher kann die PC-App nicht. Falls etwas nicht läuft: Das Protokoll liegt in `%LOCALAPPDATA%\MeinPlayer\protokoll.txt` und enthält keine Zugangsdaten.
+
 ## Was die App kann
 
 - **Nur Deutsch:** erkennt deutsche Kategorien und Sender an Kennungen wie `DE |`, `[DE]`, 🇩🇪, `GERMANY`, auch AT und CH. Einstellungen → Kategorien erlaubt Ausnahmen.
@@ -92,6 +111,6 @@ GitHub Actions baut bei jedem Push. Ist das Secret `SIGNING_KEYSTORE` (Base64 ei
 
 ## Lizenz
 
-GPL-3.0, weil die App den [FFmpeg-Decoder von Jellyfin](https://github.com/jellyfin/jellyfin-androidx-media) enthält. Symbole: Material Icons, Apache 2.0. Name und Logo von Mascaro Intelligence (`brand_*.xml`, `ic_launcher_foreground.xml`) sind davon ausgenommen.
+GPL-3.0, weil die App den [FFmpeg-Decoder von Jellyfin](https://github.com/jellyfin/jellyfin-androidx-media) enthält. Die PC-App liefert VLC (LGPL 2.1, Module GPL 2) und vlcj (GPL 3) mit; Hinweise und Texte liegen in `pc/lizenzen`. Symbole: Material Icons, Apache 2.0. Name und Logo von Mascaro Intelligence (`brand_*.xml`, `ic_launcher_foreground.xml`) sind davon ausgenommen.
 
 `lernspiel/` ist ein eigenständiges Lernspiel und hat mit der App nichts zu tun.

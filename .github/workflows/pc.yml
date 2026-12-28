@@ -41,12 +41,12 @@ jobs:
           cache-read-only: false
       - run: ./gradlew :pc:test :pc:packageExe
         shell: bash
-      - run: mv pc/build/compose/binaries/main/exe/*.exe MeinPlayer-PC-3.2-Installation.exe && ls -l *.exe && sha256sum *.exe
+      - run: mv pc/build/compose/binaries/main/exe/*.exe MeinPlayer-PC-3.2-Final-Installation.exe && ls -l *.exe && sha256sum *.exe
         shell: bash
       - uses: actions/upload-artifact@v4
         with:
           name: MeinPlayer-PC
-          path: MeinPlayer-PC-3.2-Installation.exe
+          path: MeinPlayer-PC-3.2-Final-Installation.exe
 
   # Der fertige Installer auf einem frischen Windows, ohne Java und ohne VLC.
   bedienen:
@@ -70,7 +70,7 @@ jobs:
       - name: Installieren
         shell: pwsh
         run: |
-          $p = Start-Process .\MeinPlayer-PC-3.2-Installation.exe -ArgumentList '/quiet' -PassThru -Wait
+          $p = Start-Process .\MeinPlayer-PC-3.2-Final-Installation.exe -ArgumentList '/quiet' -PassThru -Wait
           "Installer: $($p.ExitCode)"
           $exe = Get-ChildItem $env:LOCALAPPDATA, $env:ProgramFiles -Filter MeinPlayer-PC.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
           if (!$exe) { throw 'nicht installiert' }

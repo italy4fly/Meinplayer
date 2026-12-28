@@ -51,7 +51,7 @@ Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK 
 
 ## Für den Windows-PC
 
-`MeinPlayer-PC-3.2-Installation.exe` installiert die App unter Windows 10 und 11 (64 Bit), ohne Administratorrechte. VLC steckt schon darin.
+`MeinPlayer-PC-3.2-Final-Installation.exe` installiert die App unter Windows 10 und 11 (64 Bit), ohne Administratorrechte. VLC steckt schon darin. 3.2 Final ist die letzte Version für Windows, sie wird nicht weiterentwickelt.
 
 1. Datei öffnen. Windows warnt, weil die App nicht signiert ist: **Weitere Informationen → Trotzdem ausführen**.
 2. Die Nachricht des Anbieters kopieren, MeinPlayer-PC öffnen, **Einfügen und anmelden**.

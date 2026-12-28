@@ -4,5 +4,6 @@ package app.meinplayer
 object BuildConfig {
     const val REMOTE = false
     const val TV = false
-    const val VERSION_NAME = "3.2"
+    /** Die letzte Version für Windows. Sie wird nicht weiterentwickelt. */
+    const val VERSION_NAME = "3.2 Final"
 }

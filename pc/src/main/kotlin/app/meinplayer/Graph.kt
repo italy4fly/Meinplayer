@@ -57,5 +57,5 @@ class Graph(dir: File, engine: Engine, guideSources: List<ProgramGuide.Feed> = P
         if (user.active.child) pin.lock()
     }
 
-    companion object { const val USER_AGENT = "MeinPlayer/${BuildConfig.VERSION_NAME} (Windows)" }
+    companion object { const val USER_AGENT = "MeinPlayer/3.2 (Windows)" }
 }

@@ -9,3 +9,4 @@ local.properties
 # Zugangsdaten gehören nie ins (öffentliche) Repo
 *.credentials
 secrets.properties
+__pycache__/

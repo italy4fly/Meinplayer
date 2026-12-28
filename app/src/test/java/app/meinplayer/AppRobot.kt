@@ -48,7 +48,7 @@ abstract class AppRobot {
         server.http.close()
     }
 
-    protected fun shot(name: String) = ui.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    protected fun shot(name: String) = ui.onRoot().captureRoboImage("${System.getProperty("bilder")}/$name.png")
     protected fun waitFor(text: String) = ui.waitUntil(10_000) { ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
 
     /** Robolectric hält die Uhr an; hier läuft sie weiter, damit auch Wartezeiten der App vergehen. */
@@ -63,7 +63,7 @@ abstract class AppRobot {
     protected fun tap(text: String) = ui.onAllNodesWithText(text).onFirst().performClick()
 
     /** Fenster von unten liegen in einer eigenen Ebene. */
-    protected fun sheetShot(name: String) = ui.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/$name.png")
+    protected fun sheetShot(name: String) = ui.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("${System.getProperty("bilder")}/$name.png")
 
     protected fun typePin(pin: String) = pin.forEach { ui.onAllNodesWithText(it.toString()).onLast().performClick() }
 

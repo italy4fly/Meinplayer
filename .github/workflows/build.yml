@@ -36,7 +36,7 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testTvDebugUnitTest :app:lintHandyDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease :pc:gegenstelle
+      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:testTvDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease :pc:gegenstelle
       # Version 3.1, wie sie auf den Geräten liegt: Der Gerätetest spielt die neue darüber.
       - run: |
           git fetch -q --depth 1 origin db1fb259110f15f3e92838b3d8382f85a66f9887
@@ -45,6 +45,7 @@ jobs:
           mv ../alt/app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer-3.1.apk
       - run: |
           mv app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer.apk
+          mv app/build/outputs/apk/fold/release/app-fold-release.apk MeinPlayer-Fold.apk
           mv app/build/outputs/apk/fernbedienung/release/app-fernbedienung-release.apk Fernbedienung.apk
           mv app/build/outputs/apk/tv/release/app-tv-release.apk MeinPlayer-TV.apk
           mv pc/build/libs/Gegenstelle.jar .
@@ -74,6 +75,8 @@ jobs:
         include:
           - { api: 26, target: default, arch: x86_64, profile: pixel_5, app: MeinPlayer, test: test.py }
           - { api: 35, target: google_apis, arch: x86_64, profile: pixel_5, app: MeinPlayer, test: test.py }
+          # Aufgeklappt, zugeklappt und halb offen
+          - { api: 36, target: google_apis, arch: x86_64, profile: pixel_9_pro_fold, app: MeinPlayer-Fold, test: test_fold.py }
           # Neuestes Android auf dem Pixel 4
           - { api: 33, target: google_apis, arch: x86_64, profile: pixel_5, app: Fernbedienung, test: test_fernbedienung.py }
           # Android TV 14, wie auf dem Google TV Streamer; das gibt es für den Emulator nur mit 32 Bit
@@ -127,7 +130,8 @@ jobs:
           path: quelle
       - run: |
           v=$(grep -m1 -oP 'versionName = "\K[^"]+' quelle/app/build.gradle.kts)
+          mv MeinPlayer-Fold.apk MeinPlayer-$v-Fold.apk
           for a in MeinPlayer Fernbedienung MeinPlayer-TV; do mv $a.apk $a-$v.apk; done
-          gh release create "v$v.${{ github.run_number }}" *-$v.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+          gh release create "v$v.${{ github.run_number }}" *-$v*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

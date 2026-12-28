@@ -221,7 +221,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
                     Text(title, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (!meta.isNullOrEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
                 }
-                if (poster != null) Artwork(poster, title, Modifier.width(108.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
+                if (poster != null) Artwork(poster, title, Modifier.width(if (LocalRoom.current == Room.WIDE) 136.dp else 108.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
             }
             Column {
                 Spacer(Modifier.height(16.dp))
@@ -250,7 +250,7 @@ private fun NowCard(channel: LiveChannel, onClick: () -> Unit) {
     val now = rememberNow()
     val current = rememberPrograms(channel).firstOrNull { now in it.start until it.end }
     var logo by remember(channel.logo) { mutableStateOf(false) }
-    Column(Modifier.width(224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).ambience(rememberMood(channel.name, channel.logo).softly()).padding(14.dp), Arrangement.SpaceBetween) {
+    Column(Modifier.width(if (LocalRoom.current == Room.WIDE) 248.dp else 224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).ambience(rememberMood(channel.name, channel.logo).softly()).padding(14.dp), Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Immer in voller Größe laden, aber erst Platz beanspruchen, wenn es das Logo wirklich gibt.
             if (channel.logo != null) Box(Modifier.layout { image, _ ->

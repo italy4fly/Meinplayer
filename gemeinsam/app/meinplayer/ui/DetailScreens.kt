@@ -93,7 +93,7 @@ private fun Header(title: String, poster: String?, backdrop: String?, meta: @Com
         // Nach unten hin löst sich das Bild in die Farbstimmung der Seite auf.
         if (backdrop ?: poster != null) Artwork(
             backdrop ?: poster, title,
-            Modifier.fillMaxWidth().height(minOf(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } * 9 / 16, 340.dp)).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+            Modifier.fillMaxWidth().height(if (LocalRoom.current == Room.HALF) 240.dp else minOf(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } * 9 / 16, 340.dp)).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                 drawContent()
                 drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, 0.97f to Color.Transparent), blendMode = BlendMode.DstIn)
             },
@@ -127,7 +127,8 @@ private fun Fact(label: String, value: String?) {
 }
 
 /** Ein Knopf quer über einen großen Bildschirm sähe aus wie ein Balken. */
-internal fun Modifier.narrow() = if (ON_PC) widthIn(max = 420.dp) else this
+@Composable
+internal fun Modifier.narrow() = if (ON_PC || LocalRoom.current == Room.WIDE) widthIn(max = 420.dp) else this
 
 /** Startknopf mit Hinweis, ob auf dem Fernseher oder dem Handy abgespielt wird. */
 @Composable
@@ -258,8 +259,8 @@ fun SeriesDetailScreen(series: Series) {
 }
 
 @Composable
-private fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?, playing: Boolean = false, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().then(if (playing) Modifier.background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)) else Modifier).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
             Artwork(episode.image ?: fallback, "Folge ${episode.number}", Modifier.fillMaxSize(), label = Label.CENTER)
             if (progress != null && !progress.finished) Bar(progress.fraction, Modifier.align(Alignment.BottomCenter))

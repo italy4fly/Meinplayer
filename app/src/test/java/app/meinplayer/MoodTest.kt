@@ -62,7 +62,7 @@ class MoodTest {
 
     /** Unter der Leiste läuft alles durch, auch weiße Plakate. Die Beschriftung darauf ist weiß. */
     @Test fun whiteTextStaysReadableOnGlass() {
-        val path = "build/outputs/roborazzi/36-glas.png"
+        val path = "${System.getProperty("bilder")}/36-glas.png"
         for (light in listOf(Color.Transparent, Color(0xFF803010))) {
             captureRoboImage(path) { MeinPlayerTheme {
                 val behind = rememberBackdrop()
@@ -79,7 +79,7 @@ class MoodTest {
         }
     }
 
-    @Test fun faces() = captureRoboImage("build/outputs/roborazzi/35-gesichter.png") {
+    @Test fun faces() = captureRoboImage("${System.getProperty("bilder")}/35-gesichter.png") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val looks = List(8) { Look(hair = it, skin = it % 6, hairColor = it % 7, face = it % 4) } + List(5) { Look(hair = it + 1, skin = (it + 3) % 6, hairColor = it + 1, extra = it + 1, face = it % 4) } +
                 listOf(Look(hair = 6, hairColor = 3, extra = 4), Look(hair = 7, extra = 2, skin = 5), Look(hair = 2, extra = 3, hairColor = 4)) + List(5) { Look(figure = it + 1) } + List(5) { Look(figure = it + 1, extra = it % 4 + 1, face = it % 3 + 1) } + List(6) { Look(figure = it, extra = 4, face = 1) }

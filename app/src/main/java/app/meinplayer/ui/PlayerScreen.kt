@@ -85,6 +85,13 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.saveable.rememberSaveable
+import app.meinplayer.BuildConfig
 import app.meinplayer.MainActivity
 import app.meinplayer.R
 import app.meinplayer.data.Keys
@@ -133,6 +140,13 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val feel = rememberTouch()
     fun touch() { controls = true; touched = System.nanoTime() }
 
+    // Auf dem faltbaren Handy bleibt neben dem breiten Bild viel Platz. Bei Live-TV füllen ihn Sender und Programm von selbst, bei Filmen erst auf Wunsch.
+    val posture = rememberPosture()
+    val tall = BuildConfig.FOLD && (posture.wide || posture.size.width < 600.dp) && posture.size.height - posture.size.width * 9 / 16 >= 340.dp
+    var wanted by rememberSaveable(state.item?.isLive) { mutableStateOf(state.item?.isLive == true) }
+    val table = posture.table.takeIf { !inPip && !locked }
+    val desk = !inPip && !locked && (table != null || tall && wanted && state.item !is Playable.External)
+
     // Beim Zappen steht der neue Sender sofort da, das Bild darf einen Moment später kommen.
     var zapped by remember { mutableStateOf(false) }
     var shownKey by remember { mutableStateOf(state.item?.key) }
@@ -168,10 +182,19 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
 
     // Gesperrt heißt gesperrt: Zurück zeigt dann nur den Entsperren-Knopf.
     BackHandler(locked && !inPip && state.status != Status.ERROR) { touch() }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    // Immer dieselbe Bühne, nur verschieden gross: So läuft das Bild beim Klappen ohne Unterbruch weiter.
+    Box(when {
+        table != null -> Modifier.fillMaxWidth().height(table.first)
+        // Unter der Kamera beginnen, sonst verdeckt sie das Bild.
+        desk -> Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top)).height(posture.size.width * 9 / 16)
+        else -> Modifier.fillMaxWidth().weight(1f)
+    }) {
+        var screen by remember { mutableStateOf<PlayerView?>(null) }
         AndroidView(
             factory = { c ->
                 PlayerView(c).apply {
+                    screen = this
                     useController = false
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
@@ -182,6 +205,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
             modifier = Modifier.fillMaxSize(),
         )
         if (inPip) return@Box
+        VideoBehindGlass(screen)
 
         Box(
             Modifier.fillMaxSize()
@@ -230,26 +254,29 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
         }
 
         when {
-            state.status == Status.ERROR -> ErrorPanel(state, controller, onBack = { controller.collapse() }) { channels = true }
-            locked -> AnimatedVisibility(controls, Modifier.align(Alignment.CenterStart), fadeIn(), fadeOut()) {
+            state.status == Status.ERROR -> ErrorPanel(state, controller, onBack = { controller.collapse() }.takeIf { table == null }, onChannels = if (desk) null else ({ channels = true }))
+            locked -> androidx.compose.animation.AnimatedVisibility(controls, Modifier.align(Alignment.CenterStart), fadeIn(), fadeOut()) {
                 FilledTonalButton({ locked = false; touch() }, Modifier.padding(32.dp)) {
                     AppIcon(R.drawable.ic_lock_open, null, tint = LocalContentColor.current); Spacer(Modifier.width(8.dp)); Text("Entsperren")
                 }
             }
-            else -> AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
+            // Aufgestellt liegen die Knöpfe unten auf dem Tisch.
+            table != null -> Unit
+            else -> androidx.compose.animation.AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
                 Controls(
-                    state, controller, onTouch = ::touch, onLock = { locked = true; touch() }, onChannels = { channels = true },
+                    state, controller, onTouch = ::touch, onLock = { locked = true; touch() }, onChannels = { if (tall) wanted = true else channels = true }.takeIf { !desk },
+                    onDesk = { wanted = !wanted; touch() }.takeIf { tall && (desk || state.item !is Playable.Live) }, deskOpen = desk,
                     onSheet = { sheet = it }, onAspect = {
                         aspect = Aspect.entries[(aspect.ordinal + 1) % Aspect.entries.size]
                         hint(R.drawable.ic_aspect, aspect.label)
                     },
-                    onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.let { a -> { a.toggleOrientation() } }, onDrag = { dragging = it },
+                    onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.takeIf { !posture.wide }?.let { a -> { a.toggleOrientation() } }, onDrag = { dragging = it },
                 )
             }
         }
 
         val live = state.item as? Playable.Live
-        AnimatedVisibility(zapped && !controls && live != null && state.status != Status.ERROR, Modifier.align(Alignment.BottomStart), fadeIn(), fadeOut()) {
+        androidx.compose.animation.AnimatedVisibility(zapped && !controls && !desk && live != null && state.status != Status.ERROR, Modifier.align(Alignment.BottomStart), fadeIn(), fadeOut()) {
             if (live != null) Column(
                 Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))).safeDrawingPadding().padding(24.dp, 40.dp, 24.dp, 16.dp),
             ) {
@@ -265,14 +292,22 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
             ) { AppIcon(icon, null); Spacer(Modifier.width(10.dp)); Text(text, style = MaterialTheme.typography.titleMedium) }
         }
 
-        ChannelPanel(channels, state, controller) { channels = false }
+        if (!desk) ChannelPanel(channels, state, controller) { channels = false }
         sheet?.let { OptionsSheet(it, state, controller) { sheet = null } }
+    }
+        if (desk) {
+            if (table != null) Spacer(Modifier.height(table.second - table.first))
+            Desk(state, controller, posture, dim = !controls, Modifier.weight(1f).fillMaxWidth(), ::touch, { dragging = it }, { sheet = it }) {
+                aspect = Aspect.entries[(aspect.ordinal + 1) % Aspect.entries.size]
+                hint(R.drawable.ic_aspect, aspect.label)
+            }
+        }
     }
 }
 
 @Composable
 private fun Controls(
-    state: PlayState, controller: PlaybackController, onTouch: () -> Unit, onLock: () -> Unit, onChannels: () -> Unit, onSheet: (Sheet) -> Unit,
+    state: PlayState, controller: PlaybackController, onTouch: () -> Unit, onLock: () -> Unit, onChannels: (() -> Unit)?, onDesk: (() -> Unit)?, deskOpen: Boolean, onSheet: (Sheet) -> Unit,
     onAspect: () -> Unit, onPip: (() -> Unit)?, onRotate: (() -> Unit)?, onDrag: (Boolean) -> Unit,
 ) {
     val item = state.item ?: return
@@ -302,18 +337,14 @@ private fun Controls(
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp)) {
-            val quiet by controller.soundHint.collectAsStateWithLifecycle()
-            quiet?.let {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AppIcon(R.drawable.ic_mute, null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
-                    Text(it, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            if (live != null) NowNext(live) else SeekBar(state, controller, onDrag, onTouch)
+            SoundHint(controller)
+            // Unter dem Bild steht das Programm schon ausführlich.
+            if (live != null) { if (!deskOpen) NowNext(live) } else SeekBar(state, controller, onDrag, onTouch)
             BoxWithConstraints { val room = maxWidth; Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // Hochkant reicht der Platz nur für die Symbole; "Drehen" muss erreichbar bleiben.
                 val labels = room >= 440.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
-                if (live != null) { if (labels) LabeledIcon(R.drawable.ic_list, "Sender", "Senderliste", onChannels) else ActionIcon(R.drawable.ic_list, "Senderliste", onClick = onChannels) }
+                if (onDesk != null) ActionIcon(if (deskOpen) R.drawable.ic_fullscreen else R.drawable.ic_list, if (deskOpen) "Ganzer Bildschirm" else if (item is Playable.Show) "Folgen darunter zeigen" else "Mehr darunter zeigen", onClick = onDesk)
+                if (live != null && onChannels != null) { if (labels) LabeledIcon(R.drawable.ic_list, "Sender", "Senderliste", onChannels) else ActionIcon(R.drawable.ic_list, "Senderliste", onClick = onChannels) }
                 if (labels) LabeledIcon(R.drawable.ic_audio, "Ton", "Ton und Untertitel") { onSheet(Sheet.TRACKS) } else ActionIcon(R.drawable.ic_audio, "Ton und Untertitel") { onSheet(Sheet.TRACKS) }
                 if (live != null && live.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität") { onSheet(Sheet.QUALITY) }
                 ActionIcon(R.drawable.ic_aspect, "Bildformat") { onTouch(); onAspect() }
@@ -322,6 +353,17 @@ private fun Controls(
                 ActionIcon(R.drawable.ic_lock, "Bildschirm sperren", onClick = onLock)
                 if (onRotate != null) ActionIcon(R.drawable.ic_rotate, "Drehen", onClick = onRotate)
             } }
+        }
+    }
+}
+
+@Composable
+internal fun SoundHint(controller: PlaybackController) {
+    val quiet by controller.soundHint.collectAsStateWithLifecycle()
+    quiet?.let {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppIcon(R.drawable.ic_mute, null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
+            Text(it, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }
@@ -346,7 +388,7 @@ private suspend fun PointerInputScope.zapGesture(onStep: (Int) -> Unit) {
 
 /** Die großen Knöpfe in der Mitte – identisch auf dem Handy und als Fernbedienung. */
 @Composable
-private fun Transport(state: PlayState, controller: PlaybackController, onTouch: () -> Unit) {
+internal fun Transport(state: PlayState, controller: PlaybackController, onTouch: () -> Unit) {
     val live = state.item?.isLive == true
     val steps = state.item is Playable.Live || state.item is Playable.Show
     if (steps) BigIcon(R.drawable.ic_previous, if (live) "Voriger Sender" else "Vorige Folge", controller.canStep(-1)) { onTouch(); controller.step(-1) }
@@ -391,7 +433,7 @@ internal fun SeekBar(state: PlayState, controller: PlaybackController, onDrag: (
 }
 
 @Composable
-private fun NowNext(item: Playable.Live) {
+internal fun NowNext(item: Playable.Live) {
     val programs = rememberPrograms(item.channel)
     val now = rememberNow()
     val current = programs.firstOrNull { now in it.start until it.end }
@@ -408,9 +450,9 @@ private fun NowNext(item: Playable.Live) {
 }
 
 @Composable
-private fun ErrorPanel(state: PlayState, controller: PlaybackController, onBack: () -> Unit, onChannels: () -> Unit) {
+private fun ErrorPanel(state: PlayState, controller: PlaybackController, onBack: (() -> Unit)?, onChannels: (() -> Unit)?) {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)).safeDrawingPadding()) {
-        Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             ActionIcon(R.drawable.ic_back, "Schließen", onClick = onBack)
             Text(state.item?.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             CastButton()
@@ -420,7 +462,7 @@ private fun ErrorPanel(state: PlayState, controller: PlaybackController, onBack:
             Text(state.error.orEmpty(), textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button({ controller.retry() }) { Text("Nochmal versuchen") }
-                if (state.item is Playable.Live) FilledTonalButton(onChannels) { Text("Senderliste") }
+                if (state.item is Playable.Live && onChannels != null) FilledTonalButton(onChannels) { Text("Senderliste") }
             }
         }
     }
@@ -434,22 +476,28 @@ private fun ChannelPanel(visible: Boolean, state: PlayState, controller: Playbac
     if (visible) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { onClose() } })
     Box(Modifier.fillMaxSize(), Alignment.CenterEnd) {
         AnimatedVisibility(visible, enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
-            val list = rememberLazyListState((item.siblings.indexOfFirst { it.key == item.channel.key } - 2).coerceAtLeast(0))
             Column(Modifier.fillMaxHeight().widthIn(max = 380.dp).fillMaxWidth(0.9f).background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.97f)).safeDrawingPadding()) {
                 Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Sender", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     ActionIcon(R.drawable.ic_close, "Senderliste schließen", onClick = onClose)
                 }
-                val user by LocalContext.current.graph.user.data.collectAsStateWithLifecycle()
-                val store = LocalContext.current.graph.user
-                LazyColumn(Modifier.fillMaxSize(), list) {
-                    itemsIndexed(item.siblings, key = { _, c -> c.key }) { _, c ->
-                        ChannelRow(c, Keys.live(c.key) in user.favorites, c.key == item.channel.key, { store.toggleFavorite(Keys.live(c.key)) }, null) {
-                            onClose()
-                            controller.playLive(c, item.siblings)
-                        }
-                    }
-                }
+                ChannelList(item, controller, onClose)
+            }
+        }
+    }
+}
+
+/** Alle Sender, der laufende ist hervorgehoben und gleich zu sehen. */
+@Composable
+internal fun ChannelList(item: Playable.Live, controller: PlaybackController, onPicked: () -> Unit) {
+    val list = rememberLazyListState((item.siblings.indexOfFirst { it.key == item.channel.key } - 2).coerceAtLeast(0))
+    val user by LocalContext.current.graph.user.data.collectAsStateWithLifecycle()
+    val store = LocalContext.current.graph.user
+    LazyColumn(Modifier.fillMaxSize(), list) {
+        itemsIndexed(item.siblings, key = { _, c -> c.key }) { _, c ->
+            ChannelRow(c, Keys.live(c.key) in user.favorites, c.key == item.channel.key, { store.toggleFavorite(Keys.live(c.key)) }, null) {
+                onPicked()
+                controller.playLive(c, item.siblings)
             }
         }
     }
@@ -562,8 +610,12 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
     val light = rememberMood(item.title, item.art).softly()
     val base = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize().background(base).background(Brush.verticalGradient(0f to light.top, 0.45f to light.bottom, 1f to base))) {
+        // Aufgeklappt stehen die Sender gleich neben der Fernbedienung.
+        val posture = rememberPosture()
+        val beside = (item as? Playable.Live)?.takeIf { posture.wide && it.siblings.size > 1 }
+        Row(Modifier.fillMaxSize()) {
         Column(
-            Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
+            (if (beside != null) Modifier.width(posture.seam ?: (posture.size.width / 2)).fillMaxHeight() else Modifier.fillMaxSize()).safeDrawingPadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -598,7 +650,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (item is Playable.Live) {
-                    ActionIcon(R.drawable.ic_list, "Senderliste") { channels = true }
+                    if (beside == null) ActionIcon(R.drawable.ic_list, "Senderliste") { channels = true }
                     if (item.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität") { sheet = Sheet.QUALITY }
                 }
                 ActionIcon(R.drawable.ic_audio, "Kein Ton?") { sheet = Sheet.SOUND }
@@ -607,7 +659,9 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             }
             Spacer(Modifier.height(16.dp))
         }
-        ChannelPanel(channels, state, controller) { channels = false }
+        if (beside != null) Box(Modifier.weight(1f).fillMaxHeight().safeDrawingPadding()) { ChannelList(beside, controller) {} }
+        }
+        if (beside == null) ChannelPanel(channels, state, controller) { channels = false }
         sheet?.let { OptionsSheet(it, state, controller) { sheet = null } }
     }
 }

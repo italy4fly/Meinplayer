@@ -1,0 +1,260 @@
+package app.meinplayer.fold
+
+import android.content.pm.ActivityInfo
+import android.view.Surface
+import app.meinplayer.ui.FoldGlass
+import app.meinplayer.ui.pane
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelProvider
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowLayoutInfo
+import androidx.window.testing.layout.FoldingFeature
+import androidx.window.testing.layout.WindowLayoutInfoPublisherRule
+import app.meinplayer.AppRobot
+import app.meinplayer.BuildConfig
+import app.meinplayer.playback.CastState
+import app.meinplayer.playback.Playable
+import app.meinplayer.playback.Status
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.Screen
+import app.meinplayer.ui.Tab
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Innenbildschirm 2076 × 2152, Aussenbildschirm 1080 × 2342 Pixel, wie beim Pixel Pro Fold. */
+private const val INSIDE = "w852dp-h883dp-390dpi"
+private const val OUTSIDE = "w411dp-h892dp-420dpi"
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = INSIDE)
+class FoldTest : AppRobot() {
+    @get:Rule(order = 2) val hinge = WindowLayoutInfoPublisherRule()
+    private val nav get() = ViewModelProvider(ui.activity)[NavViewModel::class.java]
+    private val library get() = graph.repository.library.value!!
+
+    private fun bend(state: FoldingFeature.State, way: FoldingFeature.Orientation) {
+        hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = state, orientation = way))))
+        ui.waitForIdle()
+    }
+    private fun flat() = bend(FoldingFeature.State.FLAT, FoldingFeature.Orientation.VERTICAL)
+    private fun table() = bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL)
+
+    /** Auf- oder zuklappen, ohne dass die App neu startet. */
+    private fun switchTo(screen: String) {
+        if (screen == OUTSIDE) hinge.overrideWindowLayoutInfo(WindowLayoutInfo(emptyList()))
+        ui.runOnUiThread {
+            RuntimeEnvironment.setQualifiers(screen)
+            val now = android.content.res.Configuration(RuntimeEnvironment.getApplication().resources.configuration)
+            @Suppress("DEPRECATION") ui.activity.resources.updateConfiguration(now, RuntimeEnvironment.getApplication().resources.displayMetrics)
+            ui.activity.onConfigurationChanged(now)
+            ui.activity.window.decorView.dispatchConfigurationChanged(now)
+        }
+        ui.waitForIdle()
+    }
+    private fun left(text: String) = ui.onAllNodesWithText(text).onFirst().getBoundsInRoot()
+    private fun shown(description: String) = ui.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
+
+    @Test fun name() = assertEquals("3.2 Fold", BuildConfig.VERSION_NAME)
+
+    @Test fun insideShowsListAndTitleSideBySide() {
+        login(); flat()
+        shot("60-start")
+        // Seitliche Leiste statt der unteren
+        assertTrue(left("Live-TV").right < 96.dp)
+        tap("Live-TV")
+        waitFor("Live ansehen")
+        shot("61-live")
+        // Die Lücke liegt auf dem Scharnier: links Sender, rechts das Programm
+        assertTrue(left("Live ansehen").left >= 426.dp)
+        ui.onAllNodes(hasContentDescription("Programm") or hasContentDescription("Programm und Rückblick"))[1].performClick()
+        waitFor("ZDF")
+        assertEquals(1, nav.stack.size)
+        ui.onAllNodes(hasContentDescription("Programm") or hasContentDescription("Programm und Rückblick"))[2].performClick()
+        ui.waitForIdle()
+        assertEquals("Der nächste ersetzt den vorigen", 1, nav.stack.size)
+
+        tap("Filme"); waitFor("Lola rennt")
+        shot("62-filme")
+        tap("Lola rennt"); waitFor("Abspielen")
+        ui.onNodeWithText("Der Schuh des Manitu").assertIsDisplayed()
+        assertTrue(left("Abspielen").left >= 426.dp)
+        shot("63-film")
+        tap("Der Schuh des Manitu"); waitFor("Blutsbrüder")
+        assertEquals(listOf(Screen.MovieDetail(1)), nav.stack.toList())
+        ui.onNodeWithContentDescription("Zurück").performClick()
+        ui.waitForIdle()
+        assertTrue(nav.stack.isEmpty()); assertEquals(Tab.MOVIES, nav.tab)
+
+        tap("Serien"); tap("Dark"); waitFor("Geheimnisse")
+        shot("64-serie")
+        tap("Suche"); ui.onNode(hasSetTextAction()).performTextInput("da"); waitFor("Das Boot")
+        shot("65-suche")
+        tap("Das Boot"); waitFor("Abspielen"); shot("66-suche-film")
+        ui.onNode(hasSetTextAction()).assertIsDisplayed()
+
+        ui.onNodeWithContentDescription("Zurück").performClick()
+        ui.onNodeWithContentDescription("Profil wechseln").performClick(); waitFor("Wer schaut?")
+        tap("Einstellungen"); waitFor("Aktiv"); shot("67-einstellungen")
+    }
+
+    @Test fun railCanBeDragged() {
+        login(); flat()
+        ui.onAllNodesWithText("Start").onFirst().performTouchInput { swipe(center, center + androidx.compose.ui.geometry.Offset(0f, height * 3f), 400) }
+        until { nav.tab == Tab.SERIES }
+    }
+
+    @Test fun homeStaysBesideATitle() {
+        login(); flat()
+        scrollTo("Neue Filme")
+        ui.onAllNodesWithText("Lola rennt").onFirst().performScrollTo().performClick()
+        waitFor("Abspielen"); shot("68-start-film")
+        assertEquals(Tab.HOME, nav.tab)
+        assertTrue(left("Abspielen").left >= 426.dp)
+    }
+
+    @Test fun openTitleSurvivesFoldingAndUnfolding() {
+        login(); flat()
+        tap("Serien"); tap("Dark"); waitFor("Geheimnisse")
+        switchTo(OUTSIDE)
+        waitFor("Geheimnisse"); shot("69-aussen-serie")
+        assertEquals(1, nav.stack.size)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ui.activity.requestedOrientation)
+        switchTo(INSIDE); flat()
+        waitFor("Geheimnisse")
+        assertTrue(left("Live-TV").right < 96.dp)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, ui.activity.requestedOrientation)
+    }
+
+    @Test fun playerUsesTheWholeSquare() {
+        login(); flat()
+        ui.runOnUiThread { graph.player.playLive(library.channels[0], library.channels) }
+        waitFor("Danach")
+        until { shown("Ganzer Bildschirm") }
+        shot("70-player")
+        assertEquals("Nichts muss gedreht werden", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, ui.activity.requestedOrientation)
+        ui.onAllNodesWithContentDescription("Drehen").assertCountEquals(0)
+        // Unter dem Bild umschalten
+        ui.onAllNodesWithText("ZDF").onLast().performClick()
+        until { (graph.player.state.value.item as? Playable.Live)?.channel?.key == "zdf" }
+        ui.onNodeWithContentDescription("Video").performClick()
+        if (!shown("Ganzer Bildschirm")) ui.onNodeWithContentDescription("Video").performClick()
+        ui.onNodeWithContentDescription("Ganzer Bildschirm").performClick()
+        ui.waitForIdle(); shot("71-player-ganz")
+        ui.onNodeWithContentDescription("Senderliste").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithContentDescription("Ganzer Bildschirm").assertIsDisplayed()
+    }
+
+    @Test fun halfOpenedLikeALaptop() {
+        login()
+        ui.runOnUiThread { graph.player.playLive(library.channels[0], library.channels) }
+        waitFor("Danach")
+        table()
+        shot("72-aufgestellt")
+        val half = 441.dp
+        assertTrue(ui.onNodeWithContentDescription("Video").getBoundsInRoot().bottom <= half + 1.dp)
+        for (name in listOf("Schließen", "Voriger Sender", "Nächster Sender", "Ton und Untertitel", "Qualität", "Bildformat", "Schlummer-Timer")) {
+            ui.onNodeWithContentDescription(name).assertIsDisplayed()
+            assertTrue(name, ui.onNodeWithContentDescription(name).getBoundsInRoot().top >= half - 1.dp)
+        }
+        val episodes = kotlinx.coroutines.runBlocking { graph.repository.seriesDetails(1)!!.episodes }
+        ui.runOnUiThread { graph.player.playEpisode(Playable.Show(library.seriesById.getValue(1), episodes[0], episodes)) }
+        waitFor("Geheimnisse")
+        kotlinx.coroutines.runBlocking { graph.repository.movieDetails(1) }
+        server.http.close() // Ohne Netz versucht es der Player weiter, statt gleich aufzugeben
+        shot("73-aufgestellt-serie")
+        ui.runOnUiThread { graph.player.playMovie(library.movieById.getValue(1)) }
+        ui.waitForIdle(); shot("74-aufgestellt-film")
+        // Wieder flach: Ein Film füllt den Bildschirm, bis jemand mehr sehen will.
+        flat()
+        ui.onNodeWithContentDescription("Video").getBoundsInRoot().let { assertTrue(it.bottom > 800.dp) }
+        if (!shown("Mehr darunter zeigen")) ui.onNodeWithContentDescription("Video").performClick()
+        shot("75-film-flach")
+        ui.onNodeWithContentDescription("Mehr darunter zeigen").performClick()
+        ui.waitForIdle(); shot("76-film-mehr")
+    }
+
+    @Test fun closingWhileWatchingKeepsPlaying() {
+        login(); flat()
+        ui.runOnUiThread { graph.player.playLive(library.channels[0], library.channels) }
+        waitFor("Danach")
+        switchTo(OUTSIDE)
+        assertEquals("daserste", (graph.player.state.value.item as Playable.Live).channel.key)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, ui.activity.requestedOrientation)
+        waitFor("ZDF"); shot("77-aussen-player")
+    }
+
+    @Test fun castingShowsChannelsBeside() {
+        login(); flat()
+        ui.runOnUiThread {
+            cast.connect()
+            graph.player.playLive(library.channels[0], library.channels)
+            cast.state.value = CastState(Status.PLAYING, 0, 0)
+        }
+        waitFor("Läuft auf"); waitFor("ZDF")
+        shot("78-uebertragen")
+        assertTrue(ui.onAllNodesWithText("SAT.1").let { all -> all.fetchSemanticsNodes().indices.any { all[it].getBoundsInRoot().left >= 424.dp } })
+        ui.onNodeWithContentDescription("Verkleinern").performClick()
+        ui.waitForIdle(); tap("Live-TV"); waitFor("Live ansehen"); shot("79-minileiste")
+    }
+
+    @Test fun glassFollowsTheHinge() {
+        val inside = androidx.compose.ui.geometry.Size(2076f, 2152f)
+        // Ganz offen und ganz zu ist nichts zu sehen, dazwischen kippt das Glas mit.
+        assertEquals(0f, pane(inside, true, Surface.ROTATION_0, 180f, 1f).tilt, 0f)
+        assertEquals(0f, pane(inside, false, Surface.ROTATION_0, 0f, 1f).tilt, 0f)
+        assertTrue(pane(inside, true, Surface.ROTATION_0, 90f, 1f).tilt > pane(inside, true, Surface.ROTATION_0, 150f, 1f).tilt)
+        pane(inside, true, Surface.ROTATION_0, 90f, 1f).let { assertEquals(1038f, it.at, 0f); assertTrue(it.sideways) }
+        pane(inside, true, Surface.ROTATION_90, 90f, 1f).let { assertEquals(1076f, it.at, 0f); assertTrue(!it.sideways) }
+        assertEquals("Aussen liegt das Scharnier links", 0f, pane(inside, false, Surface.ROTATION_0, 40f, 1f).at, 0f)
+
+        login(); flat(); tap("Filme"); waitFor("Lola rennt")
+        ui.mainClock.autoAdvance = false
+        ui.runOnUiThread { FoldGlass.rest(); FoldGlass.turn(180f) }
+        assertTrue("Der erste Wert ist noch keine Bewegung", !FoldGlass.active)
+        ui.runOnUiThread { FoldGlass.turn(179f) }
+        assertTrue("Zittern auch nicht", !FoldGlass.active)
+        ui.runOnUiThread { FoldGlass.turn(90f) }
+        repeat(20) { ui.mainClock.advanceTimeByFrame() }
+        assertTrue(FoldGlass.active); assertEquals(90f, FoldGlass.shown, 1f); assertTrue(FoldGlass.strength > 0.9f)
+        shot("80-glas")
+        // Halb offen stehen gelassen klärt es sich.
+        android.os.SystemClock.sleep(600)
+        repeat(120) { ui.mainClock.advanceTimeByFrame() }
+        assertTrue(!FoldGlass.active); assertEquals(0f, FoldGlass.strength, 0f)
+        ui.mainClock.autoAdvance = true
+        ui.runOnUiThread { FoldGlass.rest() }
+    }
+
+    /** Zwei Apps nebeneinander: Dann hat jede nur ein halbes Handy, und die gewohnte Ansicht passt. */
+    @Test @Config(qualifiers = "w420dp-h883dp-390dpi") fun splitScreenIsThePhoneView() {
+        login()
+        ui.onAllNodes(hasScrollToIndexAction()).onFirst().assertIsDisplayed()
+        assertTrue(left("Filme").top > 700.dp)
+    }
+}

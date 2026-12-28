@@ -17,15 +17,24 @@ android {
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: 22
         versionName = "3.2"
+        buildConfigField("boolean", "FOLD", "false")
     }
 
-    // Drei Apps aus demselben Code: fürs Handy, als Fernbedienung und für die Box am Fernseher.
+    // Vier Apps aus demselben Code: fürs Handy, für faltbare Handys, als Fernbedienung und für die Box am Fernseher.
     flavorDimensions += "app"
     productFlavors {
         create("handy") {
             isDefault = true
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
+        }
+        // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
+        create("fold") {
+            versionCode = defaultConfig.versionCode!! + 1
+            versionName = "3.2 Fold"
+            buildConfigField("boolean", "REMOTE", "false")
+            buildConfigField("boolean", "TV", "false")
+            buildConfigField("boolean", "FOLD", "true")
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
@@ -74,6 +83,8 @@ android {
             it.maxParallelForks = 3 // die Testklassen laufen nebeneinander
             // Die übrigen Tests bedienen die Handy-Oberfläche, die es auf dem Fernseher nicht gibt.
             if ("Tv" in it.name) it.filter.includeTestsMatching("app.meinplayer.tv.*")
+            // Jede App legt ihre Bilder in einen eigenen Ordner, sonst überschrieben sie sich gegenseitig.
+            it.systemProperty("bilder", if ("Fold" in it.name) "build/outputs/roborazzi/fold" else "build/outputs/roborazzi")
             it.systemProperty("roborazzi.test.record", "true")
             it.systemProperty("robolectric.dependency.repo.id", "mirror")
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
@@ -106,6 +117,7 @@ dependencies {
     implementation(libs.coil.okhttp)
     implementation(libs.cast.framework)
     implementation(libs.mediarouter)
+    implementation(libs.window)
     "tvImplementation"(libs.zxing)
 
     testImplementation(platform(libs.compose.bom))
@@ -115,5 +127,6 @@ dependencies {
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.window.testing)
     debugImplementation(libs.compose.ui.test.manifest)
 }

@@ -34,11 +34,12 @@ import app.meinplayer.core.Program
 
 /**
  * Ein Sender in der Programmübersicht: was läuft, worum es geht, was danach kommt. Antippen schaltet ein.
+ * @param beside sein ganzes Programm steht gerade daneben
  * @param evening statt des laufenden das Programm um diese Zeit. Läuft es noch nicht, gibt es nichts einzuschalten; Antippen zeigt dann das ganze Programm.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: Boolean, evening: Long?, onFavorite: () -> Unit, onGuide: () -> Unit, onPlay: () -> Unit) {
+fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: Boolean, evening: Long?, onFavorite: () -> Unit, onGuide: () -> Unit, beside: Boolean = false, onPlay: () -> Unit) {
     val repository = appGraph().repository
     val programs = if (evening != null) rememberEvening(channel, evening) else rememberKnownPrograms(channel)
     val now = rememberNow()
@@ -49,7 +50,7 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 5.dp).clip(RoundedCornerShape(18.dp))
             .combinedClickable(null, TouchIndication(true), onClickLabel = if (live) "Einschalten" else "Ganzes Programm", onClick = if (live) onPlay else onGuide, onLongClick = onGuide, onLongClickLabel = "Ganzes Programm"),
-        shape = RoundedCornerShape(18.dp), color = Glass,
+        shape = RoundedCornerShape(18.dp), color = if (beside) GlassStrong else Glass,
         border = BorderStroke(if (playing) 2.dp else 1.dp, if (playing) MaterialTheme.colorScheme.primary else Hairline),
     ) {
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {

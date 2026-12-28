@@ -33,6 +33,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.meinplayer.playback.Status
+import app.meinplayer.ui.BehindFoldGlass
 import app.meinplayer.ui.IntroFilm
 import app.meinplayer.ui.MeinPlayerTheme
 import app.meinplayer.ui.NavViewModel
@@ -57,6 +58,13 @@ class MainActivity : FragmentActivity() {
     /** Listen und Detailseiten haben quer auf einem Handy keinen Platz. Tablets dürfen sich drehen. */
     private val resting get() = if (resources.configuration.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
+    /** Aufgeklappt (oder Tablet): Da passt jedes Bild auch ohne Drehen. */
+    private val large get() = resources.configuration.smallestScreenWidthDp >= 600
+    private var wasLarge = false
+    private var folded = false
+    /** Videos gehören quer, ausser es ist genug Platz da. Wer mitten im Schauen zuklappt, hält das Handy hochkant und dreht es selbst. */
+    private val cinema get() = if (BuildConfig.FOLD && (large || folded)) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+
     /** Läuft gerade ein Bild auf dem Handy, das Vollbild und Bild-im-Bild rechtfertigt? */
     private var watching = false
 
@@ -68,8 +76,9 @@ class MainActivity : FragmentActivity() {
         // Die App ist immer dunkel, also auch bei hellem Systemthema helle Symbole in der Statusleiste.
         SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         if (player.state.value.item == null || !player.expanded.value) requestedOrientation = resting
+        wasLarge = large
         val intro = introFor(graph, savedInstanceState)
-        setContent { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, it) }) { Root(inPip) } } }
+        setContent { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, it) }) { BehindFoldGlass(inPip) { Root(inPip) } } } }
 
         addOnPictureInPictureModeChangedListener(Consumer<PictureInPictureModeChangedInfo> { info ->
             inPip = info.isInPictureInPictureMode
@@ -123,11 +132,27 @@ class MainActivity : FragmentActivity() {
         if (now && active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 31 && canPip) setPictureInPictureParams(pipParams().setAutoEnterEnabled(now && active).build())
         if (now == before) return
-        if (!inPip) requestedOrientation = if (now) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else resting
+        if (!now) folded = false
+        if (!inPip) requestedOrientation = if (now) cinema else resting
         showSystemBars(!now)
         if (!now) resetBrightness()
         // Zu Ende (Schlummer-Timer, Übertragen): kein leeres Fensterchen stehen lassen.
         if (!now && inPip && !moveTaskToBack(true)) finish()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (BuildConfig.FOLD && !isInPictureInPictureMode) turned()
+    }
+
+    /** Auf- oder zugeklappt: Auf dem anderen Bildschirm gilt eine andere Ausrichtung, und der Film läuft dort weiter. */
+    private fun turned() {
+        if (large == wasLarge) return
+        wasLarge = large
+        folded = watching && !large
+        requestedOrientation = if (watching) cinema else resting
+        // Android hält die App beim Wechsel des Bildschirms manchmal kurz an.
+        if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt < 30_000) player.resumeAfterFold()
     }
 
     override fun onUserInteraction() { super.onUserInteraction(); graph.player.still.active() }
@@ -142,6 +167,7 @@ class MainActivity : FragmentActivity() {
             if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 120_000) nav.home(graph)
         }
         player.onForeground()
+        if (BuildConfig.FOLD) turned()
         graph.repository.refreshIfStale()
         graph.sync.start()
     }

@@ -38,6 +38,8 @@ sealed interface Screen {
     /** @param fromChild aus dem Kinderprofil geöffnet; danach geht es dorthin zurück */
     data class Access(val id: String, val fromChild: Boolean = false) : Screen
 
+    /** Zeigt einen Titel oder einen Sender. */
+    val title get() = this is MovieDetail || this is SeriesDetail || this is Guide
     /** Nur für Erwachsene. */
     val parental get() = this is Settings || this is Devices || this is Categories || behindPin
     /** Nur mit Eltern-PIN. */
@@ -63,6 +65,11 @@ class NavViewModel : ViewModel() {
     /** Farbstimmung hinter der aktuellen Seite. */
     var glow by mutableStateOf<Ambience?>(null)
 
+    /** Farbstimmung des offenen Titels, wenn daneben noch die Startseite mit ihrer eigenen steht. */
+    var besideGlow by mutableStateOf<Ambience?>(null)
+    /** Aufgeklappt steht der offene Titel neben der Liste. Der nächste ersetzt ihn dann, statt sich darüberzulegen. */
+    var beside = false
+
     /** Zählt je Reiter mit, wie oft seine Liste nach oben springen soll. */
     val jumps = mutableStateMapOf<Tab, Int>()
 
@@ -85,7 +92,11 @@ class NavViewModel : ViewModel() {
 
     private fun jump(target: Tab) { jumps[target] = (jumps[target] ?: 0) + 1 }
 
-    fun open(screen: Screen) { typed = ""; if (stack.lastOrNull() != screen) stack.add(screen) }
+    fun open(screen: Screen) {
+        typed = ""
+        if (beside && screen.title && stack.singleOrNull()?.title == true) stack[0] = screen
+        else if (stack.lastOrNull() != screen) stack.add(screen)
+    }
     fun back() {
         val from = origin
         when {
@@ -142,6 +153,7 @@ class NavViewModel : ViewModel() {
         picks = null
         heroIndex = 0
         glow = null
+        besideGlow = null
     }
 
     val canGoBack get() = stack.isNotEmpty() || origin != null || tab != Tab.HOME

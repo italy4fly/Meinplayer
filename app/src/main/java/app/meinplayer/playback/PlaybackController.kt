@@ -527,7 +527,17 @@ class PlaybackController(
     fun onForeground() {
         val s = _state.value
         if (backgrounded && !s.casting && s.item?.isLive == true) begin(s.item, 0)
+        interrupted = backgrounded && !s.casting && s.item?.isLive == false
         backgrounded = false
+    }
+
+    /** Ein Film lief, als die App den Bildschirm verlor. */
+    private var interrupted = false
+
+    /** Nur zum Auf- oder Zuklappen angehalten: von selbst weiter, wo es war. */
+    fun resumeAfterFold() {
+        if (interrupted && _state.value.status == Status.PAUSED) togglePlay()
+        interrupted = false
     }
 
     // ---- Lokaler Player ----

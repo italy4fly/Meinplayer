@@ -48,6 +48,23 @@ fun rememberDrop(at: Pair<Float, Float>?, quick: Float = 900f, slow: Float = 320
     return drop
 }
 
+/** Dasselbe für eine senkrechte Leiste: Der Tropfen fällt von oben nach unten. */
+fun Modifier.dropBehindColumn(drop: Drop, inset: Dp) = drawBehind {
+    val gap = inset.toPx()
+    val top = drop.start.value * size.height + gap
+    val height = (drop.end.value - drop.start.value) * size.height - 2 * gap
+    if (height <= 0f || drop.alpha.value == 0f) return@drawBehind
+    val width = (size.width - 2 * gap) * (1f - 0.16f * drop.stretch())
+    val at = Offset((size.width - width) / 2, top)
+    val round = CornerRadius(minOf(width, height, 48.dp.toPx()) / 2)
+    drawRoundRect(Color.White.copy(alpha = 0.17f), at, Size(width, height), round, alpha = drop.alpha.value)
+    val line = 1.dp.toPx()
+    drawRoundRect(
+        Brush.linearGradient(0f to Color.White.copy(alpha = 0.42f), 0.5f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.24f), start = at, end = Offset(at.x + width, top + height)),
+        at + Offset(line / 2, line / 2), Size(width - line, (height - line).coerceAtLeast(0f)), round, drop.alpha.value, Stroke(line),
+    )
+}
+
 /** Zeichnet den Tropfen hinter eine Reihe. Seine Kanten sind Anteile der Breite. */
 fun Modifier.dropBehind(drop: Drop, inset: Dp) = drawBehind {
     val gap = inset.toPx()

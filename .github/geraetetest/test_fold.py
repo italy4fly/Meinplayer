@@ -1,0 +1,52 @@
+"""Die Fold-Version auf einem faltbaren Android (Emulator): auf- und zuklappen, aufstellen, dabei weiterschauen. Aufruf: test_fold.py <apk> <Ausgabeordner> <Server-Log>"""
+from handgriffe import *
+
+def open_app(): shell("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n app.meinplayer/.MainActivity")
+def playing():
+    s = shell("dumpsys media_session"); s = s[s.find("app.meinplayer"):] if "app.meinplayer" in s else ""
+    return re.search(r"state=(PLAYING\(3\)|3)\b|state=PLAYING", s) is not None
+
+def bend(angle): return adb("emu", "sensor", "set", "hinge-angle0", str(angle))
+def width():
+    """Breite des Fensters unserer App in dp."""
+    m = re.findall(r"mCurrentConfig.*? w(\d+)dp|mLastReportedConfiguration.*? w(\d+)dp|CurrentConfiguration=\{.*? w(\d+)dp", shell("dumpsys activity activities"))
+    return int(next(filter(None, m[0]))) if m else 0
+
+def swing(start, end, seconds=1.2):
+    """Von Hand klappen: viele kleine Schritte."""
+    n = 24
+    for i in range(n + 1): bend(start + (end - start) * i / n); time.sleep(seconds / n)
+
+def pid(): return shell("pidof app.meinplayer").strip()
+
+print("Zustände:", shell("cmd device_state print-states"), "Scharnier:", adb("emu", "sensor", "get", "hinge-angle0"), shell("wm size"), shell("wm density"))
+install(); bend(180); time.sleep(3)
+if os.path.exists("MeinPlayer-3.1.apk"): update_from_old(open_app)
+open_app(); intro(); enter_link(); tap("Anmelden")
+until("Begrüßung auf der Startseite", lambda: find("Deine Startseite lernt dich kennen")); shot("fold-1-start")
+print("Fenster", width(), "dp"); assert width() >= 700, "Nicht aufgeklappt"
+rail = until("Leiste", lambda: find("Live-TV")); x = int(re.findall(r"\d+", rail["bounds"])[2])
+w = int(re.findall(r"(\d+)x", shell("wm size"))[-1]); assert x < w * 0.2, f"Leiste nicht an der Seite: {rail['bounds']}"
+tap("Live-TV"); until("Programm steht daneben", lambda: find("Live ansehen")); shot("fold-2-live")
+tap("Filme"); tap("Das Boot"); until("Film neben der Liste", lambda: find("Abspielen", False) and find("Metropolis")); shot("fold-3-film")
+me = pid()
+
+# Mitten in der Bewegung liegt das Milchglas darüber.
+threading.Thread(target=lambda: swing(180, 120, 6)).start(); time.sleep(4); shot("fold-4-glas")
+time.sleep(5); shot("fold-5-klar"); bend(180); time.sleep(2)
+
+tap("Live-TV"); tap("Das Erste"); until("Sender läuft", playing); time.sleep(6); shot("fold-6-player")
+until("Sender unter dem Bild", lambda: find("ZDF"))
+threading.Thread(target=lambda: swing(180, 120, 6)).start(); time.sleep(4); shot("fold-7-glas-video"); time.sleep(4)
+bend(180); time.sleep(3); assert playing(), "Nach dem Klappen steht das Bild"
+
+swing(180, 0); time.sleep(4)
+if "mWakefulness=Awake" not in shell("dumpsys power"): shell("input keyevent 224"); shell("wm dismiss-keyguard"); time.sleep(3)
+if not width() < 600: print("Der Emulator hat den Bildschirm nicht gewechselt:", width(), shell("cmd device_state state"))
+shot("fold-8-zu"); open_app(); until("Zugeklappt läuft der Sender", playing)
+swing(0, 180); time.sleep(4); shot("fold-9-wieder-offen"); until("Wieder offen läuft der Sender", playing)
+assert width() >= 700 and pid() == me, f"Die App hat neu angefangen: {me} -> {pid()}, {width()} dp"
+for _ in range(12): swing(180, 0, 0.4); swing(0, 180, 0.4)
+time.sleep(4); open_app(); until("Nach vielem Klappen läuft der Sender", playing); shot("fold-10-ende")
+assert pid() == me and not crashes(), "\n".join(crashes()) or "Neustart"
+print("Alles gut")

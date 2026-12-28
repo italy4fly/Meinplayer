@@ -72,11 +72,17 @@ def uids():
     if not UIDS: UIDS.extend(re.findall(r"package:app\.meinplayer\S* uid:(\d+)", shell("cmd package list packages -U app.meinplayer")) or re.findall(r"userId=(\d+)", shell("dumpsys package app.meinplayer")))
     return UIDS
 
-def intro():
+def intro(again=True):
     """Beim ersten Öffnen spielen Logo und Klang. Beide dauern nur Sekunden, darum ohne Umwege nachsehen."""
     end = time.time() + 25; seen = []
     while not sounding():
         seen += [l for l in playbacks() if l not in seen]
+        if time.time() > end and again:
+            # Frisch gestartete Emulatoren sind manchmal so überlastet, dass die App nach drei Sekunden ohne Logo weitermacht. Das darf sie, aber nicht zweimal.
+            print("Kein Klang beim ersten Start, noch einmal:", adb("logcat", "-d", "-v", "time", "-s", "MeinPlayer")[-1500:])
+            app = re.findall(r"package:(app\.meinplayer\S*)", shell("cmd package list packages app.meinplayer"))[0]
+            time.sleep(20); shell(f"am force-stop {app}"); shell(f"monkey -p {app} -c android.intent.category.{'LEANBACK_LAUNCHER' if app.endswith('.tv') else 'LAUNCHER'} 1")
+            return intro(again=False)
         if time.time() > end:
             shot("fehler"); print("Apps", UIDS, *seen, adb("logcat", "-d", "-v", "time", "-s", "MeinPlayer", "MediaPlayer", "NuPlayer", "ActivityManager")[-4000:], sep="\n"); raise SystemExit("FEHLT: Klang beim Start")
         time.sleep(0.2)
@@ -87,7 +93,7 @@ def requests(part): return [l for l in open(LOG) if part in l]
 
 def install():
     shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed")
-    adb("logcat", "-c")
+    adb("logcat", "-G", "8M"); adb("logcat", "-c")
     print(adb("install", "-r", APK))
 
 def enter_link():

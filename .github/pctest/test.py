@@ -64,10 +64,15 @@ def moving():
     _,a,b,w,h=window(); box=(int(a+w*.2),int(b+h*.25),int(a+w*.8),int(b+h*.7))
     one=grab().crop(box).convert('L').tobytes(); time.sleep(.5); two=grab().crop(box).convert('L').tobytes()
     return one!=two and len(set(one))>8
+def intro_off():
+    """Haben die Zufallsklicks den Vorspann in den Einstellungen abgeschaltet? Dann fehlt er zu Recht."""
+    f=os.path.join(DATA,'family.json'); off=os.path.exists(f) and '"intro":false' in open(f,encoding='utf-8').read()
+    if off: print('ok: Vorspann ist in den Einstellungen aus')
+    return off
 def start():
     global app
     app=subprocess.Popen([APP]); until('Fenster da',lambda:window() is not None,60); time.sleep(2); shot('0_vorspann'); mine=lambda:log().split('MeinPlayer-PC 3')[-1]
-    until('Vorspann vorbei',lambda:'Vorspann zu Ende' in mine(),15); assert 'Bilder' in mine(),'Vorspann ohne Bild'; time.sleep(1); front(); time.sleep(.5)
+    until('Vorspann vorbei',lambda:'Vorspann zu Ende' in mine(),15); assert 'Bilder' in mine() or intro_off(),'Vorspann ohne Bild'; time.sleep(1); front(); time.sleep(.5)
 def crash():
     """Stürzt Java selbst ab, schreibt es auf, wo. Sonst weiß höchstens Windows etwas."""
     for f in glob.glob(os.path.join(os.path.dirname(APP),'**','absturz.log'),recursive=True)+glob.glob(os.path.join(os.path.dirname(os.path.dirname(APP)),'lib','app','absturz.log')):

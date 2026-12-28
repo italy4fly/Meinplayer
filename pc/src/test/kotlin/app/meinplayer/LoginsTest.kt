@@ -154,7 +154,9 @@ class LoginsTest {
 
     @Test fun `der Zugang aus 3_1 zieht um`() {
         val dir = folder.newFolder("alt")
-        File(dir, "zugang.bin").writeText("""{"server":"http://tv.example","username":"anna","password":"geheim"}""")
+        // Verschlüsselt wie in 3.1, unter Windows also wirklich mit Windows.
+        Vault(dir).write("""{"server":"http://tv.example","username":"anna","password":"geheim"}""")
+        assertTrue(File(dir, "zugaenge.bin").renameTo(File(dir, "zugang.bin")))
         val store = LoginStore(Vault(dir)).also { it.open() }
         assertEquals("anna", store.ring.value!!.usable.single().credentials!!.username)
         assertFalse(File(dir, "zugang.bin").exists())
@@ -208,8 +210,8 @@ class LoginsTest {
         assertEquals("unlesbar", file.readText())
         store.rejoin(); store.answered(false, 100)
         assertEquals("Auch ein Holen ohne Ergebnis lässt alles liegen", "unlesbar", file.readText())
-        store.put(login("anna")); assertTrue("anna" in file.readText())
-        store.clear(); assertFalse("anna" in file.readText())
+        store.put(login("anna")); assertTrue("anna" in Vault(dir).read()!!)
+        store.clear(); assertFalse("anna" in Vault(dir).read()!!)
     }
 
     @Test fun `loeschen gilt nur dort, wo geteilt wird`() {

@@ -36,8 +36,9 @@ import java.time.Duration
 @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi-notouch-dpad")
 abstract class TvRobot {
     protected val server = DemoServer()
+    protected open val intro = false
     @get:Rule(order = 0) val noNetwork = object : org.junit.rules.ExternalResource() {
-        override fun before() { app.meinplayer.Graph.guideSources = emptyList() }
+        override fun before() { app.meinplayer.ui.Intro.enabled = intro; app.meinplayer.Graph.guideSources = emptyList() }
     }
     @get:Rule(order = 1) val ui = createAndroidComposeRule<TvActivity>()
     protected val graph get() = ui.activity.graph

@@ -111,6 +111,6 @@ GitHub Actions baut bei jedem Push. Ist das Secret `SIGNING_KEYSTORE` (Base64 ei
 
 ## Lizenz
 
-GPL-3.0, weil die App den [FFmpeg-Decoder von Jellyfin](https://github.com/jellyfin/jellyfin-androidx-media) enthält. Die PC-App liefert VLC (LGPL 2.1, Module GPL 2) und vlcj (GPL 3) mit; Hinweise und Texte liegen in `pc/lizenzen`. Symbole: Material Icons, Apache 2.0. Name und Logo von Mascaro Intelligence (`brand_*.xml`, `ic_launcher_foreground.xml`) sind davon ausgenommen.
+GPL-3.0, weil die App den [FFmpeg-Decoder von Jellyfin](https://github.com/jellyfin/jellyfin-androidx-media) enthält. Die PC-App liefert VLC (LGPL 2.1, Module GPL 2) und vlcj (GPL 3) mit; Hinweise und Texte liegen in `pc/lizenzen`. Symbole: Material Icons, Apache 2.0. Name und Logo von Mascaro Intelligence (`brand_*.xml`, `ic_launcher_foreground.xml`, `vorspann`) sind davon ausgenommen.
 
 `lernspiel/` ist ein eigenständiges Lernspiel und hat mit der App nichts zu tun.

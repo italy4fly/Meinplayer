@@ -11,7 +11,10 @@ import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import app.meinplayer.graph
 import app.meinplayer.playback.Status
+import app.meinplayer.ui.IntroFilm
 import app.meinplayer.ui.MeinPlayerTheme
+import app.meinplayer.ui.WithIntro
+import app.meinplayer.ui.introFor
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -30,7 +33,8 @@ class TvActivity : ComponentActivity() {
         picture = Picture(this, graph)
         // Neu geöffnet, aber der Player lief noch: Auch dann kommt zuerst die Frage, wer schaut.
         if (hub.fresh && graph.user.family.value.profiles.size > 1) graph.player.stop()
-        setContent { MeinPlayerTheme { TvRoot() } }
+        val intro = introFor(graph, savedInstanceState)
+        setContent { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, it) }) { TvRoot() } } }
         lifecycleScope.launch {
             combine(graph.player.state, graph.player.expanded) { s, expanded -> expanded && s.item != null && (s.status == Status.PLAYING || s.status == Status.LOADING) }
                 .distinctUntilChanged().collect { on ->

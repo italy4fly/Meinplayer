@@ -62,7 +62,8 @@ def moving():
     return one!=two and len(set(one))>8
 def start():
     global app
-    app=subprocess.Popen([APP]); until('Fenster da',lambda:window() is not None,60); time.sleep(3); front(); time.sleep(.5)
+    app=subprocess.Popen([APP]); until('Fenster da',lambda:window() is not None,60); time.sleep(2); shot('0_vorspann'); mine=lambda:log().split('MeinPlayer-PC 3')[-1]
+    until('Vorspann vorbei',lambda:'Vorspann zu Ende' in mine(),15); assert 'Bilder' in mine(),'Vorspann ohne Bild'; time.sleep(1); front(); time.sleep(.5)
 def crash():
     """Stürzt Java selbst ab, schreibt es auf, wo. Sonst weiß höchstens Windows etwas."""
     for f in glob.glob(os.path.join(os.path.dirname(APP),'**','absturz.log'),recursive=True)+glob.glob(os.path.join(os.path.dirname(os.path.dirname(APP)),'lib','app','absturz.log')):

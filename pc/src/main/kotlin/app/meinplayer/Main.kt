@@ -8,6 +8,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.toPainter
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -16,10 +18,13 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.meinplayer.playback.VlcEngine
+import app.meinplayer.ui.Intro
+import app.meinplayer.ui.IntroFilm
 import app.meinplayer.ui.MeinPlayerTheme
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Root
 import app.meinplayer.ui.Shell
+import app.meinplayer.ui.WithIntro
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
@@ -89,6 +94,7 @@ fun main() {
         )
         val shell = remember { Shell(state) }
         val nav = remember { NavViewModel() }
+        val intro = remember { Intro(graph.user.data.value.settings.intro) }
         var closing by remember { mutableStateOf(false) }
         fun close() {
             if (closing) return
@@ -107,7 +113,7 @@ fun main() {
             graph.user.flush()
             quit()
         }
-        Window(::close, state, title = "MeinPlayer-PC", icon = icon, alwaysOnTop = shell.small, onPreviewKeyEvent = { shell.key(it, graph, nav) }, onKeyEvent = { shell.lateKey(it, graph, nav) }) {
+        Window(::close, state, title = "MeinPlayer-PC", icon = icon, alwaysOnTop = shell.small, onPreviewKeyEvent = { if (intro.phase == Intro.Phase.PLAYING) { if (it.type == KeyEventType.KeyDown) intro.skip(); true } else shell.key(it, graph, nav) }, onKeyEvent = { shell.lateKey(it, graph, nav) }) {
             LaunchedEffect(Unit) {
                 shell.room = {
                     val at = window.graphicsConfiguration
@@ -124,7 +130,8 @@ fun main() {
             }
             LaunchedEffect(shell.mode) { shell.arrange() }
             LaunchedEffect(state.isMinimized) { if (!state.isMinimized) graph.repository.refreshIfStale() }
-            CompositionLocalProvider(LocalGraph provides graph) { MeinPlayerTheme { Root(shell, nav) } }
+            CompositionLocalProvider(LocalGraph provides graph) { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, graph.prefs, it) }) { Root(shell, nav) } } }
+            LaunchedEffect(intro.phase) { if (intro.phase == Intro.Phase.OVER) Log.write("Vorspann zu Ende") }
         }
     }
 }

@@ -36,7 +36,7 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew :app:assembleRelease
+      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testTvDebugUnitTest :app:lintHandyDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease
       - run: |
           mv app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer.apk
           mv app/build/outputs/apk/fernbedienung/release/app-fernbedienung-release.apk Fernbedienung.apk
@@ -60,9 +60,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lauf: [1, 2, 3, 4, 5, 6, 7, 8]
         include:
-          - { api: 34, target: android-tv, arch: x86, profile: tv_1080p, app: MeinPlayer-TV, test: test_jagd.py }
+          - { api: 26, target: default, arch: x86_64, profile: pixel_5, app: MeinPlayer, test: test.py }
+          - { api: 35, target: google_apis, arch: x86_64, profile: pixel_5, app: MeinPlayer, test: test.py }
+          # Neuestes Android auf dem Pixel 4
+          - { api: 33, target: google_apis, arch: x86_64, profile: pixel_5, app: Fernbedienung, test: test_fernbedienung.py }
+          # Android TV 14, wie auf dem Google TV Streamer; das gibt es für den Emulator nur mit 32 Bit
+          - { api: 34, target: android-tv, arch: x86, profile: tv_1080p, app: MeinPlayer-TV, test: test_tv.py }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -85,7 +89,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Jagd-${{ matrix.lauf }}
+          name: Geraetetest-Android-API-${{ matrix.api }}
           path: geraetetest
           if-no-files-found: ignore
 

@@ -33,9 +33,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.meinplayer.playback.Status
+import app.meinplayer.ui.IntroFilm
 import app.meinplayer.ui.MeinPlayerTheme
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Root
+import app.meinplayer.ui.WithIntro
+import app.meinplayer.ui.introFor
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -65,7 +68,8 @@ class MainActivity : FragmentActivity() {
         // Die App ist immer dunkel, also auch bei hellem Systemthema helle Symbole in der Statusleiste.
         SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         if (player.state.value.item == null || !player.expanded.value) requestedOrientation = resting
-        setContent { MeinPlayerTheme { Root(inPip) } }
+        val intro = introFor(graph, savedInstanceState)
+        setContent { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, it) }) { Root(inPip) } } }
 
         addOnPictureInPictureModeChangedListener(Consumer<PictureInPictureModeChangedInfo> { info ->
             inPip = info.isInPictureInPictureMode

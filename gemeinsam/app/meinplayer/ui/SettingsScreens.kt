@@ -81,6 +81,8 @@ fun SettingsScreen(nav: NavViewModel) {
         Toggle("Nächste Folge automatisch starten", null, s.autoNext) { on -> graph.user.settings { it.copy(autoNext = on) } }
         if (!ON_PC) Toggle("Tasten und Tippen spüren", "Feine Vibration, je nach Taste verschieden", s.haptics) { on -> graph.user.settings { it.copy(haptics = on) } }
 
+        Toggle("Logo und Klang beim Start", null, s.intro) { on -> graph.user.settings { it.copy(intro = on) } }
+
         if (!ON_PC) CastModes(s.castMode) { mode -> graph.user.settings { it.copy(castMode = mode) } }
 
         Group("Konto")

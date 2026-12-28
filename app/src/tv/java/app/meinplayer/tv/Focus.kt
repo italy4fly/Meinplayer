@@ -6,6 +6,8 @@ import android.view.View
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -33,6 +35,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Am Fernseher ist der Fokus alles: Er ist Zeigefinger und Lesezeichen zugleich. Jede Stelle, die man ansteuern kann, hat einen festen Namen.
@@ -40,6 +43,7 @@ import kotlinx.coroutines.flow.collectLatest
  */
 class Spots {
     internal val placed = HashMap<String, FocusRequester>()
+    internal val views = HashMap<String, BringIntoViewRequester>()
     /** Hier stand der Fokus zuletzt. */
     var last: String? = null
     /** Hier beginnt die Seite, wenn man zum ersten Mal kommt. */
@@ -74,12 +78,13 @@ fun Modifier.spot(id: String, onFocus: () -> Unit = {}): Modifier {
     val spots = LocalSpots.current
     val group = LocalGroup.current
     val requester = remember { FocusRequester() }
+    val view = remember { BringIntoViewRequester() }
     val focused by rememberUpdatedState(onFocus)
-    DisposableEffect(spots, id) { spots.place(id, requester); onDispose { spots.remove(id, requester); if (spots.last == id && (spots.current == null || spots.current == id)) { spots.current = null; spots.lost = id } } }
+    DisposableEffect(spots, id) { spots.place(id, requester); spots.views[id] = view; onDispose { spots.remove(id, requester); if (spots.views[id] === view) spots.views.remove(id); if (spots.last == id && (spots.current == null || spots.current == id)) { spots.current = null; spots.lost = id } } }
     if (spots.wanted == id) LaunchedEffect(spots, id) {
         repeat(10) { if (requester.tryFocus()) { spots.wanted = null; return@LaunchedEffect }; withFrameNanos { } }
     }
-    return focusRequester(requester).onFocusChanged { if (it.isFocused) { spots.last = id; spots.current = id; group?.last = id; focused() } else if (spots.current == id) spots.current = null }
+    return bringIntoViewRequester(view).focusRequester(requester).onFocusChanged { if (it.isFocused) { spots.last = id; spots.current = id; group?.last = id; focused() } else if (spots.current == id) spots.current = null }
 }
 
 /** Wer die Seite zum ersten Mal betritt, landet hier. */
@@ -135,13 +140,20 @@ internal fun View.marked(): Boolean {
     return at.width() in 1 until width || at.height() in 1 until height
 }
 
+/** Steht die Auswahl außerhalb des Bildes? Das passiert, wenn eine Liste beim schnellen Blättern stehen bleibt, bevor sie nachgerückt ist. */
+private fun View.outside(): Boolean {
+    val at = Rect().also(::getFocusedRect)
+    return at.centerX() !in 0..width || at.centerY() !in 0..height
+}
+
 /** Letzte Sicherung: Ist zweimal hintereinander nichts gewählt, obwohl alle anderen das glauben, geht es dorthin zurück, wo man stand. */
 suspend fun Spots.guard(view: View, state: () -> String) {
     var missing = 0
     while (true) {
         delay(350)
-        if (!view.hasWindowFocus() || view.marked()) { missing = 0; continue }
+        if (!view.hasWindowFocus() || view.marked() && !view.outside()) { missing = 0; continue }
         if (++missing < 2) continue
+        if (view.marked()) { withTimeoutOrNull(1_500) { views[current ?: last]?.bringIntoView() }; if (missing == 2) Log.w("MeinPlayer", "Auswahl war nicht im Bild, jetzt ${if (view.outside()) "immer noch nicht" else "wieder"}"); continue }
         val before = "${state()} Ansicht=${view.isFocused} jetzt=${current != null} zuletzt=${last in placed} Stellen=${placed.size}"
         if (!view.isFocused) view.requestFocus()
         val back = go(last) || go(entry) || goAnywhere()

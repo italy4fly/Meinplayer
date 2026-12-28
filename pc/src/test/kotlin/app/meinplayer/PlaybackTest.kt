@@ -133,7 +133,8 @@ class PlaybackTest {
         ui { listOf("live:a", "live:b", "live:c").forEach { graph.user.toggleFavorite(it); graph.user.flush() } }
         val again = ui { Graph(folder.root, FakeEngine(), emptyList()) }
         assertEquals(listOf("live:c", "live:b", "live:a"), again.user.data.value.favorites)
-        assertTrue(folder.root.listFiles()!!.none { it.name.endsWith(".tmp") })
+        // Das zeitversetzte Speichern darf gerade noch dabei sein.
+        until("keine Reste") { folder.root.listFiles()!!.none { it.name.endsWith(".tmp") } }
     }
 
     @Test fun `ein Rueckblick ohne Laenge laesst sich spulen und bricht nicht als Ende ab`() {

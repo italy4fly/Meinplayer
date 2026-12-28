@@ -35,6 +35,7 @@ def number(kind): return len(requests(f"/{kind}/"))
 install()
 assert "app.meinplayer.tv" in shell("cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER"), "fehlt auf dem TV-Startbildschirm"
 shell("am start -W -n app.meinplayer.tv/app.meinplayer.tv.TvActivity")
+intro()
 
 # Anmelden wie vom Handy aus: Code ablesen, Nachricht des Anbieters einfügen
 code = until("Code zum Anmelden", lambda: next((n["text"] for n in screen() if re.fullmatch(r"Code: \d{4}", n.get("text", ""))), None))[-4:]

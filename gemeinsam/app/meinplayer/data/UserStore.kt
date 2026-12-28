@@ -36,6 +36,7 @@ data class Settings(
     val hideAdult: Boolean = true,
     val autoNext: Boolean = true,
     val haptics: Boolean = true,
+    val intro: Boolean = true,
 )
 
 @Serializable

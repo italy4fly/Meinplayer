@@ -34,10 +34,11 @@ abstract class AppRobot {
     protected val cast = FakeCast()
     protected val links = FakeLinks()
     protected open val remote = false
+    protected open val intro = false
     /** Woher das Programm unabhängig vom Anbieter kommt; normalerweise hier von nirgends, nie aus dem echten Netz. */
     protected open val guides: List<app.meinplayer.core.ProgramGuide.Feed> = emptyList()
     @get:Rule(order = 0) val fakes = object : ExternalResource() {
-        override fun before() { Graph.castFactory = { _, _, _ -> cast }; Graph.asRemote = remote; Graph.guideSources = guides; Graph.linksFactory = { _, _ -> links } }
+        override fun before() { app.meinplayer.ui.Intro.enabled = intro; Graph.castFactory = { _, _, _ -> cast }; Graph.asRemote = remote; Graph.guideSources = guides; Graph.linksFactory = { _, _ -> links } }
     }
     @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
     protected val graph get() = ui.activity.graph

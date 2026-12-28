@@ -75,6 +75,7 @@ fun TvSettings(nav: NavViewModel) {
                 TvToggle("rate", "Ruhige Bewegungen", "Stellt den Fernseher auf den Takt der Sendung ein. Beim Start wird das Bild dafür einmal kurz schwarz.", family.matchRate) { graph.user.bigScreen(matchRate = it) }
                 TvToggle("ton", "Einfacher Ton", "Einschalten, wenn bei manchen Sendern oder Filmen kein Ton kommt. Dafür ohne Surround.", family.plainSound) { graph.user.bigScreen(plainSound = it) }
                 TvToggle("uhd", "4K bevorzugen", "Braucht eine schnelle, stabile Verbindung", family.uhd) { graph.user.bigScreen(uhd = it) }
+                TvToggle("logo", "Logo und Klang beim Start", null, user.settings.intro) { on -> graph.user.settings { it.copy(intro = on) } }
                 Part("Konto")
                 TvEntry("abmelden", "Abmelden", "Entfernt die Zugangsdaten von dieser Box") { leaving = true }
             }

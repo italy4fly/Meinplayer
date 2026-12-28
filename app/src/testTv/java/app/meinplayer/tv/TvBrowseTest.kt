@@ -4,6 +4,12 @@ import app.meinplayer.showCovers
 import app.meinplayer.graph
 import app.meinplayer.playback.Playable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.performScrollToIndex
 import org.junit.Test
 import org.robolectric.Shadows.shadowOf
 import app.meinplayer.data.Progress
@@ -158,6 +164,21 @@ class TvBrowseTest : TvRobot() {
             until("Fokus nach Runde $round") { focus().isNotEmpty() }
             println("RUNDE $round ${focus().take(40)}")
         }
+    }
+
+    /** Bleibt die Liste stehen, während die Auswahl schon weiter ist, rückt sie von selbst nach. */
+    @Test fun selectionComesBackIntoView() {
+        server.moreMovies = 200
+        login()
+        until("Fokus") { focus().isNotEmpty() }
+        left(8); down(2); focusOn("Filme"); ok(); focusOn("Manitu"); down(8); focusOn("Heimatfilm")
+        val was = focus()
+        fun visible() = ui.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes(false).lastOrNull()?.let { it.positionInRoot.y >= 0f && it.positionInRoot.y + it.size.height / 2 < 1080f } == true
+        assertTrue(visible())
+        ui.onAllNodes(hasScrollToIndexAction()).onLast().performScrollToIndex(120)
+        assertFalse(visible())
+        until("wieder im Bild") { visible() }
+        assertEquals(was, focus())
     }
 
     /** Mitten in Staffel 12: Der Weg über die Staffeln darf nicht auf Staffel 1 zurückwerfen. */

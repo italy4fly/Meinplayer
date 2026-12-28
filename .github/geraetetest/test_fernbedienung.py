@@ -10,6 +10,7 @@ def boot(): return shell("getprop sys.boot_completed").strip() == "1"
 
 install()
 shell(f"am start -n {PKG}/app.meinplayer.MainActivity")
+intro()
 enter_link()
 shot("1-login")
 tap("Anmelden")

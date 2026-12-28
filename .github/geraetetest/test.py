@@ -23,6 +23,7 @@ def sound():
 
 install()
 open_app()
+intro()
 enter_link()
 shot("1-login")
 tap("Anmelden")

@@ -26,7 +26,7 @@ class TvSettingsTest : TvRobot() {
         until("Fokus auf Kategorie") { "|" in focus() }
         shot("51-kategorien")
         back(); focusOn("Kategorien")
-        down(6); focusOn("Abmelden"); ok()
+        down(7); focusOn("Abmelden"); ok()
         see("Abmelden?")
         focusOn("Abbrechen")
         shot("52-abmelden")

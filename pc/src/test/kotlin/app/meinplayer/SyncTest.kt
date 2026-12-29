@@ -215,7 +215,10 @@ class SyncTest {
         assertTrue(b.sync.peers.value.isEmpty())
         a.sync.stop(); a.user.flush()
         assertNotNull(Gadget("Handy", dir = a.dir).family.link)
+        a.user.toggleFavorite("movie:6"); a.user.flush()
         File(a.dir, "family.json").writeText("{kaputt")
+        assertTrue("Ein älterer Stand ist da: Profile und Kopplung bleiben", Gadget("Handy", dir = a.dir).family.let { it.link != null && it.profiles.size == a.family.profiles.size })
+        a.dir.listFiles { f -> f.name.startsWith("family.json") }!!.forEach { it.writeText("{kaputt") }
         assertNull("Leere Profile dürfen sich nicht verteilen", Gadget("Handy", dir = a.dir).family.link)
     }
 

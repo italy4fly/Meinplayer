@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.SystemClock
 import app.meinplayer.core.HomeLink
 import app.meinplayer.data.SessionState
 import app.meinplayer.data.Sync
@@ -28,14 +29,36 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
+import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class App : Application(), SingletonImageLoader.Factory {
-    val graph by lazy { Graph(this) }
+    /** Hält fest, woran die App scheitert. */
+    val box by lazy { BlackBox(File(filesDir, "berichte"), ::secrets) }
+    private val everything = lazy { Graph(this, box) }
+    val graph by everything
+
+    override fun onCreate() {
+        super.onCreate()
+        box.install()
+        // Android braucht für die Antwort manchmal einen Moment; der Start wartet nicht darauf.
+        thread(name = "Fehlerbericht", isDaemon = true) { box.review(this) }
+    }
+
+    /** Nur was ohnehin schon im Speicher liegt: Mitten in einem Absturz wird nichts mehr geöffnet. */
+    private fun secrets(): List<String> = if (!everything.isInitialized()) emptyList() else runCatching {
+        graph.logins.ring.value?.logins.orEmpty().mapNotNull { it.credentials }.flatMap { listOf(it.server, it.username, it.password) }
+    }.getOrDefault(emptyList())
 
     override fun newImageLoader(context: PlatformContext) = ImageLoader.Builder(context)
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { graph.imageHttp })) }
@@ -44,8 +67,9 @@ class App : Application(), SingletonImageLoader.Factory {
 }
 
 /** Alles, was genau einmal existieren soll. Lebt so lange wie der Prozess. */
-class Graph(context: Context) {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+class Graph(context: Context, val box: BlackBox) {
+    /** Mit Fänger: Ein unerwarteter Fehler in einem Nebenjob beendet nicht die ganze App. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + box.handler)
 
     val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -62,10 +86,15 @@ class Graph(context: Context) {
         .readTimeout(12, TimeUnit.SECONDS)
         .build()
 
+    /** Bilder, die es nicht gibt, werden eine Weile nicht mehr angefragt. */
+    val deadLinks = DeadLinks({ DeadLinks.online(context) }, SystemClock::elapsedRealtime)
+
     /** Eigener Dispatcher: Hunderte Sender-Logos dürfen die Wiedergabe nicht ausbremsen. */
     val imageHttp: OkHttpClient = http.newBuilder()
         .dispatcher(okhttp3.Dispatcher().apply { maxRequestsPerHost = 8 })
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
+        .addInterceptor(deadLinks)
         .build()
 
     /** Als Fernbedienung läuft nichts auf diesem Gerät: Alles geht sofort an den eingestellten Fernseher. */
@@ -102,7 +131,11 @@ class Graph(context: Context) {
         log = { android.util.Log.i("MeinPlayer", it) }, logins = logins, version = BuildConfig.VERSION_NAME,
     )
 
-    init { repository.awake = { sync.seen && player.state.value.item == null } }
+    init {
+        repository.awake = { sync.seen && player.state.value.item == null }
+        DeadLinks.onNetwork(context, deadLinks::clear)
+        repository.load.map { it.loading }.distinctUntilChanged().filter { it }.onEach { deadLinks.clear() }.launchIn(scope)
+    }
 
     /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */
     fun switchProfile(id: String) {

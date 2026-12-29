@@ -65,7 +65,11 @@ class Sync(
 ) {
     private val file = File(dir, "geraete.json")
     private val json = Json { ignoreUnknownKeys = true }
-    private var book = try { json.decodeFromString<Book>(file.readText()) } catch (_: Exception) { Book() }
+    private var book = try { json.decodeFromString<Book>(file.readPatiently()) } catch (_: IOException) { Book() } catch (_: IllegalArgumentException) {
+        // Beiseite damit: So wird die neue Kennung gleich gesichert, statt bei jedem Start wieder eine andere zu sein.
+        runCatching { file.replace(File(file.path + ".defekt")) }
+        Book()
+    }
     private val _peers = MutableStateFlow(book.peers)
     val peers: StateFlow<List<Peer>> = _peers.asStateFlow()
 
@@ -105,11 +109,11 @@ class Sync(
         radio(true)
         if (loop?.isActive == true) return
         loop = scope.launch {
-            withContext(Dispatchers.IO) { tend() }
+            guarded { withContext(Dispatchers.IO) { tend() } }
             launch { user.family.drop(1).collect { wake.trySend(Unit) } }
             launch { logins?.ring?.drop(1)?.collect { wake.trySend(Unit) } }
             while (true) {
-                if (linked) round()
+                guarded { if (linked) round() }
                 // Mehrere Änderungen auf einmal mitnehmen; ohne Änderung einmal pro Minute nachsehen.
                 val changed = withTimeoutOrNull(60_000) { wake.receive() } != null
                 if (changed) delay(12_000)
@@ -194,7 +198,8 @@ class Sync(
         // Ausgeschaltete Geräte sind der Normalfall.
         if (e !is java.net.SocketException && e !is java.net.SocketTimeoutException) log("Abgleich mit ${f.host}:${f.port}: ${e.javaClass.simpleName} ${e.message}")
         null
-    } catch (e: IllegalArgumentException) {
+    } catch (e: RuntimeException) {
+        // Was immer die Gegenseite schickt, darf den Abgleich mit den anderen nicht beenden.
         // Der Text des Fehlers enthält Teile der Nachricht und gehört darum nicht ins Protokoll.
         log("Abgleich mit ${f.host}:${f.port}: unverständliche Antwort (${e.javaClass.simpleName})")
         null
@@ -250,9 +255,7 @@ class Sync(
 
     @Synchronized
     private fun save() = try {
-        val tmp = File(file.path + ".tmp")
-        tmp.writeText(json.encodeToString(book))
-        tmp.replace(file)
+        file.writeSafely(json.encodeToString(book).toByteArray())
     } catch (_: IOException) { }
 
     // ---- Koppeln ----

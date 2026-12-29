@@ -76,6 +76,25 @@ class StreamRelayTest {
         assertEquals(404, get(session.url).use { it.code })
     }
 
+    @Test fun nonsenseDoesNotEndTheApp() {
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        val crashes = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> crashes += e }
+        try {
+            val path = relay.relayUrl("127.0.0.1", upstream.url("/movie/u/p/1.mkv").toString()).substringAfter("${relay.port}")
+            java.net.Socket("127.0.0.1", relay.port).use { s ->
+                // Ein Steuerzeichen in der Kopfzeile: OkHttp weigert sich mit einem Programmfehler.
+                s.getOutputStream().write("GET $path HTTP/1.1\r\nRange: bytes=\u0001\r\n\r\n".toByteArray()); s.getOutputStream().flush()
+                s.soTimeout = 5_000
+                assertEquals("Aufgelegt, ohne Antwort", -1, s.getInputStream().read())
+            }
+            assertEquals(false, relay.startLive("127.0.0.1", "keine Adresse").awaitReady(20_000))
+            Thread.sleep(100)
+            assertEquals(emptyList<Throwable>(), crashes.toList())
+        } finally { Thread.setDefaultUncaughtExceptionHandler(before) }
+        assertEquals("Der Nächste wird bedient", 206, get(relay.relayUrl("127.0.0.1", upstream.url("/movie/u/p/1.mkv").toString())).use { it.code })
+    }
+
     @Test fun openGopStreamsAreNotShredded() {
         val out = mutableListOf<TsSegmenter.Segment>()
         val ts = javaClass.getResourceAsStream("/opengop.ts")!!.readBytes()

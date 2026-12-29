@@ -13,6 +13,7 @@ import app.meinplayer.core.TvProblem
 import app.meinplayer.data.Tv
 import app.meinplayer.data.TvControl
 import app.meinplayer.data.UserStore
+import app.meinplayer.data.guarded
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +90,20 @@ class TvButtons(private val user: UserStore, private val cast: CastTarget, val l
     private class Action(val power: Boolean = false, val run: suspend (TvLink) -> Unit) { val done = CompletableDeferred<Unit>() }
     private val keys = Channel<Action>(3)
 
-    init { scope.launch { for (key in keys) { var next: Action? = key; while (next != null) { val now = next; next = run(now); now.done.complete(Unit) } } } }
+    init {
+        scope.launch {
+            for (key in keys) {
+                var next: Action? = key
+                while (next != null) {
+                    val now: Action = next
+                    var left: Action? = null
+                    // Scheitert eine Taste ganz unerwartet, muss die nächste trotzdem ankommen und niemand vergeblich warten.
+                    try { guarded { left = run(now) } } finally { now.done.complete(Unit) }
+                    next = left
+                }
+            }
+        }
+    }
 
     fun press(key: TvKey) { keys.trySend(Action { it.press(key) }) }
 

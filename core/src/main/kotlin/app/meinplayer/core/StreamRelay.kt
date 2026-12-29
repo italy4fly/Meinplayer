@@ -29,7 +29,7 @@ import kotlin.concurrent.withLock
  * Nötig, weil Chromecasts HLS nur mit CORS-Freigabe laden (die viele Anbieter nicht senden) und rohes MPEG-TS
  * überhaupt nicht abspielen. Alle Adressen enthalten ein zufälliges Geheimnis; ohne dieses gibt es nur 404.
  */
-class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) : Closeable {
+class StreamRelay(private val client: OkHttpClient, private val cacheDir: File, private val socket: () -> ServerSocket = ::ServerSocket) : Closeable {
 
     private val secret = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private val pool = ThreadPoolExecutor(0, 32, 30, TimeUnit.SECONDS, SynchronousQueue()) { r ->
@@ -45,12 +45,16 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
 
     val port: Int get() = server?.localPort ?: -1
 
+    /** @throws IOException wenn das System keinen Anschluss hergibt */
     @Synchronized
+    @Throws(IOException::class)
     fun start(bind: InetAddress? = null) {
         if (server?.isClosed == false) return
-        val s = ServerSocket()
-        s.reuseAddress = true
-        s.bind(InetSocketAddress(bind, 0), 50)
+        val s = socket()
+        try {
+            s.reuseAddress = true
+            s.bind(InetSocketAddress(bind, 0), 50)
+        } catch (e: IOException) { runCatching { s.close() }; throw e }
         server = s
         thread(isDaemon = true, name = "relay-accept") {
             while (!s.isClosed) {
@@ -130,6 +134,8 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
             out.flush()
         } catch (_: IOException) {
             // Der Chromecast bricht Verbindungen beim Spulen und Umschalten ständig ab – normal.
+        } catch (_: RuntimeException) {
+            // Was immer da jemand geschickt hat: Es darf die App nicht beenden.
         }
     }
 
@@ -283,6 +289,8 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File) 
                     }
                 } catch (_: IOException) {
                     // unten neu verbinden
+                } catch (_: RuntimeException) {
+                    // Unbrauchbare Daten sind hier dasselbe wie ein Abriss und kein Grund, die App zu beenden.
                 }
                 failures++
                 segmenter.reset()

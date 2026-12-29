@@ -15,6 +15,7 @@ import app.meinplayer.core.ProgramGuide
 import app.meinplayer.core.SeriesDetails
 import app.meinplayer.core.XtreamApi
 import app.meinplayer.core.XtreamException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -175,21 +176,22 @@ class Repository(
 
     init {
         scope.launch {
-            launch { programGuide.open() }
-            withContext(Dispatchers.IO) { store.open() }
+            launch { guarded { programGuide.open() } }
+            guarded { withContext(Dispatchers.IO) { store.open() } }
             if (logins.isEmpty()) _session.value = SessionState.LoggedOut else _catalog.value = withContext(Dispatchers.IO) { readCatalog() }
-            elect()
-            refreshIfStale()
+            guarded { elect(); refreshIfStale() }
             // Von hier oder von einem anderen Gerät geändert.
             store.ring.map { logins }.distinctUntilChanged().drop(1).collect { all ->
-                val before = session.value
-                // Ein neues Passwort verdient eine neue Chance.
-                _states.update { s -> s.filterKeys { id -> all.any { it.id == id && apis[id].let { a -> a == null || a.credentials == it.credentials } } } }
-                elect()
-                if (before == SessionState.LoggedOut && session.value != before) refreshIfStale()
+                guarded {
+                    val before = session.value
+                    // Ein neues Passwort verdient eine neue Chance.
+                    _states.update { s -> s.filterKeys { id -> all.any { it.id == id && apis[id].let { a -> a == null || a.credentials == it.credentials } } } }
+                    elect()
+                    if (before == SessionState.LoggedOut && session.value != before) refreshIfStale()
+                }
             }
         }
-        scope.launch { while (true) { delay(60 * 60_000L); if (awake()) refreshIfStale() } }
+        scope.launch { while (true) { delay(60 * 60_000L); guarded { if (awake()) refreshIfStale() } } }
     }
 
     /** Prüft die Zugangsdaten beim Anbieter und merkt sie sich erst dann. */
@@ -253,6 +255,12 @@ class Repository(
                 withContext(Dispatchers.IO) { writeCatalog(catalog) }
             } catch (e: XtreamException) {
                 _load.value = LoadState(error = e.message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Gemeldet wird er vom Scope. Hier zählt, dass die Anzeige nicht für immer lädt.
+                _load.value = LoadState(error = "Beim Laden ist etwas schiefgegangen. Versuch es noch einmal.")
+                throw e
             }
         }
     }
@@ -266,11 +274,11 @@ class Repository(
         if (api == null || programGuide.state.value.loading) return
         guideJob?.cancel()
         guideJob = scope.launch {
-            programGuide.refresh(channels, force)
+            guarded { programGuide.refresh(channels, force) }
             // Bleibt die App lange offen, etwa am Fernseher, kommt das neue Programm von selbst. Was zu tun ist, entscheidet dort die Uhr.
             while (true) {
                 delay(if (programGuide.state.value.failed) (ProgramGuide.RETRY + 5) * 1000 else 60 * 60_000)
-                _catalog.value?.channels?.let { programGuide.refresh(it) }
+                guarded { _catalog.value?.channels?.let { programGuide.refresh(it) } }
             }
         }
     }

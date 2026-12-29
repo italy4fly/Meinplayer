@@ -24,6 +24,7 @@ import com.google.android.gms.cast.framework.SessionManagerListener
 import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.images.WebImage
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +38,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.io.IOException
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 
@@ -70,6 +72,8 @@ class CastManager(
     private var line: String? = null
     private var quick = false
     private var playingSince = 0L
+    /** Dieses Gerät konnte dem Fernseher keinen Anschluss anbieten. */
+    private var closed = false
 
     init {
         try {
@@ -143,17 +147,17 @@ class CastManager(
         target = tv
         // Jetzt, solange die App sichtbar ist: Wer nach dem Tippen gleich den Bildschirm ausschaltet, soll trotzdem ein Bild bekommen.
         RelayService.start(context, tv.name)
-        selecting = scope.launch {
-            if (withTimeoutOrNull(8_000) { _available.first { it } } == null) return@launch failed("Google Cast ist auf diesem Gerät nicht verfügbar. Aktualisiere die Google-Play-Dienste und starte es neu.")
-            if (LanAddress.find(context) == null) return@launch failed("Dieses Gerät ist nicht im WLAN. Verbinde es mit demselben WLAN wie ${tv.name}.")
+        selecting = work({ failed("Die Verbindung zu ${tv.name} hat nicht geklappt. Versuch es noch einmal.") }) {
+            if (withTimeoutOrNull(8_000) { _available.first { it } } == null) return@work failed("Google Cast ist auf diesem Gerät nicht verfügbar. Aktualisiere die Google-Play-Dienste und starte es neu.")
+            if (LanAddress.find(context) == null) return@work failed("Dieses Gerät ist nicht im WLAN. Verbinde es mit demselben WLAN wie ${tv.name}.")
             scan(true)
             repeat(2) { attempt ->
-                val route = route(tv, if (attempt == 0) 15_000 else 5_000) ?: return@launch failed("${tv.name} wurde nicht gefunden. Ist das Gerät eingesteckt und im selben WLAN?")
+                val route = route(tv, if (attempt == 0) 15_000 else 5_000) ?: return@work failed("${tv.name} wurde nicht gefunden. Ist das Gerät eingesteckt und im selben WLAN?")
                 val wait = CompletableDeferred<Boolean>().also { answer = it }
                 // Noch von einer abgerissenen Verbindung ausgewählt: Erst lösen, sonst passiert nichts.
                 if (route.isSelected) { router.unselect(MediaRouter.UNSELECT_REASON_STOPPED); delay(300) }
                 router.selectRoute(route)
-                if (withTimeoutOrNull(15_000) { wait.await() } == true) return@launch
+                if (withTimeoutOrNull(15_000) { wait.await() } == true) return@work
                 router.unselect(MediaRouter.UNSELECT_REASON_STOPPED)
                 delay(800)
             }
@@ -261,6 +265,11 @@ class CastManager(
         start(item, sources, startMs)
     }
 
+    /** Auch nach einem ganz unerwarteten Fehler darf die Anzeige nicht für immer laden. Gemeldet wird er vom Scope. */
+    private fun work(onCrash: () -> Unit, block: suspend CoroutineScope.() -> Unit) = scope.launch {
+        try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) { if (isActive) onCrash(); throw e }
+    }
+
     private fun start(item: Playable, sources: List<CastSource>, startMs: Long) {
         loading?.cancel()
         current = null
@@ -274,14 +283,15 @@ class CastManager(
         _state.value = CastState(Status.LOADING, positionMs = startMs)
         relay.upstreamError = 0
         relay.served = false
-        loading = scope.launch {
+        closed = false
+        loading = work({ loading = null; broken(item, sources, startMs) }) {
             // Kurzer WLAN-Aussetzer: Die Verbindung kommt meist von selbst zurück. Bis dahin wäre jeder Sender "offline".
             if (session?.isConnected != true || client == null) {
                 _state.value = CastState(Status.LOADING, startMs, notice = "Verbindung unterbrochen, verbinde neu …")
                 if (withTimeoutOrNull(12_000) { while (session?.isConnected != true || client == null) delay(200) } == null) {
                     releaseRelay()
                     _state.value = CastState(Status.ERROR, startMs, error = "Die Verbindung zum Fernseher ist abgerissen. ▶ versucht es nochmal.")
-                    return@launch
+                    return@work
                 }
                 _state.value = CastState(Status.LOADING, startMs)
             }
@@ -300,12 +310,12 @@ class CastManager(
                         listener?.onSourceChosen(source)
                         loading = null // ab hier gelten wieder die Meldungen des Fernsehers
                         update()
-                        return@launch
+                        return@work
                     }
                     Outcome.TAKEN_OVER -> {
                         loading = null
                         endedElsewhere()
-                        return@launch
+                        return@work
                     }
                     Outcome.FAILED -> Unit
                 }
@@ -332,21 +342,22 @@ class CastManager(
         listener?.onStoppedOnDevice()
     }
 
-    private fun failureText(item: Playable, sources: List<CastSource>) = when {
+    internal fun failureText(item: Playable, sources: List<CastSource>) = when {
         sources.isEmpty() -> "Für diesen Inhalt gibt es keinen Weg zum Fernseher."
         LanAddress.find(context) == null -> (if (BuildConfig.REMOTE) "Fernbedienung" else "Handy") + " und Fernseher müssen im selben WLAN sein."
+        closed -> (if (BuildConfig.REMOTE) "Die Fernbedienung" else "Dein Handy") + " kann das Bild gerade nicht an den Fernseher weiterreichen. Schliess die App ganz und öffne sie neu."
         refuses(relay.upstreamError) -> trouble(item, relay.upstreamError, false, null)
         item.isLive -> "Der Sender lässt sich auf diesem Gerät gerade nicht abspielen. Er ist vielleicht offline oder nutzt ein Format, das es nicht kennt."
         else -> "Dieses Gerät kann das Format der Datei nicht abspielen." + if (BuildConfig.REMOTE) "" else " Auf dem Handy läuft sie trotzdem."
     }
 
     /** Liefert die Adresse, die der Fernseher aufrufen soll, und startet dafür nötigenfalls das Relay. */
-    private suspend fun prepare(source: CastSource): String? {
+    internal suspend fun prepare(source: CastSource): String? {
         // Erst die eigene Verbindung zum Anbieter schließen: Viele Zugänge erlauben nur einen Stream.
         if (relay.stopLive()) delay(800)
         if (source.route == Route.DIRECT) return source.url
         val host = LanAddress.find(context) ?: return null
-        withContext(Dispatchers.IO) { relay.start() }
+        try { withContext(Dispatchers.IO) { relay.start() } } catch (_: IOException) { closed = true; return null }
         RelayService.start(context, _device.value)
         if (source.route == Route.RELAY) return relay.relayUrl(host, source.url)
         // Inzwischen umgeschaltet? Dann darf keine verwaiste Verbindung zurückbleiben.

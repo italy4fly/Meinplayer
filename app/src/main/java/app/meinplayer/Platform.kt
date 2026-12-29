@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import app.meinplayer.ui.HomeRoleButton
 import app.meinplayer.ui.RemoteSettings
+import app.meinplayer.ui.ReportSettings
 import coil3.Image
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -73,7 +74,7 @@ fun Sideways(@Suppress("UNUSED_PARAMETER") state: LazyListState, content: @Compo
 fun WithScrollbar(@Suppress("UNUSED_PARAMETER") state: LazyGridState, content: @Composable () -> Unit) = content()
 
 @Composable
-fun PlatformSettings() { if (appGraph().remote) RemoteSettings() }
+fun PlatformSettings() { if (appGraph().remote) RemoteSettings(); ReportSettings() }
 
 @Composable
 fun LoginExtras() { if (appGraph().remote) HomeRoleButton() }

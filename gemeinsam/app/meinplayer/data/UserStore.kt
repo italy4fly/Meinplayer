@@ -141,7 +141,7 @@ data class Family(
     val removed: Map<String, Long> = emptyMap(),
     val ruleMarks: Map<String, Long> = emptyMap(),
     val pinMark: Long = 0,
-    /** Schlüssel der gekoppelten Geräte. Steht bei den Profilen: Geht die Datei kaputt, endet auch der Abgleich, statt leere Profile zu verteilen. */
+    /** Schlüssel der gekoppelten Geräte. Steht bei den Profilen: Geht die Datei samt allen älteren Ständen kaputt, endet auch der Abgleich, statt leere Profile zu verteilen. */
     val link: String? = null,
 ) {
     val active: Profile get() = profiles.firstOrNull { it.id == activeId } ?: profiles.first()
@@ -177,16 +177,25 @@ object Keys {
 }
 
 @OptIn(FlowPreview::class)
-class UserStore(dir: File, scope: CoroutineScope) {
+class UserStore(
+    dir: File, scope: CoroutineScope, private val clock: () -> Long = System::currentTimeMillis,
+    /** Nur Tests tauschen das aus. */
+    private val reader: (File) -> String = { it.readText() },
+) {
     private val file = File(dir, "family.json")
+    /** Ältere Stände, der jüngste zuerst: Eine einzige beschädigte Datei darf nicht Profile, Favoriten, PIN und Kopplung kosten. */
+    private val older = (1..GENERATIONS).map { File("${file.path}.$it") }
     /** Stand vor den Profilen; wird einmal übernommen und bleibt als Sicherung liegen. */
     private val oldFile = File(dir, "user.json")
-    /** Liegt da, solange ein Kind die App benutzt: Ist die Datei daneben kaputt, darf das nichts öffnen. */
+    /** Liegt da, solange ein Kind die App benutzt: Ist die Datei daneben kaputt, darf das nichts öffnen. Darin steht, welches Kind. */
     private val childMarker = File(dir, "child-active")
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
     /** Eigene Sperre fürs Schreiben: Die Oberfläche soll nie auf den Speicher warten. */
     private val fileLock = Any()
+
+    /** Wann zuletzt ein älterer Stand abgelegt wurde; null = seit dem Start noch nicht, der nächste gesicherte Stand kommt dazu. */
+    private var copiedAt: Long? = null
 
     private val _family = MutableStateFlow(read())
     val family: StateFlow<Family> = _family.asStateFlow()
@@ -195,9 +204,11 @@ class UserStore(dir: File, scope: CoroutineScope) {
     val data: StateFlow<UserData> = _data.asStateFlow()
     val active: Profile get() = _family.value.active
 
+    private var settled = _family.value.settled()
+
     init {
         if (!file.exists()) write() // die eben vergebene Kennung muss den Neustart überleben
-        _family.drop(1).debounce(400).onEach { withContext(Dispatchers.IO) { write() } }.launchIn(scope)
+        _family.drop(1).debounce(400).onEach { guarded { withContext(Dispatchers.IO) { write() } } }.launchIn(scope)
     }
 
     @Synchronized
@@ -337,37 +348,57 @@ class UserStore(dir: File, scope: CoroutineScope) {
 
     private fun read(): Family = load().first()
 
+    private fun parse(f: File): Family? = try { json.decodeFromString<Family>(f.readPatiently(reader)).takeIf { it.profiles.isNotEmpty() } } catch (_: Exception) { null }
+
     private fun load(): Family {
-        try {
-            val family = json.decodeFromString<Family>(file.readText())
-            if (family.profiles.isNotEmpty()) {
-                // Bei vollem Speicher ließ sich der Wechsel ins Kinderprofil nicht sichern, die leere Markierung schon.
-                return if (childMarker.exists() && !family.active.child) lockedTo(family) else family
-            }
-        } catch (_: Exception) {
-            if (file.exists()) runCatching { file.replace(File(file.path + ".defekt")) }
-        }
-        val old = Family.of(try { json.decodeFromString<UserData>(oldFile.readText()) } catch (_: Exception) { UserData() })
-        // Im Zweifel zu: ein leeres Kinderprofil, das nur mit dem Passwort des TV-Zugangs zu verlassen ist.
-        return if (childMarker.exists()) lockedTo(old) else old
+        // Bei vollem Speicher ließ sich der Wechsel ins Kinderprofil nicht sichern, die leere Markierung schon.
+        parse(file)?.let { return if (childMarker.exists() && !it.active.child) lockedTo(it) else it }
+        if (file.exists()) runCatching { file.replace(File(file.path + ".defekt")) }
+        // Aus einem älteren Stand entsteht nicht gleich wieder ein älterer: Das verdrängte nur die übrigen.
+        copiedAt = clock()
+        val saved = older.firstNotNullOfOrNull(::parse) ?: Family.of(try { json.decodeFromString<UserData>(oldFile.readText()) } catch (_: Exception) { UserData() })
+        // Im Zweifel zu: notfalls ein leeres Kinderprofil, das nur mit dem Passwort des TV-Zugangs zu verlassen ist.
+        return if (childMarker.exists()) lockedTo(saved) else saved
     }
 
     private fun lockedTo(f: Family): Family {
-        val kid = f.children.firstOrNull() ?: Profile("kind", "Kind", 1, child = true)
+        val last = runCatching { childMarker.readText() }.getOrDefault("")
+        val kid = f.children.firstOrNull { it.id == last } ?: f.active.takeIf { it.child } ?: f.children.firstOrNull() ?: Profile("kind", "Kind", 1, child = true)
         return f.copy(profiles = if (kid in f.profiles) f.profiles else f.profiles + kid, activeId = kid.id)
     }
 
     private fun write() = synchronized(fileLock) {
         val family = _family.value
-        if (family.active.child) try { childMarker.createNewFile() } catch (_: java.io.IOException) { }
+        if (family.active.child) try { childMarker.createNewFile(); childMarker.writeText(family.active.id) } catch (_: java.io.IOException) { }
         try {
-            val tmp = File(file.path + ".tmp")
-            tmp.outputStream().use { it.write(json.encodeToString(family).toByteArray()); it.fd.sync() }
-            tmp.replace(file)
+            val bytes = json.encodeToString(family).toByteArray()
+            file.writeSafely(bytes)
             if (!family.active.child) childMarker.delete()
-            Unit
+            keep(family, bytes)
         } catch (_: java.io.IOException) {
             // Speicher voll: Die App läuft weiter, nur ohne Merken.
         }
+    }
+
+    /** Was aus einem älteren Stand nie zurückkommen darf: gelöschte Profile, eine alte PIN, frühere Freigaben, eine beendete Kopplung. */
+    private fun Family.settled() = listOf(profiles.associate { it.id to (it.child to it.access) }, removed.keys, pin, link, lockAdults)
+
+    /** Legt den eben gesicherten Stand zusätzlich als älteren ab: einmal je Start und danach einmal am Tag. */
+    private fun keep(family: Family, bytes: ByteArray) {
+        val now = clock()
+        val next = family.settled()
+        // Nach einer bewussten Änderung zählen die bisherigen nicht mehr. Sonst holte ein Dateifehler zurück, was jemand gelöscht oder gesperrt hat.
+        val anew = next != settled
+        if (!anew && copiedAt.let { it != null && now - it in 0 until DAY }) return
+        older.first().writeSafely(bytes) {
+            if (anew) older.forEach { it.delete() } else for (n in older.lastIndex downTo 1) if (older[n - 1].exists()) older[n - 1].replace(older[n])
+        }
+        copiedAt = now
+        settled = next
+    }
+
+    private companion object {
+        const val GENERATIONS = 3
+        const val DAY = 86_400_000L
     }
 }

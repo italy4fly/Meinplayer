@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import app.meinplayer.ON_FOLD
 import app.meinplayer.Sideways
 import app.meinplayer.onRightClick
 import app.meinplayer.Hint
@@ -55,6 +56,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -222,7 +225,7 @@ fun CategoryChips(categories: List<Category>, selected: String?, extra: List<Pai
         val i = entries.indexOfFirst { it.first == selected }
         if (i > 2) state.scrollToItem(i - 1)
     }
-    Sideways(state) { LazyRow(state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Sideways(state) { LazyRow(if (ON_FOLD) Modifier.softEnds(state) else Modifier, state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(entries, key = { it.first ?: "" }) { (id, label) ->
             FilterChip(selected = id == selected, onClick = { onSelect(id) }, label = { Text(label, maxLines = 1) }, shape = CircleShape, colors = glassChip())
         }
@@ -329,9 +332,13 @@ fun <T> Segments(entries: List<Pair<T, String>>, selected: T, modifier: Modifier
     }
 }
 
+/** Eine Uhr für eine ganze Liste, damit nicht jede Zeile ihre eigene laufen lässt. */
+val LocalNow = compositionLocalOf<State<Long>?> { null }
+
 /** Aktuelle Zeit in Epochensekunden, halbminütlich aktualisiert. */
 @Composable
 fun rememberNow(): Long {
+    LocalNow.current?.let { return it.value }
     var now by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
     LaunchedEffect(Unit) {
         while (true) {

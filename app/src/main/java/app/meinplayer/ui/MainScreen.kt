@@ -82,6 +82,7 @@ import app.meinplayer.data.Library
 import app.meinplayer.data.LoadState
 import app.meinplayer.data.SessionState
 import app.meinplayer.graph
+import app.meinplayer.core.PrimeTime
 import app.meinplayer.playback.PlayState
 import app.meinplayer.playback.Playable
 import app.meinplayer.playback.Status
@@ -376,7 +377,12 @@ private fun Detail(screen: Screen, library: Library, nav: NavViewModel) {
     when (screen) {
         is Screen.MovieDetail -> library.movieById[screen.id]?.let { MovieDetailScreen(it) } ?: gone()
         is Screen.SeriesDetail -> library.seriesById[screen.id]?.let { SeriesDetailScreen(it) } ?: gone()
-        is Screen.Guide -> library.channelByKey[screen.channelKey]?.let { GuideScreen(it, library.channels) } ?: gone()
+        is Screen.Guide -> library.channelByKey[screen.channelKey]?.let {
+            // Wer in der Übersicht auf 20:15 steht, meint auch hier die Sendung am Abend.
+            val profile = LocalContext.current.graph.user.active
+            val evening = nav.tab == Tab.LIVE && nav.evening && !(profile.child && profile.access.daytimeOnly)
+            GuideScreen(it, library.channels, if (evening) PrimeTime.evening(rememberNow()) else null)
+        } ?: gone()
         else -> Unit
     }
 }

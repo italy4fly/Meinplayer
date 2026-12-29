@@ -2,6 +2,7 @@ package app.meinplayer.ui
 
 import app.meinplayer.Sideways
 import androidx.compose.foundation.layout.widthIn
+import app.meinplayer.ON_FOLD
 import app.meinplayer.ON_PC
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -131,7 +132,7 @@ internal fun Modifier.narrow() = if (ON_PC || LocalRoom.current == Room.WIDE) wi
 
 /** Startknopf mit Hinweis, ob auf dem Fernseher oder dem Handy abgespielt wird. */
 @Composable
-private fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val device by appGraph().cast.device.collectAsStateWithLifecycle()
     Button(onClick, modifier.fillMaxWidth().height(52.dp)) {
         AppIcon(if (device != null) R.drawable.ic_cast_connected else R.drawable.ic_play, null, Modifier.size(22.dp))
@@ -278,9 +279,11 @@ internal fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?
 
 // ---- Programm eines Senders ----
 
+/** @param evening wer aus der Übersicht von 20:15 kommt, will zu dieser Sendung */
 @Composable
-fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>) {
+fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>, evening: Long? = null) {
     val graph = appGraph()
+    if (ON_FOLD && !graph.remote) return ChannelPage(channel, siblings, evening)
     val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(channel.key, retry) { graph.repository.guide(channel) }
@@ -352,4 +355,4 @@ private fun ProgramRow(p: Program, live: Boolean, past: Boolean, replayable: Boo
 }
 
 @Composable
-private fun glassButton() = ButtonDefaults.buttonColors(Glass, Color.White)
+internal fun glassButton() = ButtonDefaults.buttonColors(Glass, Color.White)

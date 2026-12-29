@@ -27,6 +27,7 @@ import coil3.toBitmap
 // Was Handy und PC verschieden lösen. Das Gegenstück steht unter pc/src.
 
 const val ON_PC = false
+val ON_FOLD = BuildConfig.FOLD
 /** "Tippe auf …" oder "Klicke auf …" */
 const val TAP = "Tippe"
 val THIS_DEVICE = if (BuildConfig.TV) "deine Box" else "dein Handy"

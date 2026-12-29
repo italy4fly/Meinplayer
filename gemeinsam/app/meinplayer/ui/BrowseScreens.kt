@@ -5,6 +5,7 @@ import app.meinplayer.playback.KidsGate
 import app.meinplayer.TAP
 import app.meinplayer.WithScrollbar
 import app.meinplayer.Sideways
+import app.meinplayer.ON_FOLD
 import app.meinplayer.ON_PC
 import app.meinplayer.appGraph
 import app.meinplayer.core.Names
@@ -132,6 +133,7 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
     val category = nav.liveCategory
     val channels = rememberChannels(library, category, user)
     val beside = (LocalBeside.current as? Screen.Guide)?.channelKey
+    val compact = ON_FOLD && !graph.remote
     val state = rememberLazyListState()
     ScrollToTopOnChange(category, nav.jumps[Tab.LIVE]) { state.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
@@ -148,9 +150,9 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
         )
         if (channels.isEmpty()) {
             if (library.channels.isEmpty() && child) NothingForKids(R.drawable.ic_live)
-            else if (category == FAVORITES) Message(R.drawable.ic_favorite_border, "Noch keine Lieblingssender", "$TAP bei einem Sender auf das Herz, dann steht er hier und auf der Startseite.", action = "Alle Sender") { nav.liveCategory = null }
+            else if (category == FAVORITES) Message(R.drawable.ic_favorite_border, "Noch keine Lieblingssender", if (compact) "Öffne das Programm eines Senders und tippe dort auf das Herz. Dann steht er hier und auf der Startseite." else "$TAP bei einem Sender auf das Herz, dann steht er hier und auf der Startseite.", action = "Alle Sender") { nav.liveCategory = null }
             else Message(R.drawable.ic_live, "Keine Sender in dieser Kategorie", null, action = "Alle Sender") { nav.liveCategory = null }
-        } else {
+        } else if (compact) ChannelList(channels, state, evening, running, beside, user, nav) else {
             val card = @Composable { c: LiveChannel ->
                 ProgramCard(
                     c, if (graph.remote) library.channelNumber[c.key] else null, Keys.live(c.key) in user.favorites, playing = running == Keys.live(c.key), evening,

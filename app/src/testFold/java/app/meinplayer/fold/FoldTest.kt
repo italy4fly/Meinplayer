@@ -9,9 +9,10 @@ import app.meinplayer.ui.pane
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -95,10 +96,10 @@ class FoldTest : AppRobot() {
         shot("61-live")
         // Die Lücke liegt auf dem Scharnier: links Sender, rechts das Programm
         assertTrue(left("Live ansehen").left >= 426.dp)
-        ui.onAllNodes(hasContentDescription("Programm") or hasContentDescription("Programm und Rückblick"))[1].performClick()
+        ui.onAllNodes(hasText("ZDF") and hasClickAction()).onFirst().performClick()
         waitFor("ZDF")
         assertEquals(1, nav.stack.size)
-        ui.onAllNodes(hasContentDescription("Programm") or hasContentDescription("Programm und Rückblick"))[2].performClick()
+        ui.onAllNodes(hasText("RTL") and hasClickAction()).onFirst().performClick()
         ui.waitForIdle()
         assertEquals("Der nächste ersetzt den vorigen", 1, nav.stack.size)
 

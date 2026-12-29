@@ -96,7 +96,7 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
     }
 }
 
-private fun length(secs: Long): String {
+internal fun length(secs: Long): String {
     val min = ((secs + 59) / 60).coerceAtLeast(1)
     return if (min < 60) "$min Min." else "${min / 60} Std." + if (min % 60 > 0) " ${min % 60} Min." else ""
 }

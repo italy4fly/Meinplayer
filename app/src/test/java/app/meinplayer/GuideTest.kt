@@ -2,6 +2,7 @@ package app.meinplayer
 
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,8 +22,10 @@ class GuideTest : AppRobot() {
     @Test fun programWithoutTheProvider() {
         open()
         waitFor("Der Bergdoktor")
-        waitFor("schwere Entscheidung")
         waitFor("Quiz am Abend")
+        // Auf dem Fold steht in der Liste nur, was läuft; worum es geht, sagt die Seite des Senders.
+        if (BuildConfig.FOLD) ui.onNodeWithContentDescription("Programm von ZDF").performClick()
+        waitFor("schwere Entscheidung")
         shot("26-eigenes-programm")
         val asked = server.requests.count { "epg" in it }
         // Nur für den Sender, den die Quelle nicht kennt, wird der Anbieter gefragt.

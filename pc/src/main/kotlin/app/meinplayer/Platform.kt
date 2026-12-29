@@ -53,6 +53,7 @@ import java.util.concurrent.ConcurrentHashMap
 // Was Handy und PC verschieden lösen. Das Gegenstück für Android steht unter app/src/main.
 
 const val ON_PC = true
+const val ON_FOLD = false
 const val TAP = "Klicke"
 const val THIS_DEVICE = "dein PC"
 

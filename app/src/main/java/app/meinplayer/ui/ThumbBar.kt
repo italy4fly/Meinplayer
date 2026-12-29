@@ -58,8 +58,8 @@ import app.meinplayer.playback.PlayState
 import app.meinplayer.playback.Playable
 import app.meinplayer.playback.PlaybackController
 
-/** Ein Knopf des Players. @param word steht darunter, wenn Platz ist  @param description sagt TalkBack */
-internal class Tool(val icon: Int, val word: String, val description: String, val enabled: Boolean = true, val tint: Color = Color.White, val onClick: () -> Unit)
+/** Ein Knopf des Players. @param word steht darunter, wenn Platz ist  @param on ist eingeschaltet, dann leuchtet er  @param description sagt TalkBack */
+internal class Tool(val icon: Int, val word: String, val description: String, val enabled: Boolean = true, val tint: Color = Color.White, val on: Boolean = false, val onClick: () -> Unit)
 
 /** Umschalten und Springen, in der gewohnten Reihenfolge und immer am selben Platz. */
 private fun skips(state: PlayState, controller: PlaybackController, onTouch: () -> Unit): List<Tool> {
@@ -105,6 +105,7 @@ internal fun ThumbBar(state: PlayState, controller: PlaybackController, seam: Dp
 
 private val EDGE = 12.dp
 private val BarGlass = Color(0xD1141B28)
+private val NoticeGlass = Color(0xFF1A2333)
 private val Sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.09f), 0.5f to Color.Transparent)
 
 /** Entweder steht unter jedem Symbol sein Wort oder unter keinem: Abgeschnittene Wörter helfen niemandem. */
@@ -126,18 +127,18 @@ internal fun WordRow(tools: List<Tool>, modifier: Modifier = Modifier) = BoxWith
 
 @Composable
 private fun WordIcon(tool: Tool, words: Boolean, modifier: Modifier, icon: Dp = 24.dp) = Column(
-    modifier.height(60.dp).clip(RoundedCornerShape(18.dp)).clickable(tool.enabled, role = Role.Button, onClick = tool.onClick).semantics { contentDescription = tool.description },
+    modifier.height(60.dp).clip(RoundedCornerShape(18.dp)).clickable(tool.enabled, role = Role.Button, onClick = tool.onClick).semantics { contentDescription = tool.description; if (tool.on) stateDescription = "Eingeschaltet" },
     Arrangement.Center, Alignment.CenterHorizontally,
 ) {
     val fade = if (tool.enabled) 1f else 0.35f
-    AppIcon(tool.icon, null, Modifier.size(28.dp).padding((28.dp - icon) / 2), tool.tint.copy(alpha = fade))
+    AppIcon(tool.icon, null, Modifier.size(28.dp).padding((28.dp - icon) / 2), (if (tool.on) MaterialTheme.colorScheme.primary else tool.tint).copy(alpha = fade))
     if (words) Text(tool.word, Modifier.padding(top = 2.dp), Color.White.copy(alpha = 0.85f * fade), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
 }
 
 /** Warum gerade kein Bild kommt. TalkBack liest es von selbst vor, ohne etwas zu unterbrechen. */
 @Composable
 internal fun Notice(text: String, modifier: Modifier = Modifier) = Text(
-    text, modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(22.dp)).background(BarGlass).padding(16.dp, 11.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    text, modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(22.dp)).background(NoticeGlass).border(1.dp, Rim, RoundedCornerShape(22.dp)).padding(14.dp, 11.dp).semantics { liveRegion = LiveRegionMode.Polite },
     // Bricht der Text um, soll nicht ein einzelnes Wort übrig bleiben.
     Color.White, style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center,
 )

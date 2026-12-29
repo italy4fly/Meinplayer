@@ -180,7 +180,8 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val favorites by store.data.rememberPart { it.favorites }
     val liked = (state.item as? Playable.Live)?.let { Keys.live(it.channel.key) in favorites } == true
     // Nur auf dem faltbaren Handy: dieselben Werkzeuge in der Leiste, unter dem Bild und auf dem Tisch.
-    val tools = remember(state.item, desk, tall, table != null, posture.wide, liked) { if (!BuildConfig.FOLD) Tools.NONE else {
+    val timer by controller.sleepAt.collectAsStateWithLifecycle()
+    val tools = remember(state.item, desk, tall, table != null, posture.wide, liked, timer != null) { if (!BuildConfig.FOLD) Tools.NONE else {
         val item = state.item
         val live = item as? Playable.Live
         Tools(
@@ -201,7 +202,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                 Tool(R.drawable.ic_audio, "Ton", "Ton und Untertitel") { sheet = Sheet.TRACKS },
                 Tool(R.drawable.ic_quality, "Qualität", "Qualität") { sheet = Sheet.QUALITY }.takeIf { (live?.channel?.variants?.size ?: 0) > 1 },
                 Tool(R.drawable.ic_aspect, "Format", "Bildformat") { touch(); nextAspect() },
-                Tool(R.drawable.ic_timer, "Timer", "Schlummer-Timer") { sheet = Sheet.SLEEP },
+                Tool(R.drawable.ic_timer, "Timer", "Schlummer-Timer", on = timer != null) { sheet = Sheet.SLEEP },
                 Tool(R.drawable.ic_lock, "Sperren", "Bildschirm sperren") { locked = true; touch() }.takeIf { table == null },
                 Tool(R.drawable.ic_rotate, "Drehen", "Drehen") { activity?.toggleOrientation() }.takeIf { !posture.wide && table == null },
             ),
@@ -458,7 +459,7 @@ internal fun SoundHint(controller: PlaybackController) {
     val quiet by controller.soundHint.collectAsStateWithLifecycle()
     quiet?.let {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(R.drawable.ic_mute, null, Modifier.size(20.dp), MaterialTheme.colorScheme.primary)
+            AppIcon(R.drawable.ic_mute, null, Modifier.size(20.dp), if (BuildConfig.FOLD) Color.White else MaterialTheme.colorScheme.primary)
             Text(it, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -531,7 +532,7 @@ internal fun SeekBar(state: PlayState, controller: PlaybackController, onDrag: (
             SlimSlider(
                 dragging ?: (position.toFloat() / max).coerceIn(0f, 1f), { if (dragging == null) { onDrag(true); onTouch() }; dragging = it }, "Position",
                 // „12 Prozent“ sagt beim Film niemandem etwas.
-                Modifier.fillMaxWidth().then(if (BuildConfig.FOLD) Modifier.semantics { stateDescription = "${duration(shown)} von ${duration(state.durationMs)}" } else Modifier), state.canSeek, reach = if (BuildConfig.FOLD) 48.dp else 20.dp,
+                Modifier.fillMaxWidth().then(if (BuildConfig.FOLD) Modifier.semantics { stateDescription = duration(shown) + if (state.durationMs > 0) " von ${duration(state.durationMs)}" else "" } else Modifier), state.canSeek, reach = if (BuildConfig.FOLD) 48.dp else 20.dp,
             ) { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null; onDrag(false) }
             // Der Finger verdeckt die Zeit am Rand nicht, aber den Blick dorthin: Darum steht sie beim Ziehen gross darüber.
             if (BuildConfig.FOLD) dragging?.let { TimeBubble(duration(shown), it, Modifier.matchParentSize()) }
@@ -569,14 +570,16 @@ internal fun NowNext(item: Playable.Live) {
 
 @Composable
 private fun ErrorPanel(state: PlayState, controller: PlaybackController, onBack: (() -> Unit)?, onChannels: (() -> Unit)?) {
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)).safeDrawingPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)).safeDrawingPadding()) {
+        // Über dem kleinen Bild aussen zählen nur Text und Knopf. Mit grosser Schrift war der Knopf sonst zu einem Strich zerdrückt.
+        val small = BuildConfig.FOLD && maxHeight < 300.dp
         if (onBack != null) Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             ActionIcon(R.drawable.ic_back, "Schließen", onClick = onBack)
             Text(state.item?.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             CastButton()
         }
-        Column(Modifier.align(Alignment.Center).widthIn(max = 460.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            AppIcon(R.drawable.ic_error, null, Modifier.size(40.dp))
+        Column(Modifier.align(Alignment.Center).then(if (small) Modifier.padding(top = if (onBack != null) 56.dp else 0.dp).verticalScroll(rememberScrollState()).padding(16.dp, 4.dp) else Modifier.widthIn(max = 460.dp).padding(24.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (!small) AppIcon(R.drawable.ic_error, null, Modifier.size(40.dp))
             Text(state.error.orEmpty(), if (BuildConfig.FOLD) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button({ controller.retry() }) { Text("Nochmal versuchen") }
@@ -763,7 +766,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
                 Text(item.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 item.subtitle?.let { Text(it, color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center) }
                 if (item is Playable.Live && item.siblings.size > 1) Text("Wische über das Bild, um umzuschalten", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
-                state.notice?.let { Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
+                state.notice?.let { if (BuildConfig.FOLD) Notice(it, Modifier.padding(top = 10.dp)) else Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
             }
             if (state.status == Status.ERROR) Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
@@ -775,7 +778,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             }
             Row(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(R.drawable.ic_volume, null)
-                SlimSlider(volume, { volume = it; if (cast.muted) cast.muted = false; cast.volume = it }, "Lautstärke am Fernseher", Modifier.weight(1f).padding(start = 12.dp))
+                SlimSlider(volume, { volume = it; if (cast.muted) cast.muted = false; cast.volume = it }, "Lautstärke am Fernseher", Modifier.weight(1f).padding(start = 12.dp), color = if (BuildConfig.FOLD) Color.White else MaterialTheme.colorScheme.primary)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (item is Playable.Live) {

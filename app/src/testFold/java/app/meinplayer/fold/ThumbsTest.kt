@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -181,6 +182,8 @@ class ThumbsTest : AppRobot() {
         ui.onNodeWithContentDescription("Folgen darunter zeigen").performClick(); ui.waitForIdle(); shot("102-staffeln")
         ui.onNodeWithText("Staffel 9").assertIsDisplayed()
         ui.onNodeWithText("2. ${show.episode.title}").assertIsDisplayed()
+        // Sie steht gleich darunter, und davor schaut keine halbe Folge hervor.
+        assertTrue(ui.onNodeWithText("2. ${show.episode.title}").getBoundsInRoot().top - ui.onNodeWithText("Staffel 9").getBoundsInRoot().bottom < 40.dp)
         // Die erste Folge einer Staffel steht gleich unter ihrer Überschrift.
         show(PlayState(show.copy(episode = show.episodes[52]), Status.PAUSED, durationMs = 3_060_000)); ui.waitForIdle()
         val heading = ui.onNodeWithText("Staffel 14").getBoundsInRoot()
@@ -250,5 +253,88 @@ class ThumbsTest : AppRobot() {
         login(); live(); shot("119-aussen-quer-live"); ui.onNodeWithText("Sender").assertIsDisplayed()
         film(); shot("120-aussen-quer-film")
         assertTrue(bounds("Position").top >= bounds("Abspielen").bottom)
+    }
+
+    /** Bilder für das Auge: was selten vorkommt, aber auch stimmen muss. */
+    @Test fun rareMoments() {
+        login(); table()
+        val show = episode(6, 33)
+        show(PlayState(show, Status.PAUSED, positionMs = 600_000, durationMs = 3_060_000)); shot("121-tisch-folge")
+        show(PlayState(show, Status.ERROR, error = "Dieser Titel lässt sich gerade nicht abspielen. Vielleicht geht es später wieder.")); shot("122-tisch-fehler")
+        flat(); shot("123-fehler-innen")
+        show(PlayState(show.copy(episode = show.episodes.last()), Status.ENDED, positionMs = 3_060_000, durationMs = 3_060_000)); shot("124-zu-ende")
+        live(); ui.runOnUiThread { graph.player.setSleepTimer(30) }; ui.waitForIdle(); shot("125-timer-an")
+        node("Schlummer-Timer").assert(hasStateDescription("Eingeschaltet"))
+        ui.runOnUiThread { graph.player.setSleepTimer(null) }; ui.waitForIdle()
+        assertTrue(!node("Schlummer-Timer").fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription))
+        val long = library.channels[0].copy(name = "Norddeutscher Rundfunk Mecklenburg-Vorpommern Regionalfernsehen International")
+        show(PlayState(Playable.Live(long, long.variants[0], listOf(long)), Status.PAUSED)); waitFor("Danach"); shot("126-ein-sender-langer-name")
+        // Ohne Liste bleibt keine Hälfte leer.
+        assertTrue(ui.onAllNodesWithText("Nachrichten des Tages", substring = true).onLast().getBoundsInRoot().right < SEAM.dp && ui.onAllNodesWithText("Danach").onLast().getBoundsInRoot().left > SEAM.dp)
+    }
+
+    @Test @Config(qualifiers = OUTSIDE) fun outsideErrorFits() {
+        login(); live()
+        show(state.value.copy(status = Status.ERROR, error = "Kein Internet. Prüfe die Verbindung und versuche es erneut.")); shot("127-aussen-fehler-liste")
+        val back = bounds("Schließen"); val retry = ui.onNodeWithText("Nochmal versuchen").getBoundsInRoot()
+        assertTrue("$retry", retry.top >= back.bottom && retry.bottom <= bounds("Video").bottom && retry.height >= 40.dp)
+    }
+
+    @Test @Config(qualifiers = OUTSIDE) fun outsideErrorFitsWithBigLetters() {
+        RuntimeEnvironment.setFontScale(1.5f); ui.activityRule.scenario.recreate()
+        login(); live()
+        show(state.value.copy(status = Status.ERROR, error = "Kein Internet. Prüfe die Verbindung und versuche es erneut.")); shot("128-aussen-gross-fehler")
+        assertTrue(ui.onNodeWithText("Kein Internet", substring = true).getBoundsInRoot().top >= bounds("Schließen").bottom - 8.dp)
+        ui.onNodeWithText("Nochmal versuchen").getBoundsInRoot().let { assertTrue("$it", it.height >= 40.dp && it.bottom <= bounds("Video").bottom) }
+        film(); ui.onNodeWithContentDescription("Mehr darunter zeigen").performClick(); waitFor("Blutsbrüder"); shot("129-aussen-gross-film-mehr")
+    }
+
+    /** Kommt ein Hinweis, während man tippt, darf kein Knopf wegrutschen. */
+    @Test @Config(qualifiers = OUTSIDE) fun noticeMovesNothing() {
+        login(); live(); val before = bounds("Bildformat")
+        live(Status.LOADING, PlaybackController.OFFLINE); announced()
+        assertEquals(before, bounds("Bildformat"))
+        film(Status.LOADING, PlaybackController.OFFLINE)
+        ui.onNodeWithContentDescription("Mehr darunter zeigen").performClick(); waitFor("Blutsbrüder"); shot("130-aussen-film-warten"); announced()
+        assertTrue(ui.onNodeWithText(PlaybackController.OFFLINE).getBoundsInRoot().bottom <= ui.onNodeWithText("Von vorn").getBoundsInRoot().top)
+        // Angehalten wartet niemand mehr.
+        film(Status.PAUSED, PlaybackController.OFFLINE); ui.onAllNodesWithText(PlaybackController.OFFLINE).assertCountEquals(0)
+    }
+
+    /** „Von vorn“ heisst: Er läuft, auch wenn er gerade steht oder noch gar nicht geladen ist. */
+    @Test fun fromTheStartAlwaysPlays() {
+        login(); flat(); film()
+        ui.onNodeWithContentDescription("Mehr darunter zeigen").performClick(); waitFor("Von vorn")
+        ui.onNodeWithText("Von vorn").performClick(); ui.waitForIdle()
+        assertTrue("${state.value}", state.value.status != Status.PAUSED && state.value.positionMs == 0L)
+        show(PlayState(Playable.Film(library.movieById.getValue(1)), Status.ERROR, positionMs = 1_260_000, error = "Weg"))
+        ui.onNodeWithText("Von vorn").performClick(); ui.waitForIdle()
+        assertTrue("${state.value}", state.value.error != "Weg" && state.value.positionMs == 0L)
+    }
+
+    @Test @Config(qualifiers = "w740dp-h883dp-390dpi") fun narrowerWindow() {
+        login(); live(); waitFor("Danach"); shot("131-schmaler-live")
+        val show = episode(); show(PlayState(show, Status.PAUSED, positionMs = 600_000, durationMs = 3_060_000)); shot("132-schmaler-folge")
+        for (name in listOf("Vorige Folge", "10 Sekunden zurück", "Nächste Folge", "Folgen darunter zeigen", "Ton und Untertitel", "Bildschirm sperren")) assertTrue(name, bounds(name).width >= 48.dp)
+    }
+
+    @Test fun castingNoticeIsRead() {
+        login(); flat()
+        val all = library.channels
+        ui.runOnUiThread { graph.player.expanded.value = true; cast.connect(); graph.player.playLive(all[0], all); cast.state.value = app.meinplayer.playback.CastState(Status.LOADING, 0, 0, notice = PlaybackController.OFFLINE) }
+        waitFor("Läuft auf"); shot("133-uebertragen-warten"); announced()
+    }
+
+    /** Zuklappen und wieder auf: Was offen war, bleibt offen, und gesperrt bleibt gesperrt. */
+    @Test fun foldingForgetsNothing() {
+        login(); flat(); film()
+        ui.onNodeWithContentDescription("Mehr darunter zeigen").performClick(); waitFor("Blutsbrüder")
+        fun turn(to: String) { ui.runOnUiThread { RuntimeEnvironment.setQualifiers(to); ui.activity.onConfigurationChanged(ui.activity.resources.configuration) }; ui.waitForIdle() }
+        turn(OUTSIDE); assertTrue(shown("Ganzer Bildschirm")); waitFor("Blutsbrüder")
+        turn(INSIDE); flat(); assertTrue(shown("Ganzer Bildschirm")); waitFor("Blutsbrüder")
+        node("Bildschirm sperren").performClick(); ui.waitForIdle()
+        turn(OUTSIDE); ui.onNodeWithText("Entsperren").assertIsDisplayed(); assertTrue(!shown("Bildformat"))
+        turn(INSIDE); flat(); ui.onNodeWithText("Entsperren").performClick(); ui.waitForIdle()
+        assertTrue(shown("Bildschirm sperren") && shown("Ganzer Bildschirm"))
     }
 }

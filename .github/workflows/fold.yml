@@ -26,7 +26,8 @@ jobs:
     needs: bau
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { mal: [1, 2, 3] } }
+    env: { VERSUCH: "${{ matrix.mal }}" }
+    strategy: { fail-fast: false, matrix: { mal: [ohne, kurz, lang] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

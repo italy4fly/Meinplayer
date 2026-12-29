@@ -61,7 +61,19 @@ swing(180, 120); shot("fold-7-glas-video"); time.sleep(3)
 bend(180); time.sleep(3); until("Halb geklappt läuft der Sender", playing)
 assert len(requests("/live/")) == loads, "Beim halben Klappen hat der Sender neu geladen"
 
+# Umschalten: Wie lange es dauert, misst die App selbst.
+for _ in range(3): shell("input swipe 1500 400 500 400 200"); time.sleep(6)
+until("Nach dem Umschalten läuft der Sender", playing)
+print("ZAPPEN", *[l.split("MeinPlayer: ")[-1] for l in adb("logcat", "-d", "-s", "MeinPlayer").splitlines() if "Umgeschaltet" in l], sep="\n")
+
+# Internet weg und wieder da: Ohne einen Tipp geht es weiter.
+shell("svc wifi disable; svc data disable"); until("Die App sagt, dass sie wartet", lambda: find("Es geht von selbst weiter", False), 90); shot("fold-7-ohne-netz")
+shell("svc wifi enable; svc data enable"); back = time.time(); until("Mit dem Netz kommt das Bild zurück", playing, 60); print(f"NETZ nach {time.time() - back:.0f} s")
+time.sleep(5)
+
+loads = len(requests("/live/"))
 swing(180, 0); time.sleep(4)
+print("KLAPPEN neu geladen:", len(requests("/live/")) - loads)
 wake()
 if not width() < 600: print("Der Emulator hat den Bildschirm nicht gewechselt:", width(), shell("cmd device_state state"))
 shot("fold-8-zu"); open_app(); until("Zugeklappt läuft der Sender", playing)

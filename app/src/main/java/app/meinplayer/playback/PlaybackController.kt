@@ -38,6 +38,8 @@ import app.meinplayer.data.Keys
 import app.meinplayer.data.Repository
 import app.meinplayer.data.Tv
 import app.meinplayer.data.UserStore
+import app.meinplayer.data.guarded
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -127,17 +129,17 @@ class PlaybackController(
 
     init {
         cast.listener = this
-        cast.state.onEach { s ->
+        cast.state.onEach { s -> guarded {
             if (_state.value.casting) {
                 if (s.status == Status.PLAYING && castSince == 0L) castSince = SystemClock.elapsedRealtime()
                 if (s.status == Status.ERROR || s.status == Status.ENDED || s.status == Status.IDLE) lines.release(ran = !s.refused || castSince > 0)
-                if (s.status == Status.ERROR) { if (otherLine(s)) return@onEach; cast.giveUp() }
+                if (s.status == Status.ERROR) { if (otherLine(s)) return@guarded; cast.giveUp() }
             }
             // IDLE heißt "getrennt oder beendet" und kommt vor dem Rückruf dazu – es darf die letzte Position nicht löschen.
             if (s.status != Status.IDLE && zapJob?.isActive != true && checkJob?.isActive != true && _state.value.casting && _state.value.item != null) _state.update {
                 it.copy(status = s.status, positionMs = s.positionMs, durationMs = s.durationMs, notice = s.notice, error = s.error)
             }
-        }.launchIn(scope)
+        } }.launchIn(scope)
         // Beim Übertragen schläft das Handy ein; ohne Wecksperre würden Schlummer-Timer und Sendeschluss für Kinder verschlafen.
         val lock = context.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeinPlayer:sleep").apply { setReferenceCounted(false) }
         val bedtime = combine(_state, user.family) { s, f -> s.casting && s.item is Playable.Live && s.status != Status.ERROR && f.active.child && f.active.access.daytimeOnly }
@@ -145,15 +147,23 @@ class PlaybackController(
         combine(_sleepAt, _state.map { it.casting }.distinctUntilChanged(), bedtime) { at, casting, end -> listOfNotNull(at.takeIf { casting || remote }, end).maxOrNull() }.distinctUntilChanged().onEach { at ->
             if (at != null) lock.acquire((at - SystemClock.elapsedRealtime()).coerceAtLeast(0) + 60_000) else if (lock.isHeld) lock.acquire(30_000) // das Ausschalten des Fernsehers braucht noch einen Moment
         }.launchIn(scope)
-        repository.library.onEach { library ->
+        repository.library.onEach { library -> guarded {
             val media = unresolved
             if (library != null && media != null && _state.value.item is Playable.External) { _state.update { it.copy(item = restore(media)) }; recognise(media) }
-        }.launchIn(scope)
+        } }.launchIn(scope)
         scope.launch {
             while (true) {
                 delay(500)
-                tick()
+                guarded { tick() }
             }
+        }
+    }
+
+    /** Geht hier etwas Unerwartetes schief, soll das dastehen und nicht ewig ein Ladekreis. */
+    private fun work(block: suspend CoroutineScope.() -> Unit) = scope.launch {
+        try { block() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            _state.update { if (it.item == null) it else it.copy(status = Status.ERROR, notice = null, error = "Das hat nicht geklappt. Versuche es nochmal.") }
+            throw e
         }
     }
 
@@ -162,7 +172,7 @@ class PlaybackController(
     fun playLive(channel: LiveChannel, siblings: List<LiveChannel>, variant: LiveVariant? = null) {
         val chosen = variant ?: variantOf(channel)
         // Auch nach einem einzelnen Suchtreffer oder Favoriten soll man weiterschalten können.
-        val list = if (siblings.size < 2) repository.library.value?.channels.orEmpty() else siblings
+        val list = if (siblings.size < 2) repository.library.value?.takeIf { it.profileId == user.active.id }?.channels.orEmpty() else siblings
         val item = Playable.Live(channel, chosen, list.ifEmpty { listOf(channel) })
         if (refused(item)) return
         if (variant != null) user.update { it.copy(variants = it.variants + (channel.key to variant.streamId)) }
@@ -206,7 +216,7 @@ class PlaybackController(
         if (device == null) {
             if (ready) return startLocal(item, startMs)
             stopLocal()
-            checkJob = scope.launch {
+            checkJob = work {
                 lines.choose()
                 checkJob = null
                 // Währenddessen kann schon jemand gespult haben.
@@ -215,7 +225,7 @@ class PlaybackController(
             return
         }
         stopLocal()
-        startJob = scope.launch {
+        startJob = work {
             // Viele Anbieter erlauben nur einen Stream gleichzeitig – dem alten kurz Zeit zum Schließen geben.
             if (hadLocal) delay(800)
             if (!ready) lines.choose()
@@ -240,9 +250,9 @@ class PlaybackController(
         if (s.served && !s.refused) return false
         val position = if (item.isLive) 0 else s.positionMs
         startJob?.cancel()
-        startJob = scope.launch {
+        startJob = work {
             _state.update { it.copy(status = Status.LOADING, positionMs = s.positionMs, notice = "Prüfe den Zugang …", error = null) }
-            if (s.refused && lines.ghost()) { delay(2_500); return@launch transmit(item, position) }
+            if (s.refused && lines.ghost()) { delay(2_500); return@work transmit(item, position) }
             if (!s.refused) {
                 // Erst den eigenen alten Stream vergessen lassen: Was dann noch zählt, ist jemand anderes.
                 if (ran) delay(4_000)
@@ -254,10 +264,10 @@ class PlaybackController(
                 lines.refused()
                 if (lines.choose()) {
                     _state.update { it.copy(notice = switching(from, lines.name)) }
-                    return@launch transmit(item, position)
+                    return@work transmit(item, position)
                 }
                 // Sind andere frei, liegt es nicht an der Zahl der Streams. Dann wie mit einem einzigen Zugang jeden Weg probieren.
-                if (lines.allBusy()) error = Lines.ALL_BUSY else return@launch transmit(item, position)
+                if (lines.allBusy()) error = Lines.ALL_BUSY else return@work transmit(item, position)
             }
             cast.giveUp()
             _state.update { it.copy(status = Status.ERROR, notice = null, error = error) }
@@ -321,13 +331,13 @@ class PlaybackController(
         stopLocal()
         _state.value = PlayState(item, Status.LOADING, screenName(), startMs)
         val profile = user.active.id
-        checkJob = scope.launch {
+        checkJob = work {
             val known = try {
                 kids.withGenre(item)
             } catch (e: XtreamException) {
                 if (cast.device.value != null) cast.stop()
                 _state.update { it.copy(status = Status.ERROR, error = e.message ?: "Keine Verbindung. Prüfe dein Internet und versuche es erneut.") }
-                return@launch
+                return@work
             }
             checkJob = null
             if (user.active.id == profile) begin(known, startMs)
@@ -379,7 +389,7 @@ class PlaybackController(
                 askedAt = now
                 val variant = variantOf(target)
                 _state.update { PlayState(Playable.Live(target, variant, list), Status.LOADING, it.device) }
-                zapJob = scope.launch {
+                zapJob = work {
                     delay(wait)
                     zapJob = null
                     // Nicht über play(): Eine eben verkleinerte Fernbedienung soll nicht wieder aufspringen.
@@ -510,7 +520,7 @@ class PlaybackController(
         listOf(startJob, zapJob, checkJob).forEach { it?.cancel() }
         stopLocal()
         _state.update { it.copy(status = Status.LOADING, error = null) }
-        zapJob = scope.launch {
+        zapJob = work {
             // Dem Anbieter Zeit geben, die alte Verbindung zu vergessen.
             delay(800)
             zapJob = null
@@ -794,7 +804,7 @@ class PlaybackController(
                     notice = if (other != null) "Wechsle auf ${other.label} …" else "Verbinde neu …",
                 )
             }
-            retryJob = scope.launch {
+            retryJob = work {
                 delay(if (sameSource) 500L * retries * retries else 300)
                 retryJob = null
                 prepare(position, play = _local.value?.playWhenReady != false)
@@ -815,7 +825,7 @@ class PlaybackController(
     private fun awaitNet(position: Long) {
         _state.update { it.copy(status = Status.LOADING, notice = OFFLINE, error = null) }
         _local.value?.stop()
-        retryJob = scope.launch {
+        retryJob = work {
             val back = withTimeoutOrNull(PATIENT_MS) { online.first { it } } != null
             if (!back) {
                 _state.update { it.copy(status = Status.ERROR, notice = null, error = "Kein Internet. Prüfe die Verbindung und versuche es erneut.") }
@@ -832,7 +842,7 @@ class PlaybackController(
     /** Alle Wege probiert: in Ruhe nochmals von vorn, statt gleich aufzugeben. */
     private fun later(position: Long) {
         _state.update { it.copy(status = Status.LOADING, notice = OFFLINE, error = null) }
-        retryJob = scope.launch { delay(4_000); fromTheTop(position) }
+        retryJob = work { delay(4_000); fromTheTop(position) }
     }
 
     private fun fromTheTop(position: Long) {
@@ -852,7 +862,7 @@ class PlaybackController(
     /** Der Zugang ist belegt: über einen anderen an derselben Stelle weiter. */
     private fun changeLine(position: Long) {
         _state.update { it.copy(status = Status.LOADING, notice = "Verbinde neu …") }
-        retryJob = scope.launch {
+        retryJob = work {
             val patient = lines.ghost()
             if (patient) delay(2_000) else {
                 val from = lines.name
@@ -863,14 +873,14 @@ class PlaybackController(
                 } else if (lines.allBusy()) {
                     retryJob = null
                     _local.value?.stop()
-                    return@launch _state.update { it.copy(status = Status.ERROR, notice = null, error = Lines.ALL_BUSY) }
+                    return@work _state.update { it.copy(status = Status.ERROR, notice = null, error = Lines.ALL_BUSY) }
                 }
                 // Sonst liegt es nicht an der Zahl der Streams. Dann geht es weiter wie mit einem einzigen Zugang, der Reihe nach durch die Qualitäten.
             }
             val item = _state.value.item
             val api = lines.api
             retryJob = null
-            if (item == null || api == null) return@launch
+            if (item == null || api == null) return@work
             sources = Sources.local(item, api, formats(), if (BuildConfig.TV) user.family.value.uhd else null)
             sourceIndex = 0
             retries = 0

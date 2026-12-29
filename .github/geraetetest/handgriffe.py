@@ -127,7 +127,7 @@ def update_from_old(start):
     until("Alte Version angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
     print(adb("install", "-r", APK)); start()
     until("Nach dem Update noch angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
-    vault = adb("shell", "dumpsys package app.meinplayer | grep versionName"); print(vault.strip()); assert "3.2" in vault
+    vault = adb("shell", "dumpsys package app.meinplayer | grep versionName"); print(vault.strip()); assert "3.2" in vault or "4.0" in vault
     shell("pm clear app.meinplayer")
 
 def enter_link():

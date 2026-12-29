@@ -419,7 +419,7 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
         ChannelLogo(channel, Modifier.size(width = 76.dp, height = 50.dp))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Row {
-                if (number != null) Text("$number", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                if (number != null) Text("$number", Modifier.padding(end = 8.dp), style = MaterialTheme.typography.titleMedium, color = quietAccent)
                 Text(channel.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val upcoming = programs.firstOrNull { it.start > now }

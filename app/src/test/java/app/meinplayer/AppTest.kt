@@ -86,7 +86,7 @@ class AppTest : AppRobot() {
         tap("Dark")
         waitFor("Geheimnisse")
         // Folge 1 ist gesehen → Folge 2 ist dran
-        ui.onNodeWithText("S1 F2 abspielen").assertIsDisplayed()
+        ui.onNodeWithText(if (BuildConfig.FOLD) "Folge 2 ansehen" else "S1 F2 abspielen").assertIsDisplayed()
         shot("06-serie")
 
         tap("Suche")

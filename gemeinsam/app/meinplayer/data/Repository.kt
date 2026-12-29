@@ -327,6 +327,12 @@ class Repository(
         }
     }
 
+    /** Schon geladen? Dann steht eine Seite beim Zurückkommen sofort fertig da. */
+    fun knownMovie(id: Int): MovieDetails? = movieDetails[id]
+    fun knownSeries(id: Int): SeriesDetails? = seriesDetails[id]?.second
+    /** Besetzung und Regie der Titel, deren Seite in dieser Sitzung schon offen war. */
+    fun knownPeople(): Map<String, String> = movieDetails.entries.associate { (id, d) -> Keys.movie(id) to listOfNotNull(d.cast, d.director).joinToString(",") } + seriesDetails.entries.associate { (id, d) -> Keys.series(id) to d.second.cast.orEmpty() }
+
     suspend fun movieDetails(id: Int): MovieDetails? = movieDetails[id] ?: ask { it.movieDetails(id) }?.also { movieDetails[id] = it }
 
     suspend fun seriesDetails(id: Int): SeriesDetails? {

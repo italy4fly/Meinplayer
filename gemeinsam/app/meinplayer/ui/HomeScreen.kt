@@ -394,7 +394,7 @@ private fun NowRow(channel: LiveChannel, modifier: Modifier, onGuide: () -> Unit
 }
 
 /** Bei sehr grosser Schrift lieber eine Spur kleiner als ein Wort mit Punkten am Ende. */
-private fun fitting(style: TextStyle) = TextAutoSize.StepBased(style.fontSize * 0.7f, style.fontSize, 0.5.sp)
+internal fun fitting(style: TextStyle) = TextAutoSize.StepBased(style.fontSize * 0.7f, style.fontSize, 0.5.sp)
 
 private enum class Notice { EXPIRY, WELCOME, FAMILY }
 

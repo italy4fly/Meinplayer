@@ -71,6 +71,7 @@ import app.meinplayer.core.Series
 import app.meinplayer.core.SeriesDetails
 import app.meinplayer.core.XtreamException
 import app.meinplayer.data.Keys
+import app.meinplayer.data.Library
 import app.meinplayer.data.Progress
 import app.meinplayer.playback.Playable
 
@@ -159,8 +160,9 @@ internal fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: (
 // ---- Film ----
 
 @Composable
-fun MovieDetailScreen(movie: Movie) {
+fun MovieDetailScreen(movie: Movie, library: Library? = null, nav: NavViewModel? = null) {
     val graph = appGraph()
+    if (ON_FOLD && !graph.remote && library != null && nav != null) return FilmPage(movie, library, nav)
     val user by graph.user.data.whileSeen()
     val details = (load(movie.id, 0) { graph.repository.movieDetails(movie.id) } as? Loaded.Ready<MovieDetails>)?.value
     val progress = user.progress[Keys.movie(movie.id)]
@@ -197,7 +199,7 @@ fun MovieDetailScreen(movie: Movie) {
 }
 
 @Composable
-private fun MyListButton(key: String, favorites: List<String>, modifier: Modifier = Modifier) {
+internal fun MyListButton(key: String, favorites: List<String>, modifier: Modifier = Modifier) {
     val graph = appGraph()
     val on = key in favorites
     Button({ graph.user.toggleFavorite(key) }, modifier.semantics { stateDescription = if (on) "Auf deiner Liste" else "Nicht auf deiner Liste" }, colors = glassButton()) {
@@ -218,8 +220,9 @@ internal fun nextUp(episodes: List<Episode>, progress: Map<String, Progress>): E
 }
 
 @Composable
-fun SeriesDetailScreen(series: Series) {
+fun SeriesDetailScreen(series: Series, library: Library? = null, nav: NavViewModel? = null) {
     val graph = appGraph()
+    if (ON_FOLD && !graph.remote && library != null && nav != null) return SeriesPage(series, library, nav)
     val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(series.id, retry) { graph.repository.seriesDetails(series.id) }

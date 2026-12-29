@@ -20,5 +20,14 @@ fun DemoServer.showCovers(context: android.content.Context) {
         }
         ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
+    // Ein breites Szenenbild: Himmel, Sonne, Hügel.
+    widePainter = { a, b ->
+        val image = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
+        val paint = Paint(1)
+        Canvas(image).run {
+            drawColor(a); paint.color = b; drawCircle(450f, 170f, 80f, paint); paint.color = 0xFF16202A.toInt(); drawOval(-100f, 240f, 420f, 520f, paint); drawOval(250f, 270f, 800f, 560f, paint)
+        }
+        ByteArrayOutputStream().also { image.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
     coil3.SingletonImageLoader.setUnsafe(coil3.ImageLoader.Builder(context).components { add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { context.graph.imageHttp })) }.imageDecoderEnabled(false).build())
 }

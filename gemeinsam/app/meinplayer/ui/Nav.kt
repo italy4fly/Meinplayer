@@ -11,7 +11,9 @@ import androidx.lifecycle.ViewModel
 import app.meinplayer.Graph
 import app.meinplayer.R
 import app.meinplayer.core.ContentType
+import app.meinplayer.core.Title
 import app.meinplayer.data.HomePicks
+import app.meinplayer.data.Library
 
 enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
     HOME("Start", R.drawable.ic_home),
@@ -99,9 +101,28 @@ class NavViewModel : ViewModel() {
 
     fun open(screen: Screen) {
         typed = ""
-        if (beside && screen.title && stack.singleOrNull()?.title == true) stack[0] = screen
+        if (beside && screen.title && stack.isNotEmpty() && stack.all { it.title }) { stack.removeRange(1, stack.size); stack[0] = screen }
         else if (stack.lastOrNull() != screen) stack.add(screen)
     }
+
+    /** Von einem Titel zu einem ähnlichen. Zurück führt denselben Weg wieder zurück; wer im Kreis geht, landet auf der schon offenen Seite, und sehr lange Wege vergessen ihren Anfang. */
+    fun follow(screen: Screen) {
+        typed = ""
+        val at = stack.indexOf(screen)
+        if (at >= 0) { if (at < stack.lastIndex) stack.removeRange(at + 1, stack.size) }
+        else { stack.add(screen); if (stack.size > TRAIL) stack.removeAt(0) }
+    }
+
+    private var alikeIn: Library? = null
+    private val alike = LinkedHashMap<String, List<Title>>()
+    /** „Mehr wie dieser“ der zuletzt offenen Titel, solange die Bibliothek dieselbe ist. */
+    fun alike(library: Library, key: String): List<Title>? = alike[key].takeIf { alikeIn === library }
+    fun keep(library: Library, key: String, titles: List<Title>) {
+        if (alikeIn !== library) { alike.clear(); alikeIn = library }
+        alike[key] = titles
+        if (alike.size > 2 * TRAIL) alike.remove(alike.keys.first())
+    }
+
     fun back() {
         val from = origin
         when {
@@ -160,7 +181,11 @@ class NavViewModel : ViewModel() {
         heroIndex = 0
         glow = null
         besideGlow = null
+        alike.clear(); alikeIn = null
     }
+
+    /** So viele Titel weit merkt sich die App den Weg. */
+    private companion object { const val TRAIL = 6 }
 
     val canGoBack get() = stack.isNotEmpty() || origin != null || tab != Tab.HOME
 }

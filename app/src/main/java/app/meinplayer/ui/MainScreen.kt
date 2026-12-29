@@ -142,7 +142,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     // Aufgeklappt steht die Liste links und das Offene rechts, getrennt durch das Scharnier.
     val posture = rememberPosture()
     val left = (posture.seam ?: (posture.size.width / 2)) - RAIL
-    val paired = posture.wide && left >= 300.dp && posture.size.width - RAIL - left >= 320.dp && nav.stack.size <= 1 && (screen == null || screen.title) && library?.let { it.profileId == profile.id && !it.isEmpty } == true
+    val paired = posture.wide && left >= 300.dp && posture.size.width - RAIL - left >= 320.dp && nav.stack.all { it.title } && library?.let { it.profileId == profile.id && !it.isEmpty } == true
     val user by graph.user.data.whileSeen()
     // Bei Live-TV soll die rechte Seite nie leer sein: Dort steht, was auf dem laufenden oder dem obersten Sender kommt.
     val first = if (paired && nav.tab == Tab.LIVE) library?.takeIf { it.profileId == profile.id }?.let { rememberChannels(it, nav.liveCategory, user) }.orEmpty() else emptyList()
@@ -213,7 +213,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
             else if (posture.wide) WideBar(
                 if ((screen == null || split) && nav.tab == Tab.HOME) greeting(profile) else title(screen.takeIf { !split }, nav.tab), left.takeIf { split }, beside?.let(::kind).orEmpty(),
                 margin = if (screen != null && !screen.title) ((posture.size.width - RAIL - PAGE) / 2).coerceAtLeast(0.dp) else 0.dp,
-                onBack = if (screen != null && !browsing) ({ leave() }) else null,
+                onBack = if (screen != null && !browsing) ({ leave() }) else null, deeper = nav.stack.size > 1,
             ) {
                 CastButton()
                 // Mitten in einer Seite für Eltern wechselt niemand das Profil, und halb Eingetipptes ginge dabei verloren.
@@ -288,7 +288,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                     Box(if (split) Modifier.width(left).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) { content(null) }
                 }
                 (if (split) beside else screen)?.let { open ->
-                    CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL) {
+                    CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalStage provides stage) {
                         // Einstellungen quer über den ganzen Bildschirm liest niemand gern.
                         Box(Modifier.weight(1f).fillMaxHeight().padding(start = if (split) SEAM else 0.dp), Alignment.TopCenter) { Box(if (posture.wide && !open.title) Modifier.widthIn(max = PAGE) else Modifier) { content(open) } }
                     }
@@ -317,9 +317,10 @@ private fun ProfileButton(profile: Profile, onClick: () -> Unit) = IconButton(on
 /**
  * Aufgeklappt hat jede Seite ihre eigene Überschrift, in einer Linie mit dem, was darunter steht. Das Kreuz gehört zur rechten.
  * @param left Breite der linken Seite, wenn rechts etwas daneben steht
+ * @param deeper rechts geht es zuerst zum vorigen Titel zurück; dann steht dort ein Pfeil
  */
 @Composable
-private fun WideBar(title: String, left: Dp?, beside: String, margin: Dp, onBack: (() -> Unit)?, actions: @Composable () -> Unit) = Row(
+private fun WideBar(title: String, left: Dp?, beside: String, margin: Dp, onBack: (() -> Unit)?, deeper: Boolean, actions: @Composable () -> Unit) = Row(
     Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).height(64.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     val style = MaterialTheme.typography.titleLarge
@@ -330,7 +331,7 @@ private fun WideBar(title: String, left: Dp?, beside: String, margin: Dp, onBack
     }
     if (left != null) {
         Spacer(Modifier.width(if (onBack != null) SEAM + 4.dp else SEAM + 16.dp))
-        if (onBack != null) ActionIcon(R.drawable.ic_close, "Zurück", onClick = onBack)
+        if (onBack != null) ActionIcon(if (deeper) R.drawable.ic_back else R.drawable.ic_close, "Zurück", onClick = onBack)
         Text(beside, Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 0.dp).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     actions()
@@ -450,8 +451,8 @@ private fun Detail(screen: Screen, library: Library, nav: NavViewModel) {
     LaunchedEffect(mood) { nav.besideGlow = mood.takeIf { name != null } }
     val gone = @Composable { Message(R.drawable.ic_error, "Nicht mehr verfügbar", "Der Anbieter hat diesen Inhalt entfernt.") }
     when (screen) {
-        is Screen.MovieDetail -> library.movieById[screen.id]?.let { MovieDetailScreen(it) } ?: gone()
-        is Screen.SeriesDetail -> library.seriesById[screen.id]?.let { SeriesDetailScreen(it) } ?: gone()
+        is Screen.MovieDetail -> library.movieById[screen.id]?.let { MovieDetailScreen(it, library, nav) } ?: gone()
+        is Screen.SeriesDetail -> library.seriesById[screen.id]?.let { SeriesDetailScreen(it, library, nav) } ?: gone()
         is Screen.Guide -> library.channelByKey[screen.channelKey]?.let {
             // Wer in der Übersicht auf 20:15 steht, meint auch hier die Sendung am Abend.
             val profile = LocalContext.current.graph.user.active

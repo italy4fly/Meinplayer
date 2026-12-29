@@ -47,6 +47,15 @@ bar = until("Leiste", lambda: find("Live-TV")); x = int(re.findall(r"\d+", bar["
 w = int(re.findall(r"(\d+)x", shell("wm size"))[-1]); assert x < w * 0.2, f"Leiste nicht an der Seite: {bar["bounds"]}"
 rail("Live-TV"); until("Programm steht daneben", lambda: find("Live ansehen")); shot("fold-2-live")
 rail("Filme"); tap("Das Boot"); until("Film neben der Liste", lambda: find("Abspielen", False) and find("Lola rennt")); shot("fold-3-film")
+# Ähnliche Filme stehen im selben Blatt darunter. Antippen öffnet einen davon, Zurück führt wieder zum ersten.
+def on_the_right(probe): return [n for n in screen() if (n.get("text") or n.get("content-desc")) and int(re.findall(r"\d+", n["bounds"])[0]) > w * 0.5 and probe(n)]
+def more_like_this():
+    if on_the_right(lambda n: n.get("text") == "Mehr wie dieser"): return True
+    shell(f"input swipe {w * 3 // 4} 1500 {w * 3 // 4} 1000 500")
+until("Ähnliche Filme", more_like_this); shell(f"input swipe {w * 3 // 4} 1500 {w * 3 // 4} 900 500"); time.sleep(2); shot("fold-3b-aehnliche")
+other = until("Ein ähnlicher Film", lambda: on_the_right(lambda n: n.get("text") in ("Der Schuh des Manitu", "Good Bye Lenin", "Lola rennt", "Das Leben der Anderen", "Metropolis", "Nosferatu", "Victoria", "Systemsprenger")))[0]
+tap_node(other); until("Er steht im selben Blatt", lambda: on_the_right(lambda n: n.get("text") == other["text"]) and on_the_right(lambda n: n.get("text") == "Abspielen"))
+tap("Zurück"); until("Zurück beim ersten Film", lambda: on_the_right(lambda n: n.get("text") in ("Das Boot", "Mehr wie dieser")))
 # Suchen, was im Fernsehen kommt, und sich daran erinnern lassen: Danach steht ein Wecker im System.
 rail("Suche"); until("Suchfeld", lambda: find("Erinnerungen")); shell("input text tagesschau")
 until("Sendungen in der Suche", lambda: find("Im Fernsehen"), 90); shell("input keyevent 66"); time.sleep(2); shot("fold-3-suche")

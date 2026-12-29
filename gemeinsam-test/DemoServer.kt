@@ -35,6 +35,16 @@ class DemoServer {
     @Volatile var cut = false
     /** Mit Covern: je Film und Serie ein Bild in eigenen Farben. */
     @Volatile var covers = false
+    /** Breite Szenenbilder in den Details; gemalt von [widePainter]. */
+    @Volatile var scenes = false
+    var widePainter: (Int, Int) -> ByteArray = { _, _ -> ByteArray(0) }
+    /** Solange zu, kommen keine Details zu Filmen und Serien. */
+    @Volatile var details: java.util.concurrent.CountDownLatch? = null
+    @Volatile var detailsDown = false
+    /** Ein weiterer Klassiker mit der Nummer 60, etwa mit einem sehr langen Namen. */
+    @Volatile var extraMovie: String? = null
+    /** Beschreibung der Filme. */
+    @Volatile var plot = "Zwei Blutsbrüder kämpfen im Wilden Westen um ihre Ehre, einen Schatz und gegen einen ziemlich gemeinen Schurken."
     /** Auch die Sender haben Bilder. */
     @Volatile var logos = false
     /** So lange dauert jede Sendung. */
@@ -68,6 +78,7 @@ class DemoServer {
                 requests += request.url.encodedPath + "?" + (request.url.queryParameter("action") ?: "")
                 if (request.url.encodedPath == "/programm.xml") return MockResponse(body = xmltv())
                 Regex("/cover/(\\d+)").find(request.url.encodedPath)?.let { return MockResponse.Builder().addHeader("Content-Type", "image/png").body(cover(it.groupValues[1].toInt())).build() }
+                Regex("/szene/(\\d+)").find(request.url.encodedPath)?.let { m -> return MockResponse.Builder().addHeader("Content-Type", "image/png").body(coverColors[m.groupValues[1].toInt() % coverColors.size].let { (a, b) -> okio.Buffer().write(widePainter(a.toInt(), b.toInt())) }).build() }
                 if (!request.url.encodedPath.endsWith("player_api.php")) {
                     val who = request.url.pathSegments.getOrNull(1).orEmpty()
                     streams += who
@@ -77,6 +88,7 @@ class DemoServer {
                 if (request.url.queryParameter("password") != (others[request.url.queryParameter("username")] ?: "geheim")) return MockResponse(body = """{"user_info":{"auth":0}}""")
                 if (epgDown && request.url.queryParameter("action") == "get_short_epg") return MockResponse(code = 500)
                 if (epgEmpty && request.url.queryParameter("action") in setOf("get_short_epg", "get_simple_data_table")) return MockResponse(body = """{"epg_listings":[]}""")
+                if (request.url.queryParameter("action") in setOf("get_vod_info", "get_series_info")) { details?.await(30, java.util.concurrent.TimeUnit.SECONDS); if (detailsDown) return MockResponse(code = 500) }
                 return MockResponse(body = answer(request))
             }
         }
@@ -116,11 +128,12 @@ class DemoServer {
         "get_vod_streams" -> movies.mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${i + 1},"stream_icon":"${if (covers) http.url("/cover/$i") else ""}","rating":"${7 + i % 3}.${i % 10}","added":"${1_700_000_000 - i}","category_id":"${20 + i % 2}","container_extension":"mkv"}""" }
             .plus(listOf("Der Räuber Hotzenplotz (2022)", "Die Biene Maja (2014)", "Das Sams (2001)", "Krieg der Knöpfe (2011)").mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${50 + i},"rating":"7.5","added":"${1_600_000_000 - i}","category_id":"23","container_extension":"mp4"}""" })
             .plus(List(moreMovies) { i -> """{"name":"DE - Heimatfilm ${movieEdition * 1000 + i}","stream_id":${1000 + movieEdition * 1000 + i},"added":"${1_650_000_000 - i}","category_id":"21","container_extension":"mkv"}""" })
+            .plus(listOfNotNull(extraMovie).map { """{"name":"DE - $it","stream_id":60,"added":"1500000000","category_id":"20","container_extension":"mkv"}""" })
             .plus("""{"name":"Le Père Noël","stream_id":99,"category_id":"22"}""").joinToString(",", "[", "]")
         "get_series_categories" -> cats("30" to "DE | SERIEN", "31" to "EN | SERIES")
         "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"cover":"${if (covers) http.url("/cover/${i + 2}") else ""}","rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30","genre":"Drama"}""" }.joinToString(",", "[", "]")
-        "get_vod_info" -> """{"info":{"plot":"Zwei Blutsbrüder kämpfen im Wilden Westen um ihre Ehre, einen Schatz und gegen einen ziemlich gemeinen Schurken.","genre":"${if (r.url.queryParameter("vod_id") == "51") "Psychothriller" else "Komödie, Western"}","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":5220},"movie_data":{"container_extension":"mkv"}}"""
-        "get_series_info" -> """{"info":{"plot":"Ein verschwundenes Kind bringt die Geheimnisse von vier Familien ans Licht."},"episodes":{${(1..if (r.url.queryParameter("series_id") == "6") 14 else 2).joinToString(",") { s ->
+        "get_vod_info" -> """{"info":{"plot":"$plot","genre":"${if (r.url.queryParameter("vod_id") == "51") "Psychothriller" else "Komödie, Western"}","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":5220${scene(r.url.queryParameter("vod_id"))}},"movie_data":{"container_extension":"mkv"}}"""
+        "get_series_info" -> """{"info":{"plot":"Ein verschwundenes Kind bringt die Geheimnisse von vier Familien ans Licht."${scene(r.url.queryParameter("series_id"))}},"episodes":{${(1..if (r.url.queryParameter("series_id") == "6") 14 else 2).joinToString(",") { s ->
             "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":3060,"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"
         }}}}"""
         "get_short_epg", "get_simple_data_table" -> {
@@ -133,5 +146,6 @@ class DemoServer {
         else -> "[]"
     }
 
+    private fun scene(id: String?) = if (scenes) ""","backdrop_path":["${http.url("/szene/$id")}"]""" else ""
     private fun cats(vararg c: Pair<String, String>) = c.joinToString(",", "[", "]") { (id, n) -> """{"category_id":"$id","category_name":"$n"}""" }
 }

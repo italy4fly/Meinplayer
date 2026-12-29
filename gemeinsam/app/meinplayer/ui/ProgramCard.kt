@@ -56,7 +56,7 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
         Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChannelLogo(channel, Modifier.size(56.dp, 36.dp))
-                if (number != null) Text("$number", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                if (number != null) Text("$number", Modifier.padding(start = 12.dp), style = MaterialTheme.typography.titleSmall, color = quietAccent)
                 Text(channel.name, Modifier.weight(1f).padding(start = if (number != null) 8.dp else 12.dp), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 // Bei großer Schrift braucht der Name den Platz; der Rahmen zeigt es schon.
                 if (playing && LocalDensity.current.fontScale < 1.2f) LiveBadge()
@@ -76,7 +76,7 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
                         }
                         current != null -> {
                             Text(current.title, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${clock(current.start)} – ${clock(current.end)}  ·  ${if (live) "noch ${length(current.end - now)}" else if (current.end <= now) "vorbei" else length(current.end - current.start)}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text("${clock(current.start)} – ${clock(current.end)}  ·  ${if (live) "noch ${length(current.end - now)}" else if (current.end <= now) "vorbei" else length(current.end - current.start)}", Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = quietAccent)
                         }
                         next != null -> Text("Ab ${clock(next.start)}: ${next.title}", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         else -> Text(when {
@@ -116,7 +116,7 @@ private fun Details(text: String, start: Long?, next: Program?, onGuide: () -> U
         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             Text(if (next != null) "Danach ${clock(next.start)}" else "", style = MaterialTheme.typography.labelLarge, color = quiet)
             Text(next?.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (long) Text(if (open) "Weniger" else "Mehr", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            if (long) Text(if (open) "Weniger" else "Mehr", style = MaterialTheme.typography.labelLarge, color = quietAccent)
         }
     }
 }

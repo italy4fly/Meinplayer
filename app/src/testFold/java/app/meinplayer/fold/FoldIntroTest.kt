@@ -126,7 +126,8 @@ class FoldIntroTest : AppRobot() {
         fun start() = introFor(graph.also { seen = false; Intro.enabled = true }, null)
         start().let { assertFalse("Der erste heute", it.short); assertTrue(it.beneath); it.skip() }
         // Ging er nur kaputt, hat ihn niemand gesehen.
-        start().let { assertFalse(it.short); it.wave() }
+        start().let { assertFalse(it.short); it.skip(); it.started = true }
+        start().let { assertFalse("Zu spät gekommen, nie gesehen", it.short); it.wave() }
         start().let { assertTrue("Weggetippt gilt als gesehen", it.short); assertEquals(Intro.Phase.PLAYING, it.phase) }
         day.seen(LocalDate.now().minusDays(1))
         start().let { assertFalse(it.short); it.started = true }

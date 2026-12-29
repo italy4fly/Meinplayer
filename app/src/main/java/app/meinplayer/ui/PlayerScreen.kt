@@ -328,9 +328,9 @@ private fun Controls(
                 (item.subtitle ?: live?.variant?.label)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             if (live != null) {
-                val user by LocalContext.current.graph.user.data.collectAsStateWithLifecycle()
                 val store = LocalContext.current.graph.user
-                FavoriteButton(Keys.live(live.channel.key) in user.favorites) { store.toggleFavorite(Keys.live(live.channel.key)); onTouch() }
+                val favorites by store.data.rememberPart { it.favorites }
+                FavoriteButton(Keys.live(live.channel.key) in favorites) { store.toggleFavorite(Keys.live(live.channel.key)); onTouch() }
             }
             CastButton()
             if (onPip != null) ActionIcon(R.drawable.ic_pip, "Bild im Bild", onClick = onPip)
@@ -506,11 +506,11 @@ internal fun Follow(list: androidx.compose.foundation.lazy.LazyListState, runnin
 internal fun ChannelList(item: Playable.Live, controller: PlaybackController, onPicked: () -> Unit) {
     val list = rememberLazyListState((item.siblings.indexOfFirst { it.key == item.channel.key } - 2).coerceAtLeast(0))
     Follow(list, item.channel.key, item.siblings.indexOfFirst { it.key == item.channel.key })
-    val user by LocalContext.current.graph.user.data.collectAsStateWithLifecycle()
     val store = LocalContext.current.graph.user
+    val favorites by store.data.rememberPart { it.favorites }
     LazyColumn(Modifier.fillMaxSize(), list) {
         itemsIndexed(item.siblings, key = { _, c -> c.key }) { _, c ->
-            ChannelRow(c, Keys.live(c.key) in user.favorites, c.key == item.channel.key, { store.toggleFavorite(Keys.live(c.key)) }, null) {
+            ChannelRow(c, Keys.live(c.key) in favorites, c.key == item.channel.key, { store.toggleFavorite(Keys.live(c.key)) }, null) {
                 onPicked()
                 controller.playLive(c, item.siblings)
             }

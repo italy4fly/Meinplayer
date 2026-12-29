@@ -194,7 +194,7 @@ fun rememberExpiry(): Pair<String, Long>? {
     val graph = appGraph()
     val states by graph.repository.states.collectAsStateWithLifecycle()
     val ring by graph.logins.ring.collectAsStateWithLifecycle()
-    val family by graph.user.family.collectAsStateWithLifecycle()
+    val family by graph.user.family.whileSeen()
     if (family.active.child) return null
     val all = ring?.usable.orEmpty()
     return all.mapNotNull { l -> states[l.id]?.account?.expiresAt?.let { l to it } }.filter { (_, at) -> at - now() < 14 * DAY && at > family.expirySeen }

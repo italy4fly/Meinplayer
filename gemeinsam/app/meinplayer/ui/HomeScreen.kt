@@ -46,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.Suggestion
@@ -76,8 +75,8 @@ private sealed interface Hero {
 fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
     CountRebuild("Startseite")
     val graph = appGraph()
-    val user by graph.user.data.collectAsStateWithLifecycle()
-    val family by graph.user.family.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
+    val family by graph.user.family.whileSeen()
     val (picks, resume, mine, suggestions, similar, favorites, myList) = rememberHome(library, nav, covered)
 
     val heroes = remember(picks, suggestions, resume) {

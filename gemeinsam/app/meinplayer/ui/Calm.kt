@@ -8,6 +8,7 @@ import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,6 +35,13 @@ fun PlayState.calm() = copy(positionMs = 0, durationMs = if (item?.isLive == tru
 
 /** Der Player liegt gerade darüber: Nichts hier ist zu sehen. */
 val LocalCovered = compositionLocalOf { false }
+
+/**
+ * Für alles, was unter dem Player liegen kann: Solange er darüber liegt, bleibt der letzte Stand stehen, danach gilt vom ersten Bild an der wirkliche.
+ * Sonst weckte schon das Merken der Stelle alle zehn Sekunden die ganze Startseite.
+ */
+@Composable
+fun <T> StateFlow<T>.whileSeen(): State<T> = if (LocalCovered.current) remember(this) { mutableStateOf(value) } else collectAsStateWithLifecycle()
 
 /** Bleibt aufgebaut und angeordnet, wird aber nicht gezeichnet: So stehen die Listen danach an derselben Stelle, und nichts springt. */
 fun Modifier.restWhile(covered: Boolean) = layout { measurable, constraints ->

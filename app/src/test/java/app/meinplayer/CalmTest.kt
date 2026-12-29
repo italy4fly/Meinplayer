@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
+import app.meinplayer.core.ChannelView
+import app.meinplayer.data.Progress
 import app.meinplayer.playback.CastState
 import app.meinplayer.playback.PlayState
 import app.meinplayer.playback.Playable
@@ -76,6 +78,28 @@ class CalmTest : AppRobot() {
         ui.runOnUiThread { state.value = live(1) }
         ui.waitForIdle()
         assertTrue("$built", "Player" in built)
+    }
+
+    /** Alle zehn Sekunden merkt sich der Player die Stelle und was geschaut wird. Auch das weckt darunter niemanden, bei der Rückkehr stimmt trotzdem alles. */
+    @Test fun rememberingTheSpotIsQuietToo() {
+        login()
+        fun saved(minute: Long) = graph.user.saveProgress("movie:1", Progress(minute * 60_000, 6_000_000, System.currentTimeMillis()))
+        fun quietly(save: () -> Unit) {
+            ui.waitForIdle()
+            built.clear(); Rebuilds.heard = { built.merge(it, 1, Int::plus) }
+            ui.runOnUiThread(save); ui.waitForIdle()
+            Rebuilds.heard = null
+            assertEquals(emptyMap<String, Int>(), built)
+        }
+        ui.runOnUiThread { graph.player.expanded.value = true; state.value = PlayState(Playable.Film(library.movieById.getValue(1)), Status.PLAYING, positionMs = 720_000, durationMs = 6_000_000) }
+        waitFor("12:00")
+        for (minute in 10L..12L) quietly { saved(minute) }
+        ui.runOnUiThread { graph.player.collapse() }
+        waitFor("noch 1 Std. 28 Min.")
+
+        tap("Live-TV"); ui.waitForIdle()
+        ui.runOnUiThread { graph.player.expanded.value = true; state.value = library.channels[0].let { PlayState(Playable.Live(it, it.variants[0], library.channels), Status.PLAYING) } }
+        for (seconds in 180..200 step 10) quietly { graph.user.addView(ChannelView(library.channels[0].key, 1_000, seconds)) }
     }
 
     @Test fun castingMovesOnlyTheBar() {

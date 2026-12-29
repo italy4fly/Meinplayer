@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.Movie
@@ -60,7 +59,7 @@ internal data class HomeContent(
 @Composable
 internal fun rememberHome(library: Library, nav: NavViewModel, covered: Boolean): HomeContent {
     val graph = appGraph()
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     val resume = remember(library, user.progress, user.hiddenSeries) { resumeList(library, user) }
     val myList = remember(library, user.favorites) {
         user.favorites.mapNotNull { key ->

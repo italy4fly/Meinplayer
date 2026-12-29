@@ -56,7 +56,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
 import app.meinplayer.core.ContentType
 import app.meinplayer.core.KidsPolicy
@@ -123,7 +122,7 @@ internal fun rememberChannels(library: Library, category: String?, user: UserDat
 @Composable
 fun LiveScreen(library: Library, nav: NavViewModel) {
     val graph = appGraph()
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     // Nur welcher Sender läuft: Mit dem ganzen Stand würde die Liste zweimal je Sekunde neu aufgebaut.
     val running by graph.player.state.rememberPart { it.item?.key }
     CountRebuild("Senderliste")
@@ -202,7 +201,7 @@ private fun ScrollToTopOnChange(category: String?, jumps: Int?, scroll: suspend 
 @Composable
 fun MoviesScreen(library: Library, nav: NavViewModel) {
     val graph = appGraph()
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     val child = graph.user.active.child
     val category = nav.movieCategory
     val movies = remember(library, category) { if (category == null) library.movies else library.movies.filter { category in it.categoryIds } }
@@ -247,7 +246,7 @@ fun SeriesScreen(library: Library, nav: NavViewModel) {
 @Composable
 fun SearchScreen(library: Library, nav: NavViewModel) {
     val graph = appGraph()
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     val query = nav.query

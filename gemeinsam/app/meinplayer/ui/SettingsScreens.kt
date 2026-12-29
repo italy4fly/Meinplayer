@@ -56,13 +56,13 @@ import app.meinplayer.data.CastMode
 fun SettingsScreen(nav: NavViewModel) {
     val graph = appGraph()
     val browser = LocalUriHandler.current
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     val account by graph.repository.account.collectAsStateWithLifecycle()
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val load by graph.repository.load.collectAsStateWithLifecycle()
     var confirmLogout by remember { mutableStateOf(false) }
     val s = user.settings
-    val family by graph.user.family.collectAsStateWithLifecycle()
+    val family by graph.user.family.whileSeen()
     val ring by graph.logins.ring.collectAsStateWithLifecycle()
     val gate = rememberParentGate()
 
@@ -167,7 +167,7 @@ internal fun Toggle(title: String, text: String?, on: Boolean, onChange: (Boolea
 @Composable
 fun CategoriesScreen(initial: ContentType) {
     val graph = appGraph()
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     val catalog by graph.repository.catalog.collectAsStateWithLifecycle()
     var type by remember { mutableStateOf(initial) }
     var query by remember { mutableStateOf("") }

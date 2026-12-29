@@ -544,7 +544,7 @@ private fun CategoryLine(category: Category, on: Boolean, open: Boolean, onOpen:
 @Composable
 fun KidsApproval(id: String, name: String, adult: Boolean, allows: (KidsPolicy) -> Boolean) {
     val graph = appGraph()
-    val family by graph.user.family.collectAsStateWithLifecycle()
+    val family by graph.user.family.whileSeen()
     val catalog = graph.repository.catalog.collectAsStateWithLifecycle().value ?: return
     if (adult || family.active.child) return
     val gate = rememberParentGate()

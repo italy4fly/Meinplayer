@@ -145,7 +145,7 @@ private fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: ()
 @Composable
 fun MovieDetailScreen(movie: Movie) {
     val graph = appGraph()
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     val details = (load(movie.id, 0) { graph.repository.movieDetails(movie.id) } as? Loaded.Ready<MovieDetails>)?.value
     val progress = user.progress[Keys.movie(movie.id)]
     val resumable = progress != null && graph.player.resumePosition(Playable.Film(movie)) > 0
@@ -204,7 +204,7 @@ internal fun nextUp(episodes: List<Episode>, progress: Map<String, Progress>): E
 @Composable
 fun SeriesDetailScreen(series: Series) {
     val graph = appGraph()
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(series.id, retry) { graph.repository.seriesDetails(series.id) }
     val details = (loaded as? Loaded.Ready<SeriesDetails>)?.value
@@ -281,7 +281,7 @@ internal fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?
 @Composable
 fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>) {
     val graph = appGraph()
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(channel.key, retry) { graph.repository.guide(channel) }
     val now = rememberNow()

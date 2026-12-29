@@ -120,7 +120,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val load by graph.repository.load.collectAsStateWithLifecycle()
     val catalog by graph.repository.catalog.collectAsStateWithLifecycle()
-    val family by graph.user.family.collectAsStateWithLifecycle()
+    val family by graph.user.family.whileSeen()
     val profile = family.active
     // Hinter der Tür für Eltern hat ein Kind nichts verloren, egal wie es dorthin geriete.
     val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
@@ -131,7 +131,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val posture = rememberPosture()
     val left = (posture.seam ?: (posture.size.width / 2)) - RAIL
     val paired = posture.wide && left >= 300.dp && posture.size.width - RAIL - left >= 320.dp && nav.stack.size <= 1 && (screen == null || screen.title) && library?.let { it.profileId == profile.id && !it.isEmpty } == true
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     // Bei Live-TV soll die rechte Seite nie leer sein: Dort steht, was auf dem laufenden oder dem obersten Sender kommt.
     val first = if (paired && nav.tab == Tab.LIVE) library?.takeIf { it.profileId == profile.id }?.let { rememberChannels(it, nav.liveCategory, user) }.orEmpty() else emptyList()
     val suggested = if (screen == null && first.isNotEmpty()) Screen.Guide((play.item as? Playable.Live)?.channel?.key?.takeIf { library?.channelByKey?.containsKey(it) == true } ?: first.first().key) else null

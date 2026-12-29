@@ -53,7 +53,8 @@ class Intro(due: Boolean, val short: Boolean = false, val beneath: Boolean = fal
     /** Der Film läuft. */
     var started: Boolean
         get() = running
-        set(value) { if (value && !running) onSeen(); running = value }
+        // Kommt das Bild erst, wenn schon niemand mehr darauf wartet, war er nicht zu sehen.
+        set(value) { if (value && !running && phase == Phase.PLAYING) onSeen(); running = value }
     /** Das erste Bild ist wirklich auf dem Bildschirm; nur mit [beneath] gebraucht. */
     var pictured by mutableStateOf(false)
     /** 1 = voll, 0 = weg; gilt für Bild und Ton. */

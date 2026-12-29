@@ -3,6 +3,10 @@ package app.meinplayer.ui
 import app.meinplayer.Sideways
 import androidx.compose.foundation.layout.widthIn
 import app.meinplayer.ON_FOLD
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.LayoutCoordinates
 import app.meinplayer.ON_PC
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -92,19 +96,26 @@ internal fun <T : Any> load(key: Any, retry: Int, block: suspend () -> T?): Load
 
 @Composable
 private fun Header(title: String, poster: String?, backdrop: String?, meta: @Composable () -> Unit) {
-    Box(Modifier.fillMaxWidth()) {
+    // Wo der Text beginnt, vom oberen Rand des Bildes. Wird erst beim Zeichnen gelesen, darum kostet es keinen neuen Aufbau.
+    var box by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var textTop by remember { mutableFloatStateOf(0f) }
+    Box(Modifier.fillMaxWidth().then(if (ON_FOLD) Modifier.onPlaced { box = it } else Modifier)) {
         // Nach unten hin löst sich das Bild in die Farbstimmung der Seite auf.
         if (backdrop ?: poster != null) Artwork(
             backdrop ?: poster, title,
             Modifier.fillMaxWidth().height(if (LocalRoom.current == Room.HALF) 240.dp else minOf(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } * 9 / 16, 340.dp)).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                 drawContent()
-                // Auf dem Fold ist es früher zu Ende: Titel und Jahr stehen auf ruhigem Grund, auch bei einem hellen Bild.
-                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, (if (ON_FOLD) 0.78f else 0.97f) to Color.Transparent), blendMode = BlendMode.DstIn)
+                // Auf dem Fold endet es dort, wo der Titel beginnt: Auch ein langer Name in grosser Schrift steht auf ruhigem Grund, selbst bei einem weissen Bild.
+                val end = if (ON_FOLD) (textTop / size.height).coerceIn(0.2f, 0.78f) else 0f
+                drawRect(
+                    if (ON_FOLD) Brush.verticalGradient(0f to Color.Transparent, end * 0.35f to Color.Black, end * 0.5f to Color.Black, end to Color.Black.copy(alpha = 0.14f), (end + 0.16f) to Color.Transparent)
+                    else Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, 0.97f to Color.Transparent), blendMode = BlendMode.DstIn,
+                )
             },
         ) else Spacer(Modifier.fillMaxWidth().height(184.dp))
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
             Artwork(poster, title, Modifier.width(if (ON_PC) 168.dp else 112.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
-            Column(Modifier.padding(start = 16.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(start = 16.dp, bottom = 4.dp).then(if (ON_FOLD) Modifier.onPlaced { text -> box?.takeIf { it.isAttached }?.let { textTop = it.localPositionOf(text, Offset.Zero).y } } else Modifier), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 meta()
             }

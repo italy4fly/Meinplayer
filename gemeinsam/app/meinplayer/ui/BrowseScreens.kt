@@ -73,10 +73,10 @@ import kotlinx.coroutines.withContext
 const val FAVORITES = "favorites"
 @Composable
 internal fun screenPadding() = PaddingValues(bottom = 24.dp + LocalBelow.current)
-internal val posterWidth @Composable get() = if (ON_PC) 156.dp else if (LocalRoom.current == Room.WIDE) 148.dp else 124.dp
+internal val posterWidth @Composable get() = (if (ON_PC) 156.dp else if (LocalRoom.current == Room.WIDE) 148.dp else 124.dp) * if (bigLetters) 1.25f else 1f
 /** So breit darf ein Plakat im Raster mindestens sein. */
 @Composable
-private fun posterCell(child: Boolean) = (if (ON_PC) 148.dp else if (LocalRoom.current == Room.WIDE) 132.dp else 108.dp) + if (child) 42.dp else 0.dp
+private fun posterCell(child: Boolean) = (if (ON_PC) 148.dp else if (LocalRoom.current == Room.WIDE) 132.dp else 108.dp) + if (child) 42.dp else if (bigLetters) 28.dp else 0.dp
 
 internal fun <T> LazyListScope.row(
     title: String, items: List<T>, key: (T) -> Any, action: String? = null, onAction: () -> Unit = {}, card: @Composable (T) -> Unit,

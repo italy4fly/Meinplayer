@@ -282,6 +282,9 @@ fun glassChip() = FilterChipDefaults.filterChipColors(containerColor = Glass, se
 
 val cardShape = RoundedCornerShape(if (ON_FOLD) RoundSmall else 14.dp)
 
+/** Wer grosse Schrift braucht, bekommt auf dem Fold weniger, dafür breitere Plakate und den Titel in zwei Zeilen statt „Der Schu…“. */
+internal val bigLetters @Composable get() = ON_FOLD && LocalDensity.current.fontScale >= 1.3f
+
 /** Ohne Bild steht der Titel auf der Kachel statt noch einmal darunter; die Höhe bleibt in beiden Fällen gleich. Auf dem Fold steht er immer darunter, damit beim Laden der Bilder keine Zeile springt. */
 @Composable
 fun PosterCard(
@@ -294,14 +297,21 @@ fun PosterCard(
             Artwork(poster, title, Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape), label = Label.POSTER) { loaded = it }
             if (progress != null && progress > 0.01f) Bar(progress, Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape))
         }
+        val big = bigLetters
         val caption: @Composable (String, Boolean, Int) -> Unit = { text, strong, lines ->
             Text(
-                text, Modifier.padding(horizontal = 2.dp), maxLines = lines, minLines = lines, overflow = TextOverflow.Ellipsis,
+                text, Modifier.padding(horizontal = 2.dp), maxLines = lines, minLines = if (big && text.isNotEmpty()) 1 else lines, overflow = TextOverflow.Ellipsis,
                 style = if (strong) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall,
                 color = if (strong) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Spacer(Modifier.height(6.dp))
+        if (big) Box {
+            // Unsichtbar der ganze Platz: Alle Karten bleiben gleich hoch, und nach einem kurzen Titel folgt trotzdem gleich das Jahr.
+            Column(Modifier.clearAndSetSemantics { }) { caption("", true, 2); caption("", false, subtitleLines) }
+            Column { caption(title, true, 2); if (!subtitle.isNullOrEmpty()) caption(subtitle, false, subtitleLines) }
+            return@Column
+        }
         if (loaded || ON_FOLD) caption(title, true, 1)
         caption(subtitle.orEmpty(), false, subtitleLines)
         if (!loaded && !ON_FOLD) caption("", true, 1)

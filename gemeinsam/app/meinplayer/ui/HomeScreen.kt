@@ -39,9 +39,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -117,7 +125,10 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         family.profiles.size == 1 && !family.introSeen -> Notice.FAMILY
         else -> null
     }
-    val stage = LocalStage.current.takeIf { LocalRoom.current == Room.WIDE && library.channels.isNotEmpty() }
+    // Hat ein Kind nur ein, zwei Sender, wäre die Liste daneben fast leer. Dann bleibt es bei der Reihe.
+    val stage = LocalStage.current.takeIf { LocalRoom.current == Room.WIDE && library.channels.size >= 3 }
+    // Beim Schauen am Fernseher bleibt die Startseite offen: Was man eben einschaltet, soll dort nicht unter dem Finger den Platz wechseln.
+    val order = remember(library, picks, favorites, covered) { (mine + library.channels.take(12)).distinctBy { it.key } }
     val state = rememberLazyListState()
     // Kommt oben ein neuer Abschnitt dazu, würde die Liste sonst an der alten Stelle kleben und ihn verstecken.
     val sections = listOf(hero == null, resume.isEmpty(), mine.isEmpty(), suggestions.isEmpty(), myList.isEmpty())
@@ -125,7 +136,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
         if (stage != null) item(key = "hero") {
             // Findet sich gar kein Vorschlag, steht dort, was gerade läuft.
-            val shown = hero ?: if (picks != null) Hero.Habit((mine.firstOrNull() ?: library.channels.first()), usual = false) else null
+            val shown = hero ?: if (picks != null) Hero.Habit(order.first(), usual = false) else null
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(stage.height)) {
                 Box(Modifier.width(stage.left).padding(start = 16.dp, end = 8.dp)) {
                     if (shown == null) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(RoundStage)).background(MaterialTheme.colorScheme.surfaceContainer))
@@ -134,7 +145,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
                     }
                 }
                 val onStage = (shown as? Hero.Habit)?.channel?.key
-                val now = remember(mine, library, onStage) { (mine + library.channels.take(12)).distinctBy { it.key }.filter { it.key != onStage } }
+                val now = remember(order, onStage) { order.filter { it.key != onStage } }
                 NowList(now, stage.height, Modifier.weight(1f).padding(start = 8.dp, end = 16.dp), onAll = { nav.liveCategory = if (favorites.isEmpty()) null else FAVORITES; nav.browse(Tab.LIVE) }, onGuide = { nav.open(Screen.Guide(it.key)) }) {
                     graph.player.playLive(it, library.channels)
                 }
@@ -158,7 +169,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         if (resume.size > 1 || resume.isNotEmpty() && heroes.none { it is Hero.Continue }) row("Weiterschauen", resume, { it.key }) { r ->
             val subtitle = r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else "S${r.progress.season} F$it" } ?: r.remaining
             PosterCard(
-                r.name, r.movie?.poster ?: r.series?.poster, subtitle, r.progress.fraction.takeIf { !r.progress.finished }, Modifier.width(posterWidth),
+                r.name, r.movie?.poster ?: r.series?.poster, subtitle, r.progress.fraction.takeIf { !r.progress.finished }, Modifier.width(posterWidth), if (bigLetters) 2 else 1,
                 onLongClick = { resumeOptions(r) },
             ) { nav.open(r.screen) }
         }
@@ -255,7 +266,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
                 else {
                     // Bei sehr großer Schrift zählt das Wort mehr als das Symbol.
                     if (LocalDensity.current.fontScale < 1.3f) { AppIcon(R.drawable.ic_play, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)) }
-                    Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = if (bigLetters) fitting(LocalTextStyle.current) else null)
                 }
             }
             if (onNext != null) FilledTonalIconButton(
@@ -267,14 +278,23 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
         val mood = rememberMood(hero.name, hero.art).softly()
         // Unten so dunkel, dass die Schrift auf jedem Plakat gleich gut zu lesen ist.
         val ground = lerp(mood.bottom, MaterialTheme.colorScheme.surfaceContainerLowest, 0.35f)
-        Box((onOpen?.let { Modifier.pressable(shape, onOptions, "Optionen", it) } ?: Modifier.clip(shape)).fillMaxSize().cover(hero.name, mood)) {
+        Box((onOpen?.let { Modifier.pressable(shape, onOptions, "Optionen", it) } ?: Modifier.clip(shape)).fillMaxSize().cover(hero.name, mood)
+            // Als ein Bild gerundet, sonst blitzt ein helles Plakat an den Ecken unter dem dunklen Grund hervor.
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             if (poster != null) Artwork(poster, title, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
             else if (hero is Hero.Habit) ChannelLogo(hero.channel, Modifier.padding(20.dp).size(112.dp, 72.dp))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.18f to Color.Transparent, 0.52f to ground.copy(alpha = 0.86f), 0.72f to ground)))
-            Column(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = fade.value }.padding(20.dp), Arrangement.spacedBy(6.dp)) {
-                Text(reason, style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // Aufgestellt und mit grosser Schrift zählt jede Zeile: Der Knopf muss ganz bleiben.
+            val tight = (LocalStage.current?.height ?: 999.dp) / LocalDensity.current.fontScale < 300.dp
+            // Der dunkle Grund hängt am Text und nicht an der Karte. So trägt er auch einen langen Titel in grosser Schrift.
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().drawBehind {
+                    val up = 110.dp.toPx(); val all = size.height + up
+                    drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.5f * up / all to ground.copy(alpha = 0.4f), 0.8f * up / all to ground.copy(alpha = 0.74f), up / all to ground.copy(alpha = 0.86f), (up / all + 0.25f).coerceAtMost(1f) to ground, startY = -up, endY = size.height), Offset(0f, -up), Size(size.width, all))
+                }.graphicsLayer { alpha = fade.value }.padding(20.dp), Arrangement.spacedBy(6.dp),
+            ) {
+                Text(reason, style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis, autoSize = if (tight) fitting(MaterialTheme.typography.labelLarge) else null)
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!meta.isNullOrEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = OnStage, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!meta.isNullOrEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = OnStage, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis)
                 progress?.let { Bar(it, Modifier.padding(top = 6.dp).clip(CircleShape), Color.White.copy(alpha = 0.2f)) }
                 buttons(Modifier.padding(top = 10.dp))
             }
@@ -360,6 +380,7 @@ private fun NowRow(channel: LiveChannel, modifier: Modifier, onGuide: () -> Unit
             Text(
                 if (current != null) "${channel.name}  ·  noch ${minutes((current.end - now).toInt().coerceAtLeast(60))}" else channel.name,
                 style = MaterialTheme.typography.labelMedium, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                autoSize = if (bigLetters) fitting(MaterialTheme.typography.labelMedium) else null,
             )
             Text(
                 current?.title ?: if (programs == null) "" else "Keine Programmangaben", Modifier.padding(top = 1.dp),
@@ -371,6 +392,9 @@ private fun NowRow(channel: LiveChannel, modifier: Modifier, onGuide: () -> Unit
         }
     }
 }
+
+/** Bei sehr grosser Schrift lieber eine Spur kleiner als ein Wort mit Punkten am Ende. */
+private fun fitting(style: TextStyle) = TextAutoSize.StepBased(style.fontSize * 0.7f, style.fontSize, 0.5.sp)
 
 private enum class Notice { EXPIRY, WELCOME, FAMILY }
 

@@ -133,6 +133,69 @@ class StageTest : AppRobot() {
         used(); settle(); shot("94-aussen-start")
     }
 
+    /** Wer am Fernseher schaut, lässt die Startseite offen und schaltet von dort weiter. */
+    @Test fun listStaysPutWhileSwitching() {
+        login(); flat(); used(); settle()
+        fun place(name: String) = ui.onAllNodesWithText("$name  ·", substring = true).onFirst().getBoundsInRoot().top
+        val before = listOf("RTL", "SAT.1", "VOX").map(::place)
+        ui.runOnUiThread { graph.user.addRecent("vox") }; settle()
+        assertEquals(before, listOf("RTL", "SAT.1", "VOX").map(::place))
+    }
+
+    /** Ein Kind mit einem einzigen Sender sieht keine leere Liste. */
+    @Test fun childWithOneChannel() {
+        login(); flat(); until { nav.picks != null }
+        ui.runOnUiThread {
+            val mia = graph.user.addProfile("Mia", 1, child = true)
+            graph.user.editProfile(mia) { it.copy(access = app.meinplayer.core.KidsPolicy.suggestion(graph.repository.catalog.value!!).copy(confirmed = true)) }
+            graph.switchProfile(mia)
+        }
+        until { graph.repository.library.value?.profileId == graph.user.active.id && nav.picks != null }
+        waitFor("Jetzt im Fernsehen"); settle(); shot("102-kind")
+        assertEquals(1, library.channels.size)
+        ui.onAllNodesWithText(library.channels.first().name, substring = true).onFirst().assertIsDisplayed()
+        val hero = ui.onNodeWithText("Ansehen").getBoundsInRoot(); val list = ui.onNodeWithText("Jetzt im Fernsehen").getBoundsInRoot()
+        assertTrue("Die Reihe steht unter dem Vorschlag statt in einer leeren Liste daneben", list.top > hero.bottom)
+        assertEquals("Hinweise zum Anlegen von Profilen gehen ein Kind nichts an", 0, count("Für die ganze Familie"))
+    }
+
+    /** Das Schlimmste auf einmal: weisses Plakat, langer Titel, grosse Schrift, wenig Höhe. */
+    private fun brightPoster(name: String) {
+        server.showCovers(ui.activity)
+        server.painter = { _, _ -> java.io.ByteArrayOutputStream().also { out -> android.graphics.Bitmap.createBitmap(200, 300, android.graphics.Bitmap.Config.ARGB_8888).run { eraseColor(-1); compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out) } }.toByteArray() }
+        login()
+        ui.runOnUiThread { graph.user.introSeen(); graph.user.saveProgress(Keys.movie(library.movies.first { it.name == "Im Westen nichts Neues" }.id), Progress(3_000_000, 8_000_000, System.currentTimeMillis())) }
+        waitFor("Mach da weiter")
+        bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL); settle(); shot(name)
+        val button = ui.onAllNodesWithText("Weiterschauen").onFirst().getBoundsInRoot()
+        assertTrue("Der Knopf bleibt ganz und über dem Knick: $button", button.bottom <= 441.dp && button.bottom - button.top >= 48.dp)
+        val text = ui.onNodeWithText("Mach da weiter", substring = true, useUnmergedTree = true).getBoundsInRoot()
+        val image = android.graphics.BitmapFactory.decodeFile("${System.getProperty("bilder")}/$name.png")
+        val dot = image.width / 852f
+        for (y in listOf(text.top, (text.top + text.bottom) / 2, text.bottom)) readable("Grund auf Höhe $y", OnStage, Color(image.getPixel(((text.left.value - 8) * dot).toInt(), (y.value * dot).toInt())))
+    }
+    @Test fun brightPosterStaysReadable() = brightPoster("103-hell")
+    @Test @Config(fontScale = 1.5f) fun brightPosterStaysReadableBig() = brightPoster("103-hell-gross")
+    @Test @Config(fontScale = 2f) fun brightPosterStaysReadableHuge() = brightPoster("103-hell-riesig")
+
+    /** Auf der Seite eines Titels: Auch wo ein langer Name hoch hinaufreicht, liegt kein helles Bild mehr dahinter. */
+    private fun brightHeader(name: String, pane: Float) {
+        server.showCovers(ui.activity)
+        server.painter = { _, _ -> java.io.ByteArrayOutputStream().also { out -> android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888).run { eraseColor(-1); compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out) } }.toByteArray() }
+        login(); if (pane > 0) flat()
+        ui.runOnUiThread { nav.open(Screen.MovieDetail(library.movies.first { it.name == "Im Westen nichts Neues" }.id)) }; waitFor("Abspielen"); settle(); shot(name)
+        val text = ui.onAllNodes(hasText("Im Westen nichts Neues") and isHeading()).fetchSemanticsNodes().map { it.boundsInRoot }.first { it.left > pane * ui.density.density }
+        val image = android.graphics.BitmapFactory.decodeFile("${System.getProperty("bilder")}/$name.png")
+        for (y in listOf(text.top, (text.top + text.bottom) / 2, text.bottom)) readable("Titel auf Höhe $y", Colors.onSurface, Color(image.getPixel((text.left - 4).toInt(), y.toInt())))
+        readable("Jahr unter dem Titel", Colors.onSurfaceVariant, Color(image.getPixel((text.left - 4).toInt(), (text.bottom + 14 * ui.density.density).toInt())))
+    }
+    @Test fun brightHeaderStaysReadable() = brightHeader("106-hell-film", 426f)
+    @Test @Config(fontScale = 1.5f) fun brightHeaderStaysReadableBig() = brightHeader("106-hell-film-gross", 426f)
+    @Test @Config(qualifiers = OUTSIDE) fun brightHeaderStaysReadableOutside() = brightHeader("106-hell-film-aussen", 0f)
+
+    @Test @Config(fontScale = 2f) fun hugeLettersInside() { login(); flat(); used(); settle(); shot("104-riesig-start"); tabsCarryTheirWords(); stageStands(640.dp) }
+    @Test @Config(qualifiers = OUTSIDE, fontScale = 2f) fun hugeLettersOutside() { login(); used(); settle(); shot("105-riesig-aussen"); tabsCarryTheirWords() }
+
     /** Das Kreuz steht über dem, was es schliesst. */
     @Test fun rightPageHasItsOwnHeader() {
         login(); flat(); tap("Filme"); waitFor("Lola rennt")
@@ -196,6 +259,11 @@ class StageTest : AppRobot() {
     @Test @Config(qualifiers = OUTSIDE, fontScale = 1.5f) fun bigLettersOutside() {
         login(); used(); settle(); shot("100-gross-aussen"); tabsCarryTheirWords()
         tap("Filme"); waitFor("Lola rennt"); settle(); shot("101-gross-aussen-filme")
+        // Zwei breite Plakate nebeneinander, und der Titel darunter passt ganz.
+        val title = "Der Schuh des Manitu"
+        val seen = mutableListOf<TextLayoutResult>()
+        ui.onAllNodesWithText(title, useUnmergedTree = true).fetchSemanticsNodes().first().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(seen)
+        assertTrue("$title ist abgeschnitten", !seen.first().hasVisualOverflow && !seen.first().isLineEllipsized(seen.first().lineCount - 1))
     }
 
     @Test fun rowsOfTitlesStayPut() {

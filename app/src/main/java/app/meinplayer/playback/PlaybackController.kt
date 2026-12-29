@@ -850,6 +850,8 @@ class PlaybackController(
         sourceIndex = 0
         retries = 0
         startedAt = SystemClock.elapsedRealtime()
+        // Was schon lief, bekommt mehrere Versuche: Kurz nach der Rückkehr trägt das Netz oft noch nicht, und das Bild soll nicht deshalb schlechter werden.
+        sourceWorked = everWorked
         // Unterwegs wurden vielleicht andere Qualitäten versucht: Es gilt wieder die gewählte.
         val first = sources.firstOrNull()?.streamId
         _state.update { s ->

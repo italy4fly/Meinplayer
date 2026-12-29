@@ -55,26 +55,11 @@ time.sleep(5); shot("fold-5-klar"); bend(180); time.sleep(2)
 
 rail("Live-TV"); tap("Live ansehen"); until("Sender läuft", playing); time.sleep(6); shot("fold-6-player")
 until("Sender unter dem Bild", lambda: find("ZDF"))
-def state():
-    t = shell("dumpsys media_session"); t = t[t.find("app.meinplayer"):]
-    return " | ".join(l.strip()[:110] for l in t.splitlines() if "PlaybackState" in l)[:240]
-
-if os.environ.get("VERSUCH"):
-    # Vorübergehend: Was bremst das Video, der Effekt oder das Kopieren?
-    v = os.environ["VERSUCH"]; print("VERSUCH", v)
-    if v == "ohne": shell("settings put global animator_duration_scale 0"); shell("input keyevent 3"); time.sleep(4); open_app(); time.sleep(8)
-    before = len(requests("/live/")); shell("dumpsys gfxinfo app.meinplayer reset")
-    stop = []
-    def watch():
-        while not stop: print(time.strftime("%H:%M:%S"), "Zustand", state(), flush=True); time.sleep(1.5)
-    w = threading.Thread(target=watch); w.start()
-    for _ in range(4):
-        t = time.time(); swing(180, 110, 6 if v == "lang" else 0.8); print("geklappt in", round(time.time() - t, 1)); time.sleep(3); swing(110, 180, 6 if v == "lang" else 0.8); time.sleep(5)
-    time.sleep(12); stop.append(1); w.join()
-    print("ERGEBNIS", v, "neu geladen:", len(requests("/live/")) - before, re.findall(r"(?:Total frames|Janky frames|50th perc\w*|90th perc\w*|50th gpu perc\w*|90th gpu perc\w*)[^\n]*", shell("dumpsys gfxinfo app.meinplayer")))
-    sys.exit()
+# Der Emulator rechnet Grafik ohne Grafikchip. Die App lässt das Milchglas dann bald weg, damit der Sender nicht stockt.
+loads = len(requests("/live/"))
 swing(180, 120); shot("fold-7-glas-video"); time.sleep(3)
 bend(180); time.sleep(3); until("Halb geklappt läuft der Sender", playing)
+assert len(requests("/live/")) == loads, "Beim halben Klappen hat der Sender neu geladen"
 
 swing(180, 0); time.sleep(4)
 wake()

@@ -71,6 +71,9 @@ class ChannelListTest : AppRobot() {
     private fun label(name: String) = row(name).fetchSemanticsNode().config[SemanticsActions.OnClick].label
     private fun selected(name: String) = row(name).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected)
     private fun full(name: String) = row(name).fetchSemanticsNode().config[SemanticsProperties.Text].any { "Danach" in it.text }
+    /** Alle Senderzeilen, die gerade zu sehen sind, mit ihren Texten. */
+    private fun lines() = ui.onAllNodes(hasClickAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).fetchSemanticsNodes()
+        .filter { it.config[SemanticsActions.OnClick].label == "Programm zeigen" }.map { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.also { check(it.size >= 8) }
     private fun shows(text: String) = until { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     private fun hint() = ui.onAllNodesWithText("Antippen zeigt das Programm. Das Dreieck schaltet ein.").fetchSemanticsNodes().isNotEmpty()
     private fun live(text: String = "Danach") { ui.onAllNodesWithText("Live-TV").onLast().performClick(); waitFor(text) }
@@ -271,7 +274,8 @@ class ChannelListTest : AppRobot() {
         var rows = 0
         Rebuilds.heard = { if (it == "Senderzeile") rows++ }
         // Wo der Hinweis war, rückt noch ein Sender nach und holt sein Programm.
-        until { rows = 0; android.os.SystemClock.sleep(300); ui.waitForIdle(); rows == 0 }
+        // Echt gewartet: Die Uhr des Tests springt nur vor, die Antworten kommen aber in wirklicher Zeit.
+        until { rows = 0; Thread.sleep(300); ui.waitForIdle(); rows == 0 && lines().all { l -> l.any { "Danach" in it.text } } }
         row("RTL").performClick(); ui.waitForIdle()
         assertEquals(2, rows)
         rows = 0

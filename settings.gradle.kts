@@ -18,3 +18,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "MeinPlayer"
 include(":core", ":app", ":pc")
+// Kleine private Probe-App: Läuft ein Film auf der Anzeige im geparkten Auto? Sie hängt von keinem anderen Modul ab.
+include(":autoprobe")

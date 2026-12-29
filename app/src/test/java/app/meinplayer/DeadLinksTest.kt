@@ -68,6 +68,19 @@ class DeadLinksTest {
         assertEquals(200, get("/200"))
     }
 
+    @Test fun failuresOfTheOldNetworkDoNotCount() {
+        // Das WLAN reisst ab, das Handynetz übernimmt, und erst danach scheitert die alte Verbindung.
+        answer = { dead.clear(); throw java.net.SocketTimeoutException("altes Netz") }
+        assertEquals(null, get("/200"))
+        answer = { }
+        assertEquals(200, get("/200"))
+    }
+
+    @Test fun aBrokenSystemServiceIsNotACrash() {
+        val context = object : android.content.ContextWrapper(null) { override fun getSystemService(name: String): Any = throw SecurityException("Package android does not belong to 10123"); override fun getSystemServiceName(c: Class<*>) = "x" }
+        assertEquals(false, DeadLinks.online(context))
+    }
+
     @Test fun memoryIsBounded() {
         answer = { throw IOException("weg") }
         get("/200?0")

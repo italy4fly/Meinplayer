@@ -17,13 +17,17 @@ class DeadLinks(private val online: () -> Boolean, private val clock: () -> Long
         override fun removeEldestEntry(eldest: Map.Entry<String, Long>) = size > MAX
     }
 
+    /** Zählt jedes [clear]. */
+    @Volatile private var turn = 0
+
     override fun intercept(chain: Interceptor.Chain): Response {
+        val began = turn
         val request = chain.request()
         val url = request.url.toString()
         if (dead(url)) throw IOException("Dieses Bild gab es eben schon nicht")
         val response = try { chain.proceed(request) } catch (e: IOException) {
-            // Wer weiterblättert, bricht das Laden ab. Das sagt nichts über die Adresse.
-            if (!chain.call().isCanceled() && online()) remember(url, SHORT)
+            // Wer weiterblättert, bricht das Laden ab. Das sagt nichts über die Adresse, und ein inzwischen gewechseltes Netz auch nicht.
+            if (!chain.call().isCanceled() && turn == began && online()) remember(url, SHORT)
             throw e
         }
         when (response.code) {
@@ -37,7 +41,7 @@ class DeadLinks(private val online: () -> Boolean, private val clock: () -> Long
     @Synchronized private fun remember(url: String, ms: Long) { until[url] = clock() + ms }
 
     /** Neues Netz oder neu geladene Inhalte: Jede Adresse bekommt wieder eine Chance. */
-    @Synchronized fun clear() = until.clear()
+    @Synchronized fun clear() { turn++; until.clear() }
 
     companion object {
         const val MAX = 2_000
@@ -46,8 +50,10 @@ class DeadLinks(private val online: () -> Boolean, private val clock: () -> Long
         /** Ein Server, der gerade nicht antwortet oder ablehnt, kann gleich wieder da sein. */
         const val SHORT = 2 * 60_000L
 
-        fun online(context: Context): Boolean = context.getSystemService(ConnectivityManager::class.java).run { getNetworkCapabilities(activeNetwork) }
-            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        /** Manche Geräte werfen hier grundlos eine SecurityException. Im Faden von OkHttp würde sie die App beenden. */
+        fun online(context: Context): Boolean = runCatching {
+            context.getSystemService(ConnectivityManager::class.java).run { getNetworkCapabilities(activeNetwork) }?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        }.getOrDefault(false)
 
         /** Meldet jedes neue Netz. Lebt so lange wie der Prozess. */
         fun onNetwork(context: Context, action: () -> Unit) {

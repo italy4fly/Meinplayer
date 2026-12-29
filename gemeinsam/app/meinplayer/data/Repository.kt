@@ -85,7 +85,10 @@ class Repository(
 
     val library: StateFlow<Library?> =
         combine(_catalog, user.family.map(::viewer).distinctUntilChanged()) { c, v ->
-            c?.let { Library(it, v.hideAdult, v.access?.let { a -> KidsPolicy(a, c) }, v.profileId) }
+            // Scheitert es einmal, darf nicht die Auswahl des vorigen Profils stehen bleiben, und beim nächsten Mal geht es weiter.
+            var library: Library? = null
+            guarded { library = c?.let { Library(it, v.hideAdult, v.access?.let { a -> KidsPolicy(a, c) }, v.profileId) } }
+            library
         }
             .flowOn(Dispatchers.Default)
             .stateIn(scope, SharingStarted.Eagerly, null)

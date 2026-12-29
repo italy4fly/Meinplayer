@@ -153,13 +153,13 @@ class BlackBox(private val dir: File, private val known: () -> Collection<String
 
     // ---- Teilen ----
 
-    /** Alle Berichte, der neueste zuerst. */
+    /** Alle Berichte, der neueste zuerst. Zu lange Texte nimmt Android beim Teilen nicht an, dann fehlt der Schluss. */
     fun text(): String {
         val secrets = known()
         // Beim Absturz waren die Zugänge vielleicht noch nicht gelesen, jetzt sind sie bekannt.
         return files().mapNotNull { f -> runCatching { f.readText() }.getOrNull() }.joinToString("\n----\n\n") { r ->
             r.lineSequence().joinToString("\n") { if (it.startsWith("    at ")) it else Redaction.hide(it, secrets) }
-        }
+        }.let { if (it.length <= MAX_SHARED) it else it.take(MAX_SHARED).substringBeforeLast('\n') + "\n… gekürzt\n" }
     }
 
     @Synchronized
@@ -171,6 +171,7 @@ class BlackBox(private val dir: File, private val known: () -> Collection<String
 
     private companion object {
         const val KEEP = 5
+        const val MAX_SHARED = 60_000
         val FRAME = Regex("""(?:at [\w.$<>-]+\([\w.$<>: -]*\)|native: #\d+ pc [0-9a-f]+ .*/lib[\w-]+\.so.*|- (?:waiting|locked|sleeping) [^"]*)""")
     }
 }

@@ -73,6 +73,14 @@ class BlackBoxTest {
         assertFalse(box.any.value); assertEquals("", box.text()); assertFalse(box().any.value)
     }
 
+    @Test fun sharedTextStaysSmallEnoughForAndroid() {
+        val box = box()
+        fun big(n: Int): Throwable = IllegalStateException("wort ".repeat(900), if (n == 0) null else big(n - 1)).apply { stackTrace = Array(60) { StackTraceElement("app.meinplayer.playback.EtwasMitLangemNamen", "methode$it", "EtwasMitLangemNamen.kt", it) } }
+        repeat(5) { box.crashed("main", big(8)) }
+        val text = box.text()
+        assertTrue("${text.length}", text.length in 50_000..61_000 && text.trimEnd().endsWith("gekürzt"))
+    }
+
     @Test fun sideJobsDoNotEndTheApp() = runBlocking {
         var crashed: Throwable? = null
         Thread.setDefaultUncaughtExceptionHandler { _, e -> crashed = e }

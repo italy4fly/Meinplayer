@@ -123,6 +123,24 @@ class LoopsTest {
         assertFalse(repository.load.value.loading)
     }
 
+    @Test fun libraryRecoversAndNeverKeepsTheOldSelection() {
+        val repository = repository()
+        val login = scope.async { repository.login(Credentials(server.address, "anna", "geheim")) }
+        until("angemeldet") { login.isCompleted && repository.library.value?.isEmpty == false }
+        val good = repository.catalog.value!!
+        val catalog = ReflectionHelpers.getField<kotlinx.coroutines.flow.MutableStateFlow<app.meinplayer.core.Catalog?>>(repository, "_catalog")
+        // Nur beim Auswählen, nicht schon beim Vergleich mit dem bisherigen Stand
+        val broken = object : AbstractList<app.meinplayer.core.Movie>() {
+            override val size = 1
+            override fun get(index: Int) = if (Throwable().stackTrace.any { it.className.endsWith(".Library") }) error("kaputt") else good.movies.first().copy(id = -1)
+        }
+        catalog.value = good.copy(movies = broken)
+        until("gemeldet") { errors.any { it.message == "kaputt" } }
+        until("nichts statt Altem") { repository.library.value == null }
+        catalog.value = good
+        until("geht weiter") { repository.library.value?.isEmpty == false }
+    }
+
     @Test fun nextKeyArrivesAfterAFailure() {
         val pressed = mutableListOf<TvKey>()
         val control = TvControl(TvControl.Kind.SAMSUNG, "s", "Test", "tv")

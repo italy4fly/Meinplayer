@@ -30,7 +30,11 @@ object Redaction {
         Regex("""(?<!\S)\S*\.php\S*""", RegexOption.IGNORE_CASE) to ADDRESS,
         Regex("""(?<!\S)[^\s@]+@(?![0-9a-f]{1,8}\b)\S+""", RegexOption.IGNORE_CASE) to "‹Mail›",
         // Namen ohne Punkt, etwa der eines Geräts im Heimnetz, erkennt man nur an dem, was davor steht.
-        Regex("""\b((?:(?:resolve host|connect to|connection to|connected to|hostname|host|was found for)\b["']?[ =:]+|(?:server|address|CN|DNS)["']?\s*[=:]\s*))["'(\[]?(?!‹)\S+""", RegexOption.IGNORE_CASE) to "$1$ADDRESS",
+        Regex("""\b((?:(?:resolve host|connect to|connection to|connected to|hostname|host|was found for)\b["']?[ =:]+|(?:server|address|CN|DNS)["']?\s*[=:]\s*))(?!["'(\[]?‹)(?:"[^"]*"?|'[^']*'?|\S+)""", RegexOption.IGNORE_CASE) to "$1$ADDRESS",
+        // Auch ohne Doppelpunkt: user anna, Passwort geheim
+        Regex("""((?<![\p{L}\p{N}_-])(?:user(?:name)?|benutzer(?:name)?|login|password|passwort|kennwort|pwd)\s+)(?!["']?‹)(?:"[^"]*"?|'[^']*'?|\S+)""", RegexOption.IGNORE_CASE) to "$1$SECRET",
+        // Name im Heimnetz mit Anschluss: panel:8080
+        Regex("""(?<!\S)[^\s:]*\p{L}[^\s:]*:\d{4,5}(?!\d)\S*""") to ADDRESS,
         // Was in Anführungszeichen steht, sind Daten: For input string: "…"
         Regex(""""[^"]*"""") to "‹Text›",
         // IP-Adressen samt allem, was daran klebt: name/1.2.3.4:80

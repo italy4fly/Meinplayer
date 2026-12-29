@@ -48,6 +48,8 @@ class RedactionTest {
         "Failed to connect to /[2001:db8::7]:8080",
         "connect to fe80::1%wlan0 failed",
         "Hostname panel.example not verified:\n    certificate: sha256/AbCdEf0123456789AbCdEf0123456789AbCdEf01234=\n    DN: CN=*.panel.example,O=Panel\n    subjectAltNames: [panel.example, www.panel.example]",
+        "unexpected end of stream on panel:8080",
+        "Invalid URL host: \"panel und mehr geheim\"",
         "Verbindung zu fritz.box abgelehnt, 192.168.178.1",
         "CLEARTEXT communication to panel.example not permitted by network security policy",
         "Expected URL scheme 'http' or 'https' but no scheme was found for anna:g...",
@@ -56,6 +58,8 @@ class RedactionTest {
     @Test fun credentialsInAnyForm() = listOf(
         "username=anna&password=geheim",
         "username=anna, password=geheim",
+        "user anna, password geheim abgelehnt",
+        "Benutzer 'anna' unbekannt",
         "{\"username\":\"anna\", \"password\": \"geheim mit Leerzeichen\"}",
         "Credentials(server=http://panel.example, username=anna, password=geheim)",
         "Benutzername: anna\nPasswort: geheim",

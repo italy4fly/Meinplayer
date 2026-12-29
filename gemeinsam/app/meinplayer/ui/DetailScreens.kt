@@ -4,6 +4,9 @@ import app.meinplayer.Sideways
 import androidx.compose.foundation.layout.widthIn
 import app.meinplayer.ON_FOLD
 import app.meinplayer.ON_PC
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import app.meinplayer.appGraph
@@ -95,13 +98,14 @@ private fun Header(title: String, poster: String?, backdrop: String?, meta: @Com
             backdrop ?: poster, title,
             Modifier.fillMaxWidth().height(if (LocalRoom.current == Room.HALF) 240.dp else minOf(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } * 9 / 16, 340.dp)).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                 drawContent()
-                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, 0.97f to Color.Transparent), blendMode = BlendMode.DstIn)
+                // Auf dem Fold ist es früher zu Ende: Titel und Jahr stehen auf ruhigem Grund, auch bei einem hellen Bild.
+                drawRect(Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, (if (ON_FOLD) 0.78f else 0.97f) to Color.Transparent), blendMode = BlendMode.DstIn)
             },
         ) else Spacer(Modifier.fillMaxWidth().height(184.dp))
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
             Artwork(poster, title, Modifier.width(if (ON_PC) 168.dp else 112.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
             Column(Modifier.padding(start = 16.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(title, style = MaterialTheme.typography.headlineMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 meta()
             }
         }
@@ -112,7 +116,7 @@ private fun Header(title: String, poster: String?, backdrop: String?, meta: @Com
 private fun Plot(text: String) {
     var open by remember { mutableStateOf(false) }
     Text(
-        text, Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyLarge,
+        text, Modifier.fillMaxWidth().clickable { open = !open }.semantics { stateDescription = if (open) "Ganz zu sehen" else "Gekürzt" }.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyLarge,
         maxLines = if (open) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis,
     )
 }
@@ -185,8 +189,8 @@ fun MovieDetailScreen(movie: Movie) {
 private fun MyListButton(key: String, favorites: List<String>, modifier: Modifier = Modifier) {
     val graph = appGraph()
     val on = key in favorites
-    Button({ graph.user.toggleFavorite(key) }, modifier, colors = glassButton()) {
-        AppIcon(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, null, Modifier.size(18.dp), if (on) LiveRed else MaterialTheme.colorScheme.primary)
+    Button({ graph.user.toggleFavorite(key) }, modifier.semantics { stateDescription = if (on) "Auf deiner Liste" else "Nicht auf deiner Liste" }, colors = glassButton()) {
+        AppIcon(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, null, Modifier.size(18.dp), if (on) LiveRed else if (ON_FOLD) Color.White else MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(8.dp))
         Text(if (on) "Gemerkt" else "Merken")
     }
@@ -244,7 +248,7 @@ fun SeriesDetailScreen(series: Series) {
                 if (loaded.value.seasons.size > 1) item {
                     val row = rememberLazyListState()
                     LaunchedEffect(season != null) { loaded.value.seasons.indexOf(season).let { if (it > 2) row.scrollToItem(it - 1) } }
-                    Sideways(row) { LazyRow(state = row, contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Sideways(row) { LazyRow(Modifier.softEdges(row), state = row, contentPadding = PaddingValues(16.dp, 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(loaded.value.seasons) { s ->
                             FilterChip(s == season, { season = s }, { Text(if (s == 0) "Extras" else "Staffel $s") }, shape = CircleShape, colors = glassChip())
                         }
@@ -315,7 +319,7 @@ fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>, evening: Long
                 if (programs.isEmpty()) Message(R.drawable.ic_schedule, "Kein Programm vorhanden", "Für diesen Sender gibt es keine Sendezeiten.")
                 else LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
                     programs.groupBy { day(it.start) }.forEach { (label, list) ->
-                        item(key = label) { Text(label, Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
+                        item(key = label) { Text(label, Modifier.padding(16.dp, 14.dp, 16.dp, 6.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = quietAccent) }
                         items(list, key = { it.start }) { p ->
                             val past = p.end <= now
                             val live = now in p.start until p.end
@@ -338,7 +342,7 @@ private fun ProgramRow(p: Program, live: Boolean, past: Boolean, replayable: Boo
         Modifier.fillMaxWidth().background(if (live) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f) else Color.Transparent)
             .clickable(onClick = onToggle).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
     ) {
-        Text(clock(p.start), Modifier.width(60.dp).padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(clock(p.start), Modifier.width(60.dp * if (ON_FOLD) LocalDensity.current.fontScale.coerceAtLeast(1f) else 1f).padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             Text(
                 p.title, style = MaterialTheme.typography.bodyLarge, maxLines = if (open) 4 else 1, overflow = TextOverflow.Ellipsis,
@@ -350,7 +354,7 @@ private fun ProgramRow(p: Program, live: Boolean, past: Boolean, replayable: Boo
             )
         }
         if (live) LiveBadge(Modifier.padding(8.dp))
-        if (replayable) ActionIcon(R.drawable.ic_replay, "Von Anfang an ansehen", tint = MaterialTheme.colorScheme.primary, onClick = onReplay)
+        if (replayable) ActionIcon(R.drawable.ic_replay, "Von Anfang an ansehen", tint = quietAccent, onClick = onReplay)
     }
 }
 

@@ -51,6 +51,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,9 +79,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.meinplayer.BuildConfig
 import app.meinplayer.R
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.unit.Dp
 import app.meinplayer.core.ContentType
 import app.meinplayer.data.Library
 import app.meinplayer.data.LoadState
+import app.meinplayer.data.Profile
 import app.meinplayer.data.SessionState
 import app.meinplayer.graph
 import app.meinplayer.core.PrimeTime
@@ -151,9 +161,14 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val showsTitle = screen is Screen.MovieDetail || screen is Screen.SeriesDetail || screen is Screen.Guide
     val remote = graph.remote
     val keys = remote && screen == null && nav.tab == Tab.HOME
-    val glow = (if (showsTitle) nav.besideGlow else nav.glow)?.takeIf { !browsing && (showsTitle || screen == null && nav.tab == Tab.HOME) }
+    // Nebeneinander hat jede Seite ihr eigenes Licht: Daran sieht man, was zusammengehört.
+    val glow = (if (showsTitle && !split) nav.besideGlow else nav.glow)?.takeIf { showsTitle && !split || (screen == null || split) && nav.tab == Tab.HOME }
     // Auf der Seite eines Titels taucht sein Cover den ganzen Raum in Farbe, sonst fällt nur von oben etwas Licht herein.
-    val deep = screen is Screen.MovieDetail || screen is Screen.SeriesDetail
+    val deep = !split && (screen is Screen.MovieDetail || screen is Screen.SeriesDetail)
+    val paneGlow = nav.besideGlow.takeIf { split }
+    val paneLight = animateColorAsState(paneGlow?.top?.copy(alpha = if (beside is Screen.Guide) 0.3f else 0.55f) ?: Color.Transparent, tween(600), label = "Licht rechts")
+    val paneShade = animateColorAsState(paneGlow?.bottom?.copy(alpha = if (beside is Screen.Guide) 0.15f else 0.35f) ?: Color.Transparent, tween(600), label = "Schatten rechts")
+    val paneGround = MaterialTheme.colorScheme.surfaceContainerLow
     val light by animateColorAsState(glow?.top?.copy(alpha = if (deep) 0.75f else 0.55f) ?: Color.Transparent, tween(600), label = "Licht")
     val shade by animateColorAsState(glow?.bottom?.takeIf { deep || keys }?.copy(alpha = 0.7f) ?: Color.Transparent, tween(600), label = "Schatten")
     val backdrop = rememberBackdrop()
@@ -182,19 +197,36 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
         Modifier.background(MaterialTheme.colorScheme.background).drawBehind {
             drawRect(shade)
             drawRect(Brush.verticalGradient(listOf(light, light.copy(alpha = 0f)), endY = size.height * 0.6f))
+            // Die rechte Seite liegt als eigenes Blatt neben dem Scharnier. Rechts reicht es über den Rand hinaus.
+            if (split) {
+                val at = Offset((RAIL + left + SEAM).toPx(), 0f)
+                val sheet = Size(size.width - at.x + RoundStage.toPx(), size.height)
+                val round = CornerRadius(RoundStage.toPx())
+                drawRoundRect(paneGround, at, sheet, round)
+                drawRoundRect(paneShade.value, at, sheet, round)
+                drawRoundRect(Brush.verticalGradient(listOf(paneLight.value, paneLight.value.copy(alpha = 0f)), endY = size.height * 0.6f), at, sheet, round)
+            }
         },
         containerColor = Color.Transparent,
         topBar = {
             if (keys) RemoteTopBar(profile, play, nav) { choosing = true }
-            else TopAppBar(
-                title = { Text(if ((screen == null || split) && nav.tab == Tab.HOME) greeting(profile) else title(screen.takeIf { !split }, nav.tab), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
+            else if (posture.wide) WideBar(
+                if ((screen == null || split) && nav.tab == Tab.HOME) greeting(profile) else title(screen.takeIf { !split }, nav.tab), left.takeIf { split }, beside?.let(::kind).orEmpty(),
+                margin = if (screen != null && !screen.title) ((posture.size.width - RAIL - PAGE) / 2).coerceAtLeast(0.dp) else 0.dp,
+                onBack = if (screen != null && !browsing) ({ leave() }) else null,
+            ) {
+                CastButton()
+                // Mitten in einer Seite für Eltern wechselt niemand das Profil, und halb Eingetipptes ginge dabei verloren.
+                if (screen?.behindPin != true) ProfileButton(profile) { choosing = true }
+            } else TopAppBar(
+                title = { Text(if ((screen == null || split) && nav.tab == Tab.HOME) greeting(profile) else title(screen.takeIf { !split }, nav.tab), Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    if (screen != null && !browsing) ActionIcon(R.drawable.ic_back, "Zurück") { leave() }
+                    if (screen != null) ActionIcon(R.drawable.ic_back, "Zurück") { leave() }
                     else if (nav.tab == Tab.HOME) BrandMark(Modifier.padding(start = 12.dp, end = 4.dp).size(30.dp))
                 },
                 actions = {
                     CastButton()
-                    if (screen == null || browsing) IconButton({ choosing = true }, Modifier.padding(end = 4.dp).semantics { contentDescription = "Profil wechseln" }) { Avatar(profile, 36.dp) }
+                    if (screen == null) ProfileButton(profile) { choosing = true }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
@@ -246,16 +278,18 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                     }
                 }
             } }
+            // Aufgestellt wie ein Laptop endet die Bühne über dem Knick.
+            val stage = if (posture.wide) Stage(left, posture.table?.let { (top, _) -> (top - padding.calculateTopPadding() - 12.dp).coerceAtLeast(300.dp) } ?: (posture.size.height * 0.54f).coerceIn(320.dp, 520.dp)) else null
             Row(Modifier.fillMaxSize()) {
                 if (posture.wide) SideRail(nav.tab.takeIf { screen == null || split }, low = posture.size.height < 700.dp) { switchTo(it) }
                 // Liste und Titel haben je ihren festen Platz. So bleiben beide beim Auf- und Zuklappen, wo sie waren.
-                if (screen == null || split) CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalBeside provides beside) {
+                if (screen == null || split) CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalBeside provides beside, LocalStage provides stage) {
                     Box(if (split) Modifier.width(left).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) { content(null) }
                 }
                 (if (split) beside else screen)?.let { open ->
                     CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL) {
                         // Einstellungen quer über den ganzen Bildschirm liest niemand gern.
-                        Box(Modifier.weight(1f).fillMaxHeight(), Alignment.TopCenter) { Box(if (posture.wide && !open.title) Modifier.widthIn(max = 640.dp) else Modifier) { content(open) } }
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(start = if (split) SEAM else 0.dp), Alignment.TopCenter) { Box(if (posture.wide && !open.title) Modifier.widthIn(max = PAGE) else Modifier) { content(open) } }
                     }
                 }
             }
@@ -269,6 +303,37 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
 
 /** Platz für die seitliche Leiste samt Rand. */
 private val RAIL = 96.dp
+/** So viel Luft lässt das rechte Blatt zum Scharnier. */
+private val SEAM = 6.dp
+/** Einstellungen werden nie breiter. */
+private val PAGE = 640.dp
+
+private fun kind(screen: Screen) = when (screen) { is Screen.MovieDetail -> "Film"; is Screen.SeriesDetail -> "Serie"; else -> "Programm" }
+
+@Composable
+private fun ProfileButton(profile: Profile, onClick: () -> Unit) = IconButton(onClick, Modifier.padding(end = 4.dp).semantics { contentDescription = "Profil wechseln" }) { Avatar(profile, 36.dp) }
+
+/**
+ * Aufgeklappt hat jede Seite ihre eigene Überschrift, in einer Linie mit dem, was darunter steht. Das Kreuz gehört zur rechten.
+ * @param left Breite der linken Seite, wenn rechts etwas daneben steht
+ */
+@Composable
+private fun WideBar(title: String, left: Dp?, beside: String, margin: Dp, onBack: (() -> Unit)?, actions: @Composable () -> Unit) = Row(
+    Modifier.fillMaxWidth().windowInsetsPadding(TopAppBarDefaults.windowInsets).height(64.dp), verticalAlignment = Alignment.CenterVertically,
+) {
+    val style = MaterialTheme.typography.titleLarge
+    Box(Modifier.width(RAIL), Alignment.Center) { BrandMark(Modifier.size(32.dp)) }
+    Row((if (left != null) Modifier.width(left) else Modifier.weight(1f)).padding(start = margin), verticalAlignment = Alignment.CenterVertically) {
+        if (left == null && onBack != null) ActionIcon(R.drawable.ic_back, "Zurück", Modifier.padding(start = 4.dp), onClick = onBack)
+        Text(title, Modifier.padding(start = if (left == null && onBack != null) 4.dp else 16.dp, end = 8.dp).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+    }
+    if (left != null) {
+        Spacer(Modifier.width(if (onBack != null) SEAM + 4.dp else SEAM + 16.dp))
+        if (onBack != null) ActionIcon(R.drawable.ic_close, "Zurück", onClick = onBack)
+        Text(beside, Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 0.dp).semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    actions()
+}
 
 /** Aufgeklappt liegen die Daumen an den Seiten: Dort stehen dann die Reiter, auf halber Höhe. */
 @Composable
@@ -285,7 +350,7 @@ private fun SideRail(selected: Tab?, low: Boolean, onSelect: (Tab) -> Unit) = Bo
     )
     val shape = RoundedCornerShape(36.dp)
     Column(
-        Modifier.width(72.dp).heightIn(max = 380.dp).fillMaxHeight().clip(shape).background(Glass).border(1.dp, Rim, shape).padding(vertical = 5.dp)
+        Modifier.width(76.dp).heightIn(max = 380.dp + 60.dp * (labelScale() - 1f)).fillMaxHeight().clip(shape).background(Glass).border(1.dp, Rim, shape).padding(vertical = 5.dp)
             .pointerInput(count) {
                 detectVerticalDragGestures(
                     onDragStart = { finger = it.y / size.height }, onDragCancel = { finger = null },
@@ -313,7 +378,7 @@ private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Bac
     )
     val shape = RoundedCornerShape(32.dp)
     Row(
-        Modifier.widthIn(max = 560.dp).fillMaxWidth().height(64.dp)
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().height(64.dp + 20.dp * (labelScale() - 1f))
             .then(if (backdrop != null) Modifier.glass(backdrop, shade, 32.dp) else Modifier.clip(shape).background(Glass)).border(1.dp, Rim, shape).padding(horizontal = 5.dp)
             .pointerInput(count) {
                 detectHorizontalDragGestures(
@@ -343,14 +408,19 @@ private fun TabItem(label: String, @DrawableRes icon: Int, selected: Boolean, mo
         modifier.selectable(selected, source, null, role = Role.Tab, onClick = onClick).padding(horizontal = 5.dp).graphicsLayer { scaleX = scale; scaleY = scale },
         Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
-        AppIcon(icon, null, Modifier.size(24.dp), color)
-        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize / LocalDensity.current.fontScale.coerceAtLeast(1f)) }) { TabLabel(label) }
+        // Der offene Reiter ist auf dem Fold die eine Stelle in der Leiste, die leuchtet.
+        AppIcon(icon, null, Modifier.size(24.dp), if (BuildConfig.FOLD && selected) MaterialTheme.colorScheme.primary else color)
+        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize * labelScale() / LocalDensity.current.fontScale.coerceAtLeast(1f), lineHeight = if (BuildConfig.FOLD) 1.2.em else it.lineHeight) }) { TabLabel(label) }
     }
 }
 
-/** Hier wächst die Schrift nicht mit, sonst wäre jeder Reiter anders groß. Auf schmalen Geräten lieber etwas kleiner als abgeschnitten. */
+/** So weit wächst die Schrift der Leiste mit. Mehr trägt sie nicht, ohne dass ein Wort abgeschnitten wird. Ausser auf dem Fold bleibt sie gleich. */
 @Composable
-private fun TabLabel(text: String) = Text(text, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(7.sp, LocalTextStyle.current.fontSize, 0.5.sp))
+private fun labelScale() = if (BuildConfig.FOLD) LocalDensity.current.fontScale.coerceIn(1f, 1.4f) else 1f
+
+/** Ausser auf dem Fold wächst hier die Schrift nicht mit, sonst wäre jeder Reiter anders gross. Auf schmalen Geräten lieber etwas kleiner als abgeschnitten. */
+@Composable
+private fun TabLabel(text: String) = Text(text, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(if (BuildConfig.FOLD) LocalTextStyle.current.fontSize * 0.8f else 7.sp, LocalTextStyle.current.fontSize, 0.5.sp))
 
 private fun title(screen: Screen?, tab: Tab) = when (screen) {
     null -> tab.label
@@ -397,7 +467,7 @@ private fun EmptyLibrary(load: LoadState, ready: Boolean, nav: NavViewModel) {
         when {
             load.loading || load.error == null && !ready -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Spinner()
-                Text(load.step ?: "Inhalte werden vorbereitet …", style = MaterialTheme.typography.titleMedium)
+                Text(load.step ?: "Inhalte werden vorbereitet …", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
                 if (load.loading) Text("Beim ersten Mal kann das eine Minute dauern.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             load.error != null -> Message(R.drawable.ic_error, "Laden hat nicht geklappt", load.error, action = "Nochmal versuchen") { graph.repository.refresh() }
@@ -413,7 +483,7 @@ private fun EmptyLibrary(load: LoadState, ready: Boolean, nav: NavViewModel) {
 private fun Banner(text: String, onRetry: () -> Unit) = Row(
     Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text(text, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
+    Text(text, Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
     TextButton(onRetry) { Text("Erneut") }
 }
 
@@ -453,7 +523,8 @@ private fun MiniPlayer(play: PlayState, backdrop: Backdrop?) {
                         else -> "Auf dem Handy weiterschauen"
                     },
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    color = if (play.status == Status.ERROR) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    color = if (play.status == Status.ERROR) MaterialTheme.colorScheme.error else quietAccent,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
             if (hidden) {

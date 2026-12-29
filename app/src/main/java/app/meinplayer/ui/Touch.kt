@@ -155,7 +155,10 @@ fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: 
 
 @Composable
 fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
-    androidx.compose.material3.TextButton(felt(Feel.SOFT, onClick), modifier, enabled, content = content)
+    androidx.compose.material3.TextButton(
+        felt(Feel.SOFT, onClick), modifier, enabled, content = content,
+        colors = if (app.meinplayer.ON_FOLD) ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface) else ButtonDefaults.textButtonColors(),
+    )
 
 @Composable
 fun IconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, feel: Feel = Feel.SOFT, content: @Composable () -> Unit) =

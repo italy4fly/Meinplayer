@@ -39,6 +39,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -136,7 +138,7 @@ private fun CastModes(selected: CastMode, onSelect: (CastMode) -> Unit) {
 
 @Composable
 internal fun Group(title: String) = Text(
-    title, Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary,
+    title, Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = quietAccent,
 )
 
 @Composable
@@ -259,7 +261,7 @@ private fun MixedCategory(category: Category, rule: CategoryRule, onChange: (Cat
             )
         }
         Box {
-            Text(rule.label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text(rule.label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.labelLarge, color = quietAccent)
             DropdownMenu(open, { open = false }) {
                 CountDialog()
                 CategoryRule.entries.forEach { r ->

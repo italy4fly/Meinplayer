@@ -1,11 +1,13 @@
 package app.meinplayer.ui
 
+import app.meinplayer.ON_FOLD
 import app.meinplayer.TAP
 import app.meinplayer.appGraph
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,13 +41,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.meinplayer.R
 import app.meinplayer.core.LiveChannel
@@ -66,7 +76,7 @@ private sealed interface Hero {
     val name: String
     val art: String? get() = null
     data class Continue(val resume: Resume) : Hero { override val name get() = resume.name; override val art get() = resume.movie?.poster ?: resume.series?.poster }
-    data class Habit(val channel: LiveChannel) : Hero { override val name get() = channel.name; override val art get() = channel.logo }
+    data class Habit(val channel: LiveChannel, val usual: Boolean = true) : Hero { override val name get() = channel.name; override val art get() = channel.logo }
     data class Pick(val suggestion: Suggestion) : Hero { override val name get() = suggestion.title.name; override val art get() = suggestion.title.poster }
     data object Welcome : Hero { override val name get() = "MeinPlayer" }
 }
@@ -79,11 +89,11 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
     val family by graph.user.family.whileSeen()
     val (picks, resume, mine, suggestions, similar, favorites, myList) = rememberHome(library, nav, covered)
 
+    val newcomer = user.progress.isEmpty() && user.favorites.isEmpty() && user.recentChannels.isEmpty()
     val heroes = remember(picks, suggestions, resume) {
         val fresh = resume.firstOrNull()?.takeIf { !it.progress.finished && System.currentTimeMillis() - it.progress.updatedAt < 72 * 3_600_000L }
-        val newcomer = user.progress.isEmpty() && user.favorites.isEmpty() && user.recentChannels.isEmpty()
         if (picks == null && fresh == null) emptyList() else (
-            listOfNotNull(Hero.Welcome.takeIf { newcomer }, fresh?.let(Hero::Continue), picks?.habits?.firstOrNull()?.let(Hero::Habit)) +
+            listOfNotNull(Hero.Welcome.takeIf { newcomer && !ON_FOLD }, fresh?.let(Hero::Continue), picks?.habits?.firstOrNull()?.let(Hero::Habit)) +
                 // Vorschläge aus beiden Reihen, damit der zweite Tipp nicht immer aus derselben Ecke kommt.
                 (suggestions.take(3) + similar.take(2)).map(Hero::Pick)
             ).take(5)
@@ -100,18 +110,48 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
     }
 
     val expiry = rememberExpiry()
+    // Auf dem Fold kommt der Inhalt zuerst, und darunter steht höchstens ein Hinweis auf einmal.
+    val hint = if (!ON_FOLD) null else when {
+        expiry != null -> Notice.EXPIRY
+        newcomer && WELCOME !in user.dismissed -> Notice.WELCOME
+        family.profiles.size == 1 && !family.introSeen -> Notice.FAMILY
+        else -> null
+    }
+    val stage = LocalStage.current.takeIf { LocalRoom.current == Room.WIDE && library.channels.isNotEmpty() }
     val state = rememberLazyListState()
     // Kommt oben ein neuer Abschnitt dazu, würde die Liste sonst an der alten Stelle kleben und ihn verstecken.
     val sections = listOf(hero == null, resume.isEmpty(), mine.isEmpty(), suggestions.isEmpty(), myList.isEmpty())
     remember(sections) { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0); sections }
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
-        if (hero != null) item(key = "hero") {
+        if (stage != null) item(key = "hero") {
+            // Findet sich gar kein Vorschlag, steht dort, was gerade läuft.
+            val shown = hero ?: if (picks != null) Hero.Habit((mine.firstOrNull() ?: library.channels.first()), usual = false) else null
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(stage.height)) {
+                Box(Modifier.width(stage.left).padding(start = 16.dp, end = 8.dp)) {
+                    if (shown == null) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(RoundStage)).background(MaterialTheme.colorScheme.surfaceContainer))
+                    else HeroCard(shown, library, nav, if (heroes.size > 1) ({ nav.heroIndex++ }) else null, tall = true) {
+                        when (shown) { is Hero.Continue -> resumeOptions(shown.resume); is Hero.Pick -> suggestionOptions(shown.suggestion.title); else -> Unit }
+                    }
+                }
+                val onStage = (shown as? Hero.Habit)?.channel?.key
+                val now = remember(mine, library, onStage) { (mine + library.channels.take(12)).distinctBy { it.key }.filter { it.key != onStage } }
+                NowList(now, stage.height, Modifier.weight(1f).padding(start = 8.dp, end = 16.dp), onAll = { nav.liveCategory = if (favorites.isEmpty()) null else FAVORITES; nav.browse(Tab.LIVE) }, onGuide = { nav.open(Screen.Guide(it.key)) }) {
+                    graph.player.playLive(it, library.channels)
+                }
+            }
+        } else if (hero != null) item(key = "hero") {
             HeroCard(hero, library, nav, if (heroes.size > 1) ({ nav.heroIndex++ }) else null) {
                 when (hero) { is Hero.Continue -> resumeOptions(hero.resume); is Hero.Pick -> suggestionOptions(hero.suggestion.title); else -> Unit }
             }
         }
+        if (hint == Notice.WELCOME) item(key = "willkommen") {
+            SmallHint(R.drawable.ic_favorite_border, "Deine Startseite lernt dich kennen", "$TAP bei Sendern, Filmen und Serien auf das Herz.", { graph.user.dismiss(WELCOME) })
+        }
+        if (hint == Notice.FAMILY) item(key = "familie") {
+            SmallHint(R.drawable.ic_person, "Für die ganze Familie", "Leg für jeden ein eigenes Profil an.", { graph.user.introSeen() }) { graph.user.introSeen(); nav.open(Screen.EditProfile(null)) }
+        }
         expiry?.let { (name, at) -> item(key = "ablauf") { ExpiryHint(name, at) { graph.user.expirySeen(at) } } }
-        if (family.profiles.size == 1 && !family.introSeen) item(key = "familie") {
+        if (!ON_FOLD && family.profiles.size == 1 && !family.introSeen) item(key = "familie") {
             FamilyHint(onLater = { graph.user.introSeen() }) { graph.user.introSeen(); nav.open(Screen.EditProfile(null)) }
         }
         // Das Einzige, was offen ist, steht schon groß darüber.
@@ -122,7 +162,9 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
                 onLongClick = { resumeOptions(r) },
             ) { nav.open(r.screen) }
         }
-        if (mine.isNotEmpty()) row("Jetzt auf deinen Sendern", mine, { it.key }, "Alle", { nav.liveCategory = if (favorites.isEmpty()) null else FAVORITES; nav.browse(Tab.LIVE) }) {
+        // Auf der Bühne steht das schon.
+        if (stage != null) Unit
+        else if (mine.isNotEmpty()) row("Jetzt auf deinen Sendern", mine, { it.key }, "Alle", { nav.liveCategory = if (favorites.isEmpty()) null else FAVORITES; nav.browse(Tab.LIVE) }) {
             NowCard(it) { graph.player.playLive(it, library.channels) }
         } else if (library.channels.isNotEmpty()) row("Jetzt im Fernsehen", library.channels.take(12), { it.key }, "Alle Sender", { nav.liveCategory = null; nav.browse(Tab.LIVE) }) {
             NowCard(it) { graph.player.playLive(it, library.channels) }
@@ -156,7 +198,7 @@ private fun TitleCard(t: Title, subtitle: String?, lines: Int, nav: NavViewModel
 private fun SuggestionCard(s: Suggestion, nav: NavViewModel, onLongClick: () -> Unit) = TitleCard(s.title, s.reason, 2, nav, onLongClick)
 
 @Composable
-private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: (() -> Unit)?, onOptions: () -> Unit) {
+private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: (() -> Unit)?, tall: Boolean = false, onOptions: () -> Unit) {
     val graph = appGraph()
     val scope = rememberCoroutineScope()
     var busy by remember(hero) { mutableStateOf(false) }
@@ -186,7 +228,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
             onAction = { r.movie?.let { graph.player.playMovie(it) } ?: continueSeries(r) }
         }
         is Hero.Habit -> {
-            reason = "Schaust du oft um diese Zeit"; title = program?.title ?: hero.channel.name; poster = null
+            reason = if (hero.usual) "Schaust du oft um diese Zeit" else "Läuft gerade"; title = program?.title ?: hero.channel.name; poster = null
             meta = if (program != null) "${hero.channel.name}  ·  bis ${clock(program.end)} Uhr" else null
             progress = program?.progress(now); action = "Einschalten"; onAction = { graph.player.playLive(hero.channel, library.channels) }
         }
@@ -205,9 +247,42 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
 
     val fade = remember(hero) { Animatable(0.25f) }
     LaunchedEffect(hero) { fade.animateTo(1f, tween(280)) }
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(if (ON_FOLD) RoundStage else 24.dp)
+    val buttons = @Composable { modifier: Modifier ->
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onAction, Modifier.weight(1f).height(52.dp)) {
+                if (busy) Spinner(Modifier.size(22.dp), MaterialTheme.colorScheme.onPrimary, 2.dp)
+                else {
+                    // Bei sehr großer Schrift zählt das Wort mehr als das Symbol.
+                    if (LocalDensity.current.fontScale < 1.3f) { AppIcon(R.drawable.ic_play, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)) }
+                    Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (onNext != null) FilledTonalIconButton(
+                onNext, Modifier.size(52.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(Color.White.copy(alpha = 0.14f), Color.White),
+            ) { AppIcon(R.drawable.ic_refresh, "Anderer Vorschlag") }
+        }
+    }
+    if (tall) {
+        val mood = rememberMood(hero.name, hero.art).softly()
+        // Unten so dunkel, dass die Schrift auf jedem Plakat gleich gut zu lesen ist.
+        val ground = lerp(mood.bottom, MaterialTheme.colorScheme.surfaceContainerLowest, 0.35f)
+        Box((onOpen?.let { Modifier.pressable(shape, onOptions, "Optionen", it) } ?: Modifier.clip(shape)).fillMaxSize().cover(hero.name, mood)) {
+            if (poster != null) Artwork(poster, title, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
+            else if (hero is Hero.Habit) ChannelLogo(hero.channel, Modifier.padding(20.dp).size(112.dp, 72.dp))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.18f to Color.Transparent, 0.52f to ground.copy(alpha = 0.86f), 0.72f to ground)))
+            Column(Modifier.align(Alignment.BottomStart).graphicsLayer { alpha = fade.value }.padding(20.dp), Arrangement.spacedBy(6.dp)) {
+                Text(reason, style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (!meta.isNullOrEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = OnStage, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                progress?.let { Bar(it, Modifier.padding(top = 6.dp).clip(CircleShape), Color.White.copy(alpha = 0.2f)) }
+                buttons(Modifier.padding(top = 10.dp))
+            }
+        }
+        return
+    }
     val outer = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, Rim, shape).ambience(rememberMood(hero.name, hero.art).softly()).heightIn(min = 248.dp)) {
+    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, if (ON_FOLD) SolidColor(Hairline) else Rim, shape).ambience(rememberMood(hero.name, hero.art).softly()).heightIn(min = 248.dp)) {
         // Ohne Bild füllt ein großer, fast unsichtbarer Anfangsbuchstabe die Fläche.
         if (poster == null) Text(
             title.take(1), Modifier.align(Alignment.TopEnd).padding(end = 20.dp).graphicsLayer { alpha = 0.06f * fade.value }.clearAndSetSemantics { }, color = Color.White,
@@ -216,8 +291,8 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
         Column(Modifier.graphicsLayer { alpha = fade.value }.padding(20.dp).heightIn(min = 208.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(reason, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    Text(title, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(reason, style = MaterialTheme.typography.labelLarge, color = if (ON_FOLD) OnStage else MaterialTheme.colorScheme.primary)
+                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (!meta.isNullOrEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
                 }
                 if (poster != null) Artwork(poster, title, Modifier.width(if (LocalRoom.current == Room.WIDE) 136.dp else 108.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
@@ -225,19 +300,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
             Column {
                 Spacer(Modifier.height(16.dp))
                 progress?.let { Bar(it, Modifier.padding(bottom = 14.dp).clip(CircleShape), Color.White.copy(alpha = 0.2f)) }
-                Row(Modifier.narrow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(onAction, Modifier.weight(1f).height(52.dp)) {
-                        if (busy) Spinner(Modifier.size(22.dp), MaterialTheme.colorScheme.onPrimary, 2.dp)
-                        else {
-                            // Bei sehr großer Schrift zählt das Wort mehr als das Symbol.
-                            if (LocalDensity.current.fontScale < 1.3f) { AppIcon(R.drawable.ic_play, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)) }
-                            Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    if (onNext != null) FilledTonalIconButton(
-                        onNext, Modifier.size(52.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(Color.White.copy(alpha = 0.14f), Color.White),
-                    ) { AppIcon(R.drawable.ic_refresh, "Anderer Vorschlag") }
-                }
+                buttons(Modifier.narrow())
             }
         }
     }
@@ -249,7 +312,7 @@ private fun NowCard(channel: LiveChannel, onClick: () -> Unit) {
     val now = rememberNow()
     val current = rememberPrograms(channel).firstOrNull { now in it.start until it.end }
     var logo by remember(channel.logo) { mutableStateOf(false) }
-    Column(Modifier.width(if (LocalRoom.current == Room.WIDE) 248.dp else 224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).ambience(rememberMood(channel.name, channel.logo).softly()).padding(14.dp), Arrangement.SpaceBetween) {
+    Column(Modifier.width(if (LocalRoom.current == Room.WIDE) 248.dp else 224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).then(if (ON_FOLD) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier.ambience(rememberMood(channel.name, channel.logo).softly())).padding(14.dp), Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Immer in voller Größe laden, aber erst Platz beanspruchen, wenn es das Logo wirklich gibt.
             if (channel.logo != null) Box(Modifier.layout { image, _ ->
@@ -265,6 +328,74 @@ private fun NowCard(channel: LiveChannel, onClick: () -> Unit) {
             Text("noch ${minutes((current.end - now).toInt().coerceAtLeast(60))}", Modifier.padding(top = 2.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f))
             Bar(current.progress(now), Modifier.clip(CircleShape), Color.White.copy(alpha = 0.2f))
         }
+    }
+}
+
+/** Neben der Bühne: was jetzt läuft, eine Zeile je Sender. Antippen schaltet ein. */
+@Composable
+private fun NowList(channels: List<LiveChannel>, height: Dp, modifier: Modifier, onAll: () -> Unit, onGuide: (LiveChannel) -> Unit, onPlay: (LiveChannel) -> Unit) {
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    // So viele, wie ganz hineinpassen: Eine halbe Zeile am Rand sähe nach Versehen aus.
+    val count = ((height - 68.dp * scale) / (68.dp * scale)).toInt().coerceIn(2, 6)
+    Column(modifier.fillMaxHeight().clip(RoundedCornerShape(RoundStage)).background(MaterialTheme.colorScheme.surfaceContainer).padding(bottom = 8.dp)) {
+        SectionTitle("Jetzt im Fernsehen", action = "Alle", onAction = onAll)
+        channels.take(count).forEach { c -> key(c.key) { NowRow(c, Modifier.weight(1f), { onGuide(c) }) { onPlay(c) } } }
+        repeat(count - channels.size) { Spacer(Modifier.weight(1f)) }
+    }
+}
+
+@Composable
+private fun NowRow(channel: LiveChannel, modifier: Modifier, onGuide: () -> Unit, onClick: () -> Unit) {
+    val now = rememberNow()
+    val programs = rememberKnownPrograms(channel)
+    val current = programs?.firstOrNull { now in it.start until it.end }
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        modifier.fillMaxWidth().combinedClickable(null, TouchIndication(true), onClickLabel = "Einschalten", onClick = onClick, onLongClick = onGuide, onLongClickLabel = "Programm anzeigen").padding(horizontal = 16.dp),
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        // Der Name steht daneben; vorgelesen wird er nur einmal.
+        ChannelLogo(channel, Modifier.size(64.dp, 42.dp).clearAndSetSemantics { })
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (current != null) "${channel.name}  ·  noch ${minutes((current.end - now).toInt().coerceAtLeast(60))}" else channel.name,
+                style = MaterialTheme.typography.labelMedium, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                current?.title ?: if (programs == null) "" else "Keine Programmangaben", Modifier.padding(top = 1.dp),
+                style = MaterialTheme.typography.titleMedium, color = if (current != null) MaterialTheme.colorScheme.onSurface else quiet, overflow = TextOverflow.Ellipsis,
+                // Bei grosser Schrift stehen weniger Zeilen da, dafür ist hier Platz für den ganzen Titel.
+                maxLines = if (LocalDensity.current.fontScale >= 1.3f) 2 else 1,
+            )
+            if (current != null) Bar(current.progress(now), Modifier.padding(top = 5.dp).height(3.dp).clip(CircleShape), MaterialTheme.colorScheme.surfaceContainerHighest)
+        }
+    }
+}
+
+private enum class Notice { EXPIRY, WELCOME, FAMILY }
+
+/** Steht zwischen dem, was nicht mehr vorgeschlagen werden soll, und bleibt damit auf allen Geräten weggetippt. */
+internal const val WELCOME = "hinweis:willkommen"
+
+/** Ein kleiner Hinweis. Er drängt sich nicht vor den Inhalt und lässt sich wegtippen. */
+@Composable
+private fun SmallHint(icon: Int, title: String, text: String, onClose: () -> Unit, onOpen: (() -> Unit)? = null) {
+    val shape = RoundedCornerShape(RoundCard)
+    val wide = LocalRoom.current == Room.WIDE
+    Row(
+        Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(icon, null, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // In einer schmalen Spalte bliebe daneben kein Platz für den Satz.
+            if (onOpen != null && !wide) TextButton(onOpen, Modifier.layout { m, c -> m.measure(c).let { p -> layout(p.width - 12.dp.roundToPx(), p.height) { p.place(-12.dp.roundToPx(), 0) } } }) { Text("Profil anlegen") }
+        }
+        if (onOpen != null && wide) TextButton(onOpen) { Text("Profil anlegen") }
+        ActionIcon(R.drawable.ic_close, "Hinweis schliessen", tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onClose)
     }
 }
 

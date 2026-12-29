@@ -87,7 +87,7 @@ internal fun <T> LazyListScope.row(
         val first = items.firstOrNull()?.let(key)
         // Neues landet links; wer am Anfang steht, soll es auch sehen.
         remember(first) { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0); first }
-        Sideways(state) { LazyRow(state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Sideways(state) { LazyRow(Modifier.softEdges(state), state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(items, key = key) { card(it) }
         } }
     }
@@ -98,7 +98,7 @@ internal fun Modifier.beside(on: Boolean) = if (!on) this else drawWithContent {
     drawContent()
     // Ringsum etwas Luft, damit er weder das Plakat noch die Schrift darunter berührt.
     val air = 5.dp.toPx()
-    drawRoundRect(Color.White.copy(alpha = 0.8f), Offset(-air, -air), Size(size.width + 2 * air, size.height + 2 * air), CornerRadius(19.dp.toPx()), Stroke(2.dp.toPx()))
+    drawRoundRect(Color.White.copy(alpha = 0.8f), Offset(-air, -air), Size(size.width + 2 * air, size.height + 2 * air), CornerRadius((if (ON_FOLD) RoundSmall + 5.dp else 19.dp).toPx()), Stroke(2.dp.toPx()))
 }
 
 @Composable

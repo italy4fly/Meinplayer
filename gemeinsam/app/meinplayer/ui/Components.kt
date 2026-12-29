@@ -25,7 +25,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -121,19 +134,24 @@ fun Artwork(
     var loaded by remember(url) { mutableStateOf(false) }
     val ambience = remember(name) { ambienceOf(name) }
     // Logos sind oft dunkel mit durchsichtigem Rand: ruhiger Grund statt Farbe.
-    Box(if (loaded && padding > 0.dp) modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest) else modifier.ambience(ambience)) {
+    Box(if (loaded && padding > 0.dp) modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest) else if (ON_FOLD && label != Label.CENTER) modifier.cover(name) else modifier.ambience(ambience)) {
         if (!loaded) when (label) {
             // Wo der Titel ohnehin danebensteht, reicht ein leiser Anfangsbuchstabe.
             Label.NONE -> BoxWithConstraints(Modifier.fillMaxSize().clearAndSetSemantics { }, Alignment.Center) {
                 val size = with(LocalDensity.current) { (minOf(maxWidth, maxHeight) * 0.62f).toSp() }
-                Text(name.take(1).uppercase(), color = Color.White.copy(alpha = 0.16f), fontSize = size, lineHeight = size, fontWeight = FontWeight.Black)
+                Text(name.take(1).uppercase(), color = Color.White.copy(alpha = if (ON_FOLD) 0.10f else 0.16f), fontSize = size, lineHeight = size, fontWeight = FontWeight.Black)
             }
             Label.CENTER -> BasicText(
                 name, Modifier.align(Alignment.Center).padding(6.dp), maxLines = if (' ' in name) 2 else 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge.copy(color = Color.White, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center),
-                autoSize = TextAutoSize.StepBased(9.sp, 14.sp, 1.sp),
+                // Auf dem Fold ersetzt die Schrift ein Logo und bleibt darum so gross wie das Feld, statt bei grosser Schrift abgeschnitten zu werden.
+                autoSize = (if (ON_FOLD) LocalDensity.current.fontScale.coerceAtLeast(1f) else 1f).let { TextAutoSize.StepBased(9.sp / it, 14.sp / it, 1.sp) },
             )
-            Label.POSTER -> Text(
+            // Der Titel steht auf dem Fold immer auch darunter: Vorlesen soll ihn nur einmal.
+            Label.POSTER -> if (ON_FOLD) BasicText(
+                name, Modifier.align(Alignment.BottomStart).padding(12.dp, 12.dp, 12.dp, 20.dp).clearAndSetSemantics { }, maxLines = 5, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleLarge.copy(color = Color.White, lineHeight = 1.16.em, letterSpacing = (-0.2).sp, hyphens = Hyphens.Auto), autoSize = WholeWords,
+            ) else Text(
                 name, Modifier.align(Alignment.BottomStart).padding(12.dp).padding(bottom = 6.dp), color = Color.White, maxLines = 4, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium.copy(lineHeight = 20.sp), fontWeight = FontWeight.Bold,
             )
@@ -145,6 +163,18 @@ fun Artwork(
     }
 }
 
+/** So gross wie möglich, aber kein Wort wird zerrissen: „Systemspreng/er“ sähe nach Fehler aus. Erst wenn auch die kleinste Schrift nicht reicht, wird getrennt. */
+internal object WholeWords : TextAutoSize {
+    private val sizes = listOf(22f, 20f, 18f, 16f, 14.5f, 13f, 12f, 11f)
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit =
+        sizes.map { it.sp }.firstOrNull { size ->
+            val t = performLayout(constraints, text, size)
+            !t.hasVisualOverflow && (0 until t.lineCount - 1).all { line -> t.getLineEnd(line).let { it >= text.length || !text[it - 1].isLetterOrDigit() || !text[it].isLetterOrDigit() } }
+        } ?: 13.sp
+    override fun equals(other: Any?) = other === this
+    override fun hashCode() = 1
+}
+
 /** Karten geben unter dem Finger leicht nach. */
 @Composable
 fun Modifier.pressable(shape: Shape, onLongClick: (() -> Unit)? = null, longLabel: String? = null, onClick: () -> Unit): Modifier {
@@ -153,6 +183,21 @@ fun Modifier.pressable(shape: Shape, onLongClick: (() -> Unit)? = null, longLabe
     val scale by animateFloatAsState(if (pressed) 0.96f else 1f, spring(0.55f, 600f), label = "Druck")
     return graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape).onRightClick(onLongClick)
         .combinedClickable(source, TouchIndication(onLongClick != null), onClick = onClick, onLongClick = onLongClick, onLongClickLabel = longLabel)
+}
+
+/** Reihen verlieren sich am Rand ihrer Spalte, statt abgeschnitten zu werden. Nur dort, wo noch etwas kommt, und nur dann kostet es eine eigene Ebene. */
+@Composable
+fun Modifier.softEdges(state: ScrollableState): Modifier {
+    val room = LocalRoom.current
+    if (!ON_FOLD || room == Room.USUAL) return this
+    // Rechts endet nur die linke Hälfte mitten im Bild. Über die ganze Breite ist dort der Bildschirmrand.
+    fun after() = room == Room.HALF && state.canScrollForward
+    return graphicsLayer { compositingStrategy = if (state.canScrollBackward || after()) CompositingStrategy.Offscreen else CompositingStrategy.Auto }.drawWithContent {
+        drawContent()
+        val wide = 28.dp.toPx()
+        if (state.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, wide), size = size.copy(width = wide), blendMode = BlendMode.DstIn)
+        if (after()) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - wide, size.width), androidx.compose.ui.geometry.Offset(size.width - wide, 0f), size.copy(width = wide), blendMode = BlendMode.DstIn)
+    }
 }
 
 /** Fortschritt ohne Lücke und Endpunkt. */
@@ -205,13 +250,13 @@ fun ActionSheet(title: String, actions: List<SheetAction>, onClose: () -> Unit) 
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = if (ON_FOLD) 16.dp else 24.dp, bottom = if (ON_FOLD) 4.dp else 8.dp).then(if (ON_FOLD) Modifier.heightIn(min = 48.dp) else Modifier), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         if (action != null) Row(
-            Modifier.clip(CircleShape).clickable(onClick = onAction).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.clip(CircleShape).clickable(onClick = onAction).then(if (ON_FOLD) Modifier.heightIn(min = 48.dp) else Modifier).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(action, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            AppIcon(R.drawable.ic_chevron, null, Modifier.size(18.dp), MaterialTheme.colorScheme.primary)
+            Text(action, style = MaterialTheme.typography.labelLarge, color = quietAccent)
+            AppIcon(R.drawable.ic_chevron, null, Modifier.size(18.dp), quietAccent)
         }
     }
 }
@@ -225,7 +270,7 @@ fun CategoryChips(categories: List<Category>, selected: String?, extra: List<Pai
         val i = entries.indexOfFirst { it.first == selected }
         if (i > 2) state.scrollToItem(i - 1)
     }
-    Sideways(state) { LazyRow(if (ON_FOLD) Modifier.softEnds(state) else Modifier, state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Sideways(state) { LazyRow(Modifier.softEdges(state), state = state, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(entries, key = { it.first ?: "" }) { (id, label) ->
             FilterChip(selected = id == selected, onClick = { onSelect(id) }, label = { Text(label, maxLines = 1) }, shape = CircleShape, colors = glassChip())
         }
@@ -235,9 +280,9 @@ fun CategoryChips(categories: List<Category>, selected: String?, extra: List<Pai
 @Composable
 fun glassChip() = FilterChipDefaults.filterChipColors(containerColor = Glass, selectedContainerColor = GlassStrong, selectedLabelColor = Color.White)
 
-val cardShape = RoundedCornerShape(14.dp)
+val cardShape = RoundedCornerShape(if (ON_FOLD) RoundSmall else 14.dp)
 
-/** Ohne Bild steht der Titel auf der Kachel statt noch einmal darunter; die Höhe bleibt in beiden Fällen gleich. */
+/** Ohne Bild steht der Titel auf der Kachel statt noch einmal darunter; die Höhe bleibt in beiden Fällen gleich. Auf dem Fold steht er immer darunter, damit beim Laden der Bilder keine Zeile springt. */
 @Composable
 fun PosterCard(
     title: String, poster: String?, subtitle: String?, progress: Float?, modifier: Modifier = Modifier, subtitleLines: Int = 1,
@@ -257,9 +302,9 @@ fun PosterCard(
             )
         }
         Spacer(Modifier.height(6.dp))
-        if (loaded) caption(title, true, 1)
+        if (loaded || ON_FOLD) caption(title, true, 1)
         caption(subtitle.orEmpty(), false, subtitleLines)
-        if (!loaded) caption("", true, 1)
+        if (!loaded && !ON_FOLD) caption("", true, 1)
     }
 }
 
@@ -315,7 +360,7 @@ fun rememberEvening(channel: LiveChannel, at: Long): List<Program>? {
 /** Zwei, drei Ansichten derselben Sache nebeneinander. */
 @Composable
 fun <T> Segments(entries: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, weight: (T) -> Float = { 1f }, onSelect: (T) -> Unit) = Row(
-    modifier.fillMaxWidth().height(38.dp).background(Glass, CircleShape).border(1.dp, Rim, CircleShape).dropBehind(
+    modifier.fillMaxWidth().height(if (ON_FOLD) 48.dp else 38.dp).background(Glass, CircleShape).border(1.dp, Rim, CircleShape).dropBehind(
         rememberDrop(entries.map { weight(it.first) }.let { w ->
             val i = entries.indexOfFirst { it.first == selected }
             if (i < 0) null else w.take(i).sum() / w.sum() to w.take(i + 1).sum() / w.sum()
@@ -405,7 +450,7 @@ fun Message(@DrawableRes icon: Int, title: String, text: String?, modifier: Modi
     Column(modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         AppIcon(icon, null, Modifier.size(48.dp), MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(16.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         if (text != null) Text(
             text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
@@ -427,7 +472,7 @@ fun MetaLine(vararg parts: String?) = Text(
 
 @Composable
 fun Rating(value: Double) = Row(verticalAlignment = Alignment.CenterVertically) {
-    AppIcon(R.drawable.ic_star, "Bewertung", Modifier.size(16.dp), MaterialTheme.colorScheme.primary)
+    AppIcon(R.drawable.ic_star, "Bewertung", Modifier.size(16.dp), if (ON_FOLD) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
     Spacer(Modifier.width(4.dp))
     Text(String.format(Locale.GERMANY, "%.1f", value), style = MaterialTheme.typography.bodyMedium)
 }

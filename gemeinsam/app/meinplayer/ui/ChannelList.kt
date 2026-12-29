@@ -179,11 +179,3 @@ internal fun short(secs: Long): String {
     val min = ((secs + 59) / 60).coerceAtLeast(1)
     return if (min < 120) "$min Min." else "${(min + 30) / 60} Std."
 }
-
-/** Geht es seitlich noch weiter, läuft die Reihe weich aus, statt mitten im Wort abgeschnitten zu sein. */
-internal fun Modifier.softEnds(state: ScrollableState): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
-    drawContent()
-    val fade = 36.dp.toPx()
-    if (state.canScrollBackward) drawRect(Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), 0f, fade), size = Size(fade, size.height), blendMode = BlendMode.DstIn)
-    if (state.canScrollForward) drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), size.width - fade, size.width), Offset(size.width - fade, 0f), Size(fade, size.height), blendMode = BlendMode.DstIn)
-}

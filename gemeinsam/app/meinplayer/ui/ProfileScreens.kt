@@ -534,7 +534,7 @@ private fun CategoryLine(category: Category, on: Boolean, open: Boolean, onOpen:
 ) {
     Column(Modifier.weight(1f)) {
         Text(category.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(if (open) "Titel ausblenden" else "Titel ansehen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        Text(if (open) "Titel ausblenden" else "Titel ansehen", style = MaterialTheme.typography.bodySmall, color = quietAccent)
     }
     val touch = rememberTouch()
     Switch(on, { onChange(it); touch(if (it) Feel.ON else Feel.OFF) }, Modifier.semantics { contentDescription = "${category.name} freigeben" })

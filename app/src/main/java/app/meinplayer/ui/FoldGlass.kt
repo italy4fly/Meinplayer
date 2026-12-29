@@ -49,6 +49,8 @@ object FoldGlass : SensorEventListener {
     /** Winkel laut Sensor: 0 zu, 180 offen. */
     private var angle = Float.NaN
     private var movedAt = 0L
+    private var slow = 0
+    private var tiredUntil = 0L
     /** Was gerade zu sehen ist; läuft der Hand weich nach. */
     internal var shown by mutableFloatStateOf(Float.NaN); private set
     internal var strength by mutableFloatStateOf(0f); private set
@@ -63,12 +65,22 @@ object FoldGlass : SensorEventListener {
         // Halb offen hingestellt federt das Scharnier bei jedem Tippen etwas nach: Aus der Ruhe braucht es deshalb mehr.
         if (abs(to - angle) < if (active) 1.5f else 5f) return
         angle = to
+        if (SystemClock.uptimeMillis() < tiredUntil) { shown = to; return }
         movedAt = SystemClock.uptimeMillis()
         active = true
     }
 
     /** Ein Bild weiter. */
-    internal fun step(seconds: Float) {
+    internal fun step(passed: Float) {
+        // Kommt das Gerät nicht nach, gehört seine Kraft dem Fernsehbild. Ein einzelner Stocker gehört zum Wechsel des Bildschirms.
+        slow = if (passed > 0.15f) slow + 1 else 0
+        if (slow >= 3) {
+            Log.w("MeinPlayer", "Glas beim Klappen ruht: Das Gerät ist zu langsam")
+            tiredUntil = SystemClock.uptimeMillis() + 60_000
+            slow = 0; shown = angle; strength = 0f; active = false
+            return
+        }
+        val seconds = passed.coerceAtMost(0.05f)
         val still = SystemClock.uptimeMillis() - movedAt > 450
         shown += (angle - shown) * (1f - exp(-seconds / 0.045f))
         val goal = if (still) 0f else 1f
@@ -76,7 +88,7 @@ object FoldGlass : SensorEventListener {
         if (still && strength < 0.01f) { strength = 0f; shown = angle; active = false }
     }
 
-    internal fun rest() { angle = Float.NaN; strength = 0f; active = false }
+    internal fun rest() { angle = Float.NaN; strength = 0f; active = false; slow = 0; tiredUntil = 0 }
 
     override fun onSensorChanged(event: SensorEvent) = turn(event.values[0])
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
@@ -194,7 +206,7 @@ fun BehindFoldGlass(inPip: Boolean, content: @Composable () -> Unit) {
     LaunchedEffect(FoldGlass.active) {
         var before = 0L
         while (FoldGlass.active) withFrameNanos { now ->
-            if (before != 0L) FoldGlass.step(((now - before) / 1e9f).coerceAtMost(0.05f))
+            if (before != 0L) FoldGlass.step((now - before) / 1e9f)
             before = now
         }
     }

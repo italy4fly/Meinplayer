@@ -213,6 +213,20 @@ class FoldTest : AppRobot() {
         waitFor("ZDF"); shot("77-aussen-player")
     }
 
+    @Test fun glassGivesWayOnASlowDevice() {
+        login(); flat()
+        ui.runOnUiThread {
+            FoldGlass.rest(); FoldGlass.turn(180f); FoldGlass.turn(120f)
+            // Ein Stocker beim Wechsel des Bildschirms ist noch kein Grund.
+            FoldGlass.step(0.6f); FoldGlass.step(0.016f); FoldGlass.step(0.2f); FoldGlass.step(0.2f)
+            assertTrue(FoldGlass.active)
+            FoldGlass.step(0.2f)
+            assertTrue(!FoldGlass.active); assertEquals(0f, FoldGlass.strength, 0f)
+            FoldGlass.turn(60f); assertTrue("Er kommt nicht gleich wieder", !FoldGlass.active)
+            FoldGlass.rest()
+        }
+    }
+
     /** Android hält die App beim Wechsel des Bildschirms an, und der neue Bildschirm kommt mal davor, mal danach. */
     @Test fun filmGoesOnAfterFolding() {
         login(); flat()

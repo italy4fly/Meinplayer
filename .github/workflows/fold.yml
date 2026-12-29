@@ -13,6 +13,7 @@ jobs:
   geraetetest:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { mal: [1, 2, 3] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

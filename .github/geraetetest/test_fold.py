@@ -1,5 +1,12 @@
 """Die Fold-Version auf einem faltbaren Android (Emulator): auf- und zuklappen, aufstellen, dabei weiterschauen. Aufruf: test_fold.py <apk> <Ausgabeordner> <Server-Log>"""
 from handgriffe import *
+import atexit
+
+@atexit.register
+def history():
+    """Was Android mit der App gemacht hat: angehalten, wieder gestartet, abgestürzt?"""
+    print("VERLAUF", *[l[6:] for l in adb("logcat", "-d", "-b", "events").splitlines() if re.search(r"wm_on_(start|stop|create|destroy|relaunch)\w*|wm_relaunch|power_screen|screen_toggled|device_state|am_crash|am_anr", l) and ("meinplayer" in l or "MainActivity" not in l and "wm_on" not in l)][-60:], sep="\n")
+    print(adb("logcat", "-d", "-s", "ExoPlayerImplInternal", "MediaCodecRenderer", "DeviceStateManagerService", "DisplayManagerService", "PowerManagerService")[-5000:])
 
 def open_app(): shell("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n app.meinplayer/.MainActivity")
 def playing():
@@ -49,7 +56,7 @@ time.sleep(5); shot("fold-5-klar"); bend(180); time.sleep(2)
 rail("Live-TV"); tap("Live ansehen"); until("Sender läuft", playing); time.sleep(6); shot("fold-6-player")
 until("Sender unter dem Bild", lambda: find("ZDF"))
 threading.Thread(target=lambda: swing(180, 120, 6)).start(); time.sleep(4); shot("fold-7-glas-video"); time.sleep(4)
-bend(180); time.sleep(3); assert playing(), "Nach dem Klappen steht das Bild"
+bend(180); time.sleep(3); assert playing() and len(requests("/live/")) == 1, "Beim halben Klappen darf der Sender nicht neu laden"
 
 swing(180, 0); time.sleep(4)
 wake()

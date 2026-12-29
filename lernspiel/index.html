@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Alessandros Sternenreise</title>
+<title>Sternenreise</title>
 <meta name="claude:search" content="Ein ruhiges Lernspiel auf Deutsch zum Lesen und Rechnen lernen. Kinder hören eine Aufgabe, tippen Buchstaben, Bilder, Wörter oder Zahlen an und sammeln Sterne und Sticker auf einer Raketenreise durch den Nachthimmel. Acht kurze Spiele mit drei Stufen, ohne Zeitdruck, mit Vorlesestimme, Pausen-Atemübung und Elternbereich. Lernspiel, Leselernspiel, Rechenspiel, Buchstaben, Zahlen bis 20.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -408,7 +408,7 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 <!-- ============ HOME ============ -->
 <section class="screen" id="s-home">
   <header class="home-head">
-    <h1>Hallo <span id="hello-name">Alessandro</span>!</h1>
+    <h1>Hallo <span id="hello-name">Sternenkind</span>!</h1>
     <button class="pill-btn album-btn" id="btn-album" type="button">Sticker <b id="album-count">0</b></button>
   </header>
 
@@ -632,7 +632,7 @@ function freshStore() {
   GAMES.forEach(g => { games[g.id] = { level: 1, good: 0, rounds: 0 }; });
   return {
     v: 1,
-    name: "Alessandro",
+    name: "Sternenkind",
     settings: { voice: true, sound: true, auto: true, capsOnly: false, adapt: true, explain: false, len: 5 },
     games,
     stickers: [],
@@ -1553,7 +1553,7 @@ function wireUp() {
   pb.addEventListener("contextmenu", e => e.preventDefault());
 
   // Settings save as they change.
-  $("set-name").addEventListener("input", e => { store.name = e.target.value.trim().slice(0, 20) || "Alessandro"; saveStore(); });
+  $("set-name").addEventListener("input", e => { store.name = e.target.value.trim().slice(0, 20) || "Sternenkind"; saveStore(); });
   const flags = { "set-voice": "voice", "set-sound": "sound", "set-auto": "auto", "set-caps": "capsOnly", "set-adapt": "adapt", "set-explain": "explain" };
   Object.keys(flags).forEach(id => $(id).addEventListener("change", e => {
     store.settings[flags[id]] = e.target.checked;

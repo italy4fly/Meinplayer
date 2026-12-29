@@ -11,6 +11,9 @@
     <!-- Bringt der Player mit; hier soll aber nichts wach bleiben, sobald die Seite nicht mehr zu sehen ist. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
 
+    <!-- Nur um die Version von Android Auto in den Bericht zu schreiben. -->
+    <queries><package android:name="com.google.android.projection.gearhead" /></queries>
+
     <!-- Als Spiel angemeldet, weil Android Auto zurzeit nur Spiele als geparkte Apps öffnet:
          https://developer.android.com/training/cars/parked/games -->
     <application

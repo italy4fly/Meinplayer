@@ -60,6 +60,7 @@ open class CarActivity : ComponentActivity() {
         lastScreen = screenText()
         val where = if (shownOn == Display.DEFAULT_DISPLAY) "auf dem Handy, NICHT im Auto" else "auf einer zweiten Anzeige (Auto)"
         store.log("Geöffnet $where: $lastScreen, ${ownDisplay().refreshRate.toInt()} Hz" + if (savedInstanceState != null) ", neu aufgebaut" else "")
+        session.placed(shownOn != Display.DEFAULT_DISPLAY)
         displays.registerDisplayListener(removed, Handler(Looper.getMainLooper()))
         WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -71,16 +72,26 @@ open class CarActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         if (!forCar) return
-        session.shown()
+        checkPlace(); session.shown()
         ticking = lifecycleScope.launch { var n = 0; while (true) { tick(); if (++n % 10 == 0) session.remember(); delay(500) } }
     }
 
+    /** Der Wechsel der Anzeige kommt nicht immer als Meldung an, darum wird auch beim Öffnen und im Takt nachgesehen. */
+    private fun checkPlace() {
+        val now = displayId(); if (now == shownOn) return
+        session.interrupt("Seite ist auf eine andere Anzeige gewandert")
+        shownOn = now; session.placed(now != Display.DEFAULT_DISPLAY)
+        if (!session.inCar) { speed.stop(); measuring = false } // versprochen ist: GPS nur, solange die Seite im Auto offen ist
+    }
+
     private fun tick() {
+        checkPlace()
         // Die Erlaubnis kann auch erst jetzt am Handy kommen, darum wird es immer wieder versucht.
-        if (!measuring) measuring = speed.start { session.speed(it) }
+        if (!measuring && session.inCar) measuring = speed.start { session.speed(it) }
         info = info.copy(
             screen = screenText(), film = session.film.size, dropped = session.film.dropped,
             lock = when {
+                !session.inCar -> "auf dem Handy läuft kein Film"
                 !measuring -> "nur Android Auto (GPS nicht erlaubt)"
                 probe.lock.signal -> "Android Auto und GPS"
                 else -> "nur Android Auto (kein GPS-Signal)"
@@ -113,8 +124,7 @@ open class CarActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (!forCar) return
-        val now = displayId()
-        if (now != shownOn) { shownOn = now; session.interrupt("Seite ist auf eine andere Anzeige gewandert") }
+        checkPlace()
         if (screenText() != lastScreen) { lastScreen = screenText(); store.log("Anzeige geändert: $lastScreen") }
     }
 

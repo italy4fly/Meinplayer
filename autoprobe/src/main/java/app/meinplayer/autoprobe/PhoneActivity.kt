@@ -75,16 +75,14 @@ class PhoneActivity : CarActivity() {
         Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "MeinPlayer Auto Probe: Ergebnis").putExtra(Intent.EXTRA_TEXT, probe.store.report()),
         "Ergebnis teilen",
     ))
-
-    private companion object { const val ANDROID_AUTO = "com.google.android.projection.gearhead" }
 }
 
 private val STEPS = listOf(
-    "Öffne die Einstellungen von Android Auto. Der Knopf unten führt dich hin.",
+    "Öffne die Einstellungen von Android Auto. Der Knopf unten führt dich hin. Siehst du dort nur die App-Info, tippe auf «Zusätzliche Einstellungen in der App».",
     "Tippe ganz unten auf «Version» und danach zehnmal auf «Version und Berechtigungsinfo». Bestätige mit OK.",
     "Tippe oben rechts auf die drei Punkte und dann auf «Entwicklereinstellungen».",
     "Schalte «Unbekannte Quellen» ein.",
-    "Geh zurück, tippe auf «Launcher anpassen» und setze bei «MeinPlayer Auto Probe» den Haken.",
+    "Geh zurück, tippe auf «Launcher anpassen» und setze bei «MeinPlayer Auto Probe» den Haken. Fehlt sie in der Liste, starte das Handy neu und schau noch einmal.",
     "Verbinde das Handy mit dem Auto. War es schon verbunden, trenne es einmal kurz.",
     "Stell das Auto auf P und öffne «MeinPlayer Auto Probe» auf der Anzeige im Auto.",
     "Tippe dort auf «Film starten». Schau auf das Bild und hör, ob der Ton aus dem Auto kommt.",

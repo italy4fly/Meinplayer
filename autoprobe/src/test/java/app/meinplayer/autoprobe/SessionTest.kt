@@ -1,5 +1,6 @@
 package app.meinplayer.autoprobe
 
+import android.app.ActivityOptions
 import android.os.Looper
 import android.view.MotionEvent
 import androidx.compose.runtime.getValue
@@ -54,7 +55,9 @@ class SessionTest {
 
     @Before fun fakes() { app.film = { _, _, _ -> film }; app.speed = { gps }; app.clock = { now } }
     private fun idle(ms: Long = 1_000) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
-    private fun car() = Robolectric.buildActivity(CarActivity::class.java).setup().also { idle() }
+    /** Wie Android Auto: Die Seite wird auf einer zweiten Anzeige geöffnet. */
+    private val display by lazy { ShadowDisplayManager.addDisplay("w1548dp-h583dp-mdpi") }
+    private fun car(on: Int = display) = Robolectric.buildActivity(CarActivity::class.java, null, ActivityOptions.makeBasic().setLaunchDisplayId(on).toBundle()).setup().also { idle() }
     private fun drive(kmh: Float, seconds: Int) = repeat(seconds) { now += 1_000; gps.heard!!(kmh) }
 
     @Test fun nothingStartsWithoutATap() { val s = car().get().session; idle(60_000); assertEquals(Page.START, s.page); assertEquals(0, film.starts); assertNull(s.resumeMs) }
@@ -99,11 +102,37 @@ class SessionTest {
     }
 
     @Test fun removedDisplayStopsTheFilm() {
-        val id = ShadowDisplayManager.addDisplay("w1548dp-h583dp-mdpi")
-        val a = car().get(); a.session.start()
-        CarActivity::class.java.getDeclaredField("shownOn").apply { isAccessible = true }.setInt(a, id)
-        ShadowDisplayManager.removeDisplay(id); idle()
+        val a = car().get(); a.session.start(); assertTrue(film.playing)
+        ShadowDisplayManager.removeDisplay(display); idle()
         assertFalse(film.playing); assertEquals(Page.START, a.session.page); assertTrue(log.any { "Die Anzeige ist weg" in it })
+    }
+
+    /** Nach dem Trennen kann Android die Seite aufs Handy schieben, und dort sperrt Android Auto beim Fahren nichts. */
+    @Test fun neverPlaysOnThePhoneItself() {
+        val s = car(android.view.Display.DEFAULT_DISPLAY).get().session
+        assertFalse(s.inCar); assertNull("Kein GPS am Handy", gps.heard); s.start(); s.start(otherPicture = true); assertEquals(Page.START, s.page); assertEquals(0, film.starts)
+        s.placed(true); s.start(); assertTrue(film.playing)
+    }
+
+    @Test fun movingToThePhoneStopsTheFilm() {
+        val a = car().get(); assertTrue(a.session.inCar); a.session.start()
+        // Als hätte Android die Seite verschoben: Die gemerkte Anzeige stimmt nicht mehr, der Takt bemerkt es.
+        CarActivity::class.java.getDeclaredField("shownOn").apply { isAccessible = true }.setInt(a, 99); idle()
+        assertFalse(film.playing); assertEquals(Page.START, a.session.page); assertTrue(log.any { "andere Anzeige" in it })
+    }
+
+    @Test fun otherPictureStartsAtTheSamePlace() {
+        val s = car().get().session; s.start(); film.positionMs = 20_000; s.interrupt("Test"); s.start(otherPicture = true)
+        assertTrue(s.texture); assertEquals(20_000, film.positionMs); assertTrue(log.any { "Bildart 2" in it })
+    }
+
+    /** Der echte Film mit dem echten Player: Datei gefunden, gelesen und genau so lang, wie der Rest der App glaubt. */
+    @Test fun realFilmOpensAndLastsAsLongAsPromised() {
+        val heard = mutableListOf<String>(); val exo = ExoFilm(app, heard::add) { heard += it }; exo.open(42_000)
+        repeat(200) { if (exo.player?.let { it.duration > 0 && !it.currentTracks.isEmpty } != true) { Thread.sleep(20); idle(20) } }
+        assertEquals(heard.toString(), Session.FILM_MS.toDouble(), exo.player!!.duration.toDouble(), 100.0)
+        assertEquals(listOf("audio/mp4a-latm", "video/avc"), exo.player!!.currentTracks.groups.map { it.getTrackFormat(0).sampleMimeType!! }.sorted())
+        exo.close()
     }
 
     @Test fun foldingTurningAndDarkModeKeepTheSamePage() {

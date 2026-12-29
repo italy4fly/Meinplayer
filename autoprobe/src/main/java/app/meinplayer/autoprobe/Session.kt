@@ -26,17 +26,29 @@ enum class Page { START, FILM, LOCKED }
 class Session(val film: Film, val lock: SpeedLock, private val store: Store) {
     var page by mutableStateOf(Page.START); private set
     var fill by mutableStateOf(false); private set
+    /** Zweite Bildart (Textur statt eigener Bildebene), falls das Bild im Auto schwarz bleibt. */
+    var texture by mutableStateOf(false); private set
+    /** Liegt die Seite auf einer anderen Anzeige als der des Handys? Nur dort wacht Android Auto über das Fahren. */
+    var inCar by mutableStateOf(true); private set
     var problem by mutableStateOf<String?>(null); private set
     val resumeMs get() = store.positionMs.takeIf { it >= 1_000 }
 
     /** Die Seite wird (wieder) sichtbar: Eine noch gültige GPS-Sperre gilt auch nach Schliessen und Öffnen. */
     fun shown() { lock.reopened(); page = if (lock.locked) Page.LOCKED else Page.START }
 
-    fun start(fromBeginning: Boolean = false) {
-        if (lock.locked || page != Page.START) return
+    /** Trennt sich das Auto, kann Android die Seite aufs Handy schieben. Dort sperrt Android Auto nicht, also läuft dort auch kein Film. */
+    fun placed(onCarDisplay: Boolean) {
+        if (inCar == onCarDisplay) return
+        inCar = onCarDisplay
+        store.log(if (inCar) "Seite liegt jetzt auf der Anzeige im Auto" else "Seite liegt auf dem Handy, hier läuft kein Film")
+    }
+
+    fun start(fromBeginning: Boolean = false, otherPicture: Boolean = false) {
+        if (lock.locked || !inCar || page != Page.START) return
+        if (otherPicture) texture = !texture
         problem = null
         val at = if (fromBeginning) 0 else store.positionMs
-        store.log("Film gestartet bei ${clockText(at)}")
+        store.log("Film gestartet bei ${clockText(at)}, Bildart ${if (texture) 2 else 1}")
         page = Page.FILM
         film.open(at)
     }

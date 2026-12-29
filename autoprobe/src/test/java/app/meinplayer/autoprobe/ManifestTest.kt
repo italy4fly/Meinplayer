@@ -1,6 +1,8 @@
 package app.meinplayer.autoprobe
 
+import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
@@ -35,9 +37,16 @@ class ManifestTest {
         assertFalse("Sonst holt das Öffnen am Handy die Seite aus dem Auto", car.taskAffinity == phone.taskAffinity)
     }
 
+    /** Diese Umstellungen verlangt Google, damit ein Wechsel der Anzeige die Seite nicht neu aufbaut. */
+    @Test fun survivesConfigurationChanges() {
+        val want = ActivityInfo.CONFIG_SCREEN_SIZE or ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE or ActivityInfo.CONFIG_ORIENTATION or ActivityInfo.CONFIG_SCREEN_LAYOUT or ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_UI_MODE
+        val car = app.packageManager.getActivityInfo(ComponentName(app, CarActivity::class.java), 0)
+        assertEquals(want, car.configChanges and want)
+    }
+
     @Test fun nothingForbidden() {
         for (bad in listOf("distractionOptimized", "com.google.android.gms.car.application", "automotive_app_desc", "androidx.car.app", "category.NAVIGATION", "SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE",
-            "ACCESS_BACKGROUND_LOCATION", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK", "permission.INTERNET", "SCHEDULE_EXACT_ALARM", "USE_FULL_SCREEN_INTENT", "<service"))
+            "ACCESS_BACKGROUND_LOCATION", "RECEIVE_BOOT_COMPLETED", "WAKE_LOCK", "permission.INTERNET", "SCHEDULE_EXACT_ALARM", "USE_FULL_SCREEN_INTENT", "<service", "screenOrientation", "android.hardware.type.automotive", "android:required=\"true\""))
             assertFalse("$bad steht im Manifest", bad in text)
     }
 }

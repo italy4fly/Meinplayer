@@ -47,6 +47,8 @@ class CalmTest : AppRobot() {
     private val state get() = PlaybackController::class.java.getDeclaredField("_state").apply { isAccessible = true }.get(graph.player) as MutableStateFlow<PlayState>
 
     private fun tick(times: Int = 10) {
+        // Alle zehn Sekunden merkt sich die App die Stelle, und darauf dürfen die Seiten antworten. Hier geht es nur um die laufende Zeit: Das Merken wartet so lange.
+        ui.runOnUiThread { PlaybackController::class.java.getDeclaredField("lastSaved").apply { isAccessible = true }.setLong(graph.player, android.os.SystemClock.elapsedRealtime() + 3_600_000) }
         ui.mainClock.autoAdvance = false
         repeat(3) { ui.mainClock.advanceTimeByFrame() }
         built.clear(); Rebuilds.heard = { built.merge(it, 1, Int::plus) }
@@ -99,6 +101,8 @@ class CalmTest : AppRobot() {
 
         tap("Live-TV"); ui.waitForIdle()
         ui.runOnUiThread { graph.player.expanded.value = true; state.value = library.channels[0].let { PlayState(Playable.Live(it, it.variants[0], library.channels), Status.PLAYING) } }
+        // Die Senderzeilen holen ihr Programm erst nach einer Viertelsekunde. Kommt es während der Messung, hat das nichts mit dem Merken zu tun.
+        until { built.clear(); Rebuilds.heard = { built.merge(it, 1, Int::plus) }; android.os.SystemClock.sleep(300); ui.waitForIdle(); built.isEmpty() }
         for (seconds in 180..200 step 10) quietly { graph.user.addView(ChannelView(library.channels[0].key, 1_000, seconds)) }
     }
 

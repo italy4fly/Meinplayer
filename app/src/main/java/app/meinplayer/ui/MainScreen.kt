@@ -64,6 +64,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -262,7 +263,11 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
             // Beim Profilwechsel kommt der Katalog einen Moment später: Nie den des Vorgängers zeigen.
             val lib = library?.takeIf { it.profileId == profile.id }
             if (load.loading && lib != null) LoadingLine(Modifier.fillMaxWidth().height(2.dp))
-            if (load.error != null && lib != null && !lib.isEmpty) Banner(load.error!!) { graph.repository.refresh() }
+            if (load.error != null && lib != null && !lib.isEmpty) {
+                // Oben in einer Ecke läge das kleine Bild sonst auf der Meldung, rechts sogar auf ihrem Knopf.
+                val aside = if (dock != null && corner?.top == true) dock.width + 24.dp else 0.dp
+                Box(Modifier.padding(start = if (aside > 0.dp && corner?.left == true) RAIL + aside else 0.dp, end = if (corner?.left == false) aside else 0.dp)) { Banner(load.error!!) { graph.repository.refresh() } }
+            }
             // Eigener Zustand je Seite: Beim Zurückkehren steht die Liste noch an derselben Stelle.
             val content = @Composable { screen: Screen? -> pages.SaveableStateProvider(page(screen)) {
                 val fade = remember { Animatable(0f) }
@@ -297,8 +302,12 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
             val beneath = @Composable { left: Boolean?, inner: @Composable () -> Unit ->
                 val here = corner != null && dock != null && (left == null || corner.left == left)
                 val floats = here && !corner!!.top && under
+                val ends = here && !corner!!.top && !under
+                val ground = MaterialTheme.colorScheme.background
                 CompositionLocalProvider(LocalBelow provides LocalBelow.current + if (floats) dock!!.need else 0.dp) {
-                    Box(Modifier.fillMaxSize().padding(top = if (here && corner!!.top) dock!!.need else 0.dp, bottom = if (here && !corner!!.top && !under) dock!!.need else 0.dp)) { inner() }
+                    Box(Modifier.fillMaxSize().padding(top = if (here && corner!!.top) dock!!.need else 0.dp, bottom = if (ends) dock!!.need else 0.dp)
+                        // Eine feste Seite endet über dem kleinen Bild weich statt mitten in einer Zeile.
+                        .then(if (ends) Modifier.drawWithContent { drawContent(); val h = 40.dp.toPx(); drawRect(Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), size.height - h, size.height), Offset(0f, size.height - h)) } else Modifier)) { inner() }
                 }
             }
             Row(Modifier.fillMaxSize()) {

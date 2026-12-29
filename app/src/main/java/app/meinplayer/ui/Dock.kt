@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imeAnimationTarget
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
@@ -102,7 +103,7 @@ internal data class DockRoom(val posture: Posture, val top: Dp, val bottom: Dp, 
     private val wide get() = posture.wide
     private val letters = (fontScale - 1f).coerceIn(0f, 1f)
     // Nie breiter als eine Hälfte, und in einem niedrigen Fenster nicht höher als ein gutes Drittel davon.
-    private val width = if (wide) minOf(300.dp, (posture.size.width - RAIL) / 2 - EDGE * 2, posture.size.height * 0.36f * 16 / 9) else (posture.size.width - EDGE * 2).coerceAtMost(560.dp)
+    val width = if (wide) minOf(300.dp, (posture.size.width - RAIL) / 2 - EDGE * 2, posture.size.height * 0.36f * 16 / 9) else (posture.size.width - EDGE * 2).coerceAtMost(560.dp)
     val height = if (wide) width * 9 / 16 + 56.dp + 24.dp * letters else 72.dp + 28.dp * letters
     /** So viel muss eine Seite am Rand frei lassen, damit nichts dauerhaft unter dem kleinen Fenster liegt. */
     val need = height + EDGE
@@ -120,6 +121,15 @@ internal data class DockRoom(val posture: Posture, val top: Dp, val bottom: Dp, 
         val y = if (corner.top) top + HEAD + 4.dp else size.height - bottom - EDGE - height
         return DockPlace(DpRect(x, y, x + width, y + height), DpRect(x, y, x + width, y + width * 9 / 16))
     }
+
+    /** So weit weicht es der Tastatur nach oben aus: Wer beim Schauen etwas sucht, soll weiterschauen können. Aufgestellt bleibt der Knick frei. */
+    fun lift(corner: Corner, keyboard: Dp): Dp {
+        if (keyboard <= 0.dp || wide && corner.top) return 0.dp
+        val frame = place(corner).frame
+        val free = posture.size.height - keyboard
+        val edge = (posture.table?.first?.takeIf { wide && it in (free - height)..free } ?: free) - if (wide) EDGE else 8.dp
+        return (frame.bottom - edge).coerceIn(0.dp, (frame.top - top - 4.dp).coerceAtLeast(0.dp))
+    }
 }
 
 /** Im grossen Player sind die Leisten des Systems weg, danach kommen sie zurück. Das kleine Bild rechnet von Anfang an mit ihnen, sonst rutschte es nach. */
@@ -130,27 +140,34 @@ internal fun rememberDockRoom(posture: Posture): DockRoom {
     return with(LocalDensity.current) { DockRoom(posture, bars.getTop(this).toDp(), WindowInsets.systemBarsIgnoringVisibility.getBottom(this).toDp(), bars.getRight(this, LocalLayoutDirection.current).toDp(), fontScale) }
 }
 
+/** Wie hoch die Tastatur steht, wenn sie fertig aufgegangen ist: So rechnet niemand bei jedem Bild ihrer Bewegung neu. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun keyboardHeight(): Dp = with(LocalDensity.current) { WindowInsets.imeAnimationTarget.getBottom(this).toDp() }
+
 /** Wo der Finger das Fenster gerade hat, gemessen von seinem festen Platz aus. */
 internal class DockHand(private val spot: DockSpot, private val room: () -> DockRoom, private val scope: CoroutineScope, private val density: () -> Density, private val feel: (Feel) -> Unit) {
     val offset = Animatable(Offset.Zero, Offset.VectorConverter)
     private val speed = VelocityTracker()
+    /** Hier ist der Finger wirklich. [offset] kommt erst einen Moment später nach, davon weiterzurechnen verlöre schnelle Bewegungen. */
+    private var held = Offset.Zero
     private fun at(c: Corner) = with(density()) { room().place(c).frame.toRect() }
 
-    fun start() { speed.resetTracking() }
+    fun start() { speed.resetTracking(); held = offset.value }
     fun drag(time: Long, by: Offset) {
-        val to = offset.value + by
+        val to = held + by; held = to
         speed.addPosition(time, to)
         scope.launch { offset.snapTo(to) }
     }
     /** Ein Schubs genügt: Entscheidend ist, wohin das Fenster noch gleiten würde. */
     fun drop() {
         val v = speed.calculateVelocity()
-        val centre = at(spot.corner).center + offset.value + Offset(v.x, v.y) * 0.12f
+        val centre = at(spot.corner).center + held + Offset(v.x, v.y) * 0.12f
         val middle = Corner.entries.map { at(it).center }.let { all -> Offset(all.map { it.x }.average().toFloat(), all.map { it.y }.average().toFloat()) }
-        move(Corner.entries.first { it.top == centre.y < middle.y && it.left == centre.x < middle.x })
+        move(Corner.entries.first { it.top == centre.y < middle.y && it.left == centre.x < middle.x }, held)
     }
-    fun move(to: Corner) {
-        val from = at(spot.corner).topLeft + offset.value
+    fun move(to: Corner, at: Offset = offset.value) {
+        val from = at(spot.corner).topLeft + at
         spot.move(to)
         feel(Feel.SNAP)
         scope.launch { offset.snapTo(from - at(to).topLeft); offset.animateTo(Offset.Zero, spring(0.82f, 420f)) }
@@ -204,13 +221,13 @@ internal class Flight(private val from: Rect?) {
 
 /** Das Fenster unter und neben dem kleinen Bild: was läuft, Pause und Beenden. @param shown so weit ist es schon eingeblendet */
 @Composable
-internal fun DockFrame(place: DockPlace, wide: Boolean, state: PlayState, controller: PlaybackController, hand: DockHand, shown: () -> Float) {
+internal fun DockFrame(place: DockPlace, wide: Boolean, state: PlayState, controller: PlaybackController, hand: DockHand, lift: () -> Float, shown: () -> Float) {
     CountRebuild("Kleines Bild")
     val item = state.item ?: return
     val shape = RoundedCornerShape(RoundCard)
     val open = { controller.expanded.value = true }
     Box(
-        Modifier.dockedAt(place.frame).graphicsLayer { translationX = hand.offset.value.x; translationY = hand.offset.value.y; alpha = shown() }
+        Modifier.dockedAt(place.frame).graphicsLayer { translationX = hand.offset.value.x; translationY = hand.offset.value.y - lift(); alpha = shown() }
             .shadow(16.dp, shape).background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).border(1.dp, Hairline, shape).dockTouch(hand.takeIf { wide }, open),
     ) {
         Column(Modifier.fillMaxSize().padding(start = if (wide) 0.dp else place.picture.right - place.frame.left)) {

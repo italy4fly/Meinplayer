@@ -268,7 +268,10 @@ class ChannelListTest : AppRobot() {
 
     /** Einen anderen Sender auszuwählen baut nur die beiden Zeilen neu, und geladen wird nur, was zu sehen ist. */
     @Test fun rowsStayQuiet() {
-        login(); fold(); live(); settled(); row("ZDF").performClick(); until { !hint() }; shows("Rückblick 3 Tage")
+        login(); fold()
+        // Erst die Startseite fertig laden lassen: Was dort noch unterwegs ist, fragt die Senderliste sonst ein zweites Mal an, und gezählt würde das Tempo des Rechners.
+        until { ui.onAllNodesWithText("noch ", substring = true).fetchSemanticsNodes().size >= 6 }
+        live(); settled(); row("ZDF").performClick(); until { !hint() }; shows("Rückblick 3 Tage")
         // Verschiedene Sender: Verschwindet eine Zeile, bricht ihre Anfrage ab, und die nächste Ansicht fragt für denselben Sender noch einmal.
         val asked = synchronized(server.guides) { server.guides.toSet() }.size
         assertTrue("Programm von $asked der ${library.channels.size} Sender geholt", asked <= 10)

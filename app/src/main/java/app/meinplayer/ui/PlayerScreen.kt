@@ -100,6 +100,7 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.draw.drawBehind
@@ -251,6 +252,9 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val room = if (small) rememberDockRoom(posture) else null
     val place = room?.place(LocalContext.current.graph.dockSpot.corner)
     val hand = room?.let { rememberDockHand(it) }
+    // Beim Tippen in der Suche weicht das kleine Bild der Tastatur aus.
+    val lift = if (room != null) with(density) { room.lift(LocalContext.current.graph.dockSpot.corner, keyboardHeight()).toPx() } else 0f
+    val lifted = if (room != null) animateFloatAsState(lift, tween(220), label = "Tastatur") else null
     val ratio by controller.shape.collectAsStateWithLifecycle()
     // Wo das Bild gerade hingehört. Daraus rechnet sich der Weg zwischen gross und klein, und Android weiss, woraus sein eigenes kleines Fenster entsteht.
     val cut = WindowInsets.displayCutout.getTop(density).toFloat()
@@ -261,11 +265,12 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     }
     val last = remember { arrayOfNulls<Any>(2) }
     val flight = remember(docked) { Flight((last[0] as? Rect)?.takeIf { BuildConfig.FOLD && !inPip && last[1] == posture.size }) }
-    SideEffect { last[0] = box; last[1] = posture.size }
+    val seen = box.translate(0f, -lift)
+    SideEffect { last[0] = seen; last[1] = posture.size }
     LaunchedEffect(flight) { flight.done.animateTo(1f, tween(280)) }
-    if (BuildConfig.FOLD) LaunchedEffect(box, ratio, inPip) { if (!inPip) activity?.frame(box.fitted(ratio), ratio) }
+    if (BuildConfig.FOLD) LaunchedEffect(seen, ratio, inPip) { if (!inPip) activity?.frame(seen.fitted(ratio), ratio) }
 
-    if (place != null && hand != null) DockFrame(place, posture.wide, state, controller, hand) { flight.done.value }
+    if (place != null && hand != null) DockFrame(place, posture.wide, state, controller, hand, { lifted?.value ?: 0f }) { flight.done.value }
     // Das Dunkel um das grosse Bild löst sich auf, während es klein wird.
     Column(Modifier.fillMaxSize().then(if (small) Modifier.drawBehind { if (flight.done.value < 1f) drawRect(Color.Black, alpha = 1f - flight.done.value) } else Modifier.background(Color.Black))) {
     // Immer dieselbe Bühne, nur verschieden gross: So läuft das Bild beim Klappen ohne Unterbruch weiter.
@@ -278,7 +283,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     }.then(if (!BuildConfig.FOLD) Modifier else Modifier.graphicsLayer {
         val (scale, by) = flight.at(box, ratio)
         val held = hand?.offset?.value ?: Offset.Zero
-        transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = by.x + held.x; translationY = by.y + held.y
+        transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = by.x + held.x; translationY = by.y + held.y - (lifted?.value ?: 0f)
         clip = small; shape = if (!posture.wide) RoundedCornerShape(RoundSmall) else RoundedCornerShape(topStart = RoundCard, topEnd = RoundCard)
     }).then(if (small) Modifier.background(Color.Black) else Modifier)) {
         var screen by remember { mutableStateOf<PlayerView?>(null) }

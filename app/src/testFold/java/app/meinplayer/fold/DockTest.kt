@@ -13,18 +13,23 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.ui.PlayerView
@@ -319,7 +324,9 @@ class DockTest : AppRobot() {
         ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED); assertNull("Der Stream ist zu", player.local.value)
         val before = lives()
         ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); until { lives() > before }
-        assertTrue(player.docked.value && !player.expanded.value); assertTrue(shown("Kleines Bild"))
+        assertTrue("${player.docked.value} ${player.expanded.value}", player.docked.value && !player.expanded.value)
+        // Der Stream kommt schneller zurück, als die Seite wieder angeordnet ist.
+        until { shown("Kleines Bild") }
     }
 
     @Test fun likeALaptop() {
@@ -364,5 +371,66 @@ class DockTest : AppRobot() {
         login(); flat(); tap("Filme"); film(); ui.mainClock.autoAdvance = false
         ui.runOnUiThread { player.collapse() }; ui.waitForIdle(); ui.mainClock.advanceTimeByFrame(); shot("169-unterwegs-0")
         ui.mainClock.advanceTimeBy(110); shot("170-unterwegs-1"); ui.mainClock.advanceTimeBy(400); shot("171-unterwegs-2"); ui.mainClock.autoAdvance = true
+    }
+
+    /** @param height so hoch steht die Tastatur, 0 = zu */
+    private fun keyboard(height: androidx.compose.ui.unit.Dp) {
+        val px = with(ui.density) { height.roundToPx() }; val ime = WindowInsetsCompat.Type.ime()
+        ui.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(ui.activity.window.decorView, WindowInsetsCompat.Builder().setInsets(ime, Insets.of(0, 0, 0, px)).setVisible(ime, px > 0).build()) }; ui.waitForIdle()
+    }
+
+    /** Beim Schauen etwas suchen ist der Hauptzweck: Das Bild darf nicht hinter der Tastatur verschwinden. */
+    @Test fun itStepsAsideForTheKeyboard() {
+        login(); flat(); setPip(); live(); back(); tap("Suche"); waitFor("Wonach ist dir heute?")
+        ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("das"); waitFor("Das Boot")
+        val before = window(); keyboard(320.dp); shot("172-klein-tastatur")
+        assertTrue("${window()}", window().bottom <= (883 - 320).dp && window().top > 68.dp); assertEquals(before.left.value, window().left.value, 1f)
+        with(ui.density) { assertEquals("Auch das Bild im Bild von Android beginnt dort", picturePlace().top.toPx(), params().sourceRectHint!!.top.toFloat(), 2f) }
+        ui.runOnUiThread { graph.dockSpot.move(Corner.TOP_RIGHT) }; ui.waitForIdle(); val top = window(); keyboard(0.dp); assertEquals(top.top.value, window().top.value, 1f)
+        ui.runOnUiThread { graph.dockSpot.move(Corner.BOTTOM_RIGHT) }; ui.waitForIdle(); assertEquals(before.top.value, window().top.value, 1f)
+        table(); keyboard(320.dp); assertTrue("Nicht auf dem Knick: ${window()}", window().bottom < 441.dp)
+    }
+    @Test @Config(qualifiers = OUTSIDE) fun outsideItStepsAsideToo() {
+        login(); live(); back(); tap("Suche"); waitFor("Wonach ist dir heute?"); ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("das"); waitFor("Das Boot")
+        keyboard(300.dp); shot("173-aussen-tastatur"); assertTrue("${window()}", window().bottom <= (892 - 300).dp && window().top > 300.dp)
+    }
+
+    /** Ohne Zugang zeigt die App nur noch die Anmeldung: Dann darf nichts unsichtbar weiterlaufen. */
+    @Test fun withoutALoginNothingKeepsPlaying() {
+        login(); flat(); live(); back()
+        ui.runOnUiThread { graph.repository.logout() }; waitFor("Willkommen")
+        assertNull(state.value.item); assertTrue(!player.docked.value)
+    }
+
+    /** Eltern ändern neben dem kleinen Bild die Freigaben: Was nicht mehr erlaubt ist, hört auf. */
+    @Test fun parentsCanTakeAFilmAway() {
+        login(); flat(); film(); back()
+        ui.runOnUiThread { graph.user.editProfile(graph.user.active.id) { it.copy(child = true) } }
+        until { state.value.status == Status.ERROR }
+        ui.onNodeWithText("nicht freigegeben", substring = true).assertIsDisplayed()
+    }
+
+    /** Mehrere Bewegungen zwischen zwei Bildern dürfen nicht verloren gehen, sonst bliebe das Fenster hinter dem Finger zurück. */
+    @Test fun itFollowsAFastFinger() {
+        login(); flat(); live(); back()
+        val start = picturePlace()
+        ui.runOnUiThread {
+            val scope = kotlinx.coroutines.CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main)
+            val room = app.meinplayer.ui.DockRoom(app.meinplayer.ui.Posture(androidx.compose.ui.unit.DpSize(852.dp, 883.dp), wide = true), 0.dp, 0.dp, 0.dp, 1f)
+            val hand = app.meinplayer.ui.DockHand(graph.dockSpot, { room }, scope, { ui.density }) { }
+            hand.start(); repeat(10) { hand.drag(100L * it, with(ui.density) { Offset(-30.dp.toPx(), 0f) }) }; hand.drop()
+        }
+        ui.waitForIdle(); assertEquals(Corner.BOTTOM_LEFT, graph.dockSpot.corner); assertTrue(picturePlace().left < start.left)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test fun aWarningStaysReadableBesideIt() {
+        login(); flat(); live(); back()
+        val load = app.meinplayer.data.Repository::class.java.getDeclaredField("_load").apply { isAccessible = true }.get(graph.repository) as MutableStateFlow<app.meinplayer.data.LoadState>
+        ui.runOnUiThread { load.value = app.meinplayer.data.LoadState(error = "Keine Verbindung zum Anbieter.") }
+        for (corner in listOf(Corner.TOP_RIGHT, Corner.TOP_LEFT)) {
+            ui.runOnUiThread { graph.dockSpot.move(corner) }; ui.waitForIdle(); shot("174-klein-meldung-${corner.name.lowercase()}")
+            assertTrue(!window().meets(ui.onNodeWithText("Erneut").getBoundsInRoot()) && !window().meets(ui.onNodeWithText("Keine Verbindung zum Anbieter.").getBoundsInRoot()))
+        }
     }
 }

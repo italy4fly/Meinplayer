@@ -37,6 +37,7 @@ import app.meinplayer.core.Movie
 import app.meinplayer.core.XtreamException
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Repository
+import app.meinplayer.data.SessionState
 import app.meinplayer.data.Tv
 import app.meinplayer.data.UserStore
 import app.meinplayer.data.guarded
@@ -158,6 +159,8 @@ class PlaybackController(
             val media = unresolved
             if (library != null && media != null && _state.value.item is Playable.External) { _state.update { it.copy(item = restore(media)) }; recognise(media) }
         } }.launchIn(scope)
+        // Klein läuft es weiter, während man in den Einstellungen den letzten Zugang löscht: Danach gibt es kein Fenster mehr, in dem man es beenden könnte.
+        if (BuildConfig.FOLD) repository.session.onEach { s -> guarded { if (s == SessionState.LoggedOut && _state.value.item != null) stop() } }.launchIn(scope)
         scope.launch {
             while (true) {
                 delay(500)
@@ -936,7 +939,8 @@ class PlaybackController(
             return
         } }
         if (s.item == null) return
-        if (s.item is Playable.Live && s.status != Status.ERROR) kids.blocked(s.item)?.let { saveProgress(); listOf(startJob, zapJob, checkJob).forEach { j -> j?.cancel() }; return block(s.item, it) }
+        // Neben dem kleinen Bild können Eltern die Freigaben ändern, während der Film läuft.
+        if ((s.item is Playable.Live || _docked.value && !expanded.value) && s.status != Status.ERROR) kids.blocked(s.item)?.let { saveProgress(); listOf(startJob, zapJob, checkJob).forEach { j -> j?.cancel() }; return block(s.item, it) }
         diary.count(s)
         // Beim Übertragen sähe die Frage niemand: Sie stünde auf dem Handy, nicht am Fernseher. Im kleinen Bild hat sie keinen Platz.
         if (still.tick(!s.casting && !inPip && (s.status == Status.PLAYING || s.status == Status.LOADING) && _sleepAt.value == null, s.item.isLive)) return stop()

@@ -60,6 +60,7 @@ internal fun Desk(
     state: PlayState, controller: PlaybackController, posture: Posture, dim: Boolean, modifier: Modifier,
     onTouch: () -> Unit, onDrag: (Boolean) -> Unit, onSheet: (Sheet) -> Unit, onAspect: () -> Unit,
 ) {
+    CountRebuild("Player")
     val item = state.item ?: return
     val table = posture.table != null
     val alpha by animateFloatAsState(if (table && dim) 0.4f else 1f, tween(if (dim) 900 else 150), label = "Abdunkeln")

@@ -113,6 +113,7 @@ private enum class Aspect(val label: String, val mode: Int) {
 
 @Composable
 fun PlayerScreen(state: PlayState, inPip: Boolean) {
+    CountRebuild("Player")
     val controller = LocalContext.current.graph.player
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         if (state.casting) CastRemote(state, controller) else LocalPlayer(state, controller, inPip)
@@ -124,6 +125,7 @@ fun PlayerScreen(state: PlayState, inPip: Boolean) {
 @OptIn(UnstableApi::class)
 @Composable
 private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip: Boolean) {
+    CountRebuild("Player")
     val activity = LocalActivity.current as? MainActivity
     val player by controller.local.collectAsStateWithLifecycle()
     var controls by remember { mutableStateOf(true) }
@@ -311,6 +313,7 @@ private fun Controls(
     state: PlayState, controller: PlaybackController, onTouch: () -> Unit, onLock: () -> Unit, onChannels: (() -> Unit)?, onDesk: (() -> Unit)?, deskOpen: Boolean, onSheet: (Sheet) -> Unit,
     onAspect: () -> Unit, onPip: (() -> Unit)?, onRotate: (() -> Unit)?, onDrag: (Boolean) -> Unit,
 ) {
+    CountRebuild("Player")
     val item = state.item ?: return
     val live = item as? Playable.Live
     // Oben und unten dunkel genug zum Lesen, in der Mitte bleibt das Bild sichtbar.
@@ -417,16 +420,19 @@ private fun BigIcon(icon: Int, description: String, enabled: Boolean, onClick: (
     }
 }
 
+/** Holt sich die laufende Stelle selbst: So geht nur diese Zeile mit der Zeit, nicht der ganze Player. */
 @Composable
 internal fun SeekBar(state: PlayState, controller: PlaybackController, onDrag: (Boolean) -> Unit = {}, onTouch: () -> Unit) {
+    CountRebuild("Zeit")
+    val position by controller.state.rememberPart { it.positionMs }
     var dragging by remember { mutableStateOf<Float?>(null) }
     val max = state.durationMs.coerceAtLeast(1)
     DisposableEffect(Unit) { onDispose { onDrag(false) } }
-    val shown = dragging?.let { (it * max).toLong() } ?: state.positionMs
+    val shown = dragging?.let { (it * max).toLong() } ?: position
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(duration(shown), Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium)
         SlimSlider(
-            dragging ?: (state.positionMs.toFloat() / max).coerceIn(0f, 1f), { dragging = it; onDrag(true); onTouch() }, "Position",
+            dragging ?: (position.toFloat() / max).coerceIn(0f, 1f), { dragging = it; onDrag(true); onTouch() }, "Position",
             Modifier.weight(1f).padding(horizontal = 8.dp), state.canSeek,
         ) { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null; onDrag(false) }
         Text(if (state.durationMs > 0) "−" + duration(state.durationMs - shown) else "--:--", Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End)
@@ -541,6 +547,7 @@ internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackCo
                 Sheet.SLEEP -> {
                     SheetTitle("Schlummer-Timer")
                     val at by controller.sleepAt.collectAsStateWithLifecycle()
+                    rememberNow() // die Restzeit soll auch weiterlaufen, wenn das Fenster offen bleibt
                     at?.let {
                         val left = ((it - android.os.SystemClock.elapsedRealtime()) / 60_000 + 1).coerceAtLeast(1)
                         Option("Timer ausschalten", "Stoppt in etwa $left Min.", false) { onClose(); controller.setSleepTimer(null) }
@@ -604,6 +611,7 @@ private fun TrackOptions(controller: PlaybackController, onClose: () -> Unit) {
 
 @Composable
 private fun CastRemote(state: PlayState, controller: PlaybackController) {
+    CountRebuild("Player")
     val feel = rememberTouch()
     val cast = LocalContext.current.graph.cast
     val activity = LocalActivity.current as? MainActivity

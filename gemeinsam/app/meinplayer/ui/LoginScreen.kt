@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -157,5 +156,5 @@ fun androidx.compose.foundation.layout.ColumnScope.LoginForm(submit: String, ser
     Button(
         ::login, Modifier.fillMaxWidth().height(52.dp),
         enabled = !busy && (link != null || server.isNotBlank() && username.isNotBlank() && password.isNotBlank()),
-    ) { if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) else Text(submit) }
+    ) { if (busy) Spinner(Modifier.size(22.dp), strokeWidth = 2.dp) else Text(submit) }
 }

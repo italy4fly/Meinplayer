@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,6 +74,7 @@ private sealed interface Hero {
 
 @Composable
 fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
+    CountRebuild("Startseite")
     val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
     val family by graph.user.family.collectAsStateWithLifecycle()
@@ -228,7 +228,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
                 progress?.let { Bar(it, Modifier.padding(bottom = 14.dp).clip(CircleShape), Color.White.copy(alpha = 0.2f)) }
                 Row(Modifier.narrow(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(onAction, Modifier.weight(1f).height(52.dp)) {
-                        if (busy) CircularProgressIndicator(Modifier.size(22.dp), MaterialTheme.colorScheme.onPrimary, 2.dp)
+                        if (busy) Spinner(Modifier.size(22.dp), MaterialTheme.colorScheme.onPrimary, 2.dp)
                         else {
                             // Bei sehr großer Schrift zählt das Wort mehr als das Symbol.
                             if (LocalDensity.current.fontScale < 1.3f) { AppIcon(R.drawable.ic_play, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)) }

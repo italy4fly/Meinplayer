@@ -124,7 +124,9 @@ internal fun rememberChannels(library: Library, category: String?, user: UserDat
 fun LiveScreen(library: Library, nav: NavViewModel) {
     val graph = appGraph()
     val user by graph.user.data.collectAsStateWithLifecycle()
-    val play by graph.player.state.collectAsStateWithLifecycle()
+    // Nur welcher Sender läuft: Mit dem ganzen Stand würde die Liste zweimal je Sekunde neu aufgebaut.
+    val running by graph.player.state.rememberPart { it.item?.key }
+    CountRebuild("Senderliste")
     val profile = graph.user.active
     val child = profile.child
     val limited = child && profile.access.daytimeOnly
@@ -152,7 +154,7 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
         } else {
             val card = @Composable { c: LiveChannel ->
                 ProgramCard(
-                    c, if (graph.remote) library.channelNumber[c.key] else null, Keys.live(c.key) in user.favorites, playing = play.item?.key == Keys.live(c.key), evening,
+                    c, if (graph.remote) library.channelNumber[c.key] else null, Keys.live(c.key) in user.favorites, playing = running == Keys.live(c.key), evening,
                     onFavorite = { graph.user.toggleFavorite(Keys.live(c.key)) }, onGuide = { nav.open(Screen.Guide(c.key)) }, beside = beside == c.key,
                 ) { graph.player.playLive(c, channels) }
             }

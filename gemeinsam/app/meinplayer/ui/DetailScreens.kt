@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -236,7 +235,7 @@ fun SeriesDetailScreen(series: Series) {
         (details?.plot ?: series.plot)?.let { item { Plot(it) } }
         item { Fact("Genre", details?.genre ?: series.genre); Fact("Mit", details?.cast) }
         when (loaded) {
-            is Loaded.Loading -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() } }
+            is Loaded.Loading -> item { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { Spinner() } }
             is Loaded.Failed -> item { Message(R.drawable.ic_error, "Folgen konnten nicht geladen werden", loaded.message, action = "Nochmal versuchen") { retry++ } }
             is Loaded.Ready -> {
                 val all = loaded.value.episodes
@@ -302,7 +301,7 @@ fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>) {
         PlayButton("Live ansehen", Modifier.narrow().padding(horizontal = 16.dp, vertical = 8.dp)) { graph.player.playLive(channel, siblings) }
         Column(Modifier.padding(horizontal = 16.dp)) { KidsApproval(Keys.live(channel.key), channel.name, channel.adult) { it.allows(channel) } }
         when (loaded) {
-            is Loaded.Loading -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { CircularProgressIndicator() }
+            is Loaded.Loading -> Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { Spinner() }
             is Loaded.Failed -> Message(R.drawable.ic_error, "Programm nicht verfügbar", loaded.message, action = "Nochmal versuchen") { retry++ }
             is Loaded.Ready -> {
                 val programs = remember(loaded, archiveFrom / 3600) { loaded.value.filter { it.end > now || channel.archive != null && it.start >= archiveFrom } }

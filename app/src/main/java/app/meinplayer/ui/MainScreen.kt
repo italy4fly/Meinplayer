@@ -42,9 +42,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -92,7 +90,8 @@ import app.meinplayer.playback.Status
 fun Root(inPip: Boolean) {
     val graph = LocalContext.current.graph
     val session by graph.repository.session.collectAsStateWithLifecycle()
-    val play by graph.player.state.collectAsStateWithLifecycle()
+    // Ohne die laufende Stelle: Wer sie zeigt, holt sie sich selbst.
+    val play by graph.player.state.rememberPart { it.calm() }
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (session) {
@@ -101,13 +100,13 @@ fun Root(inPip: Boolean) {
             is SessionState.LoggedIn -> if (graph.remote) RemoteRoot(play) else {
                 val showPlayer = expanded && play.item != null
                 // Bleibt auch unter dem Player bestehen, sonst wären alle Listen danach wieder oben.
-                MainScreen(play, showPlayer)
+                CompositionLocalProvider(LocalCovered provides showPlayer) { Box(Modifier.fillMaxSize().restWhile(showPlayer)) { MainScreen(play, showPlayer) } }
                 if (showPlayer) {
                     // Vor dem Player, damit dessen eigene Zurück-Behandlung (Sperre, Senderliste) Vorrang hat.
                     BackHandler { graph.player.collapse() }
                     PlayerScreen(play, inPip)
                 }
-                if (!inPip) StillAsk()
+                if (!inPip && !LocalBehindFilm.current) StillAsk()
             }
         }
     }
@@ -116,6 +115,7 @@ fun Root(inPip: Boolean) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel()) {
+    CountRebuild("Hauptseite")
     val graph = LocalContext.current.graph
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val load by graph.repository.load.collectAsStateWithLifecycle()
@@ -139,6 +139,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val split = beside != null
     SideEffect { nav.beside = split }
     val typing = LocalFocusManager.current
+    // Sonst blinkte unter dem Player der Strich im Suchfeld weiter.
+    LaunchedEffect(covered) { if (covered) typing.clearFocus() }
     LaunchedEffect(screen, split) { if (split && screen != null) typing.clearFocus() }
     // Beim Koppeln bekommt das Profil eine neue Kennung; das Fenster dazu soll dabei stehen bleiben.
     fun page(s: Screen?) = if (s == Screen.Devices) "geraete" else "${profile.id}/${s?.toString() ?: nav.tab.name}"
@@ -211,7 +213,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
         CompositionLocalProvider(LocalBelow provides if (under) padding.calculateBottomPadding() else 0.dp) { Column(Modifier.fillMaxSize().behindGlass(backdrop).padding(room).consumeWindowInsets(room)) {
             // Beim Profilwechsel kommt der Katalog einen Moment später: Nie den des Vorgängers zeigen.
             val lib = library?.takeIf { it.profileId == profile.id }
-            if (load.loading && lib != null) LinearProgressIndicator(Modifier.fillMaxWidth().height(2.dp))
+            if (load.loading && lib != null) LoadingLine(Modifier.fillMaxWidth().height(2.dp))
             if (load.error != null && lib != null && !lib.isEmpty) Banner(load.error!!) { graph.repository.refresh() }
             // Eigener Zustand je Seite: Beim Zurückkehren steht die Liste noch an derselben Stelle.
             val content = @Composable { screen: Screen? -> pages.SaveableStateProvider(page(screen)) {
@@ -255,7 +257,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
             }
         } }
     }
-    if (locked) PinSheet("Eltern-PIN", { locked = false; if (screen is Screen.Access && screen.fromChild) nav.leave(graph) else nav.stack.removeAll { it.behindPin } }) { locked = false }
+    // Ein Fenster läge über dem Vorspann statt darunter.
+    if (locked && !LocalBehindFilm.current) PinSheet("Eltern-PIN", { locked = false; if (screen is Screen.Access && screen.fromChild) nav.leave(graph) else nav.stack.removeAll { it.behindPin } }) { locked = false }
     if (goingHome) SmartHomeDoor { goingHome = false }
     if (choosing) ProfileSheet(nav) { choosing = false }
 }
@@ -384,7 +387,7 @@ private fun EmptyLibrary(load: LoadState, ready: Boolean, nav: NavViewModel) {
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
             load.loading || load.error == null && !ready -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                CircularProgressIndicator()
+                Spinner()
                 Text(load.step ?: "Inhalte werden vorbereitet …", style = MaterialTheme.typography.titleMedium)
                 if (load.loading) Text("Beim ersten Mal kann das eine Minute dauern.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -405,6 +408,14 @@ private fun Banner(text: String, onRetry: () -> Unit) = Row(
     TextButton(onRetry) { Text("Erneut") }
 }
 
+/** Wie weit der laufende Titel ist. Eigenständig, damit nur dieser Strich mit der Zeit geht. */
+@Composable
+private fun Elapsed(durationMs: Long) {
+    CountRebuild("Zeit")
+    val position = if (LocalCovered.current) 0 else LocalContext.current.graph.player.state.rememberPart { it.positionMs }.value
+    Bar((position.toFloat() / durationMs).coerceIn(0f, 1f), Modifier.height(3.dp), Color.Transparent)
+}
+
 /** Kleine Leiste, solange etwas auf dem Fernseher läuft oder auf dem Handy pausiert ist. */
 @Composable
 private fun MiniPlayer(play: PlayState, backdrop: Backdrop?) {
@@ -419,7 +430,7 @@ private fun MiniPlayer(play: PlayState, backdrop: Backdrop?) {
         Modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (backdrop != null) Modifier.glass(backdrop, mood.top.copy(alpha = 0.7f), 22.dp) else Modifier.clip(shape).ambience(mood, 0.72f)).border(1.dp, Rim, shape)
             .clickable(!hidden, onClickLabel = "Player öffnen") { controller.expanded.value = true },
     ) {
-        if (play.durationMs > 0 && !item.isLive) Bar((play.positionMs.toFloat() / play.durationMs).coerceIn(0f, 1f), Modifier.height(3.dp), Color.Transparent)
+        if (play.durationMs > 0 && !item.isLive) Elapsed(play.durationMs)
         Row(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (item.art != null) Artwork(item.art, item.title, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
             else AppIcon(if (item.isLive) R.drawable.ic_live else R.drawable.ic_movie, null, Modifier.size(44.dp).padding(8.dp), Color.White.copy(alpha = 0.8f))
@@ -441,7 +452,7 @@ private fun MiniPlayer(play: PlayState, backdrop: Backdrop?) {
                 return@Row
             }
             if (item is Playable.Live && play.casting) ActionIcon(R.drawable.ic_next, "Nächster Sender") { controller.step(1) }
-            if (play.status == Status.LOADING) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+            if (play.status == Status.LOADING) Spinner(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
             else ActionIcon(if (play.status == Status.PLAYING) R.drawable.ic_pause else R.drawable.ic_play, if (play.status == Status.PLAYING) "Pause" else "Abspielen") {
                 if (!play.casting) controller.expanded.value = true
                 controller.togglePlay()

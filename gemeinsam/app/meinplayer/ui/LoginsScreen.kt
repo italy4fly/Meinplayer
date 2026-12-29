@@ -71,7 +71,7 @@ fun LoginsScreen(nav: NavViewModel) {
     val ring by graph.logins.ring.collectAsStateWithLifecycle()
     val states by graph.repository.states.collectAsStateWithLifecycle()
     val unsaved by graph.logins.unsaved.collectAsStateWithLifecycle()
-    val play by graph.player.state.collectAsStateWithLifecycle()
+    val busyLine by graph.player.state.rememberPart { s -> graph.player.line.takeIf { s.item != null } }
     val family by graph.user.family.collectAsStateWithLifecycle()
     val peers by graph.sync.peers.collectAsStateWithLifecycle()
     val all = ring?.usable.orEmpty()
@@ -96,7 +96,7 @@ fun LoginsScreen(nav: NavViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(graph.repository.nameOf(l.id), style = MaterialTheme.typography.titleMedium)
                     Text(l.hint(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(state.text(play.item != null && graph.player.line == l.id), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = if (state?.dead == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    Text(state.text(busyLine == l.id), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = if (state?.dead == true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 }
                 AppIcon(R.drawable.ic_more, "Bearbeiten", Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant)
             }

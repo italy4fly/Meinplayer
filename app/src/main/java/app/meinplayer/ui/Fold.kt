@@ -1,8 +1,12 @@
 package app.meinplayer.ui
 
+import android.app.Activity
 import android.graphics.Rect
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalDensity
@@ -15,7 +19,7 @@ import androidx.window.layout.WindowInfoTracker
 import app.meinplayer.BuildConfig
 
 /** Das Scharnier, soweit es durch unser Fenster läuft. @param half das Gerät steht halb offen */
-private data class Hinge(val at: Rect, val upright: Boolean, val half: Boolean)
+internal data class Hinge(val at: Rect, val upright: Boolean, val half: Boolean)
 
 /** Wie das faltbare Handy gerade daliegt. Alle anderen Geräte haben immer dieselbe Haltung: [USUAL]. */
 data class Posture(
@@ -30,17 +34,30 @@ data class Posture(
     companion object { val USUAL = Posture() }
 }
 
+/** Eine Quelle für die ganze App: Wer erst später dazukommt, weiss sofort, wie das Handy daliegt, und muss sich nicht noch einmal neu anordnen. */
+internal val LocalHinge = compositionLocalOf<State<Hinge?>?> { null }
+
+@Composable
+internal fun WithHinge(content: @Composable () -> Unit) {
+    val activity = LocalActivity.current
+    if (!BuildConfig.FOLD || activity == null) return content()
+    CompositionLocalProvider(LocalHinge provides rememberHinge(activity), content = content)
+}
+
+@Composable
+private fun rememberHinge(activity: Activity): State<Hinge?> = produceState<Hinge?>(null, activity) {
+    WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity).collect { info ->
+        value = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()?.let {
+            Hinge(it.bounds, it.orientation == FoldingFeature.Orientation.VERTICAL, it.state == FoldingFeature.State.HALF_OPENED)
+        }
+    }
+}
+
 @Composable
 fun rememberPosture(): Posture {
     if (!BuildConfig.FOLD) return Posture.USUAL
     val activity = LocalActivity.current ?: return Posture.USUAL
-    val hinge by produceState<Hinge?>(null, activity) {
-        WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity).collect { info ->
-            value = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()?.let {
-                Hinge(it.bounds, it.orientation == FoldingFeature.Orientation.VERTICAL, it.state == FoldingFeature.State.HALF_OPENED)
-            }
-        }
-    }
+    val hinge by LocalHinge.current ?: rememberHinge(activity)
     val window = LocalWindowInfo.current.containerSize
     return with(LocalDensity.current) {
         val size = DpSize(window.width.toDp(), window.height.toDp())

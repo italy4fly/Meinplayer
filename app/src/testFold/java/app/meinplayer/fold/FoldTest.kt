@@ -3,6 +3,8 @@ package app.meinplayer.fold
 import android.content.pm.ActivityInfo
 import android.view.Surface
 import app.meinplayer.ui.FoldGlass
+import app.meinplayer.ui.Look
+import app.meinplayer.ui.Panes
 import app.meinplayer.ui.pane
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -54,7 +56,8 @@ private const val OUTSIDE = "w411dp-h892dp-420dpi"
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = INSIDE)
 class FoldTest : AppRobot() {
-    @get:Rule(order = 2) val hinge = WindowLayoutInfoPublisherRule()
+    // Vor der App: Sie fragt gleich beim Start nach dem Scharnier und danach nie wieder.
+    @get:Rule(order = -1) val hinge = WindowLayoutInfoPublisherRule()
     private val nav get() = ViewModelProvider(ui.activity)[NavViewModel::class.java]
     private val library get() = graph.repository.library.value!!
 
@@ -216,7 +219,7 @@ class FoldTest : AppRobot() {
     @Test fun glassGivesWayOnASlowDevice() {
         login(); flat()
         ui.runOnUiThread {
-            FoldGlass.rest(); FoldGlass.turn(180f); FoldGlass.turn(120f)
+            FoldGlass.fresh(); FoldGlass.turn(180f); FoldGlass.turn(120f)
             // Ein Stocker beim Wechsel des Bildschirms ist noch kein Grund.
             FoldGlass.step(0.6f); FoldGlass.step(0.016f); FoldGlass.step(0.2f); FoldGlass.step(0.2f)
             assertTrue(FoldGlass.active)
@@ -225,6 +228,72 @@ class FoldTest : AppRobot() {
             FoldGlass.turn(60f); assertTrue("Er kommt nicht gleich wieder", !FoldGlass.active)
             FoldGlass.rest()
         }
+    }
+
+    private fun fold(ms: Float, frames: Int = 12, beat: Float = 1f / 120) = repeat(frames) { FoldGlass.step(ms / 1000, { beat }) }
+
+    @Test fun glassGetsSimplerStepByStep() {
+        login(); flat()
+        ui.runOnUiThread {
+            FoldGlass.fresh(); FoldGlass.turn(180f); FoldGlass.turn(120f)
+            fold(8.3f, 60); assertEquals("Ein schnelles Gerät behält alles", Look.FULL, FoldGlass.look)
+            // Der Wechsel des Bildschirms und ein paar Stocker ändern nichts.
+            fold(600f, 1); fold(60f, 4); fold(8.3f, 20); assertEquals(Look.FULL, FoldGlass.look)
+            fold(16.7f, 40, beat = 1f / 60); assertEquals("Sechzig Bilder sind hier schon alles", Look.FULL, FoldGlass.look)
+            fold(20f, 11); fold(20f, 5); assertEquals(Look.LIGHT, FoldGlass.look)
+            fold(20f, 40); assertEquals("Leicht genügt", Look.LIGHT, FoldGlass.look)
+            // Beim nächsten Klappen und nach einer Pause geht es nicht wieder von vorn los.
+            FoldGlass.rest(); FoldGlass.turn(180f); FoldGlass.turn(120f)
+            assertEquals(Look.LIGHT, FoldGlass.look)
+            fold(35f, 11); assertEquals(Look.LIGHT, FoldGlass.look)
+            fold(35f, 1); assertEquals(Look.CLEAR, FoldGlass.look)
+            assertTrue("Auch das einfachste ist noch zu sehen", FoldGlass.active)
+            fold(200f, 3); assertTrue("Und ganz am Ende ruht es", !FoldGlass.active)
+            FoldGlass.fresh()
+        }
+    }
+
+    /** Alle drei Fassungen müssen sich übersetzen lassen und das Bild wirklich verändern. */
+    @Test fun everyGlassCanBeDrawn() {
+        val panes = Panes()
+        val size = androidx.compose.ui.geometry.Size(400f, 400f)
+        val bent = pane(size, true, Surface.ROTATION_0, 90f, 1f)
+        for (look in Look.entries) panes.effect(size, bent, 1f, look)
+        login(); flat(); tap("Filme"); waitFor("Lola rennt")
+        ui.mainClock.autoAdvance = false
+        fun picture(name: String): IntArray {
+            shot("81-glas-$name")
+            val i = android.graphics.BitmapFactory.decodeFile("${System.getProperty("bilder")}/81-glas-$name.png")
+            return IntArray(i.width * i.height).also { i.getPixels(it, 0, i.width, 0, 0, i.width, i.height) }
+        }
+        ui.runOnUiThread { FoldGlass.fresh(); FoldGlass.turn(180f) }; repeat(3) { ui.mainClock.advanceTimeByFrame() }
+        val seen = mutableListOf(picture("keines"))
+        for (look in Look.entries) {
+            ui.runOnUiThread {
+                FoldGlass.fresh(); FoldGlass.turn(180f); FoldGlass.turn(100f)
+                if (look != Look.FULL) fold(20f, 12)
+                if (look == Look.CLEAR) fold(40f, 12)
+                assertEquals(look, FoldGlass.look)
+            }
+            ui.waitForIdle(); repeat(12) { ui.mainClock.advanceTimeByFrame() }
+            assertEquals(look, FoldGlass.look)
+            seen += picture(look.name.lowercase())
+        }
+        for (a in seen.indices) for (b in 0 until a) assertTrue("$a und $b sehen gleich aus", !seen[a].contentEquals(seen[b]))
+        ui.mainClock.autoAdvance = true
+        ui.runOnUiThread { FoldGlass.fresh() }
+    }
+
+    /** Was erst später aufgeht, muss beim ersten Anordnen schon wissen, dass das Handy aufgestellt ist. */
+    @Test fun laterScreensKnowTheHingeAtOnce() {
+        val late = androidx.compose.runtime.mutableStateOf(false)
+        val seen = mutableListOf<app.meinplayer.ui.Posture>()
+        ui.runOnUiThread { ui.activity.setContentView(androidx.compose.ui.platform.ComposeView(ui.activity).apply { setContent {
+            app.meinplayer.ui.BehindFoldGlass(false) { if (late.value) seen += app.meinplayer.ui.rememberPosture() }
+        } }) }
+        table()
+        ui.runOnUiThread { late.value = true }; ui.waitForIdle()
+        assertTrue("$seen", seen.isNotEmpty() && seen.all { it.table != null })
     }
 
     /** Android hält die App beim Wechsel des Bildschirms an, und der neue Bildschirm kommt mal davor, mal danach. */
@@ -291,7 +360,7 @@ class FoldTest : AppRobot() {
 
         login(); flat(); tap("Filme"); waitFor("Lola rennt")
         ui.mainClock.autoAdvance = false
-        ui.runOnUiThread { FoldGlass.rest(); FoldGlass.turn(180f) }
+        ui.runOnUiThread { FoldGlass.fresh(); FoldGlass.turn(180f) }
         assertTrue("Der erste Wert ist noch keine Bewegung", !FoldGlass.active)
         ui.runOnUiThread { FoldGlass.turn(177f) }
         assertTrue("Zittern auch nicht", !FoldGlass.active)

@@ -1,0 +1,12 @@
+# Was die App beim Öffnen und beim ersten Blättern selbst braucht, übersetzt Android damit schon beim Installieren.
+# Die Regeln für Compose und die anderen Bibliotheken bringen diese selbst mit.
+HSPLapp/meinplayer/*;->**(**)**
+HSPLapp/meinplayer/ui/**;->**(**)**
+HSPLapp/meinplayer/data/**;->**(**)**
+HSPLapp/meinplayer/playback/**;->**(**)**
+HSPLapp/meinplayer/core/**;->**(**)**
+Lapp/meinplayer/*;
+Lapp/meinplayer/ui/**;
+Lapp/meinplayer/data/**;
+Lapp/meinplayer/playback/**;
+Lapp/meinplayer/core/**;

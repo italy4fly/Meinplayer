@@ -29,8 +29,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -50,6 +48,11 @@ object FoldGlass : SensorEventListener {
     private var angle = Float.NaN
     private var movedAt = 0L
     private var slow = 0
+    /** Wie aufwendig das Glas gezeichnet wird. Was ein Gerät einmal nicht geschafft hat, wird bis zum nächsten Start nicht wieder versucht. */
+    internal var look = Look.FULL; private set
+    private val recent = FloatArray(WINDOW)
+    private val sorted = FloatArray(WINDOW)
+    private var counted = 0
     private var tiredUntil = 0L
     /** Was gerade zu sehen ist; läuft der Hand weich nach. */
     internal var shown by mutableFloatStateOf(Float.NaN); private set
@@ -67,11 +70,12 @@ object FoldGlass : SensorEventListener {
         angle = to
         if (SystemClock.uptimeMillis() < tiredUntil) { shown = to; return }
         movedAt = SystemClock.uptimeMillis()
+        if (!active) counted = 0
         active = true
     }
 
-    /** Ein Bild weiter. */
-    internal fun step(passed: Float) {
+    /** Ein Bild weiter. @param beat wie lange ein Bild auf diesem Bildschirm mindestens steht, in Sekunden; gefragt wird nur, wenn es darauf ankommt */
+    internal fun step(passed: Float, beat: () -> Float = { 1f / 120 }) {
         // Kommt das Gerät nicht nach, gehört seine Kraft dem Fernsehbild. Ein einzelner Stocker gehört zum Wechsel des Bildschirms.
         slow = if (passed > 0.15f) slow + 1 else 0
         if (slow >= 3) {
@@ -80,6 +84,7 @@ object FoldGlass : SensorEventListener {
             slow = 0; shown = angle; strength = 0f; active = false
             return
         }
+        measure(passed, beat)
         val seconds = passed.coerceAtMost(0.05f)
         val still = SystemClock.uptimeMillis() - movedAt > 450
         shown += (angle - shown) * (1f - exp(-seconds / 0.045f))
@@ -88,11 +93,32 @@ object FoldGlass : SensorEventListener {
         if (still && strength < 0.01f) { strength = 0f; shown = angle; active = false }
     }
 
-    internal fun rest() { angle = Float.NaN; strength = 0f; active = false; slow = 0; tiredUntil = 0 }
+    /** Der mittlere der letzten Werte entscheidet: Ein einzelner Stocker zählt so nicht, und der lange beim Wechsel des Bildschirms gar nicht erst. */
+    private fun measure(passed: Float, beat: () -> Float) {
+        if (look == Look.CLEAR || passed > 0.15f) return
+        recent[counted++ % WINDOW] = passed
+        if (counted < WINDOW) return
+        recent.copyInto(sorted); sorted.sort()
+        val median = (sorted[WINDOW / 2 - 1] + sorted[WINDOW / 2]) / 2
+        // Zeigt der Bildschirm nur sechzig Bilder je Sekunde, sind siebzehn Millisekunden kein Zeichen von Schwäche.
+        if (median <= (if (look == Look.FULL) 0.014f else 0.028f) || median <= beat() * 1.25f) return
+        look = if (look == Look.FULL) Look.LIGHT else Look.CLEAR
+        counted = 0
+        Log.i("MeinPlayer", "Glas beim Klappen jetzt ${look.label}: ${(median * 1000).toInt()} ms je Bild")
+    }
+
+    /** Nur Tests: wie nach einem Neustart. */
+    internal fun fresh() { rest(); look = Look.FULL }
+
+    internal fun rest() { counted = 0; angle = Float.NaN; strength = 0f; active = false; slow = 0; tiredUntil = 0 }
 
     override fun onSensorChanged(event: SensorEvent) = turn(event.values[0])
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 }
+
+private const val WINDOW = 12
+
+internal enum class Look(val label: String) { FULL("voll"), LIGHT("leicht"), CLEAR("ohne Unschärfe") }
 
 /** Der Weg eines Lichtstrahls: vom Auge durch den Punkt auf dem gekippten Glas bis zum Inhalt dahinter. */
 private const val HEAD = """
@@ -106,7 +132,18 @@ uniform float haze;
 uniform float shade;
 float gapAt(float2 p) { return abs((sideways > 0.5 ? p.x : p.y) - hinge) * sin(tilt); }
 float grain(float2 p) { return fract(sin(dot(fract(p * 0.0137), float2(12.9898, 78.233))) * 4375.8547) - 0.5; }
+float2 behind(float2 p, float gap) {
+    float k = eye / (eye - gap);
+    float2 middle = size * 0.5;
+    return sideways > 0.5
+        ? float2(hinge + (p.x - hinge) * cos(tilt) * k, middle.y + (p.y - middle.y) * k)
+        : float2(middle.x + (p.x - middle.x) * k, hinge + (p.y - hinge) * cos(tilt) * k);
+}
+half4 darker(half4 c, float gap) { return half4(c.rgb * half(1.0 - shade * (1.0 - exp(-gap / (eye * 0.09)))), c.a); }
 half4 look(float2 at) { return content.eval(clamp(at, float2(0.5), size - 0.5)); }
+"""
+
+private const val SMEAR = """
 half4 smear(float2 at, float2 way, float reach, float jitter) {
     if (reach < 0.75) { return look(at); }
     half4 sum = half4(0.0);
@@ -121,35 +158,58 @@ half4 smear(float2 at, float2 way, float reach, float jitter) {
 }
 """
 
-private const val THROUGH = HEAD + """
+private const val THROUGH = HEAD + SMEAR + """
 half4 main(float2 p) {
     float gap = gapAt(p);
-    float k = eye / (eye - gap);
-    float2 middle = size * 0.5;
-    float2 at = sideways > 0.5
-        ? float2(hinge + (p.x - hinge) * cos(tilt) * k, middle.y + (p.y - middle.y) * k)
-        : float2(middle.x + (p.x - middle.x) * k, hinge + (p.y - hinge) * cos(tilt) * k);
-    return smear(at, float2(1.0, 0.0), gap * haze, grain(p));
+    return smear(behind(p, gap), float2(1.0, 0.0), gap * haze, grain(p));
 }
 """
 
-private const val ACROSS = HEAD + """
+private const val ACROSS = HEAD + SMEAR + """
 half4 main(float2 p) {
     float gap = gapAt(p);
-    half4 c = smear(p, float2(0.0, 1.0), gap * haze, grain(p.yx + 17.0));
-    float dark = 1.0 - shade * (1.0 - exp(-gap / (eye * 0.09)));
-    return half4(c.rgb * half(dark), c.a);
+    return darker(smear(p, float2(0.0, 1.0), gap * haze, grain(p.yx + 17.0)), gap);
+}
+"""
+
+/** Für Geräte, die nicht nachkommen: ein Durchgang, sieben Proben auf einer Scheibe, in jedem Punkt anders gedreht. Körniger, aber immer noch Milchglas. */
+internal const val LIGHT = HEAD + """
+half4 main(float2 p) {
+    float gap = gapAt(p);
+    float2 at = behind(p, gap);
+    float reach = gap * haze;
+    if (reach < 0.75) { return darker(look(at), gap); }
+    float turn = grain(p) * 6.2832;
+    half4 sum = half4(0.0);
+    float all = 0.0;
+    for (int i = 0; i < 7; i++) {
+        float r = sqrt((float(i) + 0.5) / 7.0);
+        float a = turn + float(i) * 2.39996;
+        float w = exp(-3.0 * r * r);
+        sum += look(at + float2(cos(a), sin(a)) * r * reach) * half(w);
+        all += w;
+    }
+    return darker(sum / half(all), gap);
+}
+"""
+
+/** Das Mindeste: gekippt und dunkler, aber scharf. */
+internal const val CLEAR = HEAD + """
+half4 main(float2 p) {
+    float gap = gapAt(p);
+    return darker(look(behind(p, gap)), gap);
 }
 """
 
 /** @param at Abstand des Scharniers vom linken oder oberen Rand, in Pixeln  @param sideways es läuft von oben nach unten  @param tilt Neigung des Glases im Bogenmass */
-internal class Pane(val at: Float, val sideways: Boolean, val tilt: Float)
+internal class Pane(var at: Float = 0f, var sideways: Boolean = true, var tilt: Float = 0f)
 
 /**
  * Wo das Scharnier liegt. Aufgeklappt läuft es mitten durchs Fenster, zugeklappt liegt es am Rücken: beim Aussenbildschirm links.
  * @param turned wie das Gerät gedreht ist, [Surface.ROTATION_0] und so weiter
+ * @param into wird wiederverwendet, damit nicht für jedes Bild ein neues Objekt entsteht
  */
-internal fun pane(size: Size, inside: Boolean, turned: Int, angle: Float, strength: Float): Pane {
+internal fun pane(size: Size, inside: Boolean, turned: Int, angle: Float, strength: Float, into: Pane = Pane()): Pane {
     val upright = turned == Surface.ROTATION_0 || turned == Surface.ROTATION_180
     val along = if (upright) size.width else size.height
     val at = when {
@@ -158,32 +218,56 @@ internal fun pane(size: Size, inside: Boolean, turned: Int, angle: Float, streng
         else -> along
     }
     val bent = ((if (inside) 180f - angle else angle) / 2).coerceIn(0f, 55f)
-    return Pane(at, upright, Math.toRadians((bent * strength).toDouble()).toFloat())
+    return into.also { it.at = at; it.sideways = upright; it.tilt = Math.toRadians((bent * strength).toDouble()).toFloat() }
+}
+
+/** Ein Shader und was schon darin steht: Während des Klappens ändert sich nur die Neigung. */
+@RequiresApi(33)
+private class Layer(code: String) {
+    private val shader = RuntimeShader(code)
+    private var size = Size.Unspecified
+    private var at = Float.NaN
+    private var sideways = false
+    private var density = 0f
+
+    fun effect(size: Size, pane: Pane, density: Float): RenderEffect {
+        if (this.size != size || at != pane.at || sideways != pane.sideways || this.density != density) {
+            this.size = size; at = pane.at; sideways = pane.sideways; this.density = density
+            shader.setFloatUniform("size", size.width, size.height)
+            shader.setFloatUniform("hinge", at)
+            shader.setFloatUniform("sideways", if (sideways) 1f else 0f)
+            // So weit weg hält man das Handy: gut 32 Zentimeter.
+            shader.setFloatUniform("eye", 2_000 * density)
+            shader.setFloatUniform("haze", 0.17f)
+            shader.setFloatUniform("shade", 0.55f)
+        }
+        shader.setFloatUniform("tilt", pane.tilt)
+        // Der Effekt merkt sich die Werte von jetzt, darum braucht jedes Bild einen neuen.
+        return RenderEffect.createRuntimeShaderEffect(shader, "content")
+    }
 }
 
 @RequiresApi(33)
-private class Panes {
-    private val through = RuntimeShader(THROUGH)
-    private val across = RuntimeShader(ACROSS)
+internal class Panes {
+    private val through = Layer(THROUGH)
+    private val across = Layer(ACROSS)
+    // Die meisten Geräte brauchen diese beiden nie.
+    private val light by lazy(LazyThreadSafetyMode.NONE) { Layer(LIGHT) }
+    private val clear by lazy(LazyThreadSafetyMode.NONE) { Layer(CLEAR) }
 
-    fun effect(size: Size, pane: Pane, density: Density): androidx.compose.ui.graphics.RenderEffect {
-        for (s in listOf(through, across)) {
-            s.setFloatUniform("size", size.width, size.height)
-            s.setFloatUniform("hinge", pane.at)
-            s.setFloatUniform("sideways", if (pane.sideways) 1f else 0f)
-            s.setFloatUniform("tilt", pane.tilt)
-            // So weit weg hält man das Handy: gut 32 Zentimeter.
-            s.setFloatUniform("eye", with(density) { 2_000.dp.toPx() })
-            s.setFloatUniform("haze", 0.17f)
-            s.setFloatUniform("shade", 0.55f)
-        }
-        return RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(across, "content"), RenderEffect.createRuntimeShaderEffect(through, "content")).asComposeRenderEffect()
-    }
+    fun effect(size: Size, pane: Pane, density: Float, look: Look): androidx.compose.ui.graphics.RenderEffect = when (look) {
+        Look.FULL -> RenderEffect.createChainEffect(across.effect(size, pane, density), through.effect(size, pane, density))
+        Look.LIGHT -> light.effect(size, pane, density)
+        Look.CLEAR -> clear.effect(size, pane, density)
+    }.asComposeRenderEffect()
 }
 
 /** Legt das Glas über die ganze App. Auf Geräten ohne Scharnier bleibt [content] unberührt. */
 @Composable
-fun BehindFoldGlass(inPip: Boolean, content: @Composable () -> Unit) {
+fun BehindFoldGlass(inPip: Boolean, content: @Composable () -> Unit) = WithHinge { Glazed(inPip, content) }
+
+@Composable
+private fun Glazed(inPip: Boolean, content: @Composable () -> Unit) {
     val activity = LocalActivity.current
     if (!BuildConfig.FOLD || Build.VERSION.SDK_INT < 33 || activity == null) return content()
     val owner = LocalLifecycleOwner.current
@@ -203,20 +287,25 @@ fun BehindFoldGlass(inPip: Boolean, content: @Composable () -> Unit) {
         owner.lifecycle.addObserver(watch)
         onDispose { owner.lifecycle.removeObserver(watch); sensors.unregisterListener(FoldGlass); FoldGlass.rest() }
     }
+    val view = LocalView.current
     LaunchedEffect(FoldGlass.active) {
+        if (!FoldGlass.active) return@LaunchedEffect
         var before = 0L
-        while (FoldGlass.active) withFrameNanos { now ->
-            if (before != 0L) FoldGlass.step((now - before) / 1e9f)
+        // Beides einmal für alle Bilder angelegt statt für jedes.
+        val beat = { 1f / (view.display?.refreshRate?.takeIf { it > 1f } ?: 120f) }
+        val frame = { now: Long ->
+            if (before != 0L) FoldGlass.step((now - before) / 1e9f, beat)
             before = now
         }
+        while (FoldGlass.active) withFrameNanos(frame)
     }
-    val view = LocalView.current
     val panes = androidx.compose.runtime.remember { runCatching { Panes() }.onFailure { Log.w("MeinPlayer", "Glas beim Klappen geht hier nicht", it) }.getOrNull() }
     val posture = rememberPosture()
+    val pane = androidx.compose.runtime.remember { Pane() }
     Box(Modifier.fillMaxSize().graphicsLayer {
         // Neben einer anderen App oder als kleines Bild liegt das Scharnier irgendwo, nur nicht hier.
         if (panes == null || !FoldGlass.active || inPip || activity.isInMultiWindowMode) return@graphicsLayer
-        val pane = pane(size, posture.wide, view.display?.rotation ?: Surface.ROTATION_0, FoldGlass.shown, FoldGlass.strength)
-        if (pane.tilt > 0.004f && size.minDimension > 1f) { renderEffect = panes.effect(size, pane, this); clip = true }
+        pane(size, posture.wide, view.display?.rotation ?: Surface.ROTATION_0, FoldGlass.shown, FoldGlass.strength, pane)
+        if (pane.tilt > 0.004f && size.minDimension > 1f) { renderEffect = panes.effect(size, pane, density, FoldGlass.look); clip = true }
     }) { content() }
 }

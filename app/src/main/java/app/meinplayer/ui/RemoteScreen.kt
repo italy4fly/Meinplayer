@@ -164,6 +164,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
     var hint by remember { mutableStateOf<String?>(null) }
     var volume by remember(device) { mutableFloatStateOf(cast.volume) }
     var muted by remember(device) { mutableStateOf(cast.muted) }
+    var known by remember(device) { mutableStateOf(cast.volumeKnown) }
     var volumeAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(device) {
         // Auch die Tasten am Gerät und die Fernbedienung des Fernsehers verstellen die Lautstärke.
@@ -172,6 +173,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
         volume = cast.volume; muted = cast.muted
         while (true) {
             delay(250)
+            known = cast.volumeKnown
             if (cast.volume != volume || cast.muted != muted) { volume = cast.volume; muted = cast.muted; volumeAt = System.nanoTime() }
         }
     }
@@ -239,7 +241,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
             ) {
                 Display(
                     play, library, standby, typed, hint, if (volumeAt != 0L) (if (muted) 0f else volume) else null, Modifier.weight(0.27f),
-                    quiet = play.status == Status.PLAYING && play.device != null && cast.volumeKnown && (cast.muted || volume < 0.1f),
+                    quiet = play.status == Status.PLAYING && play.device != null && known && (cast.muted || volume < 0.1f),
                     onSound = if (item != null && !foreign && play.device != null) ({ sheet = Sheet.SOUND }) else null,
                     onQuality = if ((live?.channel?.variants?.size ?: 0) > 1) ({ sheet = Sheet.QUALITY }) else null,
                 )

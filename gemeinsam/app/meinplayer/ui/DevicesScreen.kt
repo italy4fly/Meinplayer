@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -240,12 +239,12 @@ private fun HostDialog(onClose: () -> Unit) {
                     Text(SYNC_WHERE, textAlign = TextAlign.Center)
                     Text(if (linked) SYNC_LEAVE else SYNC_REVERSE, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (joined != null) {
-                    if (done) AppIcon(R.drawable.ic_check, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary) else CircularProgressIndicator()
+                    if (done) AppIcon(R.drawable.ic_check, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary) else Spinner()
                     joined?.let { Text(if (done) joined(it.name) else almost(it.name), textAlign = TextAlign.Center) }
                 } else if (lapsed) {
                     Text(SYNC_LAPSED, textAlign = TextAlign.Center)
                     Button({ sync.host() }) { Text("Neuer Code") }
-                } else CircularProgressIndicator()
+                } else Spinner()
             }
         },
         confirmButton = { TextButton(onClose) { Text(if (joined != null) "Fertig" else "Abbrechen") } },
@@ -271,7 +270,7 @@ internal fun JoinDialog(onClose: () -> Unit) {
                         )
                         joining.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
-                    Joining.Step.SEARCHING -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp); Text("Suche das andere Gerät …") }
+                    Joining.Step.SEARCHING -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(Modifier.size(28.dp), strokeWidth = 3.dp); Text("Suche das andere Gerät …") }
                     Joining.Step.WHO -> {
                         Text("So heisst ein Profil auf diesem Gerät. Gehört es zu jemandem von „${joining.from}“, werden beide zusammengelegt.")
                         joining.choices.forEach { p -> Who(p, p.name) { joining.answer(p) } }

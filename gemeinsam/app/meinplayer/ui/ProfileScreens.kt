@@ -53,7 +53,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -242,7 +241,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
                 Modifier.offset(x = shake.value.dp).height(24.dp).semantics { contentDescription = "${entry.digits.length} von 4 Ziffern eingegeben" },
                 Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
             ) {
-                if (entry.busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                if (entry.busy) Spinner(Modifier.size(24.dp), strokeWidth = 2.dp)
                 else repeat(4) { i -> Box(Modifier.size(14.dp).background(if (i < entry.digits.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)) }
             }
             val enabled = entry.enabled

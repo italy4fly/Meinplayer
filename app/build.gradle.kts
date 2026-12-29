@@ -30,8 +30,8 @@ android {
         }
         // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
         create("fold") {
-            versionCode = defaultConfig.versionCode!! + 1
-            versionName = "3.2 Fold"
+            versionCode = defaultConfig.versionCode!! + 8
+            versionName = "4.0 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "FOLD", "true")

@@ -3,6 +3,7 @@ package app.meinplayer.playback
 import android.content.Context
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Log
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -48,6 +49,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -62,6 +65,7 @@ class PlaybackController(
     private val cast: CastTarget,
     private val scope: CoroutineScope,
     private val remote: Boolean = false,
+    private val online: StateFlow<Boolean> = online(context),
 ) : CastTarget.Listener {
 
     private val _state = MutableStateFlow(PlayState())
@@ -99,6 +103,11 @@ class PlaybackController(
     /** Seit [startedAt] kam von irgendeiner Quelle ein Bild. */
     private var everWorked = false
     private var startedAt = 0L
+    /** Seit wann ein schon laufendes Bild weg ist; 0, solange es läuft. */
+    private var lostAt = 0L
+    private var zappedAt = 0L
+    /** Für die Messung: Wann wurde zuletzt umgeschaltet? */
+    private var askedAt = 0L
     private var retryJob: Job? = null
     private var playingSince = 0L
     private var waitingSince = 0L
@@ -361,12 +370,17 @@ class PlaybackController(
                 saveProgress()
                 startJob?.cancel()
                 checkJob?.cancel()
-                // Sofort zeigen, wohin es geht; der alte Stream macht schon Platz.
-                stopLocal()
+                // Sofort zeigen, wohin es geht; der alte Stream macht schon Platz. Der Player selbst bleibt: Ihn neu zu bauen kostet Zeit.
+                rest()
+                val now = SystemClock.elapsedRealtime()
+                // Wer nur einmal wischt, wartet kaum. Erst wer weiterblättert, soll nicht jeden Sender dazwischen einschalten.
+                val wait = if (now - zappedAt > 1_500 && !_state.value.casting) FIRST_ZAP_MS else ZAP_DELAY_MS
+                zappedAt = now
+                askedAt = now
                 val variant = variantOf(target)
                 _state.update { PlayState(Playable.Live(target, variant, list), Status.LOADING, it.device) }
                 zapJob = scope.launch {
-                    delay(ZAP_DELAY_MS)
+                    delay(wait)
                     zapJob = null
                     // Nicht über play(): Eine eben verkleinerte Fernbedienung soll nicht wieder aufspringen.
                     user.addRecent(target.key)
@@ -513,12 +527,23 @@ class PlaybackController(
 
     // ---- App-Lebenszyklus ----
 
-    fun onBackground() {
+    private var graceJob: Job? = null
+
+    /** @param folding Das Handy wird gerade geklappt und ist noch an: Dann ist die App gleich wieder da, und der Stream läuft weiter. */
+    fun onBackground(folding: Boolean = false) {
+        graceJob?.cancel()
+        val s = _state.value
+        if (folding && !s.casting && s.item != null && (s.status == Status.PLAYING || s.status == Status.LOADING)) {
+            saveProgress()
+            graceJob = scope.launch { delay(FOLD_MS); graceJob = null; onBackground() }
+            return
+        }
         interrupted = false
         saveProgress()
         val checking = checkJob?.isActive == true && !_state.value.casting
         if (!_state.value.casting) { zapJob?.cancel(); checkJob?.cancel() }
-        val s = _state.value
+        // Eine Fehlermeldung wartet nur im Vordergrund auf das Netz: Im Hintergrund soll nichts von selbst loslegen.
+        if (!s.casting && s.status == Status.ERROR) retryJob?.cancel()
         if (s.casting || s.item == null || s.status == Status.ERROR) return
         backgrounded = s.status == Status.PLAYING || s.status == Status.LOADING
         // Zu Ende bleibt zu Ende: Play beginnt dann von vorn und nicht in der letzten Sekunde.
@@ -530,6 +555,7 @@ class PlaybackController(
     }
 
     fun onForeground() {
+        if (graceJob?.isActive == true) { graceJob?.cancel(); graceJob = null; return }
         val s = _state.value
         if (backgrounded && !s.casting && s.item?.isLive == true) begin(s.item, 0)
         interrupted = backgrounded && !s.casting && s.item?.isLive == false
@@ -562,8 +588,8 @@ class PlaybackController(
         ExoPlayer.Builder(context, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http), extractors).setLoadErrorHandlingPolicy(patience))
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_000, 2_500)
-                // Eine TV-Box hat wenig Speicher und beendet bei Knappheit gern die ganze App.
-                .apply { if (BuildConfig.TV) setTargetBufferBytes(64 * 1024 * 1024) }.build())
+                // Eine TV-Box hat wenig Speicher und beendet bei Knappheit gern die ganze App. Auch Handys ziehen seit Android 17 eine Grenze.
+                .apply { if (BuildConfig.TV) setTargetBufferBytes(64 * 1024 * 1024) else setTargetBufferBytes(96 * 1024 * 1024) }.build())
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             // Am Fernseher meldet schon der Wechsel der Bildfrequenz "Ton weg" – das ist kein gezogener Kopfhörer.
             .setHandleAudioBecomingNoisy(!BuildConfig.TV)
@@ -594,6 +620,7 @@ class PlaybackController(
         sources = Sources.local(item, api, formats(), if (BuildConfig.TV) user.family.value.uhd else null)
         startedAt = SystemClock.elapsedRealtime()
         everWorked = false
+        lostAt = 0
         sourceIndex = 0
         retries = 0
         sourceWorked = false
@@ -622,6 +649,17 @@ class PlaybackController(
         player.prepare()
     }
 
+    /** Der Stream endet, der Player bleibt für den nächsten Sender bereit. */
+    private fun rest() {
+        retryJob?.cancel()
+        silenceJob?.cancel()
+        _soundHint.value = null
+        val p = _local.value ?: return
+        lines.release()
+        p.stop()
+        p.clearMediaItems()
+    }
+
     private fun stopLocal() {
         retryJob?.cancel()
         silenceJob?.cancel()
@@ -642,6 +680,8 @@ class PlaybackController(
             val now = SystemClock.elapsedRealtime()
             if (player.isPlaying) {
                 if (playingSince == 0L) playingSince = now
+                lostAt = 0
+                if (askedAt > 0) { Log.i("MeinPlayer", "Umgeschaltet in ${now - askedAt} ms"); askedAt = 0 }
                 sourceWorked = true
                 everWorked = true
             }
@@ -734,6 +774,9 @@ class PlaybackController(
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val format = error != null && error.errorCode in 3000..5999
         val position = if (item.isLive) 0 else _state.value.positionMs
+        if (everWorked && lostAt == 0L) lostAt = now
+        // Ohne Netz hilft kein Versuch, auch keine andere Qualität.
+        if (http == null && !format && !online.value) return awaitNet(position)
         if (refuses(http) && lines.several && !lines.exhausted && (!sourceWorked || retries > 0)) return changeLine(position)
 
         val sameSource = !format && retries < 3 && (sourceWorked || !item.isLive && http == null)
@@ -758,12 +801,52 @@ class PlaybackController(
             }
             return
         }
+        // Lief es eben noch und antwortet nun niemand, ist meist das Internet weg, obwohl das WLAN noch steht.
+        if (http == null && !format && error != null && everWorked && now - lostAt < PATIENT_MS) return later(position)
         player.stop()
         _state.update { it.copy(status = Status.ERROR, notice = null, error = trouble(item, http, format, lines.account)) }
         if (http == 401 || http == 403) scope.launch {
             val reason = repository.refusal(lines.current) ?: return@launch
             _state.update { if (it.item?.key == item.key && it.status == Status.ERROR) it.copy(error = reason) else it }
         }
+    }
+
+    /** Wartet auf das Netz und macht dann an derselben Stelle weiter. */
+    private fun awaitNet(position: Long) {
+        _state.update { it.copy(status = Status.LOADING, notice = OFFLINE, error = null) }
+        _local.value?.stop()
+        retryJob = scope.launch {
+            val back = withTimeoutOrNull(PATIENT_MS) { online.first { it } } != null
+            if (!back) {
+                _state.update { it.copy(status = Status.ERROR, notice = null, error = "Kein Internet. Prüfe die Verbindung und versuche es erneut.") }
+                // Auch danach noch von selbst weiter, aber nur, solange die Meldung dasteht.
+                online.first { it }
+                _state.update { it.copy(status = Status.LOADING, notice = "Verbinde neu …", error = null) }
+            }
+            // Das Netz meldet sich etwas früher, als es wirklich trägt.
+            delay(500)
+            fromTheTop(position)
+        }
+    }
+
+    /** Alle Wege probiert: in Ruhe nochmals von vorn, statt gleich aufzugeben. */
+    private fun later(position: Long) {
+        _state.update { it.copy(status = Status.LOADING, notice = OFFLINE, error = null) }
+        retryJob = scope.launch { delay(4_000); fromTheTop(position) }
+    }
+
+    private fun fromTheTop(position: Long) {
+        retryJob = null
+        sourceIndex = 0
+        retries = 0
+        startedAt = SystemClock.elapsedRealtime()
+        // Unterwegs wurden vielleicht andere Qualitäten versucht: Es gilt wieder die gewählte.
+        val first = sources.firstOrNull()?.streamId
+        _state.update { s ->
+            val live = s.item as? Playable.Live
+            live?.channel?.variants?.firstOrNull { it.streamId == first }?.let { s.copy(item = live.copy(variant = it)) } ?: s
+        }
+        prepare(position, play = _local.value?.playWhenReady != false)
     }
 
     /** Der Zugang ist belegt: über einen anderen an derselben Stelle weiter. */
@@ -960,6 +1043,12 @@ class PlaybackController(
     }
 
     companion object {
+        const val OFFLINE = "Keine Verbindung. Es geht von selbst weiter …"
         private const val ZAP_DELAY_MS = 400L
+        private const val FIRST_ZAP_MS = 180L
+        /** So kurz hält Android die App an, wenn sie nur den Bildschirm wechselt. */
+        private const val FOLD_MS = 2_500L
+        /** So lange lohnt sich das Warten auf ein verlorenes Netz. Danach sagt die App, was los ist. */
+        private const val PATIENT_MS = 5 * 60_000L
     }
 }

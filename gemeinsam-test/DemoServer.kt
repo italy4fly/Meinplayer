@@ -31,6 +31,8 @@ class DemoServer {
     @Volatile var noChannels = false
     /** Womit der Anbieter auf Videos antwortet. 404 heißt endgültig weg, bei 503 versucht es die App weiter. */
     @Volatile var videoCode = 404
+    /** Die Leitung ist tot: Statt einer Antwort bricht die Verbindung ab. */
+    @Volatile var cut = false
     /** Mit Covern: je Film und Serie ein Bild in eigenen Farben. */
     @Volatile var covers = false
     /** Malt die Cover: Nummer, erste und zweite Farbe. */
@@ -60,6 +62,7 @@ class DemoServer {
                 if (!request.url.encodedPath.endsWith("player_api.php")) {
                     val who = request.url.pathSegments.getOrNull(1).orEmpty()
                     streams += who
+                    if (cut) return MockResponse.Builder().onResponseStart(mockwebserver3.SocketEffect.CloseSocket()).build()
                     return MockResponse(code = if ((active[who] ?: 0) >= maxConnections) 403 else videoCode)
                 }
                 if (request.url.queryParameter("password") != (others[request.url.queryParameter("username")] ?: "geheim")) return MockResponse(body = """{"user_info":{"auth":0}}""")

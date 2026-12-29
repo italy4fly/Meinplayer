@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Rational
@@ -34,6 +35,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.meinplayer.playback.Status
 import app.meinplayer.ui.BehindFoldGlass
+import app.meinplayer.ui.FoldGlass
 import app.meinplayer.ui.IntroFilm
 import app.meinplayer.ui.MeinPlayerTheme
 import app.meinplayer.ui.NavViewModel
@@ -42,6 +44,7 @@ import app.meinplayer.ui.WithIntro
 import app.meinplayer.ui.introFor
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import app.meinplayer.core.TvKey
@@ -95,6 +98,8 @@ class MainActivity : FragmentActivity() {
                         (expanded && s.item != null && !s.casting) to (s.status == Status.PLAYING || s.status == Status.LOADING)
                     }.distinctUntilChanged().collect { (watching, active) -> onWatching(watching, active) }
                 }
+                // Den Katalog neu zu laden kostet Kraft: Das wartet, bis niemand mehr schaut.
+                launch { combine(player.state, player.expanded) { _, _ -> busy() }.distinctUntilChanged().drop(1).collect { if (!it) graph.repository.refreshIfStale() } }
                 launch {
                     // Erst fragen, wenn es einen Sinn ergibt: für die Steuerung in der Benachrichtigung beim Übertragen.
                     graph.cast.device.filterNotNull().first()
@@ -125,6 +130,9 @@ class MainActivity : FragmentActivity() {
         var shown: WeakReference<MainActivity>? = null
         var started = 0
     }
+
+    /** Auf diesem Gerät läuft gerade ein Bild. */
+    private fun busy() = player.expanded.value && player.state.value.let { it.item != null && !it.casting }
 
     private fun onWatching(now: Boolean, active: Boolean) {
         val before = watching
@@ -176,7 +184,7 @@ class MainActivity : FragmentActivity() {
         }
         player.onForeground()
         if (BuildConfig.FOLD) { turned(); resumeFilm() }
-        graph.repository.refreshIfStale()
+        if (!busy()) graph.repository.refreshIfStale()
         graph.sync.start()
     }
 
@@ -186,7 +194,10 @@ class MainActivity : FragmentActivity() {
         val last = --started == 0
         if (graph.remote && last) { graph.cast.discover(false); graph.buttons.rest() }
         leftAt = SystemClock.elapsedRealtime()
-        player.onBackground() // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
+        // Zum Wechseln des Bildschirms hält Android die App manchmal kurz an. Zugeklappt und eingesteckt geht dagegen der Bildschirm aus.
+        val folding = BuildConfig.FOLD && !isFinishing && !isInPictureInPictureMode && getSystemService(PowerManager::class.java).isInteractive &&
+            (FoldGlass.active || turnedAt > 0 && leftAt - turnedAt < 3_000)
+        player.onBackground(folding) // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
         if (last) graph.sync.stop()
     }

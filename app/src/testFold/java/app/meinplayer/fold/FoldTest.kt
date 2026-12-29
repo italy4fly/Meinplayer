@@ -80,7 +80,7 @@ class FoldTest : AppRobot() {
     private fun left(text: String) = ui.onAllNodesWithText(text).onFirst().getBoundsInRoot()
     private fun shown(description: String) = ui.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
 
-    @Test fun name() = assertEquals("3.2 Fold", BuildConfig.VERSION_NAME)
+    @Test fun name() = assertEquals("4.0 Fold", BuildConfig.VERSION_NAME)
 
     @Test fun insideShowsListAndTitleSideBySide() {
         login(); flat()

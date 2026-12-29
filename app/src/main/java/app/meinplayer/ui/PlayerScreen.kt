@@ -72,13 +72,22 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.Tracks
@@ -149,6 +158,8 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val table = posture.table.takeIf { !inPip && !locked }
     val desk = !inPip && !locked && (table != null || tall && wanted && state.item !is Playable.External)
     LaunchedEffect(desk) { if (desk) channels = false }
+    // Aufgeklappt gehört die Bedienung unter die Daumen. Neben einer anderen App ist es dafür zu eng.
+    val thumbs = BuildConfig.FOLD && posture.wide && posture.size.width >= 720.dp
 
     // Beim Zappen steht der neue Sender sofort da, das Bild darf einen Moment später kommen.
     var zapped by remember { mutableStateOf(false) }
@@ -160,6 +171,42 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
         delay(3_000)
         zapped = false
     }
+
+    fun nextAspect() {
+        aspect = Aspect.entries[(aspect.ordinal + 1) % Aspect.entries.size]
+        hint(R.drawable.ic_aspect, aspect.label)
+    }
+    val store = LocalContext.current.graph.user
+    val favorites by store.data.rememberPart { it.favorites }
+    val liked = (state.item as? Playable.Live)?.let { Keys.live(it.channel.key) in favorites } == true
+    // Nur auf dem faltbaren Handy: dieselben Werkzeuge in der Leiste, unter dem Bild und auf dem Tisch.
+    val tools = remember(state.item, desk, tall, table != null, posture.wide, liked) { if (!BuildConfig.FOLD) Tools.NONE else {
+        val item = state.item
+        val live = item as? Playable.Live
+        Tools(
+            place = when {
+                table != null || item is Playable.External -> null
+                desk -> Tool(R.drawable.ic_fullscreen, "Vollbild", "Ganzer Bildschirm") { wanted = false; touch() }
+                live != null -> Tool(R.drawable.ic_list, "Sender", "Senderliste") { if (tall) { wanted = true; touch() } else channels = true }
+                !tall -> null
+                item is Playable.Show -> Tool(R.drawable.ic_list, "Folgen", "Folgen darunter zeigen") { wanted = true; touch() }
+                else -> Tool(R.drawable.ic_list, "Mehr", "Mehr darunter zeigen") { wanted = true; touch() }
+            },
+            heart = live?.let {
+                Tool(if (liked) R.drawable.ic_favorite else R.drawable.ic_favorite_border, if (liked) "Gemerkt" else "Merken", if (liked) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen", tint = if (liked) LiveRed else Color.White) {
+                    store.toggleFavorite(Keys.live(it.channel.key)); touch()
+                }
+            },
+            rest = listOfNotNull(
+                Tool(R.drawable.ic_audio, "Ton", "Ton und Untertitel") { sheet = Sheet.TRACKS },
+                Tool(R.drawable.ic_quality, "Qualität", "Qualität") { sheet = Sheet.QUALITY }.takeIf { (live?.channel?.variants?.size ?: 0) > 1 },
+                Tool(R.drawable.ic_aspect, "Format", "Bildformat") { touch(); nextAspect() },
+                Tool(R.drawable.ic_timer, "Timer", "Schlummer-Timer") { sheet = Sheet.SLEEP },
+                Tool(R.drawable.ic_lock, "Sperren", "Bildschirm sperren") { locked = true; touch() }.takeIf { table == null },
+                Tool(R.drawable.ic_rotate, "Drehen", "Drehen") { activity?.toggleOrientation() }.takeIf { !posture.wide && table == null },
+            ),
+        )
+    } }
 
     LaunchedEffect(hintAt) { if (hint != null) { delay(900); hint = null } }
     var dragging by remember { mutableStateOf(false) }
@@ -250,10 +297,14 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                 .semantics { contentDescription = "Video"; onClick("Bedienelemente anzeigen") { touch(); true } },
         )
 
-        if (state.status == Status.LOADING) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (state.status == Status.LOADING) Column(Modifier.align(Alignment.Center).then(if (BuildConfig.FOLD) Modifier.zIndex(1f) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
             // Mit sichtbaren Bedienelementen sitzt dort der Play-Knopf.
             if ((!controls || locked) && !zapped) CircularProgressIndicator(color = Color.White)
-            state.notice?.let { Text(it, Modifier.padding(top = if (controls) 120.dp else 12.dp)) }
+            state.notice?.let {
+                if (!BuildConfig.FOLD) Text(it, Modifier.padding(top = if (controls) 120.dp else 12.dp))
+                // Aussen ist das Bild zu klein für Knöpfe und Hinweis: Dann steht er darunter.
+                else if (!desk || thumbs || table != null) Notice(it, Modifier.padding(start = 12.dp, top = if (controls && !thumbs && table == null) 190.dp else 16.dp, end = 12.dp))
+            }
         }
 
         when {
@@ -265,26 +316,31 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
             }
             // Aufgestellt liegen die Knöpfe unten auf dem Tisch.
             table != null -> Unit
+            thumbs -> androidx.compose.animation.AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
+                ThumbControls(state, controller, posture.seam, desk, tools, ::touch, activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }) { dragging = it }
+            }
             else -> androidx.compose.animation.AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
                 Controls(
                     state, controller, onTouch = ::touch, onLock = { locked = true; touch() }, onChannels = { if (tall) wanted = true else channels = true }.takeIf { !desk },
                     onDesk = { wanted = !wanted; touch() }.takeIf { tall && (desk || state.item !is Playable.Live) }, deskOpen = desk,
-                    onSheet = { sheet = it }, onAspect = {
-                        aspect = Aspect.entries[(aspect.ordinal + 1) % Aspect.entries.size]
-                        hint(R.drawable.ic_aspect, aspect.label)
-                    },
-                    onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.takeIf { !posture.wide }?.let { a -> { a.toggleOrientation() } }, onDrag = { dragging = it },
+                    onSheet = { sheet = it }, onAspect = ::nextAspect,
+                    onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.takeIf { !posture.wide }?.let { a -> { a.toggleOrientation() } }, onDrag = { dragging = it }, tools = tools,
                 )
             }
         }
 
         val live = state.item as? Playable.Live
-        androidx.compose.animation.AnimatedVisibility(zapped && !controls && !desk && live != null && state.status != Status.ERROR, Modifier.align(Alignment.BottomStart), fadeIn(), fadeOut()) {
+        // Dauert das Laden länger, bleibt stehen, worauf man wartet.
+        val waiting = zapped && live != null || BuildConfig.FOLD && state.status == Status.LOADING
+        androidx.compose.animation.AnimatedVisibility(waiting && !controls && !desk && state.status != Status.ERROR, Modifier.align(Alignment.BottomStart), fadeIn(), fadeOut()) {
             if (live != null) Column(
                 Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))).safeDrawingPadding().padding(24.dp, 40.dp, 24.dp, 16.dp),
             ) {
                 Text(live.title, Modifier.padding(start = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineMedium)
                 NowNext(live)
+            } else Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))).safeDrawingPadding().padding(36.dp, 40.dp, 36.dp, 24.dp)) {
+                Text(state.item?.title.orEmpty(), style = MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                state.item?.subtitle?.let { Text(it, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
 
@@ -300,10 +356,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     }
         if (desk) {
             if (table != null) Spacer(Modifier.height(table.second - table.first))
-            Desk(state, controller, posture, dim = !controls, Modifier.weight(1f).fillMaxWidth(), ::touch, { dragging = it }, { sheet = it }) {
-                aspect = Aspect.entries[(aspect.ordinal + 1) % Aspect.entries.size]
-                hint(R.drawable.ic_aspect, aspect.label)
-            }
+            Desk(state, controller, posture, tools, dim = !controls, Modifier.weight(1f).fillMaxWidth(), ::touch) { dragging = it }
         }
     }
 }
@@ -311,7 +364,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
 @Composable
 private fun Controls(
     state: PlayState, controller: PlaybackController, onTouch: () -> Unit, onLock: () -> Unit, onChannels: (() -> Unit)?, onDesk: (() -> Unit)?, deskOpen: Boolean, onSheet: (Sheet) -> Unit,
-    onAspect: () -> Unit, onPip: (() -> Unit)?, onRotate: (() -> Unit)?, onDrag: (Boolean) -> Unit,
+    onAspect: () -> Unit, onPip: (() -> Unit)?, onRotate: (() -> Unit)?, onDrag: (Boolean) -> Unit, tools: Tools,
 ) {
     CountRebuild("Player")
     val item = state.item ?: return
@@ -337,14 +390,15 @@ private fun Controls(
         }
 
         Row(Modifier.align(Alignment.Center), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
-            Transport(state, controller, onTouch)
+            Transport(state, controller, onTouch = onTouch)
         }
 
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp)) {
             SoundHint(controller)
             // Unter dem Bild steht das Programm schon ausführlich.
             if (live != null) { if (!deskOpen) NowNext(live) } else SeekBar(state, controller, onDrag, onTouch)
-            BoxWithConstraints { val room = maxWidth; Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // Aussen liegen die Werkzeuge unter dem kleinen Bild, sobald dort etwas steht.
+            if (BuildConfig.FOLD) { if (!deskOpen) WordRow(tools.under) } else BoxWithConstraints { val room = maxWidth; Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // Hochkant reicht der Platz nur für die Symbole; "Drehen" muss erreichbar bleiben.
                 val labels = room >= 440.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                 if (onDesk != null) ActionIcon(if (deskOpen) R.drawable.ic_fullscreen else R.drawable.ic_list, if (deskOpen) "Ganzer Bildschirm" else if (item is Playable.Show) "Folgen darunter zeigen" else "Mehr darunter zeigen", onClick = onDesk)
@@ -357,6 +411,44 @@ private fun Controls(
                 ActionIcon(R.drawable.ic_lock, "Bildschirm sperren", onClick = onLock)
                 if (onRotate != null) ActionIcon(R.drawable.ic_rotate, "Drehen", onClick = onRotate)
             } }
+        }
+    }
+}
+
+/** Die Werkzeuge des Players. @param place wechselt zwischen ganzem Bild und dem, was darunter steht */
+internal class Tools(val place: Tool?, val heart: Tool?, val rest: List<Tool>) {
+    /** Auf dem Aussenbildschirm: Dort sitzt das Herz oben neben dem Titel. */
+    val under = listOfNotNull(place) + rest
+    companion object { val NONE = Tools(null, null, emptyList()) }
+}
+
+/** Aufgeklappt bleibt das Bild frei: oben nur Zurück, Titel und Übertragen, unten die Zeit und die Leiste für beide Daumen. */
+@Composable
+private fun ThumbControls(
+    state: PlayState, controller: PlaybackController, seam: androidx.compose.ui.unit.Dp?, deskOpen: Boolean, tools: Tools, onTouch: () -> Unit, onPip: (() -> Unit)?, onDrag: (Boolean) -> Unit,
+) {
+    CountRebuild("Player")
+    val item = state.item ?: return
+    val live = item as? Playable.Live
+    val scrim = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.24f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))
+    // Steht darunter noch etwas, gehört der untere Rand des Geräts nicht zum Bild.
+    Box(Modifier.fillMaxSize().background(scrim).windowInsetsPadding(if (deskOpen) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top) else WindowInsets.safeDrawing)) {
+        Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ActionIcon(R.drawable.ic_back, "Schließen") { controller.collapse() }
+            Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {
+                Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                (item.subtitle ?: live?.variant?.label)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+            CastButton()
+            if (onPip != null) ActionIcon(R.drawable.ic_pip, "Bild im Bild", onClick = onPip)
+        }
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                SoundHint(controller)
+                // Unter dem Bild steht das Programm schon ausführlich.
+                if (live == null) SeekBar(state, controller, onDrag, onTouch) else if (!deskOpen) { NowNext(live); Spacer(Modifier.height(8.dp)) }
+            }
+            ThumbBar(state, controller, seam, listOfNotNull(tools.place, tools.heart), tools.rest, onTouch)
         }
     }
 }
@@ -392,31 +484,35 @@ private suspend fun PointerInputScope.zapGesture(onStep: (Int) -> Unit) {
 
 /** Die großen Knöpfe in der Mitte – identisch auf dem Handy und als Fernbedienung. */
 @Composable
-internal fun Transport(state: PlayState, controller: PlaybackController, onTouch: () -> Unit) {
+internal fun Transport(state: PlayState, controller: PlaybackController, scale: Float = 1f, onTouch: () -> Unit) {
     val live = state.item?.isLive == true
     val steps = state.item is Playable.Live || state.item is Playable.Show
-    if (steps) BigIcon(R.drawable.ic_previous, if (live) "Voriger Sender" else "Vorige Folge", controller.canStep(-1)) { onTouch(); controller.step(-1) }
-    if (!live) BigIcon(R.drawable.ic_replay10, "10 Sekunden zurück", state.canSeek) { onTouch(); controller.seekBy(-10_000) }
-    Box(Modifier.size(76.dp), Alignment.Center) {
-        if (state.status == Status.LOADING) CircularProgressIndicator(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.primary, strokeWidth = 3.dp)
-        val playing = state.status == Status.PLAYING || state.status == Status.LOADING
-        val icon = when {
-            playing -> R.drawable.ic_pause
-            state.status == Status.ENDED -> R.drawable.ic_replay
-            else -> R.drawable.ic_play
-        }
-        FilledIconButton({ onTouch(); if (state.status == Status.LOADING) controller.pause() else controller.togglePlay() }, Modifier.size(64.dp)) {
-            AppIcon(icon, if (playing) "Pause" else "Abspielen", Modifier.size(36.dp))
-        }
+    if (steps) BigIcon(R.drawable.ic_previous, if (live) "Voriger Sender" else "Vorige Folge", controller.canStep(-1), scale) { onTouch(); controller.step(-1) }
+    if (!live) BigIcon(R.drawable.ic_replay10, "10 Sekunden zurück", state.canSeek, scale) { onTouch(); controller.seekBy(-10_000) }
+    PlayPause(state, controller, 64.dp * scale, onTouch)
+    if (!live) BigIcon(R.drawable.ic_forward10, "10 Sekunden vor", state.canSeek, scale) { onTouch(); controller.seekBy(10_000) }
+    if (steps) BigIcon(R.drawable.ic_next, if (live) "Nächster Sender" else "Nächste Folge", controller.canStep(1), scale) { onTouch(); controller.step(1) }
+}
+
+/** Der einzige Knopf in Amber: Auf ihn kommt es an. */
+@Composable
+internal fun PlayPause(state: PlayState, controller: PlaybackController, size: androidx.compose.ui.unit.Dp, onTouch: () -> Unit) = Box(Modifier.size(size + 12.dp), Alignment.Center) {
+    if (state.status == Status.LOADING) CircularProgressIndicator(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.primary, strokeWidth = 3.dp)
+    val playing = state.status == Status.PLAYING || state.status == Status.LOADING
+    val icon = when {
+        playing -> R.drawable.ic_pause
+        state.status == Status.ENDED -> R.drawable.ic_replay
+        else -> R.drawable.ic_play
     }
-    if (!live) BigIcon(R.drawable.ic_forward10, "10 Sekunden vor", state.canSeek) { onTouch(); controller.seekBy(10_000) }
-    if (steps) BigIcon(R.drawable.ic_next, if (live) "Nächster Sender" else "Nächste Folge", controller.canStep(1)) { onTouch(); controller.step(1) }
+    FilledIconButton({ onTouch(); if (state.status == Status.LOADING) controller.pause() else controller.togglePlay() }, Modifier.size(size)) {
+        AppIcon(icon, if (playing) "Pause" else "Abspielen", Modifier.size(size * 0.5625f))
+    }
 }
 
 @Composable
-private fun BigIcon(icon: Int, description: String, enabled: Boolean, onClick: () -> Unit) {
-    androidx.compose.material3.IconButton(onClick, Modifier.size(56.dp), enabled) {
-        AppIcon(icon, description, Modifier.size(34.dp), Color.White.copy(alpha = if (enabled) 1f else 0.3f))
+private fun BigIcon(icon: Int, description: String, enabled: Boolean, scale: Float, onClick: () -> Unit) {
+    androidx.compose.material3.IconButton(onClick, Modifier.size(56.dp * scale), enabled) {
+        AppIcon(icon, description, Modifier.size(34.dp * scale), Color.White.copy(alpha = if (enabled) 1f else 0.3f))
     }
 }
 
@@ -431,13 +527,28 @@ internal fun SeekBar(state: PlayState, controller: PlaybackController, onDrag: (
     val shown = dragging?.let { (it * max).toLong() } ?: position
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(duration(shown), Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium)
-        SlimSlider(
-            dragging ?: (position.toFloat() / max).coerceIn(0f, 1f), { dragging = it; onDrag(true); onTouch() }, "Position",
-            Modifier.weight(1f).padding(horizontal = 8.dp), state.canSeek,
-        ) { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null; onDrag(false) }
+        Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+            SlimSlider(
+                dragging ?: (position.toFloat() / max).coerceIn(0f, 1f), { if (dragging == null) { onDrag(true); onTouch() }; dragging = it }, "Position",
+                // „12 Prozent“ sagt beim Film niemandem etwas.
+                Modifier.fillMaxWidth().then(if (BuildConfig.FOLD) Modifier.semantics { stateDescription = "${duration(shown)} von ${duration(state.durationMs)}" } else Modifier), state.canSeek, reach = if (BuildConfig.FOLD) 48.dp else 20.dp,
+            ) { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null; onDrag(false) }
+            // Der Finger verdeckt die Zeit am Rand nicht, aber den Blick dorthin: Darum steht sie beim Ziehen gross darüber.
+            if (BuildConfig.FOLD) dragging?.let { TimeBubble(duration(shown), it, Modifier.matchParentSize()) }
+        }
         Text(if (state.durationMs > 0) "−" + duration(state.durationMs - shown) else "--:--", Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End)
     }
 }
+
+@Composable
+private fun TimeBubble(text: String, at: Float, modifier: Modifier) = Text(
+    text, modifier.layout { measurable, room ->
+        val p = measurable.measure(Constraints())
+        val thumb = 10.dp.roundToPx()
+        layout(room.maxWidth, room.maxHeight) { p.place((thumb + ((room.maxWidth - 2 * thumb) * at).toInt() - p.width / 2).coerceIn(0, (room.maxWidth - p.width).coerceAtLeast(0)), 2.dp.roundToPx() - p.height) }
+    }.clearAndSetSemantics { testTag = "Vorschau" }.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).border(1.dp, Rim, CircleShape).padding(16.dp, 7.dp),
+    Color.White, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+)
 
 @Composable
 internal fun NowNext(item: Playable.Live) {
@@ -466,7 +577,7 @@ private fun ErrorPanel(state: PlayState, controller: PlaybackController, onBack:
         }
         Column(Modifier.align(Alignment.Center).widthIn(max = 460.dp).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
             AppIcon(R.drawable.ic_error, null, Modifier.size(40.dp))
-            Text(state.error.orEmpty(), textAlign = TextAlign.Center)
+            Text(state.error.orEmpty(), if (BuildConfig.FOLD) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button({ controller.retry() }) { Text("Nochmal versuchen") }
                 if (state.item is Playable.Live && onChannels != null) FilledTonalButton(onChannels) { Text("Senderliste") }

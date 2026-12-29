@@ -22,10 +22,25 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import app.meinplayer.core.Episode
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +55,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
 import app.meinplayer.core.MovieDetails
 import app.meinplayer.data.Keys
@@ -57,28 +71,38 @@ import app.meinplayer.playback.PlaybackController
  */
 @Composable
 internal fun Desk(
-    state: PlayState, controller: PlaybackController, posture: Posture, dim: Boolean, modifier: Modifier,
-    onTouch: () -> Unit, onDrag: (Boolean) -> Unit, onSheet: (Sheet) -> Unit, onAspect: () -> Unit,
+    state: PlayState, controller: PlaybackController, posture: Posture, tools: Tools, dim: Boolean, modifier: Modifier,
+    onTouch: () -> Unit, onDrag: (Boolean) -> Unit,
 ) {
     CountRebuild("Player")
     val item = state.item ?: return
     val table = posture.table != null
     val alpha by animateFloatAsState(if (table && dim) 0.4f else 1f, tween(if (dim) 900 else 150), label = "Abdunkeln")
-    Row(
-        modifier.background(if (table) Color.Black else MaterialTheme.colorScheme.background).graphicsLayer { this.alpha = alpha }
-            // Schon der erste Griff macht wieder hell, wirkt aber trotzdem auf das, was darunter liegt.
-            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); onTouch() } }
-            // Oben schliesst das Bild an, dort ist keine Kamera im Weg.
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)),
-    ) {
-        val list = item is Playable.Live && item.siblings.size > 1 || item is Playable.Show
-        if (table) {
-            Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { TableControls(state, controller, onTouch, onDrag, onSheet, onAspect) }
-            if (list) Box(Modifier.weight(1f).fillMaxHeight()) { Companions(item, controller) }
-        } else {
-            val seam = posture.seam ?: (posture.size.width / 2)
-            if (list) Box(if (posture.wide) Modifier.width(seam) else Modifier.weight(1f)) { Companions(item, controller) }
-            if (posture.wide || !list) Box(Modifier.weight(1f).fillMaxHeight()) { About(item) }
+    val list = item is Playable.Live && item.siblings.size > 1 || item is Playable.Show
+    val shell = modifier.background(if (table) Color.Black else MaterialTheme.colorScheme.background).graphicsLayer { this.alpha = alpha }
+        // Schon der erste Griff macht wieder hell, wirkt aber trotzdem auf das, was darunter liegt.
+        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(false, PointerEventPass.Initial); onTouch() } }
+        // Oben schliesst das Bild an, dort ist keine Kamera im Weg.
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+    if (table) Row(shell) {
+        Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { TableControls(state, controller, tools, roomy = !list, onTouch, onDrag) }
+        if (list) Box(Modifier.weight(1f).fillMaxHeight()) { Companions(item, controller) }
+    }
+    else if (posture.wide) {
+        val seam = posture.seam ?: (posture.size.width / 2)
+        if (list) Row(shell) {
+            Box(Modifier.width(seam)) { Companions(item, controller) }
+            Box(Modifier.weight(1f).fillMaxHeight()) { if (item is Playable.Live) AboutChannel(item) else AboutEpisode(item) }
+        }
+        else if (item is Playable.Live) Box(shell) { Box(Modifier.padding(start = seam).fillMaxSize()) { AboutChannel(item) } }
+        else AboutFilm(item, controller, seam, shell)
+    }
+    else Column(shell) {
+        // Über dem kleinen Bild aussen wäre es für alle Knöpfe zu eng.
+        state.notice?.let { Box(Modifier.fillMaxWidth().padding(16.dp, 8.dp), Alignment.Center) { Notice(it) } }
+        WordRow(tools.under, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+        Box(Modifier.weight(1f)) {
+            if (list) Companions(item, controller) else if (item is Playable.Live) AboutChannel(item) else AboutFilm(item, controller, null, Modifier.fillMaxSize())
         }
     }
 }
@@ -86,81 +110,198 @@ internal fun Desk(
 /** Wozwischen man umschalten kann: die anderen Sender oder die anderen Folgen. */
 @Composable
 private fun Companions(item: Playable, controller: PlaybackController) {
-    val graph = LocalContext.current.graph
-    val user by graph.user.data.collectAsStateWithLifecycle()
     if (item is Playable.Live) ChannelList(item, controller) {}
-    else if (item is Playable.Show) {
-        val state = rememberLazyListState((item.episodes.indexOfFirst { it.id == item.episode.id } - 1).coerceAtLeast(0))
-        Follow(state, item.episode.id, item.episodes.indexOfFirst { it.id == item.episode.id })
-        LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(vertical = 8.dp)) {
-            items(item.episodes, key = { it.id }) { e ->
-                EpisodeRow(e, item.series.poster, user.progress[Keys.episode(e.id)], playing = e.id == item.episode.id) {
-                    if (e.id != item.episode.id) controller.playEpisode(item.copy(episode = e))
+    else if (item is Playable.Show) EpisodeList(item, controller)
+}
+
+/** Folgen und dazwischen je Staffel eine Überschrift, in der Reihenfolge des Anbieters. */
+internal fun withSeasons(episodes: List<Episode>): List<Any> = buildList {
+    var season: Int? = null
+    episodes.forEach { e -> if (e.season != season) { add(e.season); season = e.season }; add(e) }
+}
+
+@Composable
+private fun EpisodeList(item: Playable.Show, controller: PlaybackController) {
+    // Beim Schauen merkt sich die App alle zehn Sekunden die Stelle. Nur wenn sich etwas anderes als die laufende Folge ändert, geht das die Liste etwas an.
+    val running = Keys.episode(item.episode.id)
+    val data = LocalContext.current.graph.user.data
+    val others by key(running) { data.rememberPart { d -> d.progress - running } }
+    val own = remember(running) { data.value.progress[running] }
+    val lines = remember(item.episodes) { withSeasons(item.episodes) }
+    val at = remember(lines, item.episode.id) { lines.indexOfFirst { it is Episode && it.id == item.episode.id } }
+    // Eine Zeile davor: entweder die Überschrift der Staffel oder die vorige Folge.
+    val state = rememberLazyListState((at - 1).coerceAtLeast(0))
+    LaunchedEffect(item.episode.id) {
+        val seen = state.layoutInfo.visibleItemsInfo
+        if (at < 0 || seen.isEmpty()) return@LaunchedEffect
+        // Unter der stehenden Überschrift oder halb unter dem Rand zählt nicht als gesehen.
+        val top = seen.firstOrNull { it.contentType == SEASON }?.size ?: 0
+        if (seen.none { it.index == at && it.offset >= top && it.offset + it.size <= state.layoutInfo.viewportEndOffset }) state.animateScrollToItem((at - 1).coerceAtLeast(0))
+    }
+    LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(bottom = 8.dp)) {
+        lines.forEachIndexed { i, line ->
+            if (line is Episode) item(line.id, EPISODE) {
+                EpisodeRow(line, item.series.poster, others[Keys.episode(line.id)] ?: own.takeIf { line.id == item.episode.id }, playing = line.id == item.episode.id) {
+                    if (line.id != item.episode.id) controller.playEpisode(item.copy(episode = line))
                 }
+            } else stickyHeader("Staffel $i", SEASON) {
+                Text(
+                    if (line == 0) "Extras" else "Staffel $line",
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(16.dp, 10.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                )
             }
         }
     }
 }
+private const val SEASON = "Staffel"
+private const val EPISODE = "Folge"
 
-/** Was läuft, worum es geht und was danach kommt. */
+private val quiet @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+
 @Composable
-private fun About(item: Playable) = Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp, 12.dp), Arrangement.spacedBy(8.dp)) {
-    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    if (item is Playable.Live) {
-        val now = rememberNow()
-        val programs = rememberPrograms(item.channel).filter { it.end > now }
-        val current = programs.firstOrNull { it.start <= now }
-        Text(item.title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        if (programs.isEmpty()) Text("Für diesen Sender gibt es keine Programmangaben.", color = quiet)
-        if (current != null) {
-            Text(current.title, style = MaterialTheme.typography.titleLarge)
+private fun Page(modifier: Modifier = Modifier, content: @Composable () -> Unit) =
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp, 16.dp), Arrangement.spacedBy(16.dp)) { content() }
+
+/** Ein Sender: was läuft, worum es geht und was danach kommt. */
+@Composable
+private fun AboutChannel(item: Playable.Live) = Page {
+    val now = rememberNow()
+    val programs = rememberKnownPrograms(item.channel)?.filter { it.end > now }
+    val current = programs?.firstOrNull { it.start <= now }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ChannelLogo(item.channel, Modifier.size(width = 64.dp, height = 42.dp))
+        Text(item.title, Modifier.weight(1f), quiet, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        LiveBadge()
+    }
+    if (programs?.isEmpty() == true) Text("Für diesen Sender gibt es keine Programmangaben.", color = quiet)
+    if (current != null) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(current.title, style = MaterialTheme.typography.headlineSmall)
             Text("${clock(current.start)} – ${clock(current.end)}", style = MaterialTheme.typography.labelLarge, color = quiet)
-            current.description?.trim()?.takeIf { it.isNotEmpty() && it != current.title }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            Bar(current.progress(now), Modifier.padding(top = 2.dp).clip(CircleShape), Color.White.copy(alpha = 0.16f))
         }
-        val later = programs.filter { it.start > now }
-        if (later.isNotEmpty()) Text("Danach", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+        Description(current.description, current.title)
+    }
+    val later = programs.orEmpty().filter { it.start > now }
+    if (later.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Danach", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
         later.take(8).forEach { p ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(clock(p.start), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                Text(p.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text(clock(p.start), Modifier.alignByBaseline(), quiet, style = MaterialTheme.typography.labelLarge)
+                Text(p.title, Modifier.alignByBaseline(), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
-        return@Column
     }
-    Text(item.title, style = MaterialTheme.typography.titleLarge)
-    item.subtitle?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
-    val graph = LocalContext.current.graph
-    val text = when (item) {
-        is Playable.Film -> (load(item.movie.id, 0) { graph.repository.movieDetails(item.movie.id) } as? Loaded.Ready<MovieDetails>)?.value?.let { d -> listOfNotNull(d.plot, d.cast?.takeIf { it.isNotBlank() }?.let { "Mit $it" }).joinToString("\n\n") }
-        is Playable.Show -> item.episode.plot ?: item.series.plot
-        is Playable.CatchUp -> item.program.description
-        else -> null
-    }
-    if (!text.isNullOrBlank()) Text(text, style = MaterialTheme.typography.bodyMedium)
 }
 
-/** Die Bedienung als Pult: Nichts davon liegt über dem Bild, und alles bleibt stehen. */
 @Composable
-private fun TableControls(state: PlayState, controller: PlaybackController, onTouch: () -> Unit, onDrag: (Boolean) -> Unit, onSheet: (Sheet) -> Unit, onAspect: () -> Unit) {
+private fun Description(text: String?, title: String = "") {
+    text?.trim()?.takeIf { it.isNotEmpty() && it != title }?.let { Text(it, style = MaterialTheme.typography.bodyLarge.copy(lineHeight = MaterialTheme.typography.bodyLarge.lineHeight * 1.05f)) }
+}
+
+/** Eine Folge: Die Liste steht daneben, hier geht es nur um diese eine. */
+@Composable
+private fun AboutEpisode(item: Playable) = Page {
+    val show = item as? Playable.Show ?: return@Page
+    Text(show.series.name, color = quiet, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(show.episode.title, style = MaterialTheme.typography.headlineSmall)
+        MetaLine(if (show.episode.season == 0) "Extra ${show.episode.number}" else "Staffel ${show.episode.season}, Folge ${show.episode.number}", show.episode.durationSecs?.let(::minutes))
+    }
+    Description(show.episode.plot ?: show.series.plot)
+}
+
+/** Ein Film oder eine Sendung von gestern: Daneben gibt es keine Liste, dafür Platz für alles Wissenswerte und zwei grosse Knöpfe in Reichweite der Daumen. */
+@Composable
+private fun AboutFilm(item: Playable, controller: PlaybackController, seam: Dp?, modifier: Modifier) {
+    val graph = LocalContext.current.graph
+    val movie = (item as? Playable.Film)?.movie
+    val loaded = if (movie != null) load(movie.id, 0) { graph.repository.movieDetails(movie.id) } else null
+    val details = (loaded as? Loaded.Ready<MovieDetails>)?.value
+    val past = item as? Playable.CatchUp
+    val plot = details?.plot ?: past?.program?.description
+    val about = @Composable {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (movie != null) Artwork(movie.poster, movie.name, Modifier.width(92.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
+            else if (past != null) ChannelLogo(past.channel, Modifier.size(width = 92.dp, height = 60.dp))
+            Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                Text(item.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (movie != null) MetaLine((movie.year ?: details?.year)?.toString(), details?.durationSecs?.let(::minutes))
+                past?.let { MetaLine(it.channel.name, day(it.program.start), "${clock(it.program.start)} – ${clock(it.program.end)}") }
+                (movie?.genre ?: details?.genre)?.takeIf { it.isNotBlank() }?.let { Text(it, color = quiet, style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+    }
+    val story = @Composable {
+        Description(plot, item.title)
+        if (plot.isNullOrBlank() && (loaded == null || loaded is Loaded.Failed || details != null)) Text("Zu diesem Titel gibt es keine Beschreibung.", color = quiet)
+    }
+    val people = @Composable {
+        Fact("Mit", details?.cast)
+        Fact("Regie", details?.director)
+    }
+    val restart: @Composable RowScope.() -> Unit = {
+        BigAction(R.drawable.ic_replay, "Von vorn") { controller.seekTo(0) }
+    }
+    val keep: @Composable RowScope.() -> Unit = {
+        if (movie != null) {
+            val favorites by graph.user.data.rememberPart { it.favorites }
+            val on = Keys.movie(movie.id) in favorites
+            BigAction(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, if (on) "Gemerkt" else "Merken", if (on) LiveRed else Color.White) { graph.user.toggleFavorite(Keys.movie(movie.id)) }
+        } else if (past != null) BigAction(R.drawable.ic_live, "Jetzt live") {
+            controller.playLive(past.channel, graph.repository.library.value?.channels?.takeIf { all -> all.any { it.key == past.channel.key } } ?: listOf(past.channel))
+        }
+    }
+    Column(modifier) {
+        if (seam != null) Row(Modifier.weight(1f)) {
+            Page(Modifier.width(seam)) { about(); people() }
+            Page(Modifier.weight(1f)) { story() }
+        } else Page(Modifier.weight(1f)) { about(); story(); people() }
+        if (seam != null) Row(Modifier.padding(bottom = 16.dp)) {
+            Row(Modifier.width(seam).padding(start = 20.dp, end = 12.dp)) { restart() }
+            Row(Modifier.weight(1f).padding(start = 12.dp, end = 20.dp)) { keep() }
+        } else Row(Modifier.padding(16.dp, 12.dp), Arrangement.spacedBy(12.dp)) { restart(); keep() }
+    }
+}
+
+@Composable
+private fun RowScope.BigAction(icon: Int, text: String, tint: Color = Color.White, onClick: () -> Unit) =
+    Button(onClick, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(Glass, Color.White), contentPadding = PaddingValues(horizontal = 12.dp)) {
+        AppIcon(icon, null, Modifier.size(22.dp), tint)
+        Spacer(Modifier.width(10.dp))
+        Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+
+@Composable
+private fun Fact(label: String, value: String?) {
+    if (value.isNullOrBlank()) return
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = quiet)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** Die Bedienung als Pult: Nichts davon liegt über dem Bild, und alles bleibt stehen. @param roomy ohne Liste daneben: Dann dürfen die Knöpfe grösser sein */
+@Composable
+private fun TableControls(state: PlayState, controller: PlaybackController, tools: Tools, roomy: Boolean, onTouch: () -> Unit, onDrag: (Boolean) -> Unit) {
     val item = state.item ?: return
     val live = item as? Playable.Live
-    Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp, 4.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp, 4.dp), Arrangement.spacedBy(if (roomy) 14.dp else 8.dp), Alignment.CenterHorizontally) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             ActionIcon(R.drawable.ic_back, "Schließen") { controller.collapse() }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 (item.subtitle ?: live?.variant?.label)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
+            tools.heart?.let { ActionIcon(it.icon, it.description, tint = it.tint, onClick = it.onClick) }
             CastButton()
         }
         SoundHint(controller)
         if (live != null) NowNext(live) else SeekBar(state, controller, onDrag, onTouch)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Transport(state, controller, onTouch) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            ActionIcon(R.drawable.ic_audio, "Ton und Untertitel") { onSheet(Sheet.TRACKS) }
-            if (live != null && live.channel.variants.size > 1) ActionIcon(R.drawable.ic_quality, "Qualität") { onSheet(Sheet.QUALITY) }
-            ActionIcon(R.drawable.ic_aspect, "Bildformat") { onAspect() }
-            ActionIcon(R.drawable.ic_timer, "Schlummer-Timer") { onSheet(Sheet.SLEEP) }
-        }
+        // Neben der Liste der Folgen ist nur für die gewohnte Grösse Platz.
+        val scale = if (roomy) 1.35f else if (live != null) 1.15f else 1f
+        Row(horizontalArrangement = Arrangement.spacedBy(if (roomy) 24.dp else if (live != null) 20.dp else 8.dp), verticalAlignment = Alignment.CenterVertically) { Transport(state, controller, scale, onTouch) }
+        VolumeRow(Modifier.widthIn(max = 480.dp).padding(horizontal = 12.dp))
+        WordRow(tools.rest)
     }
 }

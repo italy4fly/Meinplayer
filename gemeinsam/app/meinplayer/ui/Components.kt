@@ -158,10 +158,10 @@ fun Bar(fraction: Float, modifier: Modifier = Modifier, track: Color = Color.Bla
     progress = { fraction }, modifier.fillMaxWidth().height(4.dp), trackColor = track, gapSize = 0.dp, drawStopIndicator = {},
 )
 
-/** Schmaler Regler mit rundem Griff, für Position und Lautstärke. */
+/** Schmaler Regler mit rundem Griff, für Position und Lautstärke. @param reach so hoch reicht er für den Finger. Über dem Fernsehbild fängt sonst schon knapp daneben die Wischfläche an. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SlimSlider(value: Float, onChange: (Float) -> Unit, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, onDone: () -> Unit = {}) {
+fun SlimSlider(value: Float, onChange: (Float) -> Unit, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = MaterialTheme.colorScheme.primary, reach: Dp = 20.dp, onDone: () -> Unit = {}) {
     val touch = rememberTouch()
     var notch by remember { mutableIntStateOf(-1) }
     Slider(
@@ -172,10 +172,10 @@ fun SlimSlider(value: Float, onChange: (Float) -> Unit, description: String, mod
             notch = next
             onChange(it)
         }, modifier.semantics { contentDescription = description }, enabled, onValueChangeFinished = { notch = -1; onDone() },
-        thumb = { Box(Modifier.size(20.dp).background(if (enabled) MaterialTheme.colorScheme.primary else Color.Gray, CircleShape)) },
+        thumb = { Box(Modifier.size(20.dp, reach), Alignment.Center) { Box(Modifier.size(20.dp).background(if (enabled) color else Color.Gray, CircleShape)) } },
         track = { state ->
             SliderDefaults.Track(
-                state, Modifier.height(5.dp), enabled, colors = SliderDefaults.colors(inactiveTrackColor = Color.White.copy(alpha = 0.22f)),
+                state, Modifier.height(5.dp), enabled, colors = SliderDefaults.colors(activeTrackColor = color, inactiveTrackColor = Color.White.copy(alpha = 0.22f)),
                 thumbTrackGapSize = 0.dp, drawStopIndicator = null,
             )
         },

@@ -31,12 +31,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -67,8 +70,13 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** @param tv null = wird noch gesucht @param replays null = der Anbieter wird noch gefragt */
-private class Found(val query: String, val hits: Library.Hits, val tv: List<ProgramSearch.Hit>?, val replays: List<ProgramSearch.Hit>?) {
-    val empty get() = hits.isEmpty && tv?.isEmpty() == true && replays.isNullOrEmpty()
+private class Found(val query: String, val hits: Library.Hits, val tv: List<ProgramSearch.Hit>?, val replays: List<ProgramSearch.Hit>?, val library: Library, val version: Any) {
+    private val at = System.currentTimeMillis()
+    /** Erst wenn auch der Anbieter nichts weiss, ist es wirklich nichts. Fehlt noch das Programm, gibt es auch nichts, wonach er zu fragen wäre. */
+    fun empty(loading: Boolean) = hits.isEmpty && tv?.isEmpty() == true && (loading || replays?.isEmpty() == true)
+    fun fits(query: String, library: Library, version: Any) = this.query == query && this.library === library && this.version == version
+    /** Alles beisammen und noch nicht lange her: Niemand muss dafür noch einmal suchen oder den Anbieter fragen. */
+    val fresh get() = replays != null && System.currentTimeMillis() - at < 60_000
 }
 
 /** Danach lohnt es sich zu suchen, wenn einem nichts einfällt. Gezeigt wird nur, wozu gerade wirklich etwas kommt. */
@@ -87,8 +95,12 @@ fun SearchPage(library: Library, nav: NavViewModel) {
     val guide by repository.programGuide.state.collectAsStateWithLifecycle()
     // Solange hier jemand überlegt oder tippt, entsteht schon das Verzeichnis. Ein neuer Buchstabe bricht nur die Suche darin ab.
     LaunchedEffect(library, guide.version) { delay(200); withContext(Dispatchers.Default) { repository.programSearch.prepare(library.channels, guide.version) } }
-    val found by produceState<Found?>(null, library, query, guide.version) {
+    // Wer von einem Sender zurückkommt, findet die Liste sofort so vor, wie er sie verlassen hat.
+    val found by produceState((nav.found as? Found)?.takeIf { it.fits(query, library, guide.version) }, library, query, guide.version) {
         if (query.isBlank()) { value = null; return@produceState }
+        if (value?.let { it.fresh && it.fits(query, library, guide.version) } == true) return@produceState
+        // Dieselbe Suche noch einmal: Was der Anbieter dazu schon gesagt hat, bleibt solange stehen.
+        val known = value?.takeIf { it.fits(query, library, guide.version) }?.replays
         delay(150)
         withContext(Dispatchers.Default) {
             val hits = library.search(query)
@@ -96,11 +108,11 @@ fun SearchPage(library: Library, nav: NavViewModel) {
             // Was läuft, kann man gleich sehen: Es steht vor allem, was erst kommt, und beides der Zeit nach.
             suspend fun tv() = repository.programSearch.find(query, library.channels, guide.version, now).sortedBy { maxOf(it.program.start, now) }
             // Meist ist beides zugleich da, dann steht alles auf einmal da und nichts rückt nach.
-            val tv = withTimeoutOrNull(300) { tv() } ?: run { value = Found(query, hits, null, null); tv() }
-            value = Found(query, hits, tv, null)
+            val tv = withTimeoutOrNull(300) { tv() } ?: run { value = Found(query, hits, null, known, library, guide.version); tv() }
+            value = Found(query, hits, tv, known, library, guide.version)
             // Der Anbieter wird erst gefragt, wenn jemand wirklich fertig getippt hat.
             delay(500)
-            value = Found(query, hits, tv, repository.replays(query, library.channels))
+            value = Found(query, hits, tv, repository.replays(query, library.channels), library, guide.version).also { nav.found = it }
         }
     }
     LaunchedEffect(Unit) { if (query.isBlank()) focus.requestFocus() }
@@ -116,9 +128,9 @@ fun SearchPage(library: Library, nav: NavViewModel) {
         val f = found
         when {
             f == null -> if (query.isBlank()) Ideas(library, guide.version, nav) { nav.query = it; keyboard?.hide() }
-            f.empty -> Message(
-                R.drawable.ic_search, "Nichts gefunden für „${f.query}“",
-                if (guide.loading) "Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist." else if (guide.loadedAt == 0L) "Das Fernsehprogramm ist gerade nicht erreichbar. Filme, Serien und Sender findest du trotzdem." else "Prüfe die Schreibweise oder versuche es mit weniger Wörtern.",
+            f.empty(guide.loading || !guide.opened) -> Message(
+                R.drawable.ic_search, (if (guide.loading || !guide.opened) "Noch nichts" else "Nichts") + " gefunden für „${f.query}“",
+                if (guide.loading || !guide.opened) "Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist." else if (guide.loadedAt == 0L) "Das Fernsehprogramm ist gerade nicht erreichbar. Filme, Serien und Sender findest du trotzdem." else "Prüfe die Schreibweise oder versuche es mit weniger Wörtern.",
             )
             // Neue Suche, neue Liste: sonst bliebe sie auf halber Höhe stehen.
             else -> key(f.query) {
@@ -128,8 +140,8 @@ fun SearchPage(library: Library, nav: NavViewModel) {
                 LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (it) keyboard?.hide() } }
                 // "rtl" meint den Sender und nicht den Film, in dem es irgendwo vorkommt.
                 val channelsFirst = remember { Names.searchable(f.query).trim().let { q -> h.channels.any { Names.searchable(it.name).startsWith(q) } } }
-                var all by remember { mutableStateOf(false) }
-                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = screenPadding()) {
+                var all by rememberSaveable { mutableStateOf(false) }
+                CompositionLocalProvider(LocalNow provides rememberUpdatedState(rememberNow())) { LazyColumn(Modifier.fillMaxSize(), list, contentPadding = screenPadding()) {
                     fun channels() { if (h.channels.isNotEmpty()) {
                         item(key = "sender") { SectionTitle("Sender") }
                         items(h.channels, key = { "c" + it.key }, contentType = { "sender" }) { c ->
@@ -157,7 +169,7 @@ fun SearchPage(library: Library, nav: NavViewModel) {
                         item(key = "nachholen") { SectionTitle("Zum Nachschauen") }
                         items(f.replays, key = { "r" + it.channel.key + it.program.start }, contentType = { "sendung" }) { TvHit(it, library, nav) { keep() } }
                     }
-                }
+                } }
             }
         }
     }
@@ -224,12 +236,10 @@ private fun Ideas(library: Library, version: Any, nav: NavViewModel, onPick: (St
             }
             Words(recent, onPick)
         }
-        val fresh = ideas.filterNot { i -> recent.any { it.equals(i, true) } }
-        if (fresh.isNotEmpty()) { SectionTitle("Kommt im Fernsehen"); Words(fresh, onPick) }
         val shape = RoundedCornerShape(RoundCard)
         val count = notes.coming(notes.active, rememberNow()).size
         Row(
-            Modifier.padding(16.dp, 24.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).clickable { nav.open(Screen.Reminders) }.heightIn(min = 72.dp).padding(16.dp, 12.dp),
+            Modifier.padding(16.dp, if (recent.isEmpty()) 16.dp else 24.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).clickable { nav.open(Screen.Reminders) }.heightIn(min = 72.dp).padding(16.dp, 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppIcon(R.drawable.ic_bell, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -239,6 +249,9 @@ private fun Ideas(library: Library, version: Any, nav: NavViewModel, onPick: (St
             }
             AppIcon(R.drawable.ic_chevron, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        // Zuunterst, weil sie erst einen Moment später feststehen: Weiter oben schöben sie die Karte unter dem Finger weg.
+        val fresh = ideas.filterNot { i -> recent.any { it.equals(i, true) } }
+        if (fresh.isNotEmpty()) { SectionTitle("Kommt im Fernsehen"); Words(fresh, onPick) }
     }
 }
 

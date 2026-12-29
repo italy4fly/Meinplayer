@@ -88,6 +88,8 @@ class MainActivity : FragmentActivity() {
         addOnPictureInPictureModeChangedListener(Consumer<PictureInPictureModeChangedInfo> { info ->
             inPip = info.isInPictureInPictureMode
             player.inPip = inPip
+            // Im kleinen Bild hat der Hinweis keinen Platz: Solange steht er bei den Benachrichtigungen.
+            if (BuildConfig.FOLD) if (inPip) graph.reminders.leave() else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) graph.reminders.back()
             // Bild-im-Bild weggewischt: Die Activity ist dann nur noch "erstellt".
             if (!inPip && !watching) requestedOrientation = resting
             if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !player.state.value.casting) player.stop()
@@ -185,7 +187,7 @@ class MainActivity : FragmentActivity() {
             if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 120_000) nav.home(graph)
         }
         player.onForeground()
-        if (BuildConfig.FOLD) { turned(); resumeFilm() }
+        if (BuildConfig.FOLD) { turned(); resumeFilm(); if (!isInPictureInPictureMode) graph.reminders.back() }
         if (!busy()) graph.repository.refreshIfStale()
         graph.sync.start()
     }

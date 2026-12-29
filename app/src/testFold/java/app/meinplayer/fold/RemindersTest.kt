@@ -230,4 +230,44 @@ class RemindersTest {
         time = start - 60; r.check(); r.tapped(id); assertEquals(id, r.wanted.value?.id); assertTrue(shown.isEmpty())
         r.leaveIt(); assertNull(r.wanted.value); assertEquals(1, notes.reminders.size)
     }
+
+    /** Zwei Folgen hintereinander heissen gleich. Beginnen beide später, darf nicht eine die Zeit der anderen bekommen. */
+    @Test fun twoEpisodesInARowStayTwo(): Unit = runBlocking {
+        r.toggle(first, show("Rosenheim-Cops", start, 30)); r.toggle(first, show("Rosenheim-Cops", start + 1800, 30))
+        r.moved(listOf(first)) { listOf(show("Rosenheim-Cops", start + 1000, 30), show("Rosenheim-Cops", start + 2800, 30)) }
+        assertEquals(listOf(start + 1000, start + 2800), notes.coming("papa", time).map { it.start })
+    }
+
+    /** Beim Auf- und Zuklappen hält Android die App manchmal kurz an: Danach steht der Hinweis wieder da, statt zu den Benachrichtigungen zu verschwinden. */
+    @Test fun theBannerComesBackWithTheApp() {
+        r.visible = { true }; r.toggle(first, show()); time = start - 120; r.check()
+        r.leave(); assertEquals(1, shown.size); r.back()
+        assertEquals("Tatort", r.banner.value.single().title); assertTrue("Nicht beides", shown.isEmpty())
+        // Eine Stunde später stört er nicht mehr; die Benachrichtigung bleibt.
+        r.leave(); time = start + 3600; r.back(); assertTrue(r.banner.value.isEmpty()); assertEquals(1, shown.size)
+    }
+    @Test fun whatWasSwipedAwayStaysAway() {
+        r.toggle(first, show()); time = start - 120; r.check()
+        app.getSystemService(NotificationManager::class.java).cancelAll(); r.back(); assertTrue(r.banner.value.isEmpty())
+    }
+    /** Ohne Erlaubnis bleibt das Handy still. Wer die App dann während der Sendung öffnet, erfährt es wenigstens dort. */
+    @Test fun withoutPermissionTheAppSaysItOnOpening() {
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        r.toggle(first, show()); time = start - 60; r.check(); time = start + 600; r.back()
+        assertEquals("Tatort", r.banner.value.single().title); assertEquals("Läuft seit 20:15 im Ersten", r.words(r.banner.value.single()).second)
+        r.hide(r.banner.value.single()); r.back(); assertTrue("Nur einmal", r.banner.value.isEmpty())
+    }
+    @Test fun aSilencedChannelCountsAsDenied() {
+        r.toggle(first, show()); time = start - 60; r.check(); assertTrue(r.allowed())
+        app.getSystemService(NotificationManager::class.java).run { val c = notificationChannels.single(); deleteNotificationChannel(c.id); createNotificationChannel(android.app.NotificationChannel(c.id, c.name, NotificationManager.IMPORTANCE_NONE)) }
+        assertFalse(r.allowed())
+    }
+
+    /** Mia drückt Papas Hinweis weg: Für ihn steht er noch leise bei den Benachrichtigungen. Seinen eigenen darf jeder verschwinden lassen. */
+    @Test fun aChildCannotLoseSomeoneElsesReminder() {
+        r.visible = { true }; r.toggle(first, show()); r.people(family(mia)); time = start - 120; r.check()
+        r.close(r.banner.value.single()); assertTrue(r.banner.value.isEmpty()); assertEquals("Eine Sendung beginnt gleich", text(shown.single()).first)
+        r.tapped(notes.reminders.single().id); assertTrue(shown.isEmpty()); r.leaveIt(); assertEquals(1, shown.size)
+        r.people(family(papa)); r.tapped(notes.reminders.single().id); r.leaveIt(); assertTrue(shown.isEmpty())
+    }
 }

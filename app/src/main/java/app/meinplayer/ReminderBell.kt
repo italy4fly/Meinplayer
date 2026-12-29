@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,7 +46,8 @@ fun ReminderBell(channel: LiveChannel, program: Program, modifier: Modifier = Mo
     // Was ein Kind um diese Zeit nicht schauen darf, daran erinnert auch nichts.
     val late = graph.user.active.let { it.child && it.access.daytimeOnly } && !KidsPolicy.daytime(program.start)
     if (late) return
-    val on by reminders.notes.rememberPart { it.find(it.active, channel, program) != null }
+    // Dieselbe Stelle zeigt nacheinander verschiedene Sendungen: Der Zustand gehört zur Sendung, nicht zur Stelle.
+    val on by key(channel.key, program) { reminders.notes.rememberPart { it.find(it.active, channel, program) != null } }
     val toast = rememberToast()
     val touch = rememberTouch()
     fun toggle() = when (reminders.toggle(channel, program)) {

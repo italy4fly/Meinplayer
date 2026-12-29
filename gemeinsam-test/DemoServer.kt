@@ -50,6 +50,8 @@ class DemoServer {
     /** Was die unabhängige Programmquelle zeigt, der Reihe nach je eine Stunde, und wie viele Sekunden später als üblich. */
     @Volatile var guideTitles = listOf("Der Bergdoktor", "Quiz am Abend", "Spätnachrichten")
     @Volatile var guideDelay = 0L
+    /** Solange gesetzt, lässt die Programmquelle auf sich warten. */
+    @Volatile var guideHeld: java.util.concurrent.CountDownLatch? = null
     /** Die unabhängige Programmquelle: eine XMLTV-Datei. */
     val guide get() = http.url("/programm.xml").toString()
 
@@ -88,6 +90,7 @@ class DemoServer {
     val address get() = http.url("/").toString()
 
     private fun xmltv(): String {
+        guideHeld?.await(30, java.util.concurrent.TimeUnit.SECONDS)
         val time = java.text.SimpleDateFormat("yyyyMMddHHmmss Z", java.util.Locale.ROOT)
         val shows = guideTitles
         return channels.filter { it != "VOX" }.joinToString("", "<?xml version=\"1.0\"?><!DOCTYPE tv SYSTEM \"xmltv.dtd\"><tv>", "</tv>") { """<channel id="$it"><display-name>$it HD</display-name></channel>""" }

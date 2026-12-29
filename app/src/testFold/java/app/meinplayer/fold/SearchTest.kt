@@ -3,6 +3,10 @@ package app.meinplayer.fold
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
@@ -31,6 +35,7 @@ import androidx.window.layout.WindowLayoutInfo
 import androidx.window.testing.layout.FoldingFeature
 import androidx.window.testing.layout.WindowLayoutInfoPublisherRule
 import app.meinplayer.AppRobot
+import app.meinplayer.ReminderBell
 import app.meinplayer.Reminders
 import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.Program
@@ -218,6 +223,58 @@ class SearchTest : AppRobot() {
         search("Tatort"); shows("Im Fernsehen"); ui.waitForIdle()
         assertTrue(ui.onAllNodes(hasText("Das Erste", substring = true)).fetchSemanticsNodes().isEmpty()); shows("KiKA"); shot("S17-kind")
         assertTrue(graph.reminders.notes.value.searches[mia] == null)
+    }
+
+    /** Aussen verdeckt der Sender die Liste. Danach steht sie da wie vorher: aufgeklappt, an derselben Stelle, ohne den Anbieter noch einmal zu fragen. */
+    @Test @Config(qualifiers = OUTSIDE) fun theListIsStillThereAfterwards() {
+        begin(false); search("Tagesschau"); shows("Alle"); ui.onNodeWithText("Alle", substring = true).performClick(); ui.waitForIdle()
+        fun list() = ui.onAllNodes(hasScrollToIndexAction()).onFirst()
+        until { runCatching { list().performScrollToNode(hasContentDescription("nachschauen", substring = true)) }.isSuccess }
+        val asked = server.requests.count { "get_simple_data_table" in it }; assertTrue(asked > 0)
+        ui.runOnUiThread { nav.open(Screen.Reminders) }; shows("Noch keine Erinnerungen"); ui.runOnUiThread { nav.back() }; ui.waitForIdle()
+        assertTrue("Sofort, an derselben Stelle", ui.onAllNodes(hasContentDescription("nachschauen", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        repeat(15) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)); Thread.sleep(20) }; ui.waitForIdle()
+        assertEquals(asked, server.requests.count { "get_simple_data_table" in it })
+    }
+
+    /** Dieselbe Glocke auf der Senderseite zeigt nacheinander verschiedene Sendungen. Sie muss immer den Stand der gezeigten kennen. */
+    @Test fun theBellBelongsToItsProgramme() {
+        begin(); val c = library.channels[0]; val a = Program("Krimi", "", now + 5000, now + 9000, null, false); val b = Program("Quiz", "", now + 9000, now + 12000, null, false)
+        var shown by mutableStateOf(a)
+        ui.runOnUiThread { graph.reminders.toggle(c, b); ui.activity.setContent { ReminderBell(c, shown) } }; ui.waitForIdle()
+        assertEquals("Aus", bells().onFirst().fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        shown = b; ui.waitForIdle(); assertEquals("Ein", bells().onFirst().fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        bells().onFirst().performClick(); ui.waitForIdle(); assertEquals("Aus", bells().onFirst().fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertTrue(graph.reminders.notes.value.reminders.isEmpty())
+    }
+
+    /** Mia schaut zufällig den Sender aus Papas Erinnerung: Auch das darf der Hinweis nicht verraten. */
+    @Test fun theBannerDoesNotGiveAwayTheChannel() {
+        begin(); val key = "kika"; remind(key, "Der Exorzist"); val mia = child(); ui.runOnUiThread { graph.switchProfile(mia) }; until { graph.repository.library.value?.profileId == mia }
+        ui.runOnUiThread { graph.player.playLive(library.channels.first { it.key == key }, library.channels) }; ui.waitForIdle(); assertEquals(key, live)
+        ring(); shows("Eine Sendung beginnt gleich"); assertTrue(ui.onAllNodesWithText("schon da", substring = true).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** Kurz weg und wieder da, wie beim Wechsel des Bildschirms: Der Hinweis steht noch da. */
+    @Test fun theBannerSurvivesABriefStop() {
+        begin(); shadowOf(ui.activity.application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS); remind("zdf", "Aktenzeichen XY"); ring(); shows("Aktenzeichen XY")
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); assertTrue(graph.reminders.banner.value.isEmpty())
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); shows("Aktenzeichen XY"); assertNull(live)
+    }
+
+    /** Das Programm ist noch unterwegs: Das steht da, statt dass es scheinbar nichts gibt. Kommt es an, erscheinen die Sendungen von selbst. */
+    @Test fun saysThatTheGuideIsStillLoading() {
+        val gate = java.util.concurrent.CountDownLatch(1); server.guideHeld = gate; server.guideTitles = listOf("Zirkusnacht", "Quiz am Abend")
+        try {
+            login(); fold(); search("Zirkusnacht"); shows("Das Fernsehprogramm lädt noch"); shows("Noch nichts gefunden"); shot("S31-laedt")
+        } finally { gate.countDown() }
+        shows("Im Fernsehen"); gone("lädt noch")
+    }
+
+    /** Aufgeklappt aus der Liste der Erinnerungen zur Sendung und wieder zurück. */
+    @Test fun fromTheListToTheProgramme() {
+        begin(); remind("zdf", "Aktenzeichen XY", now + 5000); ui.runOnUiThread { nav.open(Screen.Reminders) }; shows("Aktenzeichen XY"); tap("Aktenzeichen XY"); shows("Live ansehen"); ui.waitForIdle(); shot("S30-erinnerung-sender")
+        back(); shows("Dein Handy")
     }
 
     @Test @Config(qualifiers = OUTSIDE) fun outside() {

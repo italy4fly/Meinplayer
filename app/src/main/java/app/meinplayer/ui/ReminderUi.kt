@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,20 +94,23 @@ private fun DueBanner(r: Reminder, reminders: Reminders) {
     val watching by graph.player.state.rememberPart { (it.item as? Playable.Live)?.channel?.key }
     val now = rememberNow()
     val (title, text) = remember(r, notes, now) { reminders.words(r) }
+    // Gehört sie jemand anderem, verriete schon der Vergleich, um welchen Sender es geht.
+    val here by rememberUpdatedState(watching == r.channel && r.owner == notes.first)
     // Steht niemand mehr davor, soll der Hinweis nicht ewig über dem Bild liegen.
-    LaunchedEffect(r.id) { delay(((r.start - System.currentTimeMillis() / 1000) * 1000).coerceAtLeast(0) + 120_000); reminders.hide(r) }
+    LaunchedEffect(r.id) { delay(((r.start - System.currentTimeMillis() / 1000) * 1000).coerceAtLeast(0) + 120_000); if (here) reminders.hide(r) else reminders.fade(r) }
     val shape = RoundedCornerShape(RoundCard)
-    val play = @Composable { m: Modifier -> if (watching != r.channel) Button({ reminders.tapped(r.id) }, m.heightIn(min = 48.dp)) { Text("Einschalten", maxLines = 1) } }
+    val play = @Composable { m: Modifier -> if (!here) Button({ reminders.tapped(r.id) }, m.heightIn(min = 48.dp)) { Text("Einschalten", maxLines = 1) } }
     // Bei grosser Schrift bliebe neben dem Knopf nichts für den Titel übrig: Dann steht er darunter.
     val below = bigLetters
-    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).border(1.dp, Hairline, shape).semantics { liveRegion = LiveRegionMode.Polite }.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).border(1.dp, Hairline, shape).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
         AppIcon(R.drawable.ic_bell_on, null, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        // Vorgelesen wird beides zusammen, sobald es erscheint.
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(if (watching == r.channel) "$text – du bist schon da" else text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (here) "$text – du bist schon da" else text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (!below) play(Modifier)
-        ActionIcon(R.drawable.ic_close, "Erinnerung schliessen") { reminders.hide(r) }
+        ActionIcon(R.drawable.ic_close, "Erinnerung schliessen") { reminders.close(r) }
     }; if (below) play(Modifier.padding(top = 4.dp, end = 12.dp).fillMaxWidth()) }
 }
 

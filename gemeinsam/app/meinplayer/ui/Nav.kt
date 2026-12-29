@@ -61,6 +61,8 @@ class NavViewModel : ViewModel() {
     var movieCategory by mutableStateOf<String?>(null)
     var seriesCategory by mutableStateOf<String?>(null)
     var query by mutableStateOf("")
+    /** Was die Suche auf dem Fold zuletzt gefunden hat, damit sie beim Zurückkehren sofort dasteht. */
+    var found: Any? = null
 
     /** Zuletzt berechnete Startseite, damit sie beim Zurückkehren sofort dasteht. */
     var picks by mutableStateOf<HomePicks?>(null)
@@ -153,6 +155,7 @@ class NavViewModel : ViewModel() {
         evening = false
         liveCategory = null; movieCategory = null; seriesCategory = null
         query = ""
+        found = null
         picks = null
         heroIndex = 0
         glow = null

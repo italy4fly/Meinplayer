@@ -32,7 +32,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -88,6 +90,7 @@ class Reminders(
 ) {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private val fileLock = Any()
+    private val alarmLock = Any()
     private val _notes = MutableStateFlow(read())
     val notes: StateFlow<Notes> = _notes.asStateFlow()
 
@@ -156,15 +159,16 @@ class Reminders(
             change { n -> n.copy(reminders = n.reminders.mapNotNull { if (it.end <= t) null else if (it.id in ids) it.copy(told = true) else it }) }
             due
         }
-        if (due.isNotEmpty()) if (visible()) _banner.value += due else due.forEach { post(it) }
+        if (due.isNotEmpty()) if (visible()) _banner.update { it + due } else { due.forEach { post(it) }; unseen.update { it + due.map(Reminder::id) } }
         arm()
     }
 
-    private fun arm() {
+    /** Glocke, Wecker und neues Programm können gleichzeitig kommen: Nacheinander gilt am Schluss immer der neueste Stand. */
+    private fun arm(): Unit = synchronized(alarmLock) {
         val alarms = context.getSystemService(AlarmManager::class.java)
         val t = now()
         val next = _notes.value.reminders.filter { !it.told && it.end > t }.minByOrNull { it.from }
-        if (next == null) { alarms.cancel(wake(WINDOW)); alarms.cancel(wake(IDLE)); return }
+        if (next == null) { alarms.cancel(wake(WINDOW)); alarms.cancel(wake(IDLE)); return@synchronized }
         alarms.setWindow(AlarmManager.RTC_WAKEUP, next.from * 1000, WINDOW_SECS * 1000, wake(WINDOW))
         // Je weiter weg, desto grösser darf die Verspätung werden: gut die Hälfte der Wartezeit, höchstens eine Stunde.
         val last = maxOf(next.from, next.start - LEAD)
@@ -178,7 +182,9 @@ class Reminders(
 
     /** Darf das Handy etwas zeigen, wenn die App zu ist? */
     fun allowed() = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-        (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        (Build.VERSION.SDK_INT < 33 || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) &&
+        // In den Einstellungen lassen sich auch nur die Erinnerungen abschalten.
+        context.getSystemService(NotificationManager::class.java).getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
 
     /**
      * Was von einer Erinnerung zu lesen ist: Überschrift und Satz.
@@ -213,12 +219,35 @@ class Reminders(
         )
     }
 
-    private fun withdraw(r: Reminder) { NotificationManagerCompat.from(context).cancel(r.id, NOTIFICATION); hide(r) }
+    private fun withdraw(r: Reminder) { NotificationManagerCompat.from(context).cancel(r.id, NOTIFICATION); unseen.update { it - r.id }; hide(r) }
 
-    fun hide(r: Reminder) { _banner.value = _banner.value.filter { it.id != r.id } }
+    fun hide(r: Reminder) = _banner.update { all -> all.filter { it.id != r.id } }
+
+    /** Weggelegt. Gehört sie jemand anderem, bleibt sie für ihn leise bei den Benachrichtigungen: Ein Kind soll Papas Erinnerung nicht verschwinden lassen. */
+    fun close(r: Reminder) { hide(r); if (r.owner != _notes.value.active) post(r, quietly = true) }
+
+    /** Niemand hat geantwortet. Vielleicht war gerade niemand im Zimmer: Dann findet er sie später bei den Benachrichtigungen. */
+    fun fade(r: Reminder) { hide(r); if (_notes.value.reminders.any { it.id == r.id }) post(r, quietly = true) }
+
+    /** Was fällig wurde oder dastand, während die App nicht zu sehen war. */
+    private val unseen = MutableStateFlow<Set<String>>(emptySet())
 
     /** Die App geht aus dem Blick, während ihr Hinweis noch dasteht: Dann bleibt er als stille Benachrichtigung da. */
-    fun leave() { val open = _banner.value; _banner.value = emptyList(); open.forEach { post(it, quietly = true) } }
+    fun leave() { val open = _banner.getAndUpdate { emptyList() }; unseen.update { it + open.map(Reminder::id) }; open.forEach { post(it, quietly = true) } }
+
+    /**
+     * Die App ist wieder zu sehen, vielleicht nur nach dem Auf- oder Zuklappen: Kurz nach Beginn steht der Hinweis dann wieder da.
+     * Durfte sich das Handy nicht melden, sagt sie es auch später noch, solange die Sendung läuft. Weggewischtes kommt nicht zurück.
+     */
+    fun back() {
+        val ids = unseen.getAndUpdate { emptySet() }
+        if (ids.isEmpty()) return
+        val shown = if (allowed()) runCatching { NotificationManagerCompat.from(context).activeNotifications.mapTo(HashSet()) { it.tag } }.getOrDefault(emptySet()) else null
+        val t = now()
+        val again = _notes.value.reminders.filter { it.id in ids && it.told && it.end > t && (shown == null || it.id in shown && t < it.start + LEAD) }
+        again.forEach { NotificationManagerCompat.from(context).cancel(it.id, NOTIFICATION) }
+        _banner.update { all -> all + again.filter { a -> all.none { it.id == a.id } } }
+    }
 
     // ---- Antippen ----
 
@@ -232,7 +261,7 @@ class Reminders(
     fun done(r: Reminder) = remove(r.id)
 
     /** Doch nicht. Die Erinnerung selbst bleibt bis zum Ende der Sendung: Vielleicht gehört sie jemand anderem. */
-    fun leaveIt() { _wanted.value = null }
+    fun leaveIt() { _wanted.getAndUpdate { null }?.let(::close) }
 
     private val _permit = MutableStateFlow(false)
     /** Jetzt ist der Moment, nach der Erlaubnis zu fragen: Gerade wollte jemand erinnert werden. */
@@ -302,8 +331,11 @@ class Reminders(
         val t = now()
         val new = open.groupBy { it.channel }.flatMap { (key, all) ->
             val list = byKey[key]?.let { programs(it) }.orEmpty()
-            all.mapNotNull { r ->
-                val p = list.filter { it.end > t && abs(it.start - r.start) <= SHIFT && sameTitle(it.title, r.title) }.minByOrNull { abs(it.start - r.start) }
+            // Zwei Folgen hintereinander heissen gleich: Jede Erinnerung bekommt ihre eigene, die frühere die frühere.
+            val taken = HashSet<Pair<String, Long>>()
+            all.sortedBy { it.start }.mapNotNull { r ->
+                val p = list.filter { it.end > t && abs(it.start - r.start) <= SHIFT && sameTitle(it.title, r.title) && (r.owner to it.start) !in taken }.minByOrNull { abs(it.start - r.start) }
+                if (p != null) taken += r.owner to p.start
                 if (p == null || p.start == r.start && p.end == r.end) return@mapNotNull null
                 // Schon gemeldet, aber nun erst viel später: Dann noch einmal, wenn es so weit ist.
                 r.id to r.copy(start = p.start, end = p.end, told = r.told && p.start - r.start < 600)

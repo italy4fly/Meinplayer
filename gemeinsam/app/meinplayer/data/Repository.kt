@@ -9,9 +9,11 @@ import app.meinplayer.core.KidsAccess
 import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.MovieDetails
+import app.meinplayer.core.Names
 import app.meinplayer.core.PrimeTime
 import app.meinplayer.core.Program
 import app.meinplayer.core.ProgramGuide
+import app.meinplayer.core.ProgramSearch
 import app.meinplayer.core.SeriesDetails
 import app.meinplayer.core.XtreamApi
 import app.meinplayer.core.XtreamException
@@ -437,6 +439,25 @@ class Repository(
         // Reicht das Programm des Anbieters nicht so weit, geht es mit dem eigenen weiter.
         val last = theirs.maxOfOrNull { it.end } ?: 0
         return theirs + own.filter { (it.start + it.end) / 2 >= last && it.start > (theirs.lastOrNull()?.start ?: 0) }
+    }
+
+    /** Sucht Sendungen im eigenen Programm. Den Anbieter dafür nach Hunderten Sendern zu fragen, wäre zu viel. */
+    val programSearch = ProgramSearch { if (hasGuide(it)) programGuide.programs(it) else emptyList() }
+
+    /**
+     * Was von diesem Titel schon lief und sich nachholen lässt. Was im Rückblick wirklich steht, weiss nur der Anbieter:
+     * Er wird darum gefragt, aber nur zu den wenigen Sendern, auf denen der Titel überhaupt vorkommt.
+     */
+    suspend fun replays(query: String, channels: List<LiveChannel>): List<ProgramSearch.Hit> {
+        val words = Names.searchable(query).split(' ').filter { it.isNotEmpty() }
+        val now = now()
+        // Vorbei ist es seit höchstens ein paar Stunden noch im eigenen Programm: Auch das ist ein Hinweis auf den Sender.
+        val where = programSearch.find(query, channels, programGuide.state.value.version, now - 6 * 3600).map { it.channel }.filter { it.archive != null }.distinctBy { it.key }.take(4)
+        return where.flatMap { c ->
+            val from = now - c.archive!!.archiveDays * 86_400L
+            val all = try { ask { it.fullEpg(c.archive!!.streamId) }.orEmpty() } catch (_: XtreamException) { emptyList() }
+            all.filter { p -> p.end <= now && p.start >= from && p.serverStart != null && Names.searchable(p.title).let { t -> words.all { it in t } } }.map { ProgramSearch.Hit(c, it) }
+        }.sortedByDescending { it.program.start }.take(12)
     }
 
     private fun now() = System.currentTimeMillis() / 1000

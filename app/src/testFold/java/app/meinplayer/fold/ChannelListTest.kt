@@ -274,8 +274,9 @@ class ChannelListTest : AppRobot() {
         var rows = 0
         Rebuilds.heard = { if (it == "Senderzeile") rows++ }
         // Wo der Hinweis war, rückt noch ein Sender nach und holt sein Programm.
-        // Echt gewartet: Die Uhr des Tests springt nur vor, die Antworten kommen aber in wirklicher Zeit.
-        until { rows = 0; Thread.sleep(300); ui.waitForIdle(); rows == 0 && lines().all { l -> l.any { "Danach" in it.text } } }
+        // Das beginnt erst eine Viertelsekunde (der angehaltenen Uhr) nach dem Erscheinen: Eine einzige stille Runde beweist darum noch nichts.
+        var still = 0
+        until { rows = 0; Thread.sleep(200); ui.waitForIdle(); still = if (rows == 0 && lines().all { l -> l.any { "Danach" in it.text } }) still + 1 else 0; still >= 6 }
         row("RTL").performClick(); ui.waitForIdle()
         assertEquals(2, rows)
         rows = 0

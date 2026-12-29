@@ -118,7 +118,7 @@ fun Root(inPip: Boolean) {
                     BackHandler { graph.player.collapse() }
                     PlayerScreen(play, inPip)
                 }
-                if (!inPip && !LocalBehindFilm.current) StillAsk()
+                if (!inPip && !LocalBehindFilm.current) { StillAsk(); if (BuildConfig.FOLD) ReminderHost() }
             }
         }
     }
@@ -261,6 +261,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                         screen is Screen.Categories -> CategoriesScreen(screen.type)
                         screen == Screen.Family -> FamilyScreen(nav)
                         screen == Screen.Devices -> DevicesScreen()
+                        screen == Screen.Reminders -> RemindersScreen(nav)
                         screen == Screen.Logins -> LoginsScreen(nav)
                         screen == Screen.AddLogin -> AddLoginScreen(nav)
                         screen is Screen.EditProfile -> EditProfileScreen(screen.id, nav)
@@ -273,7 +274,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
                             Tab.LIVE -> LiveScreen(lib, nav)
                             Tab.MOVIES -> MoviesScreen(lib, nav)
                             Tab.SERIES -> SeriesScreen(lib, nav)
-                            Tab.SEARCH -> SearchScreen(lib, nav)
+                            Tab.SEARCH -> if (BuildConfig.FOLD) SearchPage(lib, nav) else SearchScreen(lib, nav)
                         }
                     }
                 }
@@ -429,6 +430,7 @@ private fun title(screen: Screen?, tab: Tab) = when (screen) {
     is Screen.Guide -> "Programm"
     Screen.Family -> "Familie"
     Screen.Devices -> "Geräte abgleichen"
+    Screen.Reminders -> "Erinnerungen"
     Screen.Logins -> "Anbieterzugänge"
     Screen.AddLogin -> "Neuer Zugang"
     is Screen.EditProfile -> if (screen.id == null) "Neues Profil" else "Profil"
@@ -454,7 +456,7 @@ private fun Detail(screen: Screen, library: Library, nav: NavViewModel) {
             // Wer in der Übersicht auf 20:15 steht, meint auch hier die Sendung am Abend.
             val profile = LocalContext.current.graph.user.active
             val evening = nav.tab == Tab.LIVE && nav.evening && !(profile.child && profile.access.daytimeOnly)
-            GuideScreen(it, library.channels, if (evening) PrimeTime.evening(rememberNow()) else null) { if (nav.stack.isEmpty()) nav.open(screen) }
+            GuideScreen(it, library.channels, if (evening) PrimeTime.evening(rememberNow()) else null, screen.at) { if (nav.stack.isEmpty()) nav.open(screen) }
         } ?: gone()
         else -> Unit
     }

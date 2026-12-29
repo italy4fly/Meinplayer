@@ -80,6 +80,8 @@ class MainActivity : FragmentActivity() {
         SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         if (player.state.value.item == null || !player.expanded.value) requestedOrientation = resting
         wasLarge = large
+        // Nach einem Neuaufbau käme derselbe Tipp ein zweites Mal an.
+        if (savedInstanceState == null) reminded(intent)
         val intro = introFor(graph, savedInstanceState)
         setContent { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, it) }) { BehindFoldGlass(inPip) { Root(inPip) } } } }
 
@@ -199,6 +201,7 @@ class MainActivity : FragmentActivity() {
             (FoldGlass.active || turnedAt > 0 && leftAt - turnedAt < 3_000)
         player.onBackground(folding) // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
+        if (last && BuildConfig.FOLD) graph.reminders.leave()
         if (last) graph.sync.stop()
     }
 
@@ -206,6 +209,12 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (graph.remote && intent.hasCategory(Intent.CATEGORY_HOME)) nav.home(graph)
+        reminded(intent)
+    }
+
+    /** Eine Erinnerung wurde angetippt. Wer die App später aus der Übersicht holt, bekommt denselben Auftrag noch einmal, meint aber nur die App. */
+    private fun reminded(intent: Intent) {
+        if (BuildConfig.FOLD && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) intent.getStringExtra(Reminders.EXTRA)?.let(graph.reminders::tapped)
     }
 
     // ---- Bild im Bild ----

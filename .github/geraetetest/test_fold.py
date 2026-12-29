@@ -47,6 +47,15 @@ bar = until("Leiste", lambda: find("Live-TV")); x = int(re.findall(r"\d+", bar["
 w = int(re.findall(r"(\d+)x", shell("wm size"))[-1]); assert x < w * 0.2, f"Leiste nicht an der Seite: {bar["bounds"]}"
 rail("Live-TV"); until("Programm steht daneben", lambda: find("Live ansehen")); shot("fold-2-live")
 rail("Filme"); tap("Das Boot"); until("Film neben der Liste", lambda: find("Abspielen", False) and find("Lola rennt")); shot("fold-3-film")
+# Suchen, was im Fernsehen kommt, und sich daran erinnern lassen: Danach steht ein Wecker im System.
+rail("Suche"); until("Suchfeld", lambda: find("Erinnerungen")); shell("input text tagesschau")
+until("Sendungen in der Suche", lambda: find("Im Fernsehen"), 90); shell("input keyevent 66"); time.sleep(2); shot("fold-3-suche")
+if not find("erinnern", False) and find("Sendungen zeigen", False): tap("Sendungen zeigen", False)
+tap(" erinnern", False); time.sleep(3)
+ok = find("Allow") or find("Zulassen")
+if ok: tap_node(ok); time.sleep(2)
+assert "app.meinplayer.WECKER" in shell("dumpsys alarm"), "Kein Wecker gestellt"
+tap("Suche löschen"); until("Erinnerung vorgemerkt", lambda: find("Eine Sendung vorgemerkt")); shot("fold-3-erinnerung")
 me = pid()
 
 # Mitten in der Bewegung liegt das Milchglas darüber.

@@ -32,6 +32,9 @@ class ProgramSearch(private val programs: suspend (LiveChannel) -> List<Program>
         }
     }
 
+    /** Legt das Verzeichnis schon an, solange noch niemand fertig getippt hat. So beginnt es nicht bei jedem Buchstaben von vorn. */
+    suspend fun prepare(channels: List<LiveChannel>, of: Any) { index(channels, of) }
+
     /** Läuft gerade, dann was als Nächstes kommt. Passt der Anfang des Titels, geht das vor. */
     suspend fun find(query: String, channels: List<LiveChannel>, of: Any, now: Long, limit: Int = 60): List<Hit> {
         val words = Names.searchable(query).split(' ').filter { it.isNotEmpty() }

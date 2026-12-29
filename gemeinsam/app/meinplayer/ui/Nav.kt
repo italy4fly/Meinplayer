@@ -24,7 +24,10 @@ enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
 sealed interface Screen {
     data class MovieDetail(val id: Int) : Screen
     data class SeriesDetail(val id: Int) : Screen
-    data class Guide(val channelKey: String) : Screen
+    /** @param at Beginn der Sendung, um die es geht; null = was gerade läuft */
+    data class Guide(val channelKey: String, val at: Long? = null) : Screen
+    /** Woran das Handy erinnern soll. */
+    data object Reminders : Screen
     data object Settings : Screen
     data class Categories(val type: ContentType) : Screen
     data object Family : Screen

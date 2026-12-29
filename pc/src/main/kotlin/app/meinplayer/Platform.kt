@@ -37,6 +37,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.res.loadXmlImageVector
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.meinplayer.core.LiveChannel
+import app.meinplayer.core.Program
 import app.meinplayer.ui.ActionIcon
 import coil3.Image
 import coil3.request.ImageRequest
@@ -139,6 +141,10 @@ fun PlatformSettings() = Unit
 
 @Composable
 fun LoginExtras() = Unit
+
+/** Erinnerungen gibt es nur auf dem Fold. */
+@Composable
+fun ReminderBell(@Suppress("UNUSED_PARAMETER") channel: LiveChannel, @Suppress("UNUSED_PARAMETER") program: Program, @Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") wide: Boolean = false) = Unit
 
 @Composable
 fun keyboardOpen() = false

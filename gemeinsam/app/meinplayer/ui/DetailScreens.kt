@@ -296,9 +296,9 @@ internal fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?
 
 /** @param evening wer aus der Übersicht von 20:15 kommt, will zu dieser Sendung */
 @Composable
-fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>, evening: Long? = null, onKeep: () -> Unit = {}) {
+fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>, evening: Long? = null, picked: Long? = null, onKeep: () -> Unit = {}) {
     val graph = appGraph()
-    if (ON_FOLD && !graph.remote) return ChannelPage(channel, siblings, evening, onKeep)
+    if (ON_FOLD && !graph.remote) return ChannelPage(channel, siblings, evening, picked, onKeep)
     val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(channel.key, retry) { graph.repository.guide(channel) }

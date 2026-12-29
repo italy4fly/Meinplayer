@@ -1,0 +1,248 @@
+package app.meinplayer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.R
+import app.meinplayer.ReminderBell
+import app.meinplayer.core.Names
+import app.meinplayer.core.ProgramSearch
+import app.meinplayer.data.Keys
+import app.meinplayer.data.Library
+import app.meinplayer.graph
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** @param tv null = wird noch gesucht @param replays null = der Anbieter wird noch gefragt */
+private class Found(val query: String, val hits: Library.Hits, val tv: List<ProgramSearch.Hit>?, val replays: List<ProgramSearch.Hit>?) {
+    val empty get() = hits.isEmpty && tv?.isEmpty() == true && replays.isNullOrEmpty()
+}
+
+/** Danach lohnt es sich zu suchen, wenn einem nichts einfällt. Gezeigt wird nur, wozu gerade wirklich etwas kommt. */
+private val IDEAS = listOf("Tatort", "Tagesschau", "Fussball", "Quiz", "Krimi", "Doku", "Rosenheim-Cops", "Bergdoktor", "Wetter")
+private val KIDS_IDEAS = listOf("Maus", "Sandmännchen", "Löwenzahn", "Wickie", "Biene Maja", "Peppa", "Checker", "Heidi")
+
+/** Die Suche auf dem Fold: findet neben Filmen, Serien und Sendern auch, was im Fernsehen läuft und kommt. */
+@Composable
+fun SearchPage(library: Library, nav: NavViewModel) {
+    val graph = LocalContext.current.graph
+    val repository = graph.repository
+    val user by graph.user.data.whileSeen()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = remember { FocusRequester() }
+    val query = nav.query
+    val guide by repository.programGuide.state.collectAsStateWithLifecycle()
+    // Solange hier jemand überlegt oder tippt, entsteht schon das Verzeichnis. Ein neuer Buchstabe bricht nur die Suche darin ab.
+    LaunchedEffect(library, guide.version) { delay(200); withContext(Dispatchers.Default) { repository.programSearch.prepare(library.channels, guide.version) } }
+    val found by produceState<Found?>(null, library, query, guide.version) {
+        if (query.isBlank()) { value = null; return@produceState }
+        delay(150)
+        withContext(Dispatchers.Default) {
+            val hits = library.search(query)
+            val now = System.currentTimeMillis() / 1000
+            // Was läuft, kann man gleich sehen: Es steht vor allem, was erst kommt, und beides der Zeit nach.
+            suspend fun tv() = repository.programSearch.find(query, library.channels, guide.version, now).sortedBy { maxOf(it.program.start, now) }
+            // Meist ist beides zugleich da, dann steht alles auf einmal da und nichts rückt nach.
+            val tv = withTimeoutOrNull(300) { tv() } ?: run { value = Found(query, hits, null, null); tv() }
+            value = Found(query, hits, tv, null)
+            // Der Anbieter wird erst gefragt, wenn jemand wirklich fertig getippt hat.
+            delay(500)
+            value = Found(query, hits, tv, repository.replays(query, library.channels))
+        }
+    }
+    LaunchedEffect(Unit) { if (query.isBlank()) focus.requestFocus() }
+    fun keep() { keyboard?.hide(); graph.reminders.searched(query) }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        OutlinedTextField(
+            query, { nav.query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp).focusRequester(focus), singleLine = true, shape = CircleShape,
+            placeholder = { Text("Sendung, Film, Serie, Sender", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { AppIcon(R.drawable.ic_search, null) },
+            trailingIcon = { if (query.isNotEmpty()) ActionIcon(R.drawable.ic_close, "Suche löschen") { nav.query = ""; focus.requestFocus() } },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keep() }),
+            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        )
+        val f = found
+        when {
+            f == null -> if (query.isBlank()) Ideas(library, guide.version, nav) { nav.query = it; keyboard?.hide() }
+            f.empty -> Message(
+                R.drawable.ic_search, "Nichts gefunden für „${f.query}“",
+                if (guide.loading) "Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist." else if (guide.loadedAt == 0L) "Das Fernsehprogramm ist gerade nicht erreichbar. Filme, Serien und Sender findest du trotzdem." else "Prüfe die Schreibweise oder versuche es mit weniger Wörtern.",
+            )
+            // Neue Suche, neue Liste: sonst bliebe sie auf halber Höhe stehen.
+            else -> key(f.query) {
+                val h = f.hits
+                val list = rememberLazyListState()
+                // Wer blättert, ist fertig mit Tippen.
+                LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (it) keyboard?.hide() } }
+                // "rtl" meint den Sender und nicht den Film, in dem es irgendwo vorkommt.
+                val channelsFirst = remember { Names.searchable(f.query).trim().let { q -> h.channels.any { Names.searchable(it.name).startsWith(q) } } }
+                var all by remember { mutableStateOf(false) }
+                LazyColumn(Modifier.fillMaxSize(), list, contentPadding = screenPadding()) {
+                    fun channels() { if (h.channels.isNotEmpty()) {
+                        item(key = "sender") { SectionTitle("Sender") }
+                        items(h.channels, key = { "c" + it.key }, contentType = { "sender" }) { c ->
+                            ChannelRow(c, Keys.live(c.key) in user.favorites, false, { graph.user.toggleFavorite(Keys.live(c.key)) }, { keep(); nav.open(Screen.Guide(c.key)) }) { keep(); graph.player.playLive(c, library.channels) }
+                        }
+                    } }
+                    fun television() {
+                        val tv = f.tv
+                        if (tv == null || tv.isNotEmpty()) item(key = "fernsehen") { SectionTitle("Im Fernsehen") }
+                        if (tv == null) item(key = "sucht") { Quietly("Sucht im Programm …") }
+                        else {
+                            items(if (all) tv else tv.take(FEW), key = { "p" + it.channel.key + it.program.start }, contentType = { "sendung" }) { TvHit(it, library, nav) { keep() } }
+                            if (!all && tv.size > FEW) item(key = "mehr") { More("Alle ${tv.size} Sendungen zeigen") { all = true; keyboard?.hide() } }
+                        }
+                        // Fehlt das Programm noch, soll niemand glauben, es käme nichts.
+                        if (tv != null && tv.isEmpty() && guide.loading) item(key = "laedt") { Quietly("Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist.") }
+                    }
+                    if (channelsFirst) channels()
+                    television()
+                    if (h.movies.isNotEmpty()) row("Filme", h.movies, { it.id }) { MovieCard(it, user, Modifier.width(posterWidth)) { keep(); nav.open(Screen.MovieDetail(it.id)) } }
+                    if (h.series.isNotEmpty()) row("Serien", h.series, { it.id }) { SeriesCard(it, Modifier.width(posterWidth)) { keep(); nav.open(Screen.SeriesDetail(it.id)) } }
+                    if (!channelsFirst) channels()
+                    // Kommt als Letztes, weil der Anbieter dafür gefragt werden muss: Weiter oben schöbe es alles andere unter dem Finger weg.
+                    if (!f.replays.isNullOrEmpty()) {
+                        item(key = "nachholen") { SectionTitle("Zum Nachschauen") }
+                        items(f.replays, key = { "r" + it.channel.key + it.program.start }, contentType = { "sendung" }) { TvHit(it, library, nav) { keep() } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** So viele Sendungen stehen zuerst da. Sonst lägen die Filme unter Dutzenden Wiederholungen begraben. */
+private const val FEW = 5
+
+@Composable
+private fun Quietly(text: String) = Text(text, Modifier.padding(16.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun More(text: String, onClick: () -> Unit) = Row(Modifier.padding(start = 4.dp).clip(CircleShape).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(text, style = MaterialTheme.typography.labelLarge, color = quietAccent); AppIcon(R.drawable.ic_down, null, Modifier.padding(start = 4.dp).size(18.dp), quietAccent)
+}
+
+/** Eine Sendung: Antippen zeigt den Sender und worum es geht. Rechts steht, was man jetzt gleich damit tun kann. */
+@Composable
+private fun TvHit(hit: ProgramSearch.Hit, library: Library, nav: NavViewModel, onUse: () -> Unit) {
+    val graph = LocalContext.current.graph
+    val p = hit.program; val c = hit.channel
+    val now = rememberNow()
+    val live = now in p.start until p.end
+    val beside = LocalBeside.current as? Screen.Guide
+    val here = beside?.channelKey == c.key && beside.at == p.start
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(cardShape).background(if (here) GlassStrong else Color.Transparent)
+            .clickable(onClickLabel = "Mehr dazu") { onUse(); nav.open(Screen.Guide(c.key, p.start)) }.heightIn(min = 68.dp).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ChannelLogo(c, Modifier.size(64.dp, 44.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(p.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(moment(p.start, p.end, now) + (if (live) ", noch ${length(p.end - now)}" else "") + (if (bigLetters || LocalRoom.current == Room.HALF) "\n" else "  ·  ") + c.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        val round = Modifier.size(48.dp).border(1.dp, Hairline, CircleShape)
+        val colors = IconButtonDefaults.filledTonalIconButtonColors(GlassStrong, Color.White)
+        when {
+            live -> FilledTonalIconButton({ onUse(); graph.player.playLive(c, library.channels) }, round, colors) { AppIcon(R.drawable.ic_play, "${c.name} einschalten", Modifier.size(26.dp)) }
+            p.start > now -> ReminderBell(c, p)
+            c.archive != null && p.serverStart != null -> FilledTonalIconButton({ onUse(); graph.player.playCatchUp(c, p) }, round, colors) { AppIcon(R.drawable.ic_replay, "${p.title} nachschauen") }
+        }
+    }
+}
+
+/** Noch nichts getippt: zuletzt Gesuchtes, ein paar Ideen, zu denen wirklich etwas kommt, und die eigenen Erinnerungen. */
+@Composable
+private fun Ideas(library: Library, version: Any, nav: NavViewModel, onPick: (String) -> Unit) {
+    val graph = LocalContext.current.graph
+    val notes by graph.reminders.notes.collectAsStateWithLifecycle()
+    val child = graph.user.active.child
+    val recent = if (child) emptyList() else notes.searches[notes.active].orEmpty()
+    val ideas by produceState(emptyList<String>(), library, version) {
+        value = withContext(Dispatchers.Default) {
+            val now = System.currentTimeMillis() / 1000
+            (if (child) KIDS_IDEAS else IDEAS).filter { graph.repository.programSearch.find(it, library.channels, version, now, 1).isNotEmpty() }.take(5)
+        }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = LocalBelow.current + 24.dp)) {
+        if (recent.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("Zuletzt gesucht", Modifier.weight(1f))
+                TextButton({ graph.reminders.forgetSearches() }, Modifier.padding(top = 12.dp, end = 8.dp)) { Text("Löschen", color = quietAccent) }
+            }
+            Words(recent, onPick)
+        }
+        val fresh = ideas.filterNot { i -> recent.any { it.equals(i, true) } }
+        if (fresh.isNotEmpty()) { SectionTitle("Kommt im Fernsehen"); Words(fresh, onPick) }
+        val shape = RoundedCornerShape(RoundCard)
+        val count = notes.coming(notes.active, rememberNow()).size
+        Row(
+            Modifier.padding(16.dp, 24.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).clickable { nav.open(Screen.Reminders) }.heightIn(min = 72.dp).padding(16.dp, 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(R.drawable.ic_bell, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Text("Erinnerungen", style = MaterialTheme.typography.titleMedium)
+                Text(if (count == 0) "Die Glocke bei einer Sendung erinnert dich kurz vor Beginn." else if (count == 1) "Eine Sendung vorgemerkt" else "$count Sendungen vorgemerkt", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            AppIcon(R.drawable.ic_chevron, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun Words(words: List<String>, onPick: (String) -> Unit) = FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+    words.forEach { w -> AssistChip({ onPick(w) }, { Text(w, maxLines = 1, overflow = TextOverflow.Ellipsis) }, Modifier.heightIn(min = 48.dp), shape = CircleShape, colors = AssistChipDefaults.assistChipColors(containerColor = Glass, labelColor = MaterialTheme.colorScheme.onSurface), border = null) }
+}

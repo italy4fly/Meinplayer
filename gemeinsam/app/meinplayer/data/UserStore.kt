@@ -204,6 +204,9 @@ class UserStore(
     val data: StateFlow<UserData> = _data.asStateFlow()
     val active: Profile get() = _family.value.active
 
+    /** Beim Koppeln und Trennen bekommen Profile neue Kennungen (alt zu neu). Was nur auf diesem Gerät dazu gehört, muss mitgehen. */
+    var renamed: (Map<String, String>) -> Unit = { }
+
     private var settled = _family.value.settled()
 
     init {
@@ -311,6 +314,7 @@ class UserStore(
     /** Beendet den Abgleich. Was andere gelöscht haben und hier noch in Gebrauch ist, gehört ab jetzt nur diesem Gerät. */
     fun unlink() = commit(false) { f ->
         val ids = f.profiles.associate { it.id to if (it.id in f.removed) Family.newId() else it.id }
+        renamed(ids)
         f.copy(link = null, activeId = ids.getValue(f.active.id), profiles = f.profiles.map { it.copy(id = ids.getValue(it.id)) })
     }
 
@@ -325,6 +329,7 @@ class UserStore(
         val names = other.profiles.mapTo(HashSet()) { it.name }
         // Wer hier ein eigenes Profil behält, behält es wirklich: auch wenn die anderen es früher gelöscht haben, und nicht unter demselben Namen wie jemand anderes.
         val ids = f.profiles.associate { p -> p.id to (same[p.id] ?: if (p.id in other.removed) Family.newId() else p.id) }
+        renamed(ids)
         val renamed = f.copy(
             link = key, activeId = ids.getValue(f.active.id), pinMark = if (other.pin != null) 0 else f.pinMark,
             profiles = f.profiles.map { p ->

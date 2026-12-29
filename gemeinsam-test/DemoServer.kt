@@ -47,6 +47,9 @@ class DemoServer {
     @Volatile var movieEdition = 0
     /** Der Anbieter antwortet, weiß aber zu keinem Sender etwas. */
     @Volatile var epgEmpty = false
+    /** Was die unabhängige Programmquelle zeigt, der Reihe nach je eine Stunde, und wie viele Sekunden später als üblich. */
+    @Volatile var guideTitles = listOf("Der Bergdoktor", "Quiz am Abend", "Spätnachrichten")
+    @Volatile var guideDelay = 0L
     /** Die unabhängige Programmquelle: eine XMLTV-Datei. */
     val guide get() = http.url("/programm.xml").toString()
 
@@ -86,12 +89,12 @@ class DemoServer {
 
     private fun xmltv(): String {
         val time = java.text.SimpleDateFormat("yyyyMMddHHmmss Z", java.util.Locale.ROOT)
-        val shows = listOf("Der Bergdoktor", "Quiz am Abend", "Spätnachrichten")
+        val shows = guideTitles
         return channels.filter { it != "VOX" }.joinToString("", "<?xml version=\"1.0\"?><!DOCTYPE tv SYSTEM \"xmltv.dtd\"><tv>", "</tv>") { """<channel id="$it"><display-name>$it HD</display-name></channel>""" }
             .replace("</tv>", channels.joinToString("") { c ->
                 (-2..40).joinToString("") { i ->
-                    val start = now - 1500 + i * 3600L
-                    """<programme start="${time.format(start * 1000)}" stop="${time.format((start + 3600) * 1000)}" channel="$c"><title>${shows[Math.floorMod(i, 3)]}</title><desc>Martin Gruber muss auf dem Berg eine schwere Entscheidung treffen.</desc></programme>"""
+                    val start = now - 1500 + i * 3600L + guideDelay
+                    """<programme start="${time.format(start * 1000)}" stop="${time.format((start + 3600) * 1000)}" channel="$c"><title>${shows[Math.floorMod(i, shows.size)]}</title><desc>Martin Gruber muss auf dem Berg eine schwere Entscheidung treffen.</desc></programme>"""
                 }
             } + "</tv>")
     }

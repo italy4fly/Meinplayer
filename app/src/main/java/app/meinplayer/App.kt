@@ -48,6 +48,9 @@ class App : Application(), SingletonImageLoader.Factory {
     private val everything = lazy { Graph(this, box) }
     val graph by everything
 
+    /** Eigenständig: Klingelt ein Wecker, braucht es dafür weder Anbieter noch Netz. */
+    val reminders by lazy { Reminders(this, CoroutineScope(SupervisorJob() + Dispatchers.IO + box.handler)) }
+
     override fun onCreate() {
         super.onCreate()
         box.install()
@@ -132,7 +135,11 @@ class Graph(context: Context, val box: BlackBox) {
         log = { android.util.Log.i("MeinPlayer", it) }, logins = logins, version = BuildConfig.VERSION_NAME,
     )
 
+    /** Nur auf dem Fold in Gebrauch. */
+    val reminders = (context.applicationContext as App).reminders
+
     init {
+        if (BuildConfig.FOLD) reminders.follow(this)
         repository.awake = { sync.seen && player.state.value.item == null }
         DeadLinks.onNetwork(context, deadLinks::clear)
         repository.load.map { it.loading }.distinctUntilChanged().filter { it }.onEach { deadLinks.clear() }.launchIn(scope)

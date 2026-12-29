@@ -1,6 +1,7 @@
 package app.meinplayer.ui
 
 import app.meinplayer.R
+import app.meinplayer.ReminderBell
 import app.meinplayer.appGraph
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.data.Keys
@@ -66,7 +67,7 @@ internal fun ChannelList(channels: List<LiveChannel>, state: LazyListState, even
     CompositionLocalProvider(LocalNow provides rememberUpdatedState(rememberNow())) {
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + LocalBelow.current)) {
             // Der Platz bleibt immer in der Liste: Verschwindet der Hinweis, rückt sie sanft nach, statt zu springen.
-            item(key = LIST_HINT, contentType = "tipp") { AnimatedVisibility(hint) { ListHint { learned() } } }
+            item(key = LIST_HINT, contentType = "tipp") { AnimatedVisibility(hint) { ListHint(evening != null) { learned() } } }
             items(channels, key = { it.key }, contentType = { "sender" }) { c ->
                 ChannelLine(
                     c, evening, playing = running == Keys.live(c.key), favorite = Keys.live(c.key) in user.favorites, selected = if (paired) beside == c.key else null,
@@ -83,11 +84,11 @@ internal fun ChannelList(channels: List<LiveChannel>, state: LazyListState, even
 }
 
 @Composable
-private fun ListHint(onClose: () -> Unit) = Row(
+private fun ListHint(evening: Boolean, onClose: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp)).padding(start = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text("Antippen zeigt das Programm. Das Dreieck schaltet ein.", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
+    Text(if (evening) "Antippen zeigt das Programm. Die Glocke erinnert dich." else "Antippen zeigt das Programm. Das Dreieck schaltet ein.", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
     ActionIcon(R.drawable.ic_close, "Hinweis schliessen", tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onClose)
 }
 
@@ -160,7 +161,9 @@ internal fun ChannelLine(channel: LiveChannel, evening: Long?, playing: Boolean,
         }
         // Mit nur einer Spalte muss man sehen, wo es zum Programm geht; aufgeklappt genügt ein Tipp auf die Zeile.
         if (selected == null) ActionIcon(R.drawable.ic_schedule, "Programm von ${channel.name}", tint = quiet, onClick = onGuide)
-        FilledTonalIconButton(onPlay, Modifier.size(48.dp).border(1.dp, Hairline, CircleShape), IconButtonDefaults.filledTonalIconButtonColors(GlassStrong, Color.White)) {
+        // Was erst am Abend kommt, lässt sich noch nicht einschalten. Dafür erinnert das Handy daran.
+        if (evening != null && current != null && !live && now < current.start) ReminderBell(channel, current)
+        else FilledTonalIconButton(onPlay, Modifier.size(48.dp).border(1.dp, Hairline, CircleShape), IconButtonDefaults.filledTonalIconButtonColors(GlassStrong, Color.White)) {
             AppIcon(R.drawable.ic_play, "${channel.name} einschalten", Modifier.size(26.dp))
         }
     }

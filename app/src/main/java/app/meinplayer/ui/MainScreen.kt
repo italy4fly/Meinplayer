@@ -76,6 +76,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.meinplayer.BuildConfig
 import app.meinplayer.R
 import app.meinplayer.core.ContentType
 import app.meinplayer.data.Library
@@ -139,6 +140,8 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val beside = (screen ?: suggested)?.takeIf { paired }
     val split = beside != null
     SideEffect { nav.beside = split }
+    // Bei Live-TV steht rechts immer ein Sender. Einen anderen anzusehen führt nirgendwohin, von wo man zurück müsste: Oben bleibt alles, wie es ist.
+    val browsing = BuildConfig.FOLD && split && nav.tab == Tab.LIVE
     val typing = LocalFocusManager.current
     // Sonst blinkte unter dem Player der Strich im Suchfeld weiter.
     LaunchedEffect(covered) { if (covered) typing.clearFocus() }
@@ -148,7 +151,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val showsTitle = screen is Screen.MovieDetail || screen is Screen.SeriesDetail || screen is Screen.Guide
     val remote = graph.remote
     val keys = remote && screen == null && nav.tab == Tab.HOME
-    val glow = (if (showsTitle) nav.besideGlow else nav.glow)?.takeIf { showsTitle || screen == null && nav.tab == Tab.HOME }
+    val glow = (if (showsTitle) nav.besideGlow else nav.glow)?.takeIf { !browsing && (showsTitle || screen == null && nav.tab == Tab.HOME) }
     // Auf der Seite eines Titels taucht sein Cover den ganzen Raum in Farbe, sonst fällt nur von oben etwas Licht herein.
     val deep = screen is Screen.MovieDetail || screen is Screen.SeriesDetail
     val light by animateColorAsState(glow?.top?.copy(alpha = if (deep) 0.75f else 0.55f) ?: Color.Transparent, tween(600), label = "Licht")
@@ -161,7 +164,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     LaunchedEffect(screen) { if (screen?.behindPin != true) locked = false }
     // Der wirkliche Stand: Beim Aufwachen kann die Fernbedienung schon zu den Tasten zurückgekehrt sein.
     LifecycleEventEffect(Lifecycle.Event.ON_START) { if (nav.stack.lastOrNull()?.behindPin == true && !graph.pin.managing) locked = true }
-    fun leave() { if (nav.guard?.invoke() != true) nav.leave(graph) }
+    fun leave() { if (nav.guard?.invoke() != true) { if (browsing) nav.select(Tab.HOME) else nav.leave(graph) } }
     fun switchTo(t: Tab) { if (nav.guard?.invoke() != true) { if (screen is Screen.Access) nav.leave(graph); nav.select(t) } }
     // Auf den Tasten steht das in der Anzeige. Die Lautstärketasten am Rand gehen aber auf jeder Seite.
     val context = LocalContext.current
@@ -186,12 +189,12 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
             else TopAppBar(
                 title = { Text(if ((screen == null || split) && nav.tab == Tab.HOME) greeting(profile) else title(screen.takeIf { !split }, nav.tab), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    if (screen != null) ActionIcon(R.drawable.ic_back, "Zurück") { leave() }
+                    if (screen != null && !browsing) ActionIcon(R.drawable.ic_back, "Zurück") { leave() }
                     else if (nav.tab == Tab.HOME) BrandMark(Modifier.padding(start = 12.dp, end = 4.dp).size(30.dp))
                 },
                 actions = {
                     CastButton()
-                    if (screen == null) IconButton({ choosing = true }, Modifier.padding(end = 4.dp).semantics { contentDescription = "Profil wechseln" }) { Avatar(profile, 36.dp) }
+                    if (screen == null || browsing) IconButton({ choosing = true }, Modifier.padding(end = 4.dp).semantics { contentDescription = "Profil wechseln" }) { Avatar(profile, 36.dp) }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
@@ -381,7 +384,7 @@ private fun Detail(screen: Screen, library: Library, nav: NavViewModel) {
             // Wer in der Übersicht auf 20:15 steht, meint auch hier die Sendung am Abend.
             val profile = LocalContext.current.graph.user.active
             val evening = nav.tab == Tab.LIVE && nav.evening && !(profile.child && profile.access.daytimeOnly)
-            GuideScreen(it, library.channels, if (evening) PrimeTime.evening(rememberNow()) else null)
+            GuideScreen(it, library.channels, if (evening) PrimeTime.evening(rememberNow()) else null) { if (nav.stack.isEmpty()) nav.open(screen) }
         } ?: gone()
         else -> Unit
     }

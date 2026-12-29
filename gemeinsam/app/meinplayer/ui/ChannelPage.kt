@@ -3,6 +3,7 @@ package app.meinplayer.ui
 import app.meinplayer.R
 import app.meinplayer.appGraph
 import app.meinplayer.core.LiveChannel
+import app.meinplayer.core.PrimeTime
 import app.meinplayer.core.Program
 import app.meinplayer.data.Keys
 import androidx.compose.foundation.clickable
@@ -41,9 +42,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/** Ein Sender auf dem Fold: oben fest der Knopf zum Einschalten, darunter was läuft und worum es geht, dann alles Weitere. */
+/**
+ * Ein Sender auf dem Fold: oben fest der Knopf zum Einschalten, darunter was läuft und worum es geht, dann alles Weitere.
+ * @param evening statt des Laufenden steht die Sendung um diese Zeit gross oben
+ * @param onKeep vor dem Antippen des Herzens: Fällt der Sender dadurch aus der Liste daneben, soll er hier trotzdem stehen bleiben
+ */
 @Composable
-internal fun ChannelPage(channel: LiveChannel, siblings: List<LiveChannel>, evening: Long?) {
+internal fun ChannelPage(channel: LiveChannel, siblings: List<LiveChannel>, evening: Long?, onKeep: () -> Unit = {}) {
     val graph = appGraph()
     val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
@@ -52,30 +57,26 @@ internal fun ChannelPage(channel: LiveChannel, siblings: List<LiveChannel>, even
     val now = rememberNow()
     // Das Laufende kennt die Liste daneben meistens schon: Es steht sofort da, während das ganze Programm noch lädt.
     val all = (loaded as? Loaded.Ready)?.value
-    val current = all?.firstOrNull { now in it.start until it.end } ?: known?.firstOrNull { now in it.start until it.end }
+    val running = all?.firstOrNull { now in it.start until it.end } ?: known?.firstOrNull { now in it.start until it.end }
+    val tonight = if (evening != null) rememberEvening(channel, evening) else null
+    val current = if (evening == null) running else all?.let { PrimeTime.pick(it, evening).firstOrNull() } ?: tonight?.firstOrNull()
+    val after = current?.start ?: now
     val archive = channel.archive
     var back by rememberSaveable { mutableStateOf(false) }
-    val entries = remember(all, back, now / 60) {
+    val entries = remember(all, back, now / 60, after) {
         val from = now - (archive?.archiveDays ?: 0) * 86_400L
         val list = all.orEmpty().distinctBy { it.start }
         // Beim Rückblick steht das Neueste oben: Meistens sucht man, was man gerade verpasst hat.
-        val shown = if (back) list.filter { it.end <= now && it.start >= from && it.serverStart != null }.asReversed() else list.filter { it.start > now }
+        val shown = if (back) list.filter { it.end <= now && it.start >= from && it.serverStart != null }.asReversed() else list.filter { it.end > now && it.start > after }
         shown.groupBy { day(it.start) }.flatMap { (day, p) -> listOf<Any>(day) + p }
     }
     var open by rememberSaveable { mutableStateOf<Long?>(null) }
     val state = rememberLazyListState()
-    var jumped by rememberSaveable(evening) { mutableStateOf(evening == null) }
     var from by rememberSaveable { mutableStateOf(evening) }
     LaunchedEffect(evening) {
-        // Zurück auf „Jetzt“: Dann soll auch hier wieder das Laufende oben stehen.
-        if (from != null && evening == null) { open = null; state.scrollToItem(0) }
+        // Wechselt die Liste daneben zwischen „Jetzt“ und 20:15, steht auch hier wieder oben, worum es geht.
+        if (from != evening) { open = null; back = false; state.scrollToItem(0) }
         from = evening
-    }
-    LaunchedEffect(entries, jumped) {
-        if (jumped || all == null || evening == null) return@LaunchedEffect
-        val i = entries.indexOfFirst { it is Program && evening + 300 in it.start until it.end }
-        if (i >= 0) { open = (entries[i] as Program).start; state.scrollToItem(AHEAD + i) }
-        jumped = true
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -85,11 +86,15 @@ internal fun ChannelPage(channel: LiveChannel, siblings: List<LiveChannel>, even
                 Text(channel.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 MetaLine(channel.variants.map { it.quality.label }.distinct().joinToString(", "))
             }
-            FavoriteButton(Keys.live(channel.key) in user.favorites) { graph.user.toggleFavorite(Keys.live(channel.key)) }
+            FavoriteButton(Keys.live(channel.key) in user.favorites) { onKeep(); graph.user.toggleFavorite(Keys.live(channel.key)) }
         }
         PlayButton("Live ansehen", Modifier.narrow().padding(horizontal = 16.dp, vertical = 4.dp)) { graph.player.playLive(channel, siblings) }
         LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
-            item(key = "jetzt") { if (current != null) Current(current, now, if (archive != null && current.serverStart != null) ({ graph.player.playCatchUp(channel, current) }) else null) }
+            item(key = "jetzt") {
+                if (current != null) Current(current, now, if (archive != null && current.start <= now && current.serverStart != null) ({ graph.player.playCatchUp(channel, current) }) else null)
+                // Reicht das Programm noch nicht bis zum Abend, darf hier nicht wortlos etwas anderes stehen.
+                else if (evening != null && !all.isNullOrEmpty()) Text("Für ${clock(evening)} gibt es noch keine Programmangaben.", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             item(key = "kinder") { Column(Modifier.padding(horizontal = 16.dp)) { KidsApproval(Keys.live(channel.key), channel.name, channel.adult) { it.allows(channel) } } }
             item(key = "wahl") {
                 if (archive != null && !all.isNullOrEmpty()) Segments(
@@ -114,15 +119,14 @@ internal fun ChannelPage(channel: LiveChannel, siblings: List<LiveChannel>, even
     }
 }
 
-/** So viele Einträge stehen in der Liste vor dem ersten Tag. */
-private const val AHEAD = 3
-
 @Composable
 private fun Current(p: Program, now: Long, onReplay: (() -> Unit)?) = Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Text(p.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-    Text("${clock(p.start)} – ${clock(p.end)}  ·  noch ${length(p.end - now)}", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
-    Bar(p.progress(now), Modifier.padding(top = 10.dp).clip(CircleShape), MaterialTheme.colorScheme.surfaceContainerHighest)
+    val live = now in p.start until p.end
+    val times = "${clock(p.start)} – ${clock(p.end)}"
+    Text(if (live) "$times  ·  noch ${length(p.end - now)}" else if (p.end <= now) "$times  ·  vorbei" else "${day(p.start)}, $times", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
+    if (live) Bar(p.progress(now), Modifier.padding(top = 10.dp).clip(CircleShape), MaterialTheme.colorScheme.surfaceContainerHighest)
     val text = p.description.trim().takeIf { it.isNotEmpty() && it != p.title }
     if (text != null) {
         var open by remember(p.start) { mutableStateOf(false) }

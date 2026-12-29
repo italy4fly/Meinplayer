@@ -138,7 +138,8 @@ internal fun ChannelLine(channel: LiveChannel, evening: Long?, playing: Boolean,
         CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) { ChannelLogo(channel, Modifier.size(56.dp, 42.dp).clearAndSetSemantics { }) }
         Column(Modifier.weight(1f).height(height).padding(start = 12.dp, end = 6.dp), Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(channel.name, Modifier.weight(1f, fill = false), style = small, color = quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Ohne Programm ist der Sender selbst das Wichtigste in der Zeile.
+                Text(channel.name, Modifier.weight(1f, fill = false), style = if (missing) strong else small, color = if (missing) MaterialTheme.colorScheme.onSurface else quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (favorite) AppIcon(R.drawable.ic_favorite, "Favorit", Modifier.padding(start = 6.dp).size(11.dp), quiet)
                 if (playing) Row(Modifier.padding(start = 8.dp).semantics(mergeDescendants = true) { contentDescription = "Läuft gerade bei dir" }, verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).background(LiveRed, CircleShape))
@@ -149,14 +150,14 @@ internal fun ChannelLine(channel: LiveChannel, evening: Long?, playing: Boolean,
                 current?.title ?: next?.title ?: if (!missing) "" else when {
                     if (evening != null) repository.eveningFailed(channel, evening) else repository.programsFailed(channel) -> "Programm nicht abrufbar"
                     else -> "Keine Programmangaben"
-                }, style = if (missing) strong.copy(fontWeight = FontWeight.Normal) else strong,
+                }, style = if (missing) small.copy(fontWeight = FontWeight.Normal) else strong,
                 color = if (missing) quiet else MaterialTheme.colorScheme.onSurface, minLines = if (programs == null) lines else 1, maxLines = lines, overflow = TextOverflow.Ellipsis,
             )
             if (!missing) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (current != null && live) Bar(current.progress(now), Modifier.weight(1f).height(3.dp).clip(CircleShape), MaterialTheme.colorScheme.surfaceContainerHighest)
                 Text(
                     when {
-                        current != null && live -> "noch ${length(current.end - now)}"
+                        current != null && live -> "noch ${short(current.end - now)}"
                         current != null -> "${clock(current.start)} – ${clock(current.end)}" + if (current.end <= now) " · vorbei" else ""
                         next != null -> "Ab ${clock(next.start)}"
                         else -> ""
@@ -171,6 +172,12 @@ internal fun ChannelLine(channel: LiveChannel, evening: Long?, playing: Boolean,
             AppIcon(R.drawable.ic_play, "${channel.name} einschalten", Modifier.size(26.dp))
         }
     }
+}
+
+/** „85 Min.“ statt „1 Std. 25 Min.“: Sonst bliebe bei grosser Schrift vom Balken daneben nichts übrig. */
+internal fun short(secs: Long): String {
+    val min = ((secs + 59) / 60).coerceAtLeast(1)
+    return if (min < 120) "$min Min." else "${(min + 30) / 60} Std."
 }
 
 /** Geht es seitlich noch weiter, läuft die Reihe weich aus, statt mitten im Wort abgeschnitten zu sein. */

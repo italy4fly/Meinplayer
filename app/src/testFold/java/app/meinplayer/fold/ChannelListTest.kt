@@ -31,6 +31,10 @@ import androidx.window.layout.WindowLayoutInfo
 import androidx.window.testing.layout.FoldingFeature
 import androidx.window.testing.layout.WindowLayoutInfoPublisherRule
 import app.meinplayer.AppRobot
+import app.meinplayer.core.PrimeTime
+import app.meinplayer.showCovers
+import app.meinplayer.ui.Tab
+import app.meinplayer.ui.short
 import app.meinplayer.data.Keys
 import app.meinplayer.playback.CastState
 import app.meinplayer.playback.Playable
@@ -161,14 +165,24 @@ class ChannelListTest : AppRobot() {
         until { row("ZDF").fetchSemanticsNode().config[SemanticsProperties.Text].let { t -> t.none { it.text.isEmpty() } && t.none { "noch " in it.text } } }
         assertEquals(before, row("ZDF").getBoundsInRoot().height)
         row("ZDF").performClick()
-        // Rechts ist die Sendung von 20:15 schon aufgeklappt, der Knopf darüber bleibt stehen.
-        until { ui.onAllNodesWithText("Bis ", substring = true).fetchSemanticsNodes().isNotEmpty() }
-        ui.onAllNodesWithText("Bis ", substring = true).onFirst().assertIsDisplayed(); ui.onNodeWithText("Live ansehen").assertIsDisplayed()
-        shot("L6-abend")
+        // Rechts steht die Sendung von 20:15 gross oben, der Knopf darüber bleibt stehen.
+        val evening = PrimeTime.evening(System.currentTimeMillis() / 1000) + 300
+        until { ui.onAllNodesWithText("Heute, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        ui.onAllNodesWithText("Heute, ", substring = true).onFirst().assertIsDisplayed()
+        val big = ui.onAllNodesWithText(server.titleAt(evening), useUnmergedTree = true).fetchSemanticsNodes().filter { it.boundsInRoot.left > 426 * 390 / 160 }.minBy { it.boundsInRoot.top }
+        assertTrue("Der Titel ist mehr als eine Zeile der Liste", big.boundsInRoot.top < 260 * 390 / 160); ui.onNodeWithText("Live ansehen").assertIsDisplayed()
+        shows("Rückblick 3 Tage"); shot("L6-abend")
         tap("Jetzt"); until { ui.onAllNodesWithText("Von Anfang an ansehen").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("Von Anfang an ansehen").assertIsDisplayed()
         assertNull(graph.player.state.value.item)
         ui.onNodeWithContentDescription("ZDF einschalten").assertIsDisplayed()
+    }
+
+    /** Reicht das Programm nicht bis zum Abend, steht das da, statt dass rechts wortlos etwas anderes erscheint. */
+    @Test fun eveningNotKnownYet() {
+        server.epgStep = 60; afternoon(); login(); fold(); live("Tatort")
+        ui.onNode(hasText("20:15", substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
+        shows("Für 20:15 gibt es noch keine Programmangaben."); shows("Keine Programmangaben"); shot("L17-abend-unbekannt")
     }
 
     @Test @Config(qualifiers = OUTSIDE) fun coverSwitchesOnAtOnce() {
@@ -196,6 +210,56 @@ class ChannelListTest : AppRobot() {
         ui.onNodeWithContentDescription("Programm von ZDF").performClick(); shows("Rückblick 3 Tage"); shot("L12-aussen-programm-gross")
     }
     private fun settledLarge() = until { ui.onAllNodesWithText("noch ", substring = true).fetchSemanticsNodes().size >= 4 }
+
+    /** Auch bei langen Sendungen und grosser Schrift bleibt vom Balken etwas übrig, und mit Fernseher passt der grosse Knopf. */
+    @Test fun longShowsInLargeType() {
+        server.epgStep = 8400; server.logos = true
+        RuntimeEnvironment.setFontScale(1.5f); ui.activityRule.scenario.recreate(); server.showCovers(ui.activity); login(); fold()
+        ui.runOnUiThread { cast.connect(); graph.user.dismiss(LIST_HINT) }; live(); waitFor("noch 115 Min.")
+        val bars = ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
+        until { bars.fetchSemanticsNodes().size >= 5 }; shot("L14-lang-gross")
+        for (b in bars.fetchSemanticsNodes().filter { !it.boundsInRoot.isEmpty }) assertTrue("${b.boundsInRoot}", b.boundsInRoot.width >= 24 * 390 / 160)
+        assertEquals(listOf("1 Min.", "119 Min.", "2 Std.", "3 Std."), listOf(5L, 119 * 60L, 120 * 60L, 160 * 60L).map(::short))
+    }
+
+    @Test fun logosFit() { server.logos = true; server.showCovers(ui.activity); login(); fold(); live(); settled(); shot("L15-logos") }
+
+    /** Einen Sender anzusehen führt nirgendwohin: kein Pfeil zurück, das Profil bleibt erreichbar, und Zurück geht zum Start. */
+    @Test fun lookingAroundIsNotAPage() {
+        login(); fold(); live(); row("ZDF").performClick(); row("RTL").performClick(); ui.waitForIdle()
+        ui.onAllNodesWithContentDescription("Zurück").assertCountEquals(0)
+        ui.onNodeWithContentDescription("Profil wechseln").assertIsDisplayed()
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle()
+        assertEquals(Tab.HOME, nav.tab); assertTrue(nav.stack.isEmpty())
+    }
+
+    /** Aus Versehen das Herz angetippt: Der Sender bleibt rechts stehen, bis man einen anderen wählt. */
+    @Test fun lastHeartKeepsTheChannel() {
+        login(); fold()
+        ui.runOnUiThread { graph.user.toggleFavorite(Keys.live("zdf")); graph.user.toggleFavorite(Keys.live("rtl")); nav.liveCategory = app.meinplayer.ui.FAVORITES }
+        live(); settledFew()
+        val shown = library.channels.first { it.key in setOf("zdf", "rtl") && selected(it.name) == true }
+        ui.onNodeWithContentDescription("Aus Favoriten entfernen").performClick(); ui.waitForIdle()
+        assertEquals(listOf(Screen.Guide(shown.key)), nav.stack.toList())
+        ui.onNodeWithContentDescription("Zu Favoriten hinzufügen").performClick(); ui.waitForIdle()
+        assertEquals(2, graph.user.data.value.favorites.size)
+        ui.runOnUiThread { graph.user.data.value.favorites.forEach { graph.user.toggleFavorite(it) } }; waitFor("Noch keine Lieblingssender")
+        ui.onNodeWithText("Live ansehen").assertIsDisplayed(); shot("L16-ohne-favoriten")
+    }
+    private fun settledFew() = until { ui.onAllNodesWithText("noch ", substring = true).fetchSemanticsNodes().size >= 2 }
+
+    /** Zuklappen und Aufklappen: Das offene Programm und die Stelle in der Liste bleiben. */
+    @Test fun foldingKeepsThePlace() {
+        login(); fold(); live(); settled()
+        ui.onAllNodes(hasScrollToIndexAction())[1].performScrollToIndex(9); ui.waitForIdle(); row("DMAX").performClick(); ui.waitForIdle()
+        RuntimeEnvironment.setQualifiers("+$OUTSIDE"); ui.activityRule.scenario.recreate(); ui.waitForIdle()
+        waitFor("Live ansehen"); assertEquals(listOf(Screen.Guide("dmax")), nav.stack.toList())
+        ui.onNodeWithContentDescription("Zurück").performClick(); waitFor("Danach")
+        row("DMAX").assertIsDisplayed(); assertEquals("Einschalten", label("DMAX"))
+        ui.onNodeWithContentDescription("Programm von DMAX").performClick(); ui.waitForIdle()
+        RuntimeEnvironment.setQualifiers("+$INSIDE"); ui.activityRule.scenario.recreate(); fold()
+        assertEquals(true, selected("DMAX")); row("DMAX").assertIsDisplayed()
+    }
 
     @Test fun laptopPosture() { login(); fold(FoldingFeature.Orientation.HORIZONTAL, FoldingFeature.State.HALF_OPENED); live(); settled(); shot("L13-aufgestellt") }
 

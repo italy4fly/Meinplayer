@@ -35,6 +35,10 @@ class DemoServer {
     @Volatile var cut = false
     /** Mit Covern: je Film und Serie ein Bild in eigenen Farben. */
     @Volatile var covers = false
+    /** Auch die Sender haben Bilder. */
+    @Volatile var logos = false
+    /** So lange dauert jede Sendung. */
+    @Volatile var epgStep = 3600L
     /** Malt die Cover: Nummer, erste und zweite Farbe. */
     var painter: (Int, Int) -> ByteArray = { _, _ -> ByteArray(0) }
     private val coverColors = listOf(0xFFE2662B to 0xFF1B6E8C, 0xFF134B7A to 0xFFBFD9E8, 0xFFC2203A to 0xFFF4D35E, 0xFFD9A21B to 0xFFB3122A, 0xFF4F7F4A to 0xFFD8D2B0, 0xFF6E6E6E to 0xFFBDBDBD)
@@ -98,7 +102,7 @@ class DemoServer {
         "get_live_streams" -> if (noChannels) "[]" else channels.flatMapIndexed { i, n ->
             val cat = when { n.startsWith("ORF") -> 3; n.startsWith("SRF") -> 4; n in setOf("3sat", "ARTE", "DMAX") -> 2; else -> 1 }
             listOf("HD", "FHD", "UHD HEVC").take(if (i < 6) 3 else 1).mapIndexed { q, tag ->
-                """{"num":${i + 1},"name":"DE: ${if (foreign) "Anders " else ""}$n $tag","stream_id":${i * 10 + q + 1},"stream_icon":"","category_id":"$cat","tv_archive":${if (i < 3 && q == 0) 1 else 0},"tv_archive_duration":"3"}"""
+                """{"num":${i + 1},"name":"DE: ${if (foreign) "Anders " else ""}$n $tag","stream_id":${i * 10 + q + 1},"stream_icon":"${if (logos) http.url("/cover/$i") else ""}","category_id":"$cat","tv_archive":${if (i < 3 && q == 0) 1 else 0},"tv_archive_duration":"3"}"""
             }
         }.plus(listOf("""{"num":90,"name":"UK: BBC One","stream_id":901,"category_id":"5"}""", """{"num":91,"name":"TR: TRT 1","stream_id":902,"category_id":"6"}""", """{"num":92,"name":"DE: Nachtprogramm","stream_id":903,"category_id":"7"}"""))
             .joinToString(",", "[", "]")
@@ -116,8 +120,8 @@ class DemoServer {
         "get_short_epg", "get_simple_data_table" -> {
             val short = r.url.queryParameter("limit")?.toInt()
             (if (short != null) 0 until minOf(short, 31) else -3..30).joinToString(",", "{\"epg_listings\":[", "]}") { i ->
-                val start = now - 1500 + i * 3600L
-                """{"title":"${b64(titleAt(start))}","description":"${b64("Nachrichten des Tages, moderiert aus dem Studio in Hamburg." + if ((r.url.queryParameter("stream_id")?.toIntOrNull() ?: 99) < 10) " Danach der Kommissar: Ein Toter am Strand, ein verschwundener Fischer und ein Dorf, in dem niemand etwas gesehen haben will. Borowski fährt hinaus ans Meer und stößt auf eine alte Feindschaft zwischen zwei Fischern." else "")}","start":"2026-01-31 20:00:00","start_timestamp":"$start","stop_timestamp":"${start + 3600}"}"""
+                val start = now - 1500 + i * epgStep
+                """{"title":"${b64(titleAt(start))}","description":"${b64("Nachrichten des Tages, moderiert aus dem Studio in Hamburg." + if ((r.url.queryParameter("stream_id")?.toIntOrNull() ?: 99) < 10) " Danach der Kommissar: Ein Toter am Strand, ein verschwundener Fischer und ein Dorf, in dem niemand etwas gesehen haben will. Borowski fährt hinaus ans Meer und stößt auf eine alte Feindschaft zwischen zwei Fischern." else "")}","start":"2026-01-31 20:00:00","start_timestamp":"$start","stop_timestamp":"${start + epgStep}"}"""
             }
         }
         else -> "[]"

@@ -3,6 +3,7 @@ package app.meinplayer.ui
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.PixelCopy
 import android.view.SurfaceView
 import android.view.View
@@ -46,6 +47,7 @@ internal fun VideoBehindGlass(view: PlayerView?) {
         val spare = arrayOfNulls<Bitmap>(2)
         var turn = 0
         while (true) {
+            val began = SystemClock.elapsedRealtime()
             val video = view.videoSurfaceView as? SurfaceView
             if (video != null && video.width > 0 && video.height > 0 && video.holder.surface.isValid) {
                 val w = minOf(video.width, 1280)
@@ -54,7 +56,9 @@ internal fun VideoBehindGlass(view: PlayerView?) {
                 // Ein neues Objekt je Bild, sonst merkte die Anzeige nicht, dass sich etwas geändert hat.
                 if (copy(video, into)) { frame = into.asImageBitmap(); turn = 1 - turn }
             }
-            delay(16)
+            // Fernsehen geht vor: Dreissig Bilder je Sekunde reichen hinter Milchglas, und braucht das Kopieren lange, bekommt das Video doppelt so viel Luft.
+            val took = SystemClock.elapsedRealtime() - began
+            delay(maxOf(33 - took, took * 2, 8))
         }
     }
     val image = frame ?: return

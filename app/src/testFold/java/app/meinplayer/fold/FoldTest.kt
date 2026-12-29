@@ -132,7 +132,8 @@ class FoldTest : AppRobot() {
     @Test fun homeStaysBesideATitle() {
         login(); flat()
         scrollTo("Neue Filme")
-        ui.onAllNodesWithText("Lola rennt").onFirst().performScrollTo().performClick()
+        // Treffen die Vorschläge erst jetzt ein, ordnet sich die Seite unter dem Finger noch einmal neu.
+        until { runCatching { ui.onAllNodesWithText("Lola rennt").onFirst().performScrollTo().performClick() }.isSuccess }
         waitFor("Abspielen"); shot("68-start-film")
         assertEquals(Tab.HOME, nav.tab)
         assertTrue(left("Abspielen").left >= 426.dp)

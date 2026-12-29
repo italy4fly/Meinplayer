@@ -1,12 +1,19 @@
 package app.meinplayer
 
 import android.Manifest
+import android.app.PendingIntent
 import android.app.PictureInPictureParams
+import android.app.RemoteAction
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
@@ -25,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.PictureInPictureModeChangedInfo
+import androidx.core.content.ContextCompat
 import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -47,6 +55,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import app.meinplayer.core.TvKey
 import kotlinx.coroutines.launch
 import java.lang.ref.WeakReference
@@ -70,6 +79,9 @@ class MainActivity : FragmentActivity() {
 
     /** Läuft gerade ein Bild auf dem Handy, das Vollbild und Bild-im-Bild rechtfertigt? */
     private var watching = false
+    /** Dasselbe, aber auch klein in einer Ecke der App. Dann bleibt der Bildschirm an, Ausrichtung und Leisten gehören den Seiten. */
+    private var picture = false
+    private var active = false
 
     private val notifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -82,6 +94,7 @@ class MainActivity : FragmentActivity() {
         wasLarge = large
         // Nach einem Neuaufbau käme derselbe Tipp ein zweites Mal an.
         if (savedInstanceState == null) reminded(intent)
+        if (BuildConfig.FOLD) { ContextCompat.registerReceiver(this, pipPress, IntentFilter(PIP), ContextCompat.RECEIVER_NOT_EXPORTED); listening = true }
         val intro = introFor(graph, savedInstanceState)
         setContent { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, it) }) { BehindFoldGlass(inPip) { Root(inPip) } } } }
 
@@ -98,12 +111,14 @@ class MainActivity : FragmentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 if (!graph.remote) launch {
-                    combine(player.state, player.expanded) { s, expanded ->
-                        (expanded && s.item != null && !s.casting) to (s.status == Status.PLAYING || s.status == Status.LOADING)
-                    }.distinctUntilChanged().collect { (watching, active) -> onWatching(watching, active) }
+                    combine(player.state, player.expanded, player.docked) { s, expanded, docked ->
+                        val here = s.item != null && !s.casting
+                        Triple(here && expanded, here && (expanded || docked), s.status == Status.PLAYING || s.status == Status.LOADING)
+                    }.distinctUntilChanged().collect { (watching, picture, active) -> onWatching(watching, picture, active) }
                 }
+                if (BuildConfig.FOLD) launch { player.state.map { s -> s.item?.key to s.canSeek }.distinctUntilChanged().collect { tellPip() } }
                 // Den Katalog neu zu laden kostet Kraft: Das wartet, bis niemand mehr schaut.
-                launch { combine(player.state, player.expanded) { _, _ -> busy() }.distinctUntilChanged().drop(1).collect { if (!it) graph.repository.refreshIfStale() } }
+                launch { combine(player.state, player.expanded, player.docked) { _, _, _ -> busy() }.distinctUntilChanged().drop(1).collect { if (!it) graph.repository.refreshIfStale() } }
                 launch {
                     // Erst fragen, wenn es einen Sinn ergibt: für die Steuerung in der Benachrichtigung beim Übertragen.
                     graph.cast.device.filterNotNull().first()
@@ -133,23 +148,25 @@ class MainActivity : FragmentActivity() {
     private companion object {
         var shown: WeakReference<MainActivity>? = null
         var started = 0
+        const val PIP = "app.meinplayer.BILD_IM_BILD"
     }
 
     /** Auf diesem Gerät läuft gerade ein Bild. */
-    private fun busy() = player.expanded.value && player.state.value.let { it.item != null && !it.casting }
+    private fun busy() = (player.expanded.value || player.docked.value) && player.state.value.let { it.item != null && !it.casting }
 
-    private fun onWatching(now: Boolean, active: Boolean) {
+    private fun onWatching(now: Boolean, picture: Boolean, active: Boolean) {
         val before = watching
-        watching = now
-        if (now && active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (Build.VERSION.SDK_INT >= 31 && canPip) setPictureInPictureParams(pipParams().setAutoEnterEnabled(now && active).build())
+        val gone = this.picture && !picture
+        watching = now; this.picture = picture; this.active = active
+        if (picture && active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 31 && canPip) setPictureInPictureParams(pipParams().setAutoEnterEnabled(picture && active).build())
+        // Zu Ende (Schlummer-Timer, Übertragen): kein leeres Fensterchen stehen lassen.
+        if (gone && inPip && !moveTaskToBack(true)) finish()
         if (now == before) return
         if (!now) folded = false
         if (!inPip) requestedOrientation = if (now) cinema else resting
         showSystemBars(!now)
         if (!now) resetBrightness()
-        // Zu Ende (Schlummer-Timer, Übertragen): kein leeres Fensterchen stehen lassen.
-        if (!now && inPip && !moveTaskToBack(true)) finish()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -222,15 +239,72 @@ class MainActivity : FragmentActivity() {
     // ---- Bild im Bild ----
 
     val canPip get() = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
-    private fun pipParams() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
-
-    fun enterPip() {
-        try { enterPictureInPictureMode(pipParams().build()) } catch (_: IllegalStateException) { /* vom Nutzer im System abgeschaltet */ }
+    private fun pipParams() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).apply {
+        if (!BuildConfig.FOLD) return@apply
+        // Android lehnt sehr breite und sehr hohe Fenster ab.
+        setAspectRatio(Rational((shape.coerceIn(0.42f, 2.38f) * 1000).toInt(), 1000))
+        // Das Fenster wächst genau aus dem Bild heraus, ob es gross war oder klein in seiner Ecke.
+        frame?.let { setSourceRectHint(it) }
+        if (Build.VERSION.SDK_INT >= 31) setSeamlessResizeEnabled(true)
+        setActions(pipButtons())
     }
+
+    private var frame: Rect? = null
+    private var shape = 16f / 9
+
+    /** Der Player sagt, wo das Bild steht und wie breit es ist. */
+    internal fun frame(at: androidx.compose.ui.geometry.Rect, shape: Float) {
+        if (at.isEmpty) return
+        frame = Rect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()); this.shape = shape
+        tellPip()
+    }
+    private fun tellPip() { if (Build.VERSION.SDK_INT >= 31 && canPip && picture) setPictureInPictureParams(pipParams().setAutoEnterEnabled(active).build()) }
+
+    /** Drei Knöpfe erlaubt Android: Pause in der Mitte, daneben die Sender oder bei Filmen ein Sprung. */
+    private fun pipButtons(): List<RemoteAction> {
+        val live = player.state.value.item?.isLive == true
+        fun button(what: String, icon: Int, words: String, on: Boolean = true) = RemoteAction(
+            Icon.createWithResource(this, icon), words, words,
+            PendingIntent.getBroadcast(this, what.hashCode(), Intent(PIP).setPackage(packageName).putExtra("was", what), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
+        ).apply { isEnabled = on }
+        val seek = player.state.value.canSeek
+        return listOf(
+            if (live) button("zurueck", R.drawable.ic_previous, "Voriger Sender", player.canStep(-1)) else button("minus", R.drawable.ic_replay10, "10 Sekunden zurück", seek),
+            if (active) button("pause", R.drawable.ic_pause, "Pause") else button("weiter", R.drawable.ic_play, "Abspielen"),
+            if (live) button("vor", R.drawable.ic_next, "Nächster Sender", player.canStep(1)) else button("plus", R.drawable.ic_forward10, "10 Sekunden vor", seek),
+        )
+    }
+
+    private val pipPress = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // Kurz gibt es zwei davon (siehe onlyHome): Nur die im kleinen Fenster hört zu, sonst schaltete ein Tipp zweimal um.
+            if (!isInPictureInPictureMode) return
+            when (intent.getStringExtra("was")) {
+                "zurueck" -> player.step(-1)
+                "vor" -> player.step(1)
+                "minus" -> player.seekBy(-10_000)
+                "plus" -> player.seekBy(10_000)
+                "pause" -> player.pause()
+                "weiter" -> player.togglePlay()
+            }
+        }
+    }
+
+    /** @return false, wenn es jemand im System abgeschaltet hat */
+    fun enterPip(): Boolean = try { enterPictureInPictureMode(pipParams().build()) } catch (_: IllegalStateException) { false }
+
+    /** Zurück auf der Startseite verlässt die App. Läuft das kleine Bild noch, geht es als Bild im Bild mit, sonst endet es wie immer im Hintergrund. */
+    fun leaveWatching() { if (!(picture && active && canPip && enterPip())) moveTaskToBack(true) }
+
+    override fun onDestroy() {
+        if (listening) unregisterReceiver(pipPress)
+        super.onDestroy()
+    }
+    private var listening = false
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < 31 && watching && canPip && player.state.value.status == Status.PLAYING) enterPip()
+        if (Build.VERSION.SDK_INT < 31 && picture && canPip && player.state.value.status == Status.PLAYING) enterPip()
     }
 
     // ---- Bildschirm ----

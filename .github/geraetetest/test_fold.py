@@ -73,6 +73,14 @@ time.sleep(5); shot("fold-5-klar"); bend(180); time.sleep(2)
 
 rail("Live-TV"); tap("Live ansehen"); until("Sender läuft", playing); time.sleep(6); shot("fold-6-player")
 until("Sender unter dem Bild", lambda: find("ZDF"))
+
+# Zurück macht das Bild klein. Es bleibt derselbe Stream, auch beim Stöbern und beim Grossmachen.
+loads = len(requests("/live/"))
+shell("input keyevent 4"); until("Das Bild ist klein", lambda: find("Kleines Bild", False)); time.sleep(3); shot("fold-6b-klein")
+assert playing() and sounding(), "Zurück hat den Sender beendet"
+rail("Filme"); until("Daneben lässt sich stöbern", lambda: find("Lola rennt")); shot("fold-6c-stoebern")
+tap("Kleines Bild", False); until("Wieder gross", lambda: not find("Kleines Bild", False) and find("ZDF")); assert playing(), "Beim Grossmachen steht der Sender"
+assert len(requests("/live/")) == loads, "Klein und gross darf den Sender nicht neu laden"
 # Der Emulator rechnet Grafik ohne Grafikchip. Die App lässt das Milchglas dann bald weg, damit der Sender nicht stockt.
 loads = len(requests("/live/"))
 swing(180, 120); shot("fold-7-glas-video"); time.sleep(3)
@@ -99,5 +107,9 @@ swing(0, 180); time.sleep(4); shot("fold-9-wieder-offen"); until("Wieder offen l
 assert width() >= 700 and pid() == me, f"Die App hat neu angefangen: {me} -> {pid()}, {width()} dp"
 for _ in range(12): swing(180, 0, 0.4); swing(0, 180, 0.4)
 time.sleep(4); wake(); open_app(); until("Nach vielem Klappen läuft der Sender", playing); shot("fold-10-ende")
+# Klein beendet erst das X.
+shell("input keyevent 4"); until("Am Ende wieder klein", lambda: find("Kleines Bild", False)); assert playing(), "Zurück hat den Sender beendet"
+tap("Beenden"); until("Das X beendet den Sender", lambda: not playing() and not find("Kleines Bild", False)); time.sleep(3)
+assert not sounding(), "Nach dem X kommt noch Ton"
 assert pid() == me and not crashes(), "\n".join(crashes()) or "Neustart"
 print("Alles gut")

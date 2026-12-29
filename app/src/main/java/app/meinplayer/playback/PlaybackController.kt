@@ -14,6 +14,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -75,6 +76,12 @@ class PlaybackController(
 
     /** Großer Player sichtbar? */
     val expanded = MutableStateFlow(false)
+    /** Nur Fold: Das Bild läuft klein weiter, während man in der App stöbert. Zählt nur, solange der grosse Player zu ist und nichts übertragen wird. */
+    private val _docked = MutableStateFlow(false)
+    val docked: StateFlow<Boolean> = _docked.asStateFlow()
+    /** Breite durch Höhe des laufenden Bildes. */
+    private val _shape = MutableStateFlow(16f / 9)
+    val shape: StateFlow<Float> = _shape.asStateFlow()
 
     /** Der lokale Player, solange auf dem Handy abgespielt wird. */
     private val _local = MutableStateFlow<ExoPlayer?>(null)
@@ -174,6 +181,7 @@ class PlaybackController(
         // Auch nach einem einzelnen Suchtreffer oder Favoriten soll man weiterschalten können.
         val list = if (siblings.size < 2) repository.library.value?.takeIf { it.profileId == user.active.id }?.channels.orEmpty() else siblings
         val item = Playable.Live(channel, chosen, list.ifEmpty { listOf(channel) })
+        if (variant == null && enlarge(item)) return
         if (refused(item)) return
         if (variant != null) user.update { it.copy(variants = it.variants + (channel.key to variant.streamId)) }
         user.addRecent(channel.key)
@@ -189,11 +197,23 @@ class PlaybackController(
 
     /** @param startMs null = dort weitermachen, wo zuletzt aufgehört wurde */
     fun play(item: Playable, startMs: Long? = null) {
+        if (startMs == null && item !is Playable.Live && enlarge(item)) return
         if (refused(item)) return
         saveProgress()
         val start = startMs ?: resumePosition(item)
         expanded.value = true
         begin(item, start)
+    }
+
+    /** Läuft genau das schon klein, wird es nur gross. Neu zu laden kostete Zeit, und der Anbieter sähe zwei Streams. */
+    private fun enlarge(item: Playable): Boolean {
+        val s = _state.value
+        if (!_docked.value || expanded.value || s.casting || s.item?.key != item.key || s.status == Status.ERROR || s.status == Status.ENDED) return false
+        // Weitergeschaltet wird ab jetzt durch die Liste, aus der man kommt.
+        if (item is Playable.Live) _state.update { now -> (now.item as? Playable.Live)?.let { now.copy(item = it.copy(siblings = item.siblings)) } ?: now }
+        expanded.value = true
+        if (s.status == Status.PAUSED) togglePlay()
+        return true
     }
 
     private fun begin(item: Playable, startMs: Long) {
@@ -468,15 +488,19 @@ class PlaybackController(
         previous = null
         _state.value = PlayState()
         expanded.value = false
+        _docked.value = false
         _sleepAt.value = null
         cast.timer = false
         if (casting) cast.stop()
         stopLocal()
     }
 
-    /** Zurück-Taste im großen Player: Auf dem Handy endet die Wiedergabe, auf dem Fernseher läuft sie weiter. */
+    /** Zurück-Taste im großen Player: Auf dem Handy endet die Wiedergabe, auf dem Fernseher läuft sie weiter. Auf dem Fold läuft sie klein weiter, ausser es gibt nichts mehr zu sehen. */
     fun collapse() {
-        if (_state.value.casting) expanded.value = false else stop()
+        val s = _state.value
+        if (s.casting) expanded.value = false
+        else if (BuildConfig.FOLD && s.item != null && s.status != Status.ERROR && s.status != Status.ENDED) { _docked.value = true; expanded.value = false }
+        else stop()
     }
 
     fun setSleepTimer(minutes: Int?) {
@@ -717,6 +741,7 @@ class PlaybackController(
             }
         }
 
+        override fun onVideoSizeChanged(size: VideoSize) { if (size.width > 0 && size.height > 0) _shape.value = size.width * size.pixelWidthHeightRatio / size.height }
         override fun onPlayerError(error: PlaybackException) = failure(error)
         override fun onTracksChanged(tracks: Tracks) { _tracks.value = tracks; listen(tracks) }
     }
@@ -939,6 +964,8 @@ class PlaybackController(
     // ---- Fernseher ----
 
     override fun onConnected(running: RemoteMedia?) {
+        // Übertragen hat seine eigene Leiste, auch nachdem der Fernseher wieder getrennt ist.
+        _docked.value = false
         // Von selbst wieder verbunden: übernehmen, was am Fernseher läuft, statt es neu zu starten.
         if (remote && !connecting) { saveProgress(); previous = _state.value.item; _state.value = PlayState() }
         val s = _state.value

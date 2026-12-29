@@ -100,6 +100,13 @@ import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import app.meinplayer.BuildConfig
 import app.meinplayer.MainActivity
 import app.meinplayer.R
@@ -121,11 +128,11 @@ private enum class Aspect(val label: String, val mode: Int) {
 }
 
 @Composable
-fun PlayerScreen(state: PlayState, inPip: Boolean) {
+fun PlayerScreen(state: PlayState, inPip: Boolean, docked: Boolean = false) {
     CountRebuild("Player")
     val controller = LocalContext.current.graph.player
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        if (state.casting) CastRemote(state, controller) else LocalPlayer(state, controller, inPip)
+        if (state.casting) CastRemote(state, controller) else LocalPlayer(state, controller, inPip, docked)
     }
 }
 
@@ -133,7 +140,7 @@ fun PlayerScreen(state: PlayState, inPip: Boolean) {
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip: Boolean) {
+private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip: Boolean, docked: Boolean) {
     CountRebuild("Player")
     val activity = LocalActivity.current as? MainActivity
     val player by controller.local.collectAsStateWithLifecycle()
@@ -155,8 +162,10 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val posture = rememberPosture()
     val tall = BuildConfig.FOLD && (posture.wide || posture.size.width < 600.dp) && posture.size.height - posture.size.width * 9 / 16 >= 340.dp
     var wanted by rememberSaveable(state.item?.isLive) { mutableStateOf(state.item?.isLive == true) }
-    val table = posture.table.takeIf { !inPip && !locked }
-    val desk = !inPip && !locked && (table != null || tall && wanted && state.item !is Playable.External)
+    // Klein in einer Ecke: Dasselbe Bild läuft weiter, während man die Seiten benutzt.
+    val small = docked && !inPip
+    val table = posture.table.takeIf { !inPip && !locked && !small }
+    val desk = !inPip && !locked && !small && (table != null || tall && wanted && state.item !is Playable.External)
     LaunchedEffect(desk) { if (desk) channels = false }
     // Aufgeklappt gehört die Bedienung unter die Daumen. Neben einer anderen App ist es dafür zu eng.
     val thumbs = BuildConfig.FOLD && posture.wide && posture.size.width >= 720.dp
@@ -229,18 +238,49 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
             Toast.makeText(activity, "Dein Handy ist auf lautlos. Mit der Lautstärketaste kommt der Ton.", Toast.LENGTH_LONG).show()
         }
     }
-    LaunchedEffect(controls, inPip) { activity?.showSystemBars(false) }
+    LaunchedEffect(controls, inPip, docked) { if (!docked) activity?.showSystemBars(false) }
+    var wasSmall by remember { mutableStateOf(false) }
+    // Wieder gross stehen die Knöpfe gleich da.
+    LaunchedEffect(docked) { if (docked) { wasSmall = true; locked = false; channels = false; sheet = null } else if (wasSmall) { wasSmall = false; touch() } }
 
     // Gesperrt heißt gesperrt: Zurück zeigt dann nur den Entsperren-Knopf.
-    BackHandler(locked && !inPip && state.status != Status.ERROR) { touch() }
-    Column(Modifier.fillMaxSize().background(Color.Black)) {
+    // Klein gibt es das hier nicht, und gross meldet es sich neu an: So kommt es vor allem dran, was inzwischen auf den Seiten offen ist.
+    if (!docked) BackHandler(locked && !inPip && state.status != Status.ERROR) { touch() }
+
+    val density = LocalDensity.current
+    val room = if (small) rememberDockRoom(posture) else null
+    val place = room?.place(LocalContext.current.graph.dockSpot.corner)
+    val hand = room?.let { rememberDockHand(it) }
+    val ratio by controller.shape.collectAsStateWithLifecycle()
+    // Wo das Bild gerade hingehört. Daraus rechnet sich der Weg zwischen gross und klein, und Android weiss, woraus sein eigenes kleines Fenster entsteht.
+    val cut = WindowInsets.displayCutout.getTop(density).toFloat()
+    val box = with(density) {
+        val w = posture.size.width.toPx()
+        if (place != null) place.picture.px(density) else if (table != null) Rect(0f, 0f, w, table.first.toPx())
+        else if (desk) Rect(0f, cut, w, cut + w * 9 / 16) else Rect(0f, 0f, w, posture.size.height.toPx())
+    }
+    val last = remember { arrayOfNulls<Any>(2) }
+    val flight = remember(docked) { Flight((last[0] as? Rect)?.takeIf { BuildConfig.FOLD && !inPip && last[1] == posture.size }) }
+    SideEffect { last[0] = box; last[1] = posture.size }
+    LaunchedEffect(flight) { flight.done.animateTo(1f, tween(280)) }
+    if (BuildConfig.FOLD) LaunchedEffect(box, ratio, inPip) { if (!inPip) activity?.frame(box.fitted(ratio), ratio) }
+
+    if (place != null && hand != null) DockFrame(place, posture.wide, state, controller, hand) { flight.done.value }
+    // Das Dunkel um das grosse Bild löst sich auf, während es klein wird.
+    Column(Modifier.fillMaxSize().then(if (small) Modifier.drawBehind { if (flight.done.value < 1f) drawRect(Color.Black, alpha = 1f - flight.done.value) } else Modifier.background(Color.Black))) {
     // Immer dieselbe Bühne, nur verschieden gross: So läuft das Bild beim Klappen ohne Unterbruch weiter.
     Box(when {
+        place != null -> Modifier.weight(1f).dockedAt(place.picture)
         table != null -> Modifier.fillMaxWidth().height(table.first)
         // Unter der Kamera beginnen, sonst verdeckt sie das Bild.
         desk -> Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top)).height(posture.size.width * 9 / 16)
         else -> Modifier.fillMaxWidth().weight(1f)
-    }) {
+    }.then(if (!BuildConfig.FOLD) Modifier else Modifier.graphicsLayer {
+        val (scale, by) = flight.at(box, ratio)
+        val held = hand?.offset?.value ?: Offset.Zero
+        transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = by.x + held.x; translationY = by.y + held.y
+        clip = small; shape = if (!posture.wide) RoundedCornerShape(RoundSmall) else RoundedCornerShape(topStart = RoundCard, topEnd = RoundCard)
+    }).then(if (small) Modifier.background(Color.Black) else Modifier)) {
         var screen by remember { mutableStateOf<PlayerView?>(null) }
         AndroidView(
             factory = { c ->
@@ -251,12 +291,13 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                 }
             },
-            update = { it.player = player; it.resizeMode = aspect.mode },
+            update = { it.player = player; it.resizeMode = if (docked || inPip && BuildConfig.FOLD) Aspect.FIT.mode else aspect.mode },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
         if (inPip) return@Box
         VideoBehindGlass(screen)
+        if (small) { if (hand != null) DockPicture(posture.wide, state, controller, hand); return@Box }
 
         Box(
             Modifier.fillMaxSize()

@@ -77,7 +77,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.activity.compose.LocalActivity
 import app.meinplayer.BuildConfig
+import app.meinplayer.MainActivity
 import app.meinplayer.R
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.geometry.CornerRadius
@@ -105,6 +107,7 @@ fun Root(inPip: Boolean) {
     // Ohne die laufende Stelle: Wer sie zeigt, holt sie sich selbst.
     val play by graph.player.state.rememberPart { it.calm() }
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
+    val docked by graph.player.docked.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (session) {
             SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { PoweredBy() }
@@ -112,11 +115,14 @@ fun Root(inPip: Boolean) {
             is SessionState.LoggedIn -> if (graph.remote) RemoteRoot(play) else {
                 val showPlayer = expanded && play.item != null
                 // Bleibt auch unter dem Player bestehen, sonst wären alle Listen danach wieder oben.
-                CompositionLocalProvider(LocalCovered provides showPlayer) { Box(Modifier.fillMaxSize().restWhile(showPlayer)) { MainScreen(play, showPlayer) } }
-                if (showPlayer) {
+                val small = docked && !showPlayer && play.item != null && !play.casting
+                // Neben dem kleinen Bild arbeiten die Seiten wie immer. Im Bild-im-Bild des Systems sieht sie niemand.
+                val covered = showPlayer || small && inPip
+                CompositionLocalProvider(LocalCovered provides covered) { Box(Modifier.fillMaxSize().restWhile(covered)) { MainScreen(play, covered, small) } }
+                if (showPlayer || small) {
                     // Vor dem Player, damit dessen eigene Zurück-Behandlung (Sperre, Senderliste) Vorrang hat.
-                    BackHandler { graph.player.collapse() }
-                    PlayerScreen(play, inPip)
+                    if (showPlayer) BackHandler { graph.player.collapse() }
+                    PlayerScreen(play, inPip, small)
                 }
                 if (!inPip && !LocalBehindFilm.current) { StillAsk(); if (BuildConfig.FOLD) ReminderHost() }
             }
@@ -126,7 +132,7 @@ fun Root(inPip: Boolean) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel()) {
+fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: NavViewModel = viewModel()) {
     CountRebuild("Hauptseite")
     val graph = LocalContext.current.graph
     val library by graph.repository.library.collectAsStateWithLifecycle()
@@ -186,6 +192,11 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
     val touch = rememberTouch()
     if (remote && !keys) LaunchedEffect(Unit) { graph.buttons.problems.collect { touch(Feel.NO); Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     BackHandler(nav.canGoBack && !covered) { leave() }
+    // Das kleine Bild gibt es nur auf dem Fold. Aufgeklappt macht die Seite ihm Platz, auf der es liegt.
+    val activity = LocalActivity.current as? MainActivity
+    BackHandler(docked && !nav.canGoBack && !covered) { activity?.leaveWatching() }
+    val dock = if (docked) rememberDockRoom(posture) else null
+    val corner = if (dock != null && posture.wide) graph.dockSpot.corner else null
     // Als Fernbedienung gibt es keinen großen Player: Ausgewähltes startet am Fernseher, hier erscheinen die Tasten.
     if (remote) {
         val expanded by graph.player.expanded.collectAsStateWithLifecycle()
@@ -236,11 +247,12 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
             val ground = shade.compositeOver(MaterialTheme.colorScheme.background)
             Column(
                 // Fängt auch Tipps knapp neben dem Glas ab: Was darunter liegt, war nicht gemeint.
-                Modifier.fillMaxWidth().pointerInput(Unit) {}.drawBehind { if (under && (!posture.wide || play.item != null)) drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.6f to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0.92f))) }
+                Modifier.fillMaxWidth().pointerInput(Unit) {}.drawBehind { if (under && (!posture.wide || play.item != null && !docked)) drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.6f to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0.92f))) }
                     .windowInsetsPadding(NavigationBarDefaults.windowInsets).padding(start = if (posture.wide) RAIL else 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
             ) {
-                if (play.item != null && !keys) MiniPlayer(play, backdrop.takeIf { under })
+                if (dock != null) { if (!posture.wide) Spacer(Modifier.height(dock.height)) }
+                else if (play.item != null && !keys) MiniPlayer(play, backdrop.takeIf { under })
                 if (!posture.wide) TabBar(nav.tab.takeIf { screen == null }, remote, door = remote && !profile.child, backdrop.takeIf { under }, shade, onDoor = { goingHome = true }) { switchTo(it) }
             }
         },
@@ -281,16 +293,24 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
             } }
             // Aufgestellt wie ein Laptop endet die Bühne über dem Knick.
             val stage = if (posture.wide) Stage(left, posture.table?.let { (top, _) -> (top - padding.calculateTopPadding() - 12.dp).coerceAtLeast(300.dp) } ?: (posture.size.height * 0.54f).coerceIn(320.dp, 520.dp)) else null
+            // Unten dürfen Listen darunter durchlaufen, oben und bei festen Seiten beginnt der Inhalt erst daneben.
+            val beneath = @Composable { left: Boolean?, inner: @Composable () -> Unit ->
+                val here = corner != null && dock != null && (left == null || corner.left == left)
+                val floats = here && !corner!!.top && under
+                CompositionLocalProvider(LocalBelow provides LocalBelow.current + if (floats) dock!!.need else 0.dp) {
+                    Box(Modifier.fillMaxSize().padding(top = if (here && corner!!.top) dock!!.need else 0.dp, bottom = if (here && !corner!!.top && !under) dock!!.need else 0.dp)) { inner() }
+                }
+            }
             Row(Modifier.fillMaxSize()) {
                 if (posture.wide) SideRail(nav.tab.takeIf { screen == null || split }, low = posture.size.height < 700.dp) { switchTo(it) }
                 // Liste und Titel haben je ihren festen Platz. So bleiben beide beim Auf- und Zuklappen, wo sie waren.
                 if (screen == null || split) CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalBeside provides beside, LocalStage provides stage) {
-                    Box(if (split) Modifier.width(left).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) { content(null) }
+                    Box(if (split) Modifier.width(left).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) { beneath(true.takeIf { split }) { content(null) } }
                 }
                 (if (split) beside else screen)?.let { open ->
                     CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalStage provides stage) {
                         // Einstellungen quer über den ganzen Bildschirm liest niemand gern.
-                        Box(Modifier.weight(1f).fillMaxHeight().padding(start = if (split) SEAM else 0.dp), Alignment.TopCenter) { Box(if (posture.wide && !open.title) Modifier.widthIn(max = PAGE) else Modifier) { content(open) } }
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(start = if (split) SEAM else 0.dp), Alignment.TopCenter) { Box(if (posture.wide && !open.title) Modifier.widthIn(max = PAGE) else Modifier) { beneath(false.takeIf { split }) { content(open) } } }
                     }
                 }
             }
@@ -303,7 +323,7 @@ fun MainScreen(play: PlayState, covered: Boolean, nav: NavViewModel = viewModel(
 }
 
 /** Platz für die seitliche Leiste samt Rand. */
-private val RAIL = 96.dp
+internal val RAIL = 96.dp
 /** So viel Luft lässt das rechte Blatt zum Scharnier. */
 private val SEAM = 6.dp
 /** Einstellungen werden nie breiter. */
@@ -380,7 +400,7 @@ private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Bac
     )
     val shape = RoundedCornerShape(32.dp)
     Row(
-        Modifier.widthIn(max = 560.dp).fillMaxWidth().height(64.dp + 20.dp * (labelScale() - 1f))
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().height(tabHeight(LocalDensity.current.fontScale))
             .then(if (backdrop != null) Modifier.glass(backdrop, shade, 32.dp) else Modifier.clip(shape).background(Glass)).border(1.dp, Rim, shape).padding(horizontal = 5.dp)
             .pointerInput(count) {
                 detectHorizontalDragGestures(
@@ -415,6 +435,9 @@ private fun TabItem(label: String, @DrawableRes icon: Int, selected: Boolean, mo
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize * labelScale() / LocalDensity.current.fontScale.coerceAtLeast(1f), lineHeight = if (BuildConfig.FOLD) 1.2.em else it.lineHeight) }) { TabLabel(label) }
     }
 }
+
+/** So hoch ist die Leiste mit den Reitern. */
+internal fun tabHeight(fontScale: Float) = 64.dp + 20.dp * (if (BuildConfig.FOLD) fontScale.coerceIn(1f, 1.4f) - 1f else 0f)
 
 /** So weit wächst die Schrift der Leiste mit. Mehr trägt sie nicht, ohne dass ein Wort abgeschnitten wird. Ausser auf dem Fold bleibt sie gleich. */
 @Composable
@@ -492,7 +515,7 @@ private fun Banner(text: String, onRetry: () -> Unit) = Row(
 
 /** Wie weit der laufende Titel ist. Eigenständig, damit nur dieser Strich mit der Zeit geht. */
 @Composable
-private fun Elapsed(durationMs: Long) {
+internal fun Elapsed(durationMs: Long) {
     CountRebuild("Zeit")
     val position = if (LocalCovered.current) 0 else LocalContext.current.graph.player.state.rememberPart { it.positionMs }.value
     Bar((position.toFloat() / durationMs).coerceIn(0f, 1f), Modifier.height(3.dp), Color.Transparent)

@@ -106,6 +106,7 @@ class Graph(context: Context, val box: BlackBox) {
     val user = UserStore(context.filesDir, scope)
     val logins = LoginStore(Vault(context))
     internal val introDay by lazy { app.meinplayer.ui.IntroDay(context) }
+    internal val dockSpot by lazy { app.meinplayer.ui.DockSpot(context) }
     val repository = Repository(context.filesDir, http, logins, user, scope, ProgramGuide(http, context.filesDir, guideSources))
     val relay = StreamRelay(streamHttp, context.cacheDir)
     val cast: CastTarget = castFactory(context, relay, scope)

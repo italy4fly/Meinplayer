@@ -321,7 +321,8 @@ class RemoteTest : AppRobot() {
         shot("r25-abend")
         if (!running) {
             // Was noch nicht läuft, lässt sich nicht einschalten: Antippen führt zum ganzen Programm.
-            assertTrue(ui.onAllNodesWithContentDescription("ZDF einschalten").fetchSemanticsNodes().isEmpty())
+            // Ist sie bis 22 Uhr schon vorbei, steht dort wieder der Knopf für den Sender.
+            if (now < evening) assertTrue(ui.onAllNodesWithContentDescription("ZDF einschalten").fetchSemanticsNodes().isEmpty())
             tap("ZDF")
             waitFor("Live ansehen")
             assertTrue(cast.loads.isEmpty() && cast.selected.isEmpty())

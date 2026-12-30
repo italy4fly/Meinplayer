@@ -1,0 +1,20 @@
+name: Radio
+
+# Kommen die Sender im Kinderradio wirklich von den Rechnern, die in Stations.kt stehen? Sie ziehen manchmal um, dann bliebe das Radio stumm.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["app/src/spielen/java/app/meinplayer/spielen/Stations.kt", ".github/workflows/radio.yml", ".github/geraetetest/radio.py"]
+
+permissions:
+  contents: read
+
+jobs:
+  sender:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: python3 .github/geraetetest/radio.py app/src/spielen/java/app/meinplayer/spielen/Stations.kt

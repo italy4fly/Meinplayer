@@ -100,6 +100,8 @@ def pin(digits):
 tab("Start"); tap("Profil wechseln"); tap("Profil hinzufügen")
 tap_node(until("Namensfeld", lambda: next((n for n in screen() if n.get("class") == "android.widget.EditText"), None)))
 shell("input text Mia"); until("Name getippt", lambda: find("Mia")); shell("input keyevent 111"); time.sleep(1)
+# Die Tastatur des Fold geht nicht mit jeder Taste zu, und auf ihr lässt sich nicht wischen.
+if "mInputShown=true" in shell("dumpsys input_method"): shell("input keyevent 4"); time.sleep(1)
 scroll_to("Kind"); tap("Kind"); scroll_to("Weiter"); tap("Weiter")
 until("PIN festlegen", lambda: find("Eltern-PIN festlegen")); pin("2580"); until("PIN wiederholen", lambda: find("PIN wiederholen")); pin("2580")
 until("Freigaben mit Vorschlag", lambda: find("KiKA")); tap("Freigeben"); until("Freigaben gespeichert", lambda: not find("Freigaben") and find("Start"))

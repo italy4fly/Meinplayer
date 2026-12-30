@@ -69,13 +69,13 @@ data class Download(
     val adult get() = movie?.adult == true || series?.adult == true || categories.any { it.adult }
 
     /** Kleiner ist kein Film, sondern ein Hinweis des Anbieters: weniger als 120 kbit/s gibt es nicht. */
-    internal val atLeast get() = (durationSecs ?: episode?.durationSecs)?.let { it * 15_000L } ?: LEAST
+    internal val atLeast get() = (durationSecs ?: episode?.durationSecs)?.let { minOf(it, LONGEST) * 15_000L } ?: LEAST
 
     /** Dasselbe Video? Die Nummer allein genügt nicht: Anbieter vergeben sie neu. */
     internal fun matches(item: Playable) = when (item) {
         // In 4K oder nicht: Es bleibt derselbe Film, und zweimal braucht ihn niemand.
         is Playable.Film -> movie != null && (movie.id == item.movie.id || movie.year != null && movie.year == item.movie.year) && Names.film(movie.name) == Names.film(item.movie.name)
-        is Playable.Show -> episode != null && same(series!!.name, item.series.name) && (episode.id == item.episode.id || series.id != item.series.id && episode.season == item.episode.season && episode.number == item.episode.number)
+        is Playable.Show -> episode != null && (episode.id == item.episode.id || series!!.id != item.series.id && episode.season == item.episode.season && episode.number == item.episode.number) && same(series!!.name, item.series.name)
         else -> false
     }
 
@@ -84,6 +84,8 @@ data class Download(
 
     companion object {
         private const val LEAST = 2L * 1024 * 1024
+        /** Manche Anbieter nennen Unsinn als Dauer. Danach wäre jeder Film nur ein kurzer Hinweis. */
+        private const val LONGEST = 4 * 3600
         internal fun same(a: String, b: String) = Names.key(a) == Names.key(b)
     }
 }

@@ -10,6 +10,8 @@ interface Offline {
     fun blocked(item: Playable): String?
     /** Gleich öffnet der Player einen Stream: Ein laufender Download hört sofort auf. @return der Zugang, den der Anbieter seinetwegen vielleicht noch mitzählt */
     fun giveWay(): String?
+    /** Wartet ein Download darauf, dass niemand mehr schaut? */
+    val waiting: Boolean
     /** Kostet das Netz gerade nichts? */
     val freeNet: Boolean
 }

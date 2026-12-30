@@ -143,7 +143,7 @@ class DownloadUiTest : DownloadRobot() {
     // ---- Die Seite ----
 
     @Test fun emptyPageExplainsTheFirstStep() {
-        begin(); scrollTo("Downloads"); shows("Filme und Folgen auch ohne Internet"); click("Downloads"); appears("Noch nichts geladen"); appears("Pfeil nach unten"); click("Film aussuchen"); assertEquals(Tab.MOVIES, nav.tab); assertTrue(nav.stack.isEmpty())
+        begin(); until("Startseite steht") { ui.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }; scrollTo("Downloads"); shows("Filme und Folgen auch ohne Internet"); click("Downloads"); appears("Noch nichts geladen"); appears("Pfeil nach unten"); click("Film aussuchen"); assertEquals(Tab.MOVIES, nav.tab); assertTrue(nav.stack.isEmpty())
     }
 
     @Test fun pageListsWhatRunsThenFilmsThenSeries() {

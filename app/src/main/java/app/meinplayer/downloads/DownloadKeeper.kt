@@ -58,30 +58,33 @@ class DownloadKeeper(private val context: Context, private val downloads: Downlo
     }
 
     /** Die App ist zu sehen: Jetzt lässt sich anmelden, was aus dem Hintergrund verboten war. */
-    fun opened() { downloads.again(); NotificationManagerCompat.from(context).cancel(REPORT); tend() }
+    fun opened() { downloads.again(); NotificationManagerCompat.from(context).cancel(REPORT); tend(fresh = true) }
 
     /** Die App ist weg. Dem Auftrag bleibt ein Moment zum Anlaufen, sonst ruht der Download bis dahin. */
     fun left() { scope.launch { delay(3_000); downloads.poke() } }
 
-    internal fun tend() {
+    /** @param fresh jemand hat die App eben geöffnet */
+    internal fun tend(fresh: Boolean = false) {
         val n = downloads.need.value
         if (n == Need.NONE) return jobs.cancel(SPARE)
         val wifiOnly = downloads.book.value.wifiOnly
         // Der lange Auftrag wartet selbst auf das passende Netz. Darum gleich anmelden, auch unterwegs: Wer zu Hause ankommt, öffnet die App nicht extra.
-        val ok = if (Build.VERSION.SDK_INT >= 34) long(wifiOnly) else n != Need.WORK || serve()
+        val ok = if (Build.VERSION.SDK_INT >= 34) long(wifiOnly, fresh) else n != Need.WORK || serve()
         spare(wifiOnly, soon = !ok && n == Need.WORK)
     }
 
     /** @return false, wenn Android es gerade nicht erlaubt */
     @RequiresApi(34)
-    private fun long(wifiOnly: Boolean): Boolean {
+    private fun long(wifiOnly: Boolean, fresh: Boolean): Boolean {
         val wanted = network(wifiOnly)
-        jobs.getPendingJob(LONG)?.let { if (it.requiredNetwork == wanted) return true }
         if (DownloadJob.running?.let { it.initiated && it.wifiOnly == wifiOnly } == true) return true
+        // Nach ein paar Fehlschlägen lässt Android den bereitliegenden Auftrag stundenlang ruhen. Ein neuer beginnt ohne Aufschub: Sonst stünde alles, sobald die App wieder weg ist.
+        val there = jobs.getPendingJob(LONG)?.requiredNetwork == wanted
+        if (there && !fresh) return true
         val left = downloads.all.value.filter { it.state != Downloads.State.DONE && it.state != Downloads.State.FAILED }.sumOf { ((it.total ?: it.item.atLeast) - it.have).coerceAtLeast(0) }
         val job = JobInfo.Builder(LONG, ComponentName(context, DownloadJob::class.java)).setUserInitiated(true).setRequiredNetwork(wanted).setPersisted(true)
             .setEstimatedNetworkBytes(left, 0).setBackoffCriteria(5 * 60_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL).build()
-        return try { jobs.schedule(job) == JobScheduler.RESULT_SUCCESS } catch (_: RuntimeException) { false }
+        return try { jobs.schedule(job) == JobScheduler.RESULT_SUCCESS || there } catch (_: RuntimeException) { there }
     }
 
     private fun serve(): Boolean {
@@ -172,6 +175,8 @@ class DownloadKeeper(private val context: Context, private val downloads: Downlo
 /** Beide Aufträge landen hier: der lange, den jemand bestellt hat, und der gewöhnliche, der nur nachschaut. */
 class DownloadJob : JobService() {
     private var watch: Job? = null
+    /** Beide Aufträge teilen sich diese eine Klasse und dasselbe Objekt. Nur dieser hier zählt gerade. */
+    private var current: JobParameters? = null
     internal var initiated = false
         private set
     internal var wifiOnly = true
@@ -185,8 +190,11 @@ class DownloadJob : JobService() {
         // Es lädt schon jemand: Dann genügt es, später wieder nachzusehen.
         if (!long && (running != null || DownloadService.running)) { graph.scope.launch { keeper.spare() }; return false }
         watch?.cancel()
+        val before = current; current = params
         running = this; initiated = long; wifiOnly = d.book.value.wifiOnly
         if (long && Build.VERSION.SDK_INT >= 34) setNotification(params, DownloadKeeper.PROGRESS, keeper.progress(), JOB_END_NOTIFICATION_POLICY_REMOVE)
+        // Der lange löst den gewöhnlichen ab. Bliebe der angemeldet, liefe seine Zeit ab und risse den langen mit.
+        if (before != null && before.jobId != params.jobId) { jobFinished(before, false); keeper.spare() }
         // Ohne Katalog weiss niemand, ob hinter der Nummer noch derselbe Film steckt.
         if (graph.repository.catalog.value == null) graph.repository.refreshIfStale()
         d.again()
@@ -205,9 +213,11 @@ class DownloadJob : JobService() {
         return true
     }
 
-    private fun over() { if (running === this) running = null; val w = watch; watch = null; w?.cancel() }
+    private fun over() { if (running === this) running = null; current = null; val w = watch; watch = null; w?.cancel() }
 
     override fun onStopJob(params: JobParameters): Boolean {
+        // Ein abgelöster Auftrag geht den laufenden nichts an.
+        if (current?.jobId != params.jobId) return false
         val long = initiated
         over()
         graph.downloads?.poke()
@@ -263,7 +273,14 @@ class DownloadService : Service() {
         wifi = applicationContext.getSystemService(WifiManager::class.java).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "MeinPlayer:download").apply { acquire() }
     }
 
-    override fun onDestroy() { running = false; graph.downloads?.poke(); watch?.cancel(); awake(false); super.onDestroy() }
+    override fun onDestroy() {
+        running = false; graph.downloads?.poke(); watch?.cancel(); awake(false)
+        // Eine letzte Meldung kann das Ende überholt haben. Sie liesse sich nicht einmal wegwischen.
+        NotificationManagerCompat.from(this).cancel(DownloadKeeper.PROGRESS)
+        // Kam gerade noch etwas dazu, hielt es diesen Dienst für lebendig und hat keinen neuen bestellt.
+        graph.keeper?.tend()
+        super.onDestroy()
+    }
 
     internal companion object { var running = false }
 }

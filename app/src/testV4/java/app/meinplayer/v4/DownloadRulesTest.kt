@@ -3,9 +3,11 @@ package app.meinplayer.v4
 import app.meinplayer.core.ContentType
 import app.meinplayer.core.Downloader
 import app.meinplayer.core.KidsAccess
+import app.meinplayer.core.Movie
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Progress
 import app.meinplayer.data.SessionState
+import app.meinplayer.downloads.Download
 import app.meinplayer.downloads.Downloads
 import app.meinplayer.downloads.Downloads.Answer
 import app.meinplayer.downloads.Downloads.State
@@ -150,6 +152,35 @@ class DownloadRulesTest : DownloadRobot() {
         main { graph.player.playMovie(film("Das Boot")) }; settle(); main { d.remove(id("Das Boot")) }; settle()
         assertTrue("Aus der Liste gleich", d.all.value.isEmpty()); assertTrue("Die Datei erst, wenn niemand mehr schaut", file.exists())
         main { graph.player.stop() }; until("gelöscht") { !file.exists() }; assertTrue(d.book.value.items.isEmpty())
+    }
+
+    /** Die Fassung in 4K hat eine eigene Nummer, spielt aber dieselbe Datei. */
+    @Test fun deletingWhileAnotherVersionPlaysIt() {
+        begin(); add("Das Boot"); done("Das Boot"); val file = mkv("Das Boot")
+        main { graph.player.playMovie(film("Das Boot").copy(id = 99)) }; settle(); assertEquals("file", uri()); main { d.remove(id("Das Boot")) }; settle()
+        assertTrue("Die Datei erst, wenn niemand mehr schaut", file.exists())
+        main { graph.player.stop() }; until("gelöscht") { !file.exists() }
+    }
+
+    /** War der Player schon weg, galt nach dem Beenden alles Nächste noch als Datei, und der Download lief neben dem Fernseher her. */
+    @Test fun nothingStaysAFileForever() {
+        begin(); add("Das Boot"); done("Das Boot"); main { graph.player.playMovie(film("Das Boot")) }; settle(); assertTrue(graph.player.fromFile)
+        main { graph.player.plainSound(true); graph.player.stop() }; assertFalse(graph.player.fromFile)
+    }
+
+    /** Mit zwei Zugängen bliebe ein angehaltener Film im Hintergrund offen, und der Download wartete die ganze Nacht auf ihn. */
+    @Test fun aFilmInTheBackgroundDoesNotBlockForever() {
+        server.maxConnections = 2; begin(); until("zwei Plätze") { graph.repository.account.value?.maxConnections == 2 }; net.value = Net(false); add("Lola rennt")
+        // Der Anbieter nimmt an und schickt nichts: Der Film hält den Zugang.
+        server.film = { MockResponse.Builder().onResponseStart(mockwebserver3.SocketEffect.Stall).build() }
+        main { graph.player.playMovie(film("Metropolis")) }; settle(); assertTrue(main { graph.player.streaming })
+        main { graph.player.onBackground() }; assertFalse("Er macht Platz", main { graph.player.streaming }); assertEquals(Status.PAUSED, play.status)
+    }
+
+    /** Eine Dauer in Millisekunden machte aus jedem Film einen „kurzen Hinweis“. */
+    @Test fun nonsenseDurations() {
+        val d = Download("d1", "mkv", Movie(1, "Das Boot", null, null, 1981, 0, emptyList(), "mkv"), durationSecs = 5_220_000)
+        assertTrue("${d.atLeast}", d.atLeast < 300_000_000)
     }
 
     @Test fun deletingWhileLoading() {

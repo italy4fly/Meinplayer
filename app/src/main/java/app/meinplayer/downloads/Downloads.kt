@@ -151,8 +151,10 @@ class Downloads(
 
     /** Belegt der Player den Zugang? Auch wer vor der Meldung „belegt“ sitzt, will gerade schauen und nicht laden. */
     private fun busy(s: PlayState? = player?.state?.value) = player?.let { it.streaming || s?.status == Status.ERROR && !it.fromFile && it.expanded.value } == true
-    private fun using(key: String) = player?.state?.value?.item?.key == key
+    /** Schaut das gerade jemand? Auch über eine andere Fassung desselben Titels: Die spielt dieselbe Datei. */
+    private fun using(d: Download) = player?.state?.value?.item?.let { it.key == d.key || d.matches(it) } == true
 
+    override val waiting get() = need.value != Need.NONE
     override val freeNet get() = net.value.let { it.online && !it.metered }
 
     override fun giveWay(): String? {
@@ -231,8 +233,9 @@ class Downloads(
         val d = item(id)?.takeIf { it.stage == Stage.FAILED } ?: return
         val fresh = d.reason in FROM_ZERO
         late -= id; tries -= id
-        edit(id) { it.copy(stage = Stage.OPEN, reason = null, note = null) }
-        if (fresh) scope.launch { withContext(Dispatchers.IO) { part(d)?.let(loader::discard) }; again() } else again()
+        // Zuerst wegräumen: Sonst verschwände dem neuen Versuch die Datei, in die er gerade schreibt.
+        fun go() { edit(id) { if (it.stage == Stage.FAILED) it.copy(stage = Stage.OPEN, reason = null, note = null) else it }; again() }
+        if (fresh) scope.launch { withContext(Dispatchers.IO) { part(d)?.let(loader::discard) }; go() } else go()
     }
     /** Als Nächstes. */
     fun first(id: String) { change { b -> b.copy(items = b.items.sortedBy { it.id != id }) }; if (live.value.running != id) cut(); poke() }
@@ -546,13 +549,14 @@ class Downloads(
         val stranger = d.home.isNotEmpty() && repository.logins.none { home(it.credentials?.server) == d.home }
         fun lost(): Download? { fail(d, "Diesen Titel gibt es beim Anbieter nicht mehr."); return null }
         d.movie?.let { own ->
-            val now = moved(own, c)
+            val now = withContext(Dispatchers.Default) { moved(own, c) }
             if (now != null) return if (now.id == own.id) d else d.copy(movie = own.copy(id = now.id, extension = now.extension)).also { n -> edit(d.id) { it.copy(movie = n.movie) } }
             // Vielleicht ist nur seine Kategorie ausgeblendet. Gehört die Nummer aber jemand anderem, wäre es der falsche Film.
             return if (stranger || c.movies.any { it.id == own.id }) lost() else d
         }
         val own = d.series!!; val e = d.episode!!
-        val series = c.series.firstOrNull { it.id == own.id && Download.same(it.name, own.name) } ?: c.series.filter { Download.same(it.name, own.name) && (own.year == null || it.year == null || it.year == own.year) }.singleOrNull()
+        // Nicht auf dem Hauptfaden: Zehntausend Namen zu vergleichen, liesse das Bild ruckeln.
+        val series = withContext(Dispatchers.Default) { c.series.firstOrNull { it.id == own.id && Download.same(it.name, own.name) } ?: c.series.filter { (own.year == null || it.year == null || it.year == own.year) && Download.same(it.name, own.name) }.singleOrNull() }
         if (series == null && (stranger || c.series.any { it.id == own.id })) return lost()
         val id = series?.id ?: own.id
         val all = try { repository.seriesDetails(id)?.episodes.orEmpty() } catch (_: XtreamException) { trouble(d, Hold.SERVER, "Der Anbieter antwortet nicht."); return null }
@@ -568,7 +572,7 @@ class Downloads(
 
     /** Neuer Katalog: Auch fertige Filme ziehen mit um. Sonst passten die gemerkte Stelle und die Seite des Films nicht mehr dazu. */
     private suspend fun refit(c: Catalog) {
-        val films = _book.value.items.filter { it.stage == Stage.DONE && it.movie != null && !using(it.key) }
+        val films = _book.value.items.filter { it.stage == Stage.DONE && it.movie != null && !using(it) }
         if (films.isEmpty()) return
         val new = withContext(Dispatchers.Default) { films.mapNotNull { d -> moved(d.movie!!, c)?.takeIf { it.id != d.movie.id }?.let { d.id to it.id } } }
         for ((id, movie) in new) edit(id) { it.copy(movie = it.movie!!.copy(id = movie)) }
@@ -614,9 +618,9 @@ class Downloads(
 
     private suspend fun tidyUp() {
         val b = _book.value
-        if (b.tidy) for (d in b.items) if (d.episode != null && d.stage == Stage.DONE && !d.gone && !using(d.key) && watched(d)) edit(d.id) { it.copy(gone = true) }
+        if (b.tidy) for (d in b.items) if (d.episode != null && d.stage == Stage.DONE && !d.gone && watched(d) && !using(d)) edit(d.id) { it.copy(gone = true) }
         // Der abgebrochene Download schreibt vielleicht noch seinen letzten Stand.
-        val out = _book.value.items.filter { it.gone && !using(it.key) && (live.value.running != it.id || job?.isCompleted != false) }
+        val out = _book.value.items.filter { it.gone && !using(it) && (live.value.running != it.id || job?.isCompleted != false) }
         val missing = withContext(Dispatchers.IO) {
             for (d in out) { file(d)?.delete(); part(d)?.let(loader::discard) }
             folder()?.takeIf { it.isDirectory }?.let { _book.value.items.filter { d -> d.stage == Stage.DONE && !d.gone && file(d)?.exists() == false } }.orEmpty()

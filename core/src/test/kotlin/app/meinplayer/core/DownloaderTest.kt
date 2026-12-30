@@ -257,6 +257,37 @@ class DownloaderTest {
         good(f = load(web.url("/1.mkv").toString()))
     }
 
+    /** Geht mitten im Schreiben der Strom aus oder der Platz, muss der alte Stand noch da sein. Darum entsteht der neue daneben. */
+    @Test fun noteIsNeverHalfWritten() {
+        val raw = Raw { _, range, _, out -> if (range == null) { out.write(full(film)); out.write(film, 0, 40_000) } else { out.write(rest(range, film)); out.write(film, range.toInt(), 30_000); } }
+        var asked = 0
+        fun some() = runBlocking { loader.fetch(part, done) { if (asked++ % 2 == 1) Way.Shut else Way.Open(raw.url) } }
+        some(); val old = File(tmp.root, "alt"); java.nio.file.Files.createLink(old.toPath(), stand.toPath()); val was = old.readText(); assertTrue(was, "40000" in was)
+        some(); assertTrue(stand.readText(), "69000" in stand.readText()); assertEquals("Der alte wurde nicht überschrieben", was, old.readText())
+    }
+
+    @Test fun unreadableNoteThrowsNothingAway() {
+        part.parentFile.mkdirs(); part.writeBytes(film.copyOf(40_000)); stand.mkdirs()
+        assertEquals(Snag.STORAGE, stuck(load("http://127.0.0.1:1/1.mkv"))); assertEquals(40_000L, part.length())
+    }
+
+    // ---- Noch mehr Unarten ----
+
+    /** Antwortet auch auf die einfachste Frage mit einem Stück: Früher fragte die App dann ohne Ende alle zwei Sekunden. */
+    @Test fun pieceWithoutBeingAsked() {
+        val raw = Raw { _, range, _, out -> val from = range ?: 0; out.write(rest(from, film)); out.write(film, from.toInt(), minOf(60_000, film.size - from.toInt())) }
+        good(f = load(raw.url)); assertEquals(2, raw.heads.size); assertTrue(restarts.isEmpty())
+        val odd = Raw { _, _, _, out -> out.write(rest(500, film)) }
+        done.delete(); assertEquals(Snag.SERVER, stuck(load(odd.url))); assertEquals(1, odd.heads.size)
+    }
+
+    /** Untertitel oder Füllzeichen genau dort, wo es weitergeht: Das ist keine Webseite. */
+    @Test fun textInTheMiddleOfAFilm() {
+        val film = film.copyOf().also { it.fill('a'.code.toByte(), 38_000, 41_000) }
+        val raw = Raw { _, range, _, out -> if (range == null) { out.write(full(film)); out.write(film, 0, 40_000) } else { out.write(rest(range, film)); out.write(film, range.toInt(), film.size - range.toInt()) } }
+        assertEquals(Fetched.Done(film.size.toLong(), true), load(raw.url)); assertArrayEquals(film, done.readBytes())
+    }
+
     // ---- Abbrechen ----
 
     /** Jemand schaltet einen Film ein: Die Leitung muss sofort frei sein, auch wenn der Server gerade nichts schickt. */

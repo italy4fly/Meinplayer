@@ -98,6 +98,30 @@ class DownloadKeeperTest : DownloadRobot() {
         ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); until("läuft weiter") { d.line != null }
     }
 
+    /** Android führt beide Aufträge im selben Dienst. Läuft die Zeit des gewöhnlichen ab, darf das den langen nicht mitreissen. */
+    @Test fun theEndOfTheSpareJobDoesNotStopTheLongOne() {
+        begin(); slow = true; add("Das Boot"); flowing("Das Boot"); val job = Robolectric.buildService(DownloadJob::class.java).create().get()
+        main { job.onStartJob(parameters(DownloadKeeper.SPARE)) }; main { job.onStartJob(parameters(DownloadKeeper.LONG)) }
+        assertTrue("Der gewöhnliche ist abgemeldet", shadowOf(job).isJobFinished); until("und liegt neu bereit") { spare?.minLatencyMillis == DownloadKeeper.SPARE_MS }
+        assertFalse(main { job.onStopJob(parameters(DownloadKeeper.SPARE, JobParameters.STOP_REASON_TIMEOUT)) }); assertTrue(DownloadJob.running === job)
+        ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED); pass(5_000); assertEquals(State.RUNNING, state("Das Boot"))
+        assertTrue(main { job.onStopJob(parameters(DownloadKeeper.LONG, JobParameters.STOP_REASON_CONSTRAINT_CONNECTIVITY)) }); assertNull(DownloadJob.running)
+    }
+
+    /** Nach Fehlschlägen lässt Android einen Auftrag stundenlang ruhen. Wer die App öffnet, bekommt darum einen neuen. */
+    @Test fun openingTheAppOrdersAfresh() {
+        begin(); slow = true; add("Das Boot"); flowing("Das Boot"); until("angemeldet") { long != null }; val old = long
+        main { graph.keeper!!.tend() }; assertTrue("Sonst bleibt er, wie er ist", long === old)
+        main { graph.keeper!!.opened() }; assertNotNull(long); assertFalse(long === old)
+    }
+
+    /** Der Dienst hört gerade auf, da kommt noch etwas dazu. */
+    @Test @Config(sdk = [33]) fun theServiceComesBack() {
+        begin(); slow = true; add("Das Boot"); flowing("Das Boot"); settle(); val s = Robolectric.buildService(DownloadService::class.java, shadowOf(app).nextStartedService).create().startCommand(0, 1); settle()
+        while (shadowOf(app).nextStartedService != null) Unit
+        main { s.destroy() }; assertEquals(DownloadService::class.java.name, shadowOf(app).nextStartedService?.component?.className); assertNull("Keine Meldung bleibt hängen", note(DownloadKeeper.PROGRESS))
+    }
+
     /** Läuft nur der gewöhnliche Auftrag, darf ihn niemand durch einen neuen mit derselben Nummer abbrechen. */
     @Test fun theSpareJobIsNotReplacedByItself() {
         begin(); slow = true; add("Das Boot"); flowing("Das Boot"); val job = Robolectric.buildService(DownloadJob::class.java).create().get()

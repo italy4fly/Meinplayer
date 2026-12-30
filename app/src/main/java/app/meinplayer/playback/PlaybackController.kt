@@ -635,7 +635,8 @@ class PlaybackController(
         // Verbindung ganz schließen, auch bei Filmen: Der Anbieter zählt offene Verbindungen, und oft ist nur eine erlaubt.
         // Sofort und nicht später, denn Android friert die App im Hintergrund bald ein.
         val alone = (lines.account?.maxConnections ?: 1) <= 1
-        if (s.item.isLive || checking || broken() || BuildConfig.TV || alone && !fromFile) park() else _local.value?.pause()
+        // Wartet ein Download, macht auch ein angehaltener Film Platz: Sonst hielte er ihn im Hintergrund stundenlang auf.
+        if (s.item.isLive || checking || broken() || BuildConfig.TV || (alone || offline?.waiting == true) && !fromFile) park() else _local.value?.pause()
     }
 
     fun onForeground() {
@@ -767,6 +768,8 @@ class PlaybackController(
     }
 
     private fun stopLocal() {
+        // Auch wenn der Player schon weg ist: Sonst gälte das Nächste noch als Datei, und ein Download liefe daneben her.
+        fromFile = fromFile && _state.value.item != null
         retryJob?.cancel()
         silenceJob?.cancel()
         _soundHint.value = null
@@ -774,7 +777,6 @@ class PlaybackController(
         lines.release()
         _local.value = null
         _tracks.value = Tracks.EMPTY
-        fromFile = fromFile && _state.value.item != null
         p.removeListener(playerEvents)
         mediaSession?.release()
         mediaSession = null
@@ -1088,6 +1090,7 @@ class PlaybackController(
 
     override fun onRemoteMedia(running: RemoteMedia) {
         if (_state.value.item != null) return
+        fromFile = false
         unresolved = running.takeIf { repository.library.value == null }
         lines.adopt(running.line)
         _state.value = PlayState(restore(running), Status.LOADING, cast.device.value)

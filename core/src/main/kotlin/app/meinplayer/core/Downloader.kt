@@ -119,9 +119,10 @@ class Downloader(
     }
 
     /** Alles, was angefangen herumliegt. */
-    fun discard(part: File) { part.delete(); mark(part).delete() }
+    fun discard(part: File) { part.delete(); mark(part).delete(); fresh(mark(part)).delete() }
 
     private fun mark(part: File) = File(part.path + ".stand")
+    private fun fresh(mark: File) = File(mark.path + ".tmp")
 
     private inner class Part(private val part: File, private val atLeast: Long, private val tell: (Long, Long?) -> Unit, private val restarted: (Restart) -> Unit) {
         private val markFile = mark(part)
@@ -141,14 +142,19 @@ class Downloader(
         fun open() {
             val folder = part.parentFile!!
             if (!folder.isDirectory && !folder.mkdirs() && !folder.isDirectory) throw DiskException(Snag.STORAGE)
-            mark = try { json.decodeFromString<Mark>(markFile.readText()) } catch (_: IOException) { Mark() } catch (_: IllegalArgumentException) { Mark() }
+            // Lässt sich der Stand nur gerade nicht lesen, ist das kein Grund, Gigabytes wegzuwerfen.
+            mark = try { json.decodeFromString<Mark>(markFile.readText()) } catch (_: IOException) { if (markFile.exists()) throw DiskException(Snag.STORAGE); Mark() } catch (_: IllegalArgumentException) { Mark() }
             if (!part.exists()) { mark = Mark(restarts = mark.restarts); have = 0; return }
             // Was nach dem letzten sicheren Stand kam, kann nach einem Stromausfall aus Nullen bestehen.
             if (part.length() > mark.safe) disk { RandomAccessFile(part, "rw").use { it.setLength(mark.safe) } }
             have = part.length()
         }
 
-        private fun note(m: Mark) { mark = m; disk { markFile.writeText(json.encodeToString(m)) } }
+        /** Der alte Stand bleibt, bis der neue sicher liegt. Mit einem halben, etwa bei vollem Speicher oder leerem Akku, begänne alles von vorn. */
+        private fun note(m: Mark) {
+            mark = m
+            disk { val new = fresh(markFile); try { new.outputStream().use { it.write(json.encodeToString(m).toByteArray()); it.fd.sync() }; new.replace(markFile) } catch (e: IOException) { new.delete(); throw e } }
+        }
 
         /** Schreibfehler sind etwas ganz anderes als ein Abriss der Verbindung, sehen aber gleich aus. */
         private fun <T> disk(work: () -> T): T = try { work() } catch (e: IOException) {
@@ -203,22 +209,25 @@ class Downloader(
         /** Der Server schickt den Rest. Zuerst kommt ein Stück, das schon da ist: Es muss genau passen. */
         private suspend fun goOn(r: Response, input: InputStream, from: Long): End {
             val range = Regex("""bytes\s+(\d+)-\d*/(\d+|\*)""").find(r.header("Content-Range").orEmpty())
-            if (from == 0L || range == null || range.groupValues[1].toLongOrNull() != from) { fromZero = true; return End.Again }
+            // Manche antworten mit einem Stück, obwohl niemand danach gefragt hat. Von vorn ist es trotzdem ein Anfang, und nochmals fragen brächte nur dasselbe.
+            if (from == 0L) return if (range == null || range.groupValues[1].toLongOrNull() == 0L) fromTheTop(r, input, false, false, range?.groupValues?.get(2)?.toLongOrNull()) else stop(Snag.SERVER, r.code)
+            if (range == null || range.groupValues[1].toLongOrNull() != from) { fromZero = true; return End.Again }
             val total = range.groupValues[2].toLongOrNull()
             if (total != null && tiny(total)) return stop(Snag.STUB, r.code)
             val again = head(input, overlap)
-            if (texty(again)) return stop(Snag.NOT_VIDEO, r.code)
-            if (again.size < overlap) return End.Cut(false)
+            if (again.size < overlap) return if (texty(again)) stop(Snag.NOT_VIDEO, r.code) else End.Cut(false)
             val mine = ByteArray(overlap)
             disk { RandomAccessFile(part, "r").use { it.seek(from); it.readFully(mine) } }
+            // Mitten im Film kann auch einmal Text stehen, etwa Untertitel. Darum zählt zuerst, ob es dasselbe ist.
+            if (!again.contentEquals(mine) && texty(again)) return stop(Snag.NOT_VIDEO, r.code)
             if (!again.contentEquals(mine) || total != null && (mark.total != null && total != mark.total || total < have)) return afresh(Restart.CHANGED)
             if (total != null && mark.total == null) note(mark.copy(total = total))
             return write(input, r, ByteArray(0))
         }
 
         /** Der Server schickt alles von Anfang an. */
-        private suspend fun fromTheTop(r: Response, input: InputStream, bound: Boolean, probing: Boolean): End {
-            val length = r.body.contentLength().takeIf { it >= 0 }
+        private suspend fun fromTheTop(r: Response, input: InputStream, bound: Boolean, probing: Boolean, total: Long? = null): End {
+            val length = total ?: r.body.contentLength().takeIf { it >= 0 }
             // Erst schauen, was kommt. Bis dahin bleibt, was schon da ist.
             val first = head(input, HEAD)
             if (first.isEmpty()) return if (length ?: 0 > 0) End.Cut(false) else stop(Snag.SERVER, r.code)
@@ -279,6 +288,8 @@ class Downloader(
                     if (space(folder) < reserve) return stop(Snag.FULL)
                 }
                 report(true)
+                // Hier und nicht erst beim Aufräumen: Lässt es sich nicht sichern, ist es auch nicht fertig.
+                safe()
                 if (total != null) return if (have == total) End.Whole(true) else if (have > total) afresh(Restart.CHANGED) else End.Cut(true)
                 if (have < atLeast) return stop(Snag.STUB, r.code).also { have = 0 }
                 // Ohne Länge sagt nur diese Übertragungsart, ob das wirklich das Ende war.
@@ -289,7 +300,7 @@ class Downloader(
                 return End.Again
             } finally {
                 // Auch beim Abbruch: Beim nächsten Mal geht es genau hier weiter.
-                try { if (part.exists()) { disk { out.setLength(have) }; safe() } } catch (_: DiskException) { } finally { runCatching { out.close() } }
+                try { if (part.exists() && (have != synced || out.length() != have)) { disk { out.setLength(have) }; safe() } } catch (_: DiskException) { } finally { runCatching { out.close() } }
             }
         }
 

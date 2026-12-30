@@ -36,8 +36,9 @@ class XtreamException(val kind: Kind, message: String) : IOException(message) {
     enum class Kind { AUTH, EXPIRED, NETWORK, SERVER, FORMAT }
 }
 
+/** @param people auch die Besetzung aus der Serienliste behalten. Sie macht die Liste deutlich grösser, darum nur auf Wunsch. */
 @OptIn(ExperimentalSerializationApi::class)
-class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) {
+class XtreamApi(private val client: OkHttpClient, val credentials: Credentials, private val people: Boolean = false) {
 
     private val json = Json { isLenient = true; ignoreUnknownKeys = true; coerceInputValues = true }
     private val base: HttpUrl = credentials.server.toHttpUrlOrNull()
@@ -118,7 +119,7 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
             Series(
                 id = id, name = title, poster = o.image("cover"), rating = o.rating(), year = year ?: o.year(),
                 modified = o.long("last_modified") ?: 0, categoryIds = cats, genre = o.str("genre"), plot = o.str("plot"),
-                adult = o.int("is_adult") == 1,
+                adult = o.int("is_adult") == 1, cast = if (people) o.str("cast") ?: o.str("actors") else null,
             )
         }
 

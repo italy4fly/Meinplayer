@@ -101,6 +101,8 @@ data class Series(
     val genre: String? = null,
     val plot: String? = null,
     val adult: Boolean = false,
+    /** Nur gelesen, wenn die Suche nach Personen eingeschaltet ist. */
+    val cast: String? = null,
 )
 
 @Serializable

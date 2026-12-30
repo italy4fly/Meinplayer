@@ -8,6 +8,8 @@ plugins {
 }
 
 val games = providers.gradleProperty("spiele").orNull.let { it != null && it != "false" }
+// Die neue Suche ist noch in Arbeit. Nur mit „-Psuche“ ist sie dabei; sonst sucht die App wie bisher und sammelt auch nichts.
+val suche = providers.gradleProperty("suche").orNull.let { it != null && it != "false" }
 // Downloads sind noch in Arbeit. Nur mit „-Pdownloads“ sind sie dabei, samt Dienst und Berechtigungen; sonst steht davon nichts in der App.
 val downloads = findProperty("downloads").let { it != null && it != "false" }
 // Eine Probe zum Ausprobieren, „-Pprobe=1“: Sie lässt sich über die 4.0 installieren und heisst auch so.
@@ -29,6 +31,7 @@ android {
         // „Spielen“ in Kinderprofilen, noch nicht freigegeben: Nur mit -Pspiele gebaut ist es in einer App zu sehen.
         buildConfigField("boolean", "GAMES", "$games")
         buildConfigField("boolean", "DOWNLOADS", "false")
+        buildConfigField("boolean", "SEARCH", "$suche")
     }
 
     // Vier Apps aus demselben Code: fürs Handy, für faltbare Handys, als Fernbedienung und für die Box am Fernseher.

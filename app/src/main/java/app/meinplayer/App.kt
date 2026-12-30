@@ -115,7 +115,7 @@ class Graph(context: Context, val box: BlackBox) {
     val logins = LoginStore(Vault(context))
     internal val introDay by lazy { app.meinplayer.ui.IntroDay(context) }
     internal val dockSpot by lazy { app.meinplayer.ui.DockSpot(context) }
-    val repository = Repository(context.filesDir, http, logins, user, scope, ProgramGuide(http, context.filesDir, guideSources))
+    val repository = Repository(context.filesDir, http, logins, user, scope, ProgramGuide(http, context.filesDir, guideSources), people = withSearch)
     val relay = StreamRelay(streamHttp, context.cacheDir)
     val cast: CastTarget = castFactory(context, relay, scope)
     val player = PlaybackController(context, streamHttp, repository, user, cast, scope, remote)
@@ -152,15 +152,20 @@ class Graph(context: Context, val box: BlackBox) {
 
     /** „Spielen“ für Kinder; null, wo es das nicht gibt. */
     internal val playroom: Playroom?
+    /** Einmal für alle, die es wissen müssen: Android meldet jedes Netz jedem einzeln. */
+    private val net by lazy { netFactory(context) }
     /** Filme und Folgen für unterwegs. Null, wo es sie nicht gibt: Dann läuft davon auch nichts. */
     val downloads: Downloads? = if (!withDownloads || !PLAYS_HERE) null else Downloads(
-        File(context.filesDir, "downloads"), { context.getExternalFilesDir("downloads") }, repository, user, http, imageHttp, scope, netFactory(context), loader = loaderFactory,
+        File(context.filesDir, "downloads"), { context.getExternalFilesDir("downloads") }, repository, user, http, imageHttp, scope, net, loader = loaderFactory,
     ).also { d ->
         d.follow(player, { sync.elsewhere(child = true) }, sync::listen)
         others.downloads = d
     }
     /** Hält die App wach, solange geladen wird. */
     val keeper = downloads?.let { DownloadKeeper(context.applicationContext, it, user, scope) { sync.seen } }
+
+    /** Die neue Suche. Null, solange sie ausgeschaltet ist: Dann wird weder etwas gemerkt noch gesammelt. */
+    val finder: Finder? = if (!withSearch) null else Finder(File(context.filesDir, "suche"), repository, user, scope, if (remote) null else Finder.quiet(this, net))
 
     init {
         if (BuildConfig.V4) reminders.follow(this)
@@ -189,6 +194,7 @@ class Graph(context: Context, val box: BlackBox) {
         internal var asRemote = BuildConfig.REMOTE
         internal var syncPort = HomeLink.PORT
         internal var withDownloads = BuildConfig.DOWNLOADS
+        internal var withSearch = BuildConfig.SEARCH
         internal var netFactory: (Context) -> StateFlow<Net> = ::nets
         internal var loaderFactory: (OkHttpClient) -> Downloader = { Downloader(it) }
 

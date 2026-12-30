@@ -67,6 +67,7 @@ class TvActivity : ComponentActivity() {
         graph.player.onForeground()
         graph.repository.refreshIfStale()
         graph.sync.start()
+        graph.finder?.visible?.value = true
     }
 
     override fun onStop() {
@@ -75,5 +76,6 @@ class TvActivity : ComponentActivity() {
         graph.player.onBackground()
         graph.user.flush()
         graph.sync.stop()
+        graph.finder?.visible?.value = false
     }
 }

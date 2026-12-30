@@ -101,6 +101,13 @@ class XtreamApiTest {
         assertTrue(shown.channels.any { it.name.contains("BBC") })
     }
 
+    /** Wer die neue Suche nicht hat, soll auch keine grössere Liste im Speicher halten. */
+    @Test fun castOfSeriesOnlyOnRequest() = runBlocking {
+        answers["get_series"] = """[{"name":"DE - Dark","series_id":1,"category_id":"30","cast":"Michael Herbig, Sky du Mont"}]"""
+        assertNull(api.series { _, _ -> true }.single().cast)
+        assertEquals("Michael Herbig, Sky du Mont", XtreamApi(OkHttpClient(), api.credentials, people = true).series { _, _ -> true }.single().cast)
+    }
+
     @Test fun emptyListsDoNotWipeWhatWasThere() = runBlocking {
         answers["get_live_categories"] = """[{"category_id":"1","category_name":"DE | VOLLPROGRAMM"}]"""
         answers["get_live_streams"] = """[{"num":1,"name":"DE: ZDF","stream_id":11,"category_id":"1"}]"""

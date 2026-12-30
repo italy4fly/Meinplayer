@@ -72,6 +72,8 @@ class Repository(
     private val scope: CoroutineScope,
     /** Fernsehprogramm, unabhängig vom Anbieter. */
     val programGuide: ProgramGuide,
+    /** Auch behalten, wer in den Serien mitspielt. Nur für die neue Suche. */
+    private val people: Boolean = false,
 ) {
     private val file = File(dir, "catalog.json")
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -115,7 +117,7 @@ class Repository(
 
     fun apiOf(id: String?): XtreamApi? {
         val credentials = logins.firstOrNull { it.id == id }?.credentials ?: return null
-        return apis[id!!]?.takeIf { it.credentials == credentials } ?: try { XtreamApi(http, credentials).also { apis[id] = it } } catch (_: XtreamException) { null }
+        return apis[id!!]?.takeIf { it.credentials == credentials } ?: try { XtreamApi(http, credentials, people).also { apis[id] = it } } catch (_: XtreamException) { null }
     }
 
     fun nameOf(id: String?): String = logins.withIndex().firstOrNull { it.value.id == id }?.let { (i, l) -> l.name.ifEmpty { "Zugang ${i + 1}" } } ?: "Zugang"
@@ -333,11 +335,14 @@ class Repository(
     /** Besetzung und Regie der Titel, deren Seite in dieser Sitzung schon offen war. */
     fun knownPeople(): Map<String, String> = movieDetails.entries.associate { (id, d) -> Keys.movie(id) to listOfNotNull(d.cast, d.director).joinToString(",") } + seriesDetails.entries.associate { (id, d) -> Keys.series(id) to d.second.cast.orEmpty() }
 
-    suspend fun movieDetails(id: Int): MovieDetails? = movieDetails[id] ?: ask { it.movieDetails(id) }?.also { movieDetails[id] = it }
+    /** Eben kam die Seite eines Films oder einer Serie; genau eines von beiden ist da. Hört niemand zu, geschieht nichts. */
+    var learned: (id: Int, film: MovieDetails?, show: SeriesDetails?) -> Unit = { _, _, _ -> }
+
+    suspend fun movieDetails(id: Int): MovieDetails? = movieDetails[id] ?: ask { it.movieDetails(id) }?.also { movieDetails[id] = it; learned(id, it, null) }
 
     suspend fun seriesDetails(id: Int): SeriesDetails? {
         seriesDetails[id]?.let { (at, d) -> if (System.currentTimeMillis() - at < 30 * 60_000) return d }
-        return ask { it.seriesDetails(id) }?.also { seriesDetails[id] = System.currentTimeMillis() to it }
+        return ask { it.seriesDetails(id) }?.also { seriesDetails[id] = System.currentTimeMillis() to it; learned(id, null, it) }
     }
 
     private class Epg(val programs: List<Program>, val validUntil: Long, val failed: Boolean = false)

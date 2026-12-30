@@ -14,6 +14,13 @@ def shot(name):
     open(file, "wb").write(adb("exec-out", "screencap", "-p", raw=True))
     small = subprocess.run(["ffmpeg", "-v", "error", "-i", file, "-vf", "scale=800:-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
     print(f"BILD {KIND}-{name} {base64.b64encode(small).decode()}", flush=True)
+def picture(name):
+    """Klein und grau: So lassen sich zwei Bilder vergleichen."""
+    return subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{KIND}-{name}.png", "-vf", "scale=160:90,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
+def change(a, b):
+    """Anteil der Fläche zwischen Knöpfen und Regal, der sich deutlich unterscheidet."""
+    x, y = picture(a)[160 * 25:160 * 65], picture(b)[160 * 25:160 * 65]
+    return sum(abs(p - q) > 24 for p, q in zip(x, y)) / len(x)
 def until(what, check, seconds=40):
     end = time.time() + seconds
     while time.time() < end:
@@ -59,7 +66,10 @@ else:
         key(DOWN); [key(RIGHT) for _ in range(2)]; key(OK)
         key(OK, RIGHT, OK, RIGHT, OK)
 time.sleep(3); shot("3-gebaut")
-until("Gebautes ist gespeichert", lambda: len(town()) > len(before))
+built = change("2-leer", "3-gebaut"); print("GEBAUT", built); assert built > 0.03, "Es wurde nichts gebaut"
+# Android TV lässt im Simulator niemanden an die Dateien der App; dort zählt der Bildvergleich weiter unten.
+rooted = "root" in shell("id")
+if rooted: until("Gebautes ist gespeichert", lambda: len(town()) > len(before))
 
 # Kiro läuft: Dabei messen, wie flüssig gezeichnet wird. Der Emulator zeichnet ohne Grafikchip, die Zahlen sind darum nur ein Hinweis.
 shell(f"dumpsys gfxinfo {PKG} reset")
@@ -78,13 +88,14 @@ assert b - a < 30, "Unsichtbar arbeitet das Spiel weiter"
 # Abgeschossen und wieder geöffnet: Die Stadt steht noch.
 saved = town(); shell(f"am force-stop {PKG}"); time.sleep(1); start(); shot("6-wieder-da")
 # Die letzte Zeile ist die Stadt von jetzt, davor stehen die Stände für den Rückgängig-Pfeil.
-assert town().split("\n")[-1] == saved.split("\n")[-1], "Die Stadt hat sich verändert"
-print("ok   Die Stadt steht noch")
+assert not rooted or town().split("\n")[-1] == saved.split("\n")[-1], "Die Stadt hat sich verändert"
 
 # Wildes Drücken: nichts stürzt ab, Zurück wirft nie einfach hinaus.
 if KIND == "tablet": tap(0.5, 0.34)
 else: key(OK)
-p = pid()
+time.sleep(2); shot("6-weiter")
+again = change("3-gebaut", "6-weiter"); print("WIEDER DA", again); assert again < built / 2, "Die Stadt ist nach dem Neustart nicht dieselbe"
+print("ok   Die Stadt steht noch")
 if KIND == "tablet": print(shell(f"monkey -p {PKG} --pct-touch 80 --pct-motion 20 --throttle 40 -s 7 1500")[-300:])
 else: print(shell(f"monkey -p {PKG} --pct-nav 60 --pct-majornav 40 --throttle 40 -s 7 1500")[-300:])
 time.sleep(2); shot("7-wild")

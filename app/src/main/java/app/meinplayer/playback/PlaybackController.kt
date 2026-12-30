@@ -972,7 +972,9 @@ class PlaybackController(
             val moved = movedAt > 0 && time - movedAt < 60_000
             val since = if (moved) maxOf(waitingSince, movedAt) else waitingSince
             val patience = if (moved) 5_000 else if (s.item.isLive && !sourceWorked) 12_000 else 18_000
-            if (s.status == Status.LOADING && waitingSince > 0 && time - since > patience) {
+            // Ganz ohne Netz kommt sicher nichts mehr: Das gleich sagen, statt noch lange „Verbinde neu“ zu zeigen.
+            if (s.status == Status.LOADING && waitingSince > 0 && time - waitingSince > 1_000 && !online.value && retryJob?.isActive != true) failure(null)
+            else if (s.status == Status.LOADING && waitingSince > 0 && time - since > patience) {
                 movedAt = 0
                 waitingSince = time
                 failure(null, moved)

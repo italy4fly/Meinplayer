@@ -57,6 +57,16 @@ class SteadyTest : AppRobot() {
         until { lives() > before }
     }
 
+    /** Der Sender verstummt, weil das Netz weg ist, und Android nennt noch einen Moment lang das alte. Dann steht sofort da, dass es von selbst weitergeht. */
+    @Test fun saysAtOnceThatTheNetworkIsGone() {
+        login(); server.mute = true; watch(); until { lives() == 1 }
+        val lost = org.robolectric.shadows.ShadowNetwork.newInstance(1)
+        ui.runOnUiThread { shadowOf(net).networkCallbacks.toList().forEach { it.onLost(lost) } }
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3_000))
+        assertEquals(PlaybackController.OFFLINE, state.notice)
+        server.mute = false; network(true); until { lives() == 2 }
+    }
+
     /** Vor der Haustür: Das WLAN ist weg, das Mobilnetz da, und die alte Verbindung bleibt stumm. Dann nicht 12 oder 18 Sekunden warten. */
     @Test fun aNewNetworkGetsANewConnection() {
         fun pass(ms: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))

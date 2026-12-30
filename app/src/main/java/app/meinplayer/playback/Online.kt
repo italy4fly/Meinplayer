@@ -15,7 +15,8 @@ fun online(context: Context): StateFlow<Boolean> {
         state.value = net.activeNetwork != null
         net.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) { state.value = true }
-            override fun onLost(network: Network) { state.value = net.activeNetwork != null }
+            // Kommt nur, wenn kein anderes Netz einspringt. Hier nachzufragen wäre falsch: Android nennt in diesem Moment oft noch das verlorene.
+            override fun onLost(network: Network) { state.value = false }
         })
     }.onFailure { state.value = true }
     return state

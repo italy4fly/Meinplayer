@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import app.meinplayer.BuildConfig
+import app.meinplayer.PLAYS_HERE
 
 /** Das Scharnier, soweit es durch unser Fenster läuft. @param half das Gerät steht halb offen */
 internal data class Hinge(val at: Rect, val upright: Boolean, val half: Boolean)
@@ -57,7 +58,7 @@ private fun rememberHinge(activity: Activity): State<Hinge?> = produceState<Hing
 
 @Composable
 fun rememberPosture(): Posture {
-    if (!BuildConfig.V4) return Posture.USUAL
+    if (!PLAYS_HERE) return Posture.USUAL
     val activity = LocalActivity.current ?: return Posture.USUAL
     // Ohne Scharnier zählt nur die Grösse: Ein Tablet teilt sich genau in der Mitte.
     val hinge = if (BuildConfig.HINGE) (LocalHinge.current ?: rememberHinge(activity)).value else null

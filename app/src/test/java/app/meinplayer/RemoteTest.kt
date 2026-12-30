@@ -293,10 +293,15 @@ class RemoteTest : AppRobot() {
     @Test fun programOverview() {
         setUp()
         tap("Live-TV")
-        waitFor("Nachrichten des Tages")
         waitFor("Danach")
+        // Worum es geht, steht auf der Seite des Senders. Ansehen allein weckt den Fernseher nicht.
+        press("Programm von ZDF")
+        waitFor("Nachrichten des Tages"); waitFor("Live ansehen")
+        assertTrue(cast.selected.isEmpty())
         shot("r23-programm")
-        // Die Taste auf der Karte schaltet genau diesen Sender ein.
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Danach")
+        // Das Dreieck in der Zeile schaltet genau diesen Sender ein.
         press("ZDF einschalten")
         waitFor("Verbinde mit")
         play()
@@ -331,8 +336,8 @@ class RemoteTest : AppRobot() {
         server.epgDown = true
         setUp()
         tap("Live-TV")
-        waitFor("gerade nicht abrufbar")
-        assertTrue(ui.onAllNodesWithText("keine Programmangaben", substring = true).fetchSemanticsNodes().isEmpty())
+        waitFor("Programm nicht abrufbar")
+        assertTrue(ui.onAllNodesWithText("keine Programmangaben", substring = true, ignoreCase = true).fetchSemanticsNodes().isEmpty())
     }
 
     @Test @Config(qualifiers = "w360dp-h560dp-420dpi", fontScale = 1.3f)
@@ -340,8 +345,11 @@ class RemoteTest : AppRobot() {
         setUp()
         tap("Live-TV")
         waitFor("Danach")
-        // Ob die Beschreibung gekürzt ist, weiß die Karte erst, wenn sie gezeichnet wurde.
-        waitFor("Mehr")
+        shot("r24-sender-gross")
+        press("Programm von Das Erste")
+        waitFor("Live ansehen")
+        // Ob die Beschreibung gekürzt ist, weiß die Seite erst, wenn sie gezeichnet wurde.
+        until { runCatching { scrollTo("Mehr") }.isSuccess }
         ui.onAllNodesWithText("Mehr").onFirst().performClick()
         waitFor("Weniger")
         shot("r24-programm-gross")

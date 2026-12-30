@@ -30,6 +30,7 @@ import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.session.MediaSession
 import app.meinplayer.BuildConfig
+import app.meinplayer.PLAYS_HERE
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.LiveVariant
 import app.meinplayer.core.Program
@@ -166,7 +167,7 @@ class PlaybackController(
             if (library != null && media != null && _state.value.item is Playable.External) { _state.update { it.copy(item = restore(media)) }; recognise(media) }
         } }.launchIn(scope)
         // Klein läuft es weiter, während man in den Einstellungen den letzten Zugang löscht, oder am Fernseher verschwindet er durch den Abgleich: Danach gibt es kein Fenster mehr, in dem man es beenden könnte.
-        if (BuildConfig.V4 || BuildConfig.TV) repository.session.onEach { s -> guarded { if (s == SessionState.LoggedOut && _state.value.item != null) stop() } }.launchIn(scope)
+        if (PLAYS_HERE || BuildConfig.TV) repository.session.onEach { s -> guarded { if (s == SessionState.LoggedOut && _state.value.item != null) stop() } }.launchIn(scope)
         scope.launch {
             while (true) {
                 delay(500)
@@ -530,7 +531,7 @@ class PlaybackController(
     fun collapse() {
         val s = _state.value
         if (s.casting) expanded.value = false
-        else if (BuildConfig.V4 && s.item != null && s.status != Status.ERROR && s.status != Status.ENDED) {
+        else if (PLAYS_HERE && s.item != null && s.status != Status.ERROR && s.status != Status.ENDED) {
             // Gleich steht die Startseite wieder da: Was dort zum Weiterschauen steht, soll nicht erst Sekunden später nachrücken.
             saveProgress()
             _docked.value = true; expanded.value = false

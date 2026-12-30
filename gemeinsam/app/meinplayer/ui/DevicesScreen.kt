@@ -209,7 +209,7 @@ fun DevicesScreen() {
             }
             if (sync.canHost) Entry("Weiteres Gerät verbinden", "Zeigt einen Code") { gate { hosting = true } }
             else Text("Weitere Geräte verbindest du mit dem Code vom Handy, von der Fernbedienung oder vom Fernseher.", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (V4) Toggle(TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
+            if (V4 && !graph.remote) Toggle(TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
             Entry("Abgleich beenden", "Die Profile bleiben auf diesem Gerät, wie sie sind") { leaving = true }
         }
     }

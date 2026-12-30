@@ -419,7 +419,7 @@ private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Bac
     )
     val shape = RoundedCornerShape(32.dp)
     Row(
-        Modifier.widthIn(max = 560.dp).fillMaxWidth().height(tabHeight(LocalDensity.current.fontScale))
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().height(if (remote) 64.dp else tabHeight(LocalDensity.current.fontScale))
             .then(if (backdrop != null) Modifier.glass(backdrop, shade, 32.dp) else Modifier.clip(shape).background(Glass)).border(1.dp, Rim, shape).padding(horizontal = 5.dp)
             .pointerInput(count) {
                 detectHorizontalDragGestures(
@@ -458,13 +458,13 @@ private fun TabItem(label: String, @DrawableRes icon: Int, selected: Boolean, mo
 /** So hoch ist die Leiste mit den Reitern. */
 internal fun tabHeight(fontScale: Float) = 64.dp + 20.dp * (if (BuildConfig.V4) fontScale.coerceIn(1f, 1.4f) - 1f else 0f)
 
-/** So weit wächst die Schrift der Leiste mit. Mehr trägt sie nicht, ohne dass ein Wort abgeschnitten wird. Als Fernbedienung bleibt sie gleich. */
+/** So weit wächst die Schrift der Leiste mit. Mehr trägt sie nicht, ohne dass ein Wort abgeschnitten wird. Als Fernbedienung bleibt sie gleich: Darüber liegen die Tasten, und die sollen bleiben, wo die Hand sie kennt. */
 @Composable
-private fun labelScale() = if (BuildConfig.V4) LocalDensity.current.fontScale.coerceIn(1f, 1.4f) else 1f
+private fun labelScale() = if (BuildConfig.V4 && !LocalContext.current.graph.remote) LocalDensity.current.fontScale.coerceIn(1f, 1.4f) else 1f
 
 /** Als Fernbedienung wächst hier die Schrift nicht mit, sonst wäre jeder Reiter anders gross. Auf schmalen Geräten lieber etwas kleiner als abgeschnitten. */
 @Composable
-private fun TabLabel(text: String) = Text(text, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(if (BuildConfig.V4) LocalTextStyle.current.fontSize * 0.8f else 7.sp, LocalTextStyle.current.fontSize, 0.5.sp))
+private fun TabLabel(text: String) = Text(text, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(if (BuildConfig.V4) LocalTextStyle.current.fontSize * (if (LocalContext.current.graph.remote) 0.64f else 0.8f) else 7.sp, LocalTextStyle.current.fontSize, 0.5.sp))
 
 private fun title(screen: Screen?, tab: Tab) = when (screen) {
     null -> tab.label

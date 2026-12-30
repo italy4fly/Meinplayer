@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -147,14 +148,28 @@ private fun Fact(label: String, value: String?) {
 @Composable
 internal fun Modifier.narrow() = if (ON_PC || LocalRoom.current == Room.WIDE) widthIn(max = 420.dp) else this
 
+/** Wo es läuft, wenn man jetzt startet; null = hier. Die Fernbedienung verbindet sich erst beim Starten, sagt es aber schon vorher: Bei ihr läuft alles am Fernseher. */
+@Composable
+internal fun startsOn(): String? {
+    val graph = appGraph()
+    val device by graph.cast.device.collectAsStateWithLifecycle()
+    val chosen by graph.user.family.rememberPart { it.tv?.name }
+    return device ?: chosen.takeIf { graph.remote }
+}
+
 /** Startknopf mit Hinweis, ob auf dem Fernseher oder dem Handy abgespielt wird. */
 @Composable
 internal fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val device by appGraph().cast.device.collectAsStateWithLifecycle()
-    Button(onClick, modifier.fillMaxWidth().height(52.dp)) {
+    val device = startsOn()
+    Button(onClick, modifier.fillMaxWidth().then(if (appGraph().remote) Modifier.heightIn(min = 56.dp) else Modifier.height(52.dp))) {
         AppIcon(if (device != null) R.drawable.ic_cast_connected else R.drawable.ic_play, null, Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
-        Text(if (device != null) "$label auf $device" else label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Auf der Fernbedienung steht der Fernseher immer dabei. In einer eigenen Zeile verdrängt sein Name auch bei grosser Schrift nichts.
+        if (device != null && appGraph().remote) Column {
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("auf $device", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        else Text(if (device != null) "$label auf $device" else label, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -163,7 +178,7 @@ internal fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: (
 @Composable
 fun MovieDetailScreen(movie: Movie, library: Library? = null, nav: NavViewModel? = null) {
     val graph = appGraph()
-    if (V4 && !graph.remote && library != null && nav != null) return key(nav.visit(Screen.MovieDetail(movie.id))) { FilmPage(movie, library, nav) }
+    if (V4 && library != null && nav != null) return key(nav.visit(Screen.MovieDetail(movie.id))) { FilmPage(movie, library, nav) }
     val user by graph.user.data.whileSeen()
     val details = (load(movie.id, 0) { graph.repository.movieDetails(movie.id) } as? Loaded.Ready<MovieDetails>)?.value
     val progress = user.progress[Keys.movie(movie.id)]
@@ -223,7 +238,7 @@ internal fun nextUp(episodes: List<Episode>, progress: Map<String, Progress>): E
 @Composable
 fun SeriesDetailScreen(series: Series, library: Library? = null, nav: NavViewModel? = null) {
     val graph = appGraph()
-    if (V4 && !graph.remote && library != null && nav != null) return key(nav.visit(Screen.SeriesDetail(series.id))) { SeriesPage(series, library, nav) }
+    if (V4 && library != null && nav != null) return key(nav.visit(Screen.SeriesDetail(series.id))) { SeriesPage(series, library, nav) }
     val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(series.id, retry) { graph.repository.seriesDetails(series.id) }
@@ -302,7 +317,7 @@ internal fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?
 @Composable
 fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>, evening: Long? = null, picked: Long? = null, onKeep: () -> Unit = {}) {
     val graph = appGraph()
-    if (V4 && !graph.remote) return ChannelPage(channel, siblings, evening, picked, onKeep)
+    if (V4) return ChannelPage(channel, siblings, evening, picked, onKeep)
     val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(channel.key, retry) { graph.repository.guide(channel) }

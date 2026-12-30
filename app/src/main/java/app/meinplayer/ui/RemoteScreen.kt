@@ -54,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -121,7 +120,7 @@ fun RemoteTopBar(profile: Profile, play: PlayState, nav: NavViewModel, onProfile
                 Toast.makeText(context, "Wiedergabe beendet. Soll auch der Fernseher ausgehen? Drück nochmal und richte es ein.", Toast.LENGTH_LONG).show()
         }) { AppIcon(R.drawable.ic_power, null, tint = LiveRed) }
         Row(
-            Modifier.weight(1f).height(52.dp).pressable(CircleShape) { choosing = true }.background(Glass).border(1.dp, Rim, CircleShape).padding(horizontal = 16.dp),
+            Modifier.weight(1f).height(52.dp).pressable(CircleShape) { choosing = true }.background(Glass).border(1.dp, Hairline, CircleShape).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(Modifier.size(9.dp).background(if (device != null) Connected else MaterialTheme.colorScheme.outline, CircleShape).semantics { contentDescription = if (device != null) "Verbunden mit" else "Bereit für" })
@@ -289,10 +288,10 @@ private fun Display(
     play: PlayState, library: Library, standby: LiveChannel?, typed: String, hint: String?, volume: Float?, modifier: Modifier, quiet: Boolean, onSound: (() -> Unit)?, onQuality: (() -> Unit)?,
 ) {
     val item = play.item
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(RoundStage)
     val soft = Color.White.copy(alpha = 0.75f)
     val number = { c: LiveChannel -> library.channelNumber[c.key]?.let { "$it  " }.orEmpty() }
-    Box(modifier.fillMaxWidth().clip(shape).ambience(rememberMood(item?.title ?: standby?.name ?: "Bereit", if (item != null) item.art else standby?.logo).softly()).border(1.dp, Rim, shape).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Box(modifier.fillMaxWidth().clip(shape).ambience(rememberMood(item?.title ?: standby?.name ?: "Bereit", if (item != null) item.art else standby?.logo).softly()).border(1.dp, Hairline, shape).padding(horizontal = 16.dp, vertical = 12.dp)) {
         when {
             typed.isNotEmpty() -> Row(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 Text(typed, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
@@ -302,7 +301,7 @@ private fun Display(
             play.status == Status.ERROR && item != null -> Column(Modifier.fillMaxSize(), Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                 Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(play.error.orEmpty(), Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
-                Text("▶ versucht es nochmal", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text("▶ versucht es nochmal", style = MaterialTheme.typography.labelLarge)
             }
             item == null -> Column(Modifier.fillMaxSize(), Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                 Text("Bereit", style = MaterialTheme.typography.headlineSmall)
@@ -318,7 +317,7 @@ private fun Display(
                         Status.ENDED -> "Zu Ende"
                         else -> if (play.device == null) "Nicht verbunden – ▶ macht weiter" else "Pausiert"
                     }
-                    Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = if (play.notice != null || quiet) MaterialTheme.colorScheme.primary else soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = if (play.notice != null || quiet) Color.White else soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (onSound != null) ActionIcon(R.drawable.ic_audio, "Kein Ton?", Modifier.size(32.dp), onClick = onSound)
                     if (onQuality != null) ActionIcon(R.drawable.ic_quality, "Qualität", Modifier.size(32.dp), onClick = onQuality)
                 }
@@ -358,7 +357,7 @@ private fun Display(
 /** Eine Taste mit Gewicht: gibt nach, vibriert kurz und wiederholt sich auf Wunsch, solange man drückt. */
 @Composable
 private fun Key(
-    label: String, modifier: Modifier, shape: Shape = RoundedCornerShape(18.dp), primary: Boolean = false, enabled: Boolean = true, repeat: Boolean = false, feel: Feel = Feel.KEY,
+    label: String, modifier: Modifier, shape: Shape = RoundedCornerShape(RoundCard), primary: Boolean = false, enabled: Boolean = true, repeat: Boolean = false, feel: Feel = Feel.KEY,
     onPress: () -> Unit, content: @Composable () -> Unit,
 ) {
     val touch = rememberTouch()
@@ -382,9 +381,10 @@ private fun Key(
         while (true) { repeated = true; touch(Feel.STEP); action(); delay(130) }
     }
     val colors = MaterialTheme.colorScheme
-    val face = if (primary) Brush.verticalGradient(listOf(Color(0xFFFFCB6B), colors.primary)) else Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.08f)))
+    // Matt statt gläsern: Nur die Haupttaste leuchtet, alle anderen erkennt die Hand an Platz und Form.
+    val face = if (primary) colors.primary else Color.White.copy(alpha = 0.10f)
     Box(
-        modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.38f }.clip(shape).background(face, shape).border(1.dp, Rim, shape)
+        modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.38f }.clip(shape).background(face, shape).border(1.dp, if (primary) Color.Transparent else Hairline, shape)
             // TalkBack löst die Taste aus, ohne sie zu drücken.
             .semantics { contentDescription = label; if (enabled) onClick { touch(feeling); action(); true } }
             .clickable(source, ripple(), enabled, role = Role.Button) {
@@ -405,9 +405,10 @@ private fun Rocker(
     Key(downLabel, Modifier.weight(1f).fillMaxWidth(), RoundedCornerShape(12.dp, 12.dp, 32.dp, 32.dp), enabled = downEnabled, repeat = repeat, feel = downFeel, onPress = onDown) { AppIcon(down, null, Modifier.size(32.dp)) }
 }
 
+// Die Höhe von 3.2: Höher schöbe sie alle Tasten darüber und darunter weg.
 @Composable
 private fun Pads(selected: Pad, onSelect: (Pad) -> Unit) =
-    Segments(Pad.entries.map { it to it.label }, selected, weight = { if (it == Pad.RESUME) 1.25f else 1f }, onSelect = onSelect)
+    Segments(Pad.entries.map { it to it.label }, selected, weight = { if (it == Pad.RESUME) 1.25f else 1f }, height = 38.dp, onSelect = onSelect)
 
 @Composable
 private fun Digits(onDigit: (Int) -> Unit, sleeping: Boolean, guide: Boolean, onSleep: () -> Unit, onGuide: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
@@ -425,13 +426,13 @@ private fun Digits(onDigit: (Int) -> Unit, sleeping: Boolean, guide: Boolean, on
 private fun Favorites(library: Library, favorites: List<String>, recent: List<LiveChannel>, playing: String?, nav: NavViewModel, onTune: (LiveChannel, List<LiveChannel>) -> Unit) {
     val mine = remember(library, favorites) { favorites.mapNotNull { library.channelByKey[it.removePrefix("live:")] } }
     val shown = mine.ifEmpty { recent }
-    if (shown.isEmpty()) return Empty("Tippe bei „Live-TV“ auf das Herz eines Senders, dann liegt er hier auf einer eigenen Taste.", "Sender ansehen") { nav.liveCategory = null; nav.select(Tab.LIVE) }
+    if (shown.isEmpty()) return Empty("Öffne bei „Live-TV“ mit dem Uhr-Symbol das Programm eines Senders und tippe dort auf das Herz. Dann liegt er hier auf einer eigenen Taste.", "Sender ansehen") { nav.liveCategory = null; nav.select(Tab.LIVE) }
     LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(shown, key = { it.key }) { c ->
-            val shape = RoundedCornerShape(14.dp)
+            val shape = cardShape
             ChannelLogo(
                 c, Modifier.fillMaxWidth().height(60.dp).pressable(shape) { onTune(c, if (mine.isEmpty()) library.channels else mine) }
-                    .border(if (c.key == playing) 2.dp else 1.dp, if (c.key == playing) MaterialTheme.colorScheme.primary else Hairline, shape).semantics { contentDescription = c.name },
+                    .border(if (c.key == playing) 2.dp else 1.dp, if (c.key == playing) OnStage else Hairline, shape).semantics { contentDescription = c.name },
             )
         }
     }
@@ -442,7 +443,7 @@ private fun Resuming(list: List<Resume>, nav: NavViewModel, onOpen: (Resume) -> 
     if (list.isEmpty()) return Empty("Angefangene Filme und Serien warten hier auf dich.", "Filme ansehen") { nav.select(Tab.MOVIES) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
         list.forEach { r ->
-            val shape = RoundedCornerShape(14.dp)
+            val shape = cardShape
             Row(
                 Modifier.fillMaxWidth().pressable(shape) { onOpen(r) }.background(MaterialTheme.colorScheme.surfaceContainerHigh).border(1.dp, Hairline, shape).padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -452,7 +453,7 @@ private fun Resuming(list: List<Resume>, nav: NavViewModel, onOpen: (Resume) -> 
                     Text(r.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else "Staffel ${r.progress.season}, Folge $it" } ?: r.remaining, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
-                AppIcon(if (r.movie != null) R.drawable.ic_play else R.drawable.ic_chevron, null, Modifier.padding(end = 4.dp), MaterialTheme.colorScheme.primary)
+                AppIcon(if (r.movie != null) R.drawable.ic_play else R.drawable.ic_chevron, null, Modifier.padding(end = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

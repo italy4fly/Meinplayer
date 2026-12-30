@@ -287,7 +287,7 @@ private fun Facts(rating: Double?, facts: List<String?>) = Row(horizontalArrange
 /** Der eine Knopf in Amber. Solange noch nicht feststeht, was er tut, dreht sich darin der Kreis. */
 @Composable
 private fun MainButton(main: Main?) {
-    val device by appGraph().cast.device.collectAsStateWithLifecycle()
+    val device = startsOn()
     Button({ main?.onClick?.invoke() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = main != null, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
         if (main == null) return@Button Spinner(Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant, 2.dp)
         AppIcon(if (device != null && main.icon == R.drawable.ic_play) R.drawable.ic_cast_connected else main.icon, null, Modifier.size(24.dp))

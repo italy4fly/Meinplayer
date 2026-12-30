@@ -40,8 +40,9 @@ import app.meinplayer.ui.rememberTouch
  */
 @Composable
 fun ReminderBell(channel: LiveChannel, program: Program, modifier: Modifier = Modifier, wide: Boolean = false) {
-    if (!BuildConfig.V4) return
     val graph = LocalContext.current.graph
+    // Die Fernbedienung liegt stundenlang mit dunklem Bildschirm da: Was sie nicht zuverlässig kann, bietet sie nicht an.
+    if (!BuildConfig.V4 || graph.remote) return
     val reminders = graph.reminders
     // Was ein Kind um diese Zeit nicht schauen darf, daran erinnert auch nichts.
     val late = graph.user.active.let { it.child && it.access.daytimeOnly } && !KidsPolicy.daytime(program.start)

@@ -374,8 +374,8 @@ fun rememberEvening(channel: LiveChannel, at: Long): List<Program>? {
 
 /** Zwei, drei Ansichten derselben Sache nebeneinander. */
 @Composable
-fun <T> Segments(entries: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, weight: (T) -> Float = { 1f }, onSelect: (T) -> Unit) = Row(
-    modifier.fillMaxWidth().height(if (V4) 48.dp else 38.dp).background(Glass, CircleShape).border(1.dp, Rim, CircleShape).dropBehind(
+fun <T> Segments(entries: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, weight: (T) -> Float = { 1f }, height: Dp = if (V4) 48.dp else 38.dp, onSelect: (T) -> Unit) = Row(
+    modifier.fillMaxWidth().height(height).background(Glass, CircleShape).border(1.dp, Rim, CircleShape).dropBehind(
         rememberDrop(entries.map { weight(it.first) }.let { w ->
             val i = entries.indexOfFirst { it.first == selected }
             if (i < 0) null else w.take(i).sum() / w.sum() to w.take(i + 1).sum() / w.sum()

@@ -14,7 +14,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert und nur auf au
 
 ## Fernbedienung für ein eigenes Gerät
 
-`Fernbedienung-3.2.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
+`MeinPlayer-Fernbedienung-4.0.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
 
 1. Installieren und einmal mit den Zugangsdaten anmelden.
 2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
@@ -22,7 +22,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert und nur auf au
 4. **Als Startbildschirm festlegen** – danach erscheint die Fernbedienung von selbst, sobald das Gerät entsperrt oder eingeschaltet wird.
 5. Tipp: Displaysperre auf „Keine“ stellen (Einstellungen der App → Displaysperre).
 
-Alles, was man auswählt, startet sofort auf dem Fernseher; auf dem Gerät selbst läuft nie etwas. Es gibt Tasten für Lautstärke, Stumm, Sender auf/ab, letzten Sender und Sendernummern, dazu Favoriten, Weiterschauen, Spulen und den Schlummer-Timer. Verbunden wird erst beim Auswählen, nicht schon beim Entsperren – sonst würde der Fernseher jedes Mal angehen.
+Alles, was man auswählt, startet sofort auf dem Fernseher; auf dem Gerät selbst läuft nie etwas. Es gibt Tasten für Lautstärke, Stumm, Sender auf/ab, letzten Sender und Sendernummern, dazu Favoriten, Weiterschauen, Spulen und den Schlummer-Timer. Bei Live-TV steht vor jedem Sender seine Nummer: Antippen schaltet ihn am Fernseher ein, das Uhr-Symbol zeigt sein Programm. Die Suche findet auch, was im Fernsehen läuft und kommt. Erinnerungen gibt es hier keine, denn das Gerät liegt meistens mit dunklem Bildschirm da. Verbunden wird erst beim Auswählen, nicht schon beim Entsperren – sonst würde der Fernseher jedes Mal angehen.
 
 Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernseher lässt sich nicht ausschalten, Lautstärke und Stumm wirken nur, solange etwas übertragen wird, und an vielen Fernsehern gar nicht. HDMI-Eingänge und andere Apps lassen sich nicht steuern.
 

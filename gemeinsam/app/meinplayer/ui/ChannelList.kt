@@ -57,9 +57,9 @@ internal const val LIST_HINT = "tipp:senderliste"
 private const val SMALL_LINE = 1.33f
 private const val STRONG_LINE = 1.38f
 
-/** @param beside der Sender, dessen Programm rechts offen ist; null = nur eine Spalte, dann schaltet auch ein Tipp auf die Zeile ein */
+/** @param numbers unter welcher Nummer die Tasten einen Sender einschalten; null = es gibt keine Zifferntasten  @param beside der Sender, dessen Programm rechts offen ist; null = nur eine Spalte, dann schaltet auch ein Tipp auf die Zeile ein */
 @Composable
-internal fun ChannelList(channels: List<LiveChannel>, state: LazyListState, evening: Long?, running: String?, beside: String?, user: UserData, nav: NavViewModel) {
+internal fun ChannelList(channels: List<LiveChannel>, numbers: Map<String, Int>?, state: LazyListState, evening: Long?, running: String?, beside: String?, user: UserData, nav: NavViewModel) {
     val graph = appGraph()
     val paired = beside != null
     val hint = paired && LIST_HINT !in user.dismissed
@@ -70,7 +70,7 @@ internal fun ChannelList(channels: List<LiveChannel>, state: LazyListState, even
             item(key = LIST_HINT, contentType = "tipp") { AnimatedVisibility(hint) { ListHint(evening != null) { learned() } } }
             items(channels, key = { it.key }, contentType = { "sender" }) { c ->
                 ChannelLine(
-                    c, evening, playing = running == Keys.live(c.key), favorite = Keys.live(c.key) in user.favorites, selected = if (paired) beside == c.key else null,
+                    c, numbers?.get(c.key), evening, playing = running == Keys.live(c.key), favorite = Keys.live(c.key) in user.favorites, selected = if (paired) beside == c.key else null,
                     onGuide = { learned(); nav.open(Screen.Guide(c.key)) },
                 ) {
                     learned()
@@ -96,10 +96,11 @@ private fun ListHint(evening: Boolean, onClose: () -> Unit) = Row(
  * Ein Sender in einer Zeile. Der Text hat immer gleich viel Platz, auch leer: So ist die Höhe schon richtig, bevor das Programm da ist.
  * @param selected steht sein Programm rechts daneben? null = es gibt kein Rechts, dann schaltet ein Tipp auf die Zeile ein
  * @param evening statt des laufenden das Programm um diese Zeit
+ * @param number die Nummer auf der Fernbedienung
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ChannelLine(channel: LiveChannel, evening: Long?, playing: Boolean, favorite: Boolean, selected: Boolean?, onGuide: () -> Unit, onPlay: () -> Unit) {
+internal fun ChannelLine(channel: LiveChannel, number: Int?, evening: Long?, playing: Boolean, favorite: Boolean, selected: Boolean?, onGuide: () -> Unit, onPlay: () -> Unit) {
     CountRebuild("Senderzeile")
     val repository = appGraph().repository
     val programs = if (evening != null) rememberEvening(channel, evening) else rememberKnownPrograms(channel)
@@ -131,6 +132,7 @@ internal fun ChannelLine(channel: LiveChannel, evening: Long?, playing: Boolean,
         CompositionLocalProvider(LocalDensity provides Density(density.density, 1f)) { ChannelLogo(channel, Modifier.size(56.dp, 42.dp).clearAndSetSemantics { }) }
         Column(Modifier.weight(1f).height(height).padding(start = 12.dp, end = 6.dp), Arrangement.Center) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (number != null) Text("$number", Modifier.padding(end = 8.dp), style = small.copy(fontSize = small.fontSize * 1.15f, lineHeight = (SMALL_LINE / 1.15f).em), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                 // Ohne Programm ist der Sender selbst das Wichtigste in der Zeile.
                 Text(channel.name, Modifier.weight(1f, fill = false), style = if (missing) strong else small, color = if (missing) MaterialTheme.colorScheme.onSurface else quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (favorite) AppIcon(R.drawable.ic_favorite, "Favorit", Modifier.padding(start = 6.dp).size(11.dp), quiet)

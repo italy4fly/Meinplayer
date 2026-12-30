@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
@@ -148,7 +149,7 @@ fun SearchPage(library: Library, nav: NavViewModel) {
                     fun channels() { if (h.channels.isNotEmpty()) {
                         item(key = "sender") { SectionTitle("Sender") }
                         items(h.channels, key = { "c" + it.key }, contentType = { "sender" }) { c ->
-                            ChannelRow(c, Keys.live(c.key) in user.favorites, false, { graph.user.toggleFavorite(Keys.live(c.key)) }, { keep(); nav.open(Screen.Guide(c.key)) }) { keep(); graph.player.playLive(c, library.channels) }
+                            ChannelRow(c, Keys.live(c.key) in user.favorites, false, { graph.user.toggleFavorite(Keys.live(c.key)) }, { keep(); nav.open(Screen.Guide(c.key)) }, if (graph.remote) library.channelNumber[c.key] else null) { keep(); graph.player.playLive(c, library.channels) }
                         }
                     } }
                     fun television() {
@@ -218,7 +219,7 @@ private fun TvHit(hit: ProgramSearch.Hit, library: Library, nav: NavViewModel, o
     }
 }
 
-/** Noch nichts getippt: zuletzt Gesuchtes, ein paar Ideen, zu denen wirklich etwas kommt, und die eigenen Erinnerungen. */
+/** Noch nichts getippt: zuletzt Gesuchtes, ein paar Ideen, zu denen wirklich etwas kommt, und die eigenen Erinnerungen. Die Fernbedienung erinnert nicht. */
 @Composable
 private fun Ideas(library: Library, version: Any, nav: NavViewModel, onPick: (String) -> Unit) {
     val graph = LocalContext.current.graph
@@ -239,22 +240,27 @@ private fun Ideas(library: Library, version: Any, nav: NavViewModel, onPick: (St
             }
             Words(recent, onPick)
         }
-        val shape = RoundedCornerShape(RoundCard)
-        val count = notes.coming(notes.active, rememberNow()).size
-        Row(
-            Modifier.padding(16.dp, if (recent.isEmpty()) 16.dp else 24.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).clickable { nav.open(Screen.Reminders) }.heightIn(min = 72.dp).padding(16.dp, 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppIcon(R.drawable.ic_bell, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
-                Text("Erinnerungen", style = MaterialTheme.typography.titleMedium)
-                Text(if (count == 0) "Die Glocke bei einer Sendung erinnert dich kurz vor Beginn." else if (count == 1) "Eine Sendung vorgemerkt" else "$count Sendungen vorgemerkt", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            AppIcon(R.drawable.ic_chevron, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+        if (graph.remote) { if (recent.isEmpty()) Quietly("Findet Sendungen, Filme, Serien und Sender. Was du startest, läuft am Fernseher.") }
+        else RemindersCard(notes.coming(notes.active, rememberNow()).size, if (recent.isEmpty()) 16.dp else 24.dp) { nav.open(Screen.Reminders) }
         // Zuunterst, weil sie erst einen Moment später feststehen: Weiter oben schöben sie die Karte unter dem Finger weg.
         val fresh = ideas.filterNot { i -> recent.any { it.equals(i, true) } }
         if (fresh.isNotEmpty()) { SectionTitle("Kommt im Fernsehen"); Words(fresh, onPick) }
+    }
+}
+
+@Composable
+private fun RemindersCard(count: Int, above: Dp, onOpen: () -> Unit) {
+    val shape = RoundedCornerShape(RoundCard)
+    Row(
+        Modifier.padding(16.dp, above, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onOpen).heightIn(min = 72.dp).padding(16.dp, 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppIcon(R.drawable.ic_bell, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+            Text("Erinnerungen", style = MaterialTheme.typography.titleMedium)
+            Text(if (count == 0) "Die Glocke bei einer Sendung erinnert dich kurz vor Beginn." else if (count == 1) "Eine Sendung vorgemerkt" else "$count Sendungen vorgemerkt", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        AppIcon(R.drawable.ic_chevron, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

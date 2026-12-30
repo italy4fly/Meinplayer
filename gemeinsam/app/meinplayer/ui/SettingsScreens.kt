@@ -79,7 +79,7 @@ fun SettingsScreen(nav: NavViewModel) {
         load.warnings.forEach { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         rememberGuideInfo(library)?.let { Entry("Fernsehprogramm", it) { graph.repository.reloadGuide() } }
         Entry("Kategorien", "Gilt für alle Profile. Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
-        if (V4) Entry("Erinnerungen", "Sendungen, an die dich dein Handy erinnert") { nav.open(Screen.Reminders) }
+        if (V4 && !graph.remote) Entry("Erinnerungen", "Sendungen, an die dich dein Handy erinnert") { nav.open(Screen.Reminders) }
         Toggle("Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", s.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
 
         Group("Profile")

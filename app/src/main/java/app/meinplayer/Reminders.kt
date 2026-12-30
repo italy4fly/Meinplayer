@@ -165,6 +165,7 @@ class Reminders(
 
     /** Glocke, Wecker und neues Programm können gleichzeitig kommen: Nacheinander gilt am Schluss immer der neueste Stand. */
     private fun arm(): Unit = synchronized(alarmLock) {
+        if (BuildConfig.REMOTE) return@synchronized
         val alarms = context.getSystemService(AlarmManager::class.java)
         val t = now()
         val next = _notes.value.reminders.filter { !it.told && it.end > t }.minByOrNull { it.from }
@@ -278,6 +279,8 @@ class Reminders(
         graph.user.renamed = ::rename
         people(graph.user.family.value)
         graph.scope.launch { graph.user.family.map { f -> f.active.id to f.profiles.map { Triple(it.id, it.name, it.child) } }.distinctUntilChanged().collect { guarded { people(graph.user.family.value) } } }
+        // Die Fernbedienung erinnert an nichts: Sie stellt darum auch keine Wecker.
+        if (graph.remote) return
         graph.scope.launch {
             combine(graph.user.family.map { f -> f.profiles.map { Triple(it.id, it.child to it.access, it.data.settings.hideAdult) } }.distinctUntilChanged(), graph.repository.catalog) { _, c -> c }
                 .collectLatest { c -> if (c != null) guarded { withContext(Dispatchers.Default) { prune(graph.user.family.value, c) } } }

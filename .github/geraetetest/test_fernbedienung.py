@@ -91,6 +91,29 @@ until("Andere App vorn", lambda: not front())
 shell("input keyevent 3")
 until("Und mit Home wieder da", front)
 
+# Die Seiten der Version 4.0. Ansehen und Suchen dürfen den Fernseher nie einschalten.
+tap("Live-TV")
+until("Senderliste mit Nummern", lambda: find("ZDF") and find("2") and find("ZDF einschalten"))
+shot("5a-live")
+tap("Programm von ZDF")
+until("Seite des Senders, startet am Fernseher", lambda: find("Live ansehen") and find("auf Wohnzimmer TV"))
+assert not find("Erinnern") and not find(" erinnern", False), "Die Fernbedienung erinnert nicht"
+shot("5a-sender")
+tap("Zurück"); until("Zurück in der Senderliste", lambda: find("ZDF einschalten"))
+tap("Filme"); tap("Das Boot")
+until("Seite des Films, startet am Fernseher", lambda: find("Abspielen") and find("auf Wohnzimmer TV"))
+shot("5a-film")
+scroll_to("Mehr wie dieser")
+tap("Suche")
+tap_node(until("Suchfeld", lambda: next((n for n in screen() if n.get("class") == "android.widget.EditText"), None)))
+shell("input text tagesschau"); until("Sendungen in der Suche", lambda: find("Im Fernsehen"), 90)
+shell("input keyevent 66"); time.sleep(2)
+assert not find(" erinnern", False) and not find("Erinnerungen"), "Die Fernbedienung erinnert nicht"
+shot("5a-suche")
+assert not find("Verbinde mit", False) and not requests("/live/") and not requests("/movie/"), "Ansehen allein startet nichts"
+shell("input keyevent 3")
+until("Mit Home wieder bei den Tasten", lambda: front() and find("Einschalten"))
+
 # Zuhause: hinüber zu Google Home (hier eine leere App mit demselben Namen) und auf jedem Weg wieder zurück.
 def google(): return any("com.google.android.apps.chromecast.app" in l for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l)
 print(adb("install", "-r", f"{TV}/google-home.apk"))

@@ -127,21 +127,21 @@ private fun ControlSetup(later: String, onClose: () -> Unit) {
     when (val now = step) {
         Step.Search -> Waiting("Suche den Samsung-Fernseher. Er muss eingeschaltet sein …")
         is Step.Choose -> {
-            val shape = RoundedCornerShape(16.dp)
+            val shape = RoundedCornerShape(RoundCard)
             now.found.forEach { info ->
                 Row(
                     Modifier.fillMaxWidth().pressable(shape) { samsung(info) }.background(MaterialTheme.colorScheme.surfaceContainerHigh).border(1.dp, Hairline, shape).padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    AppIcon(R.drawable.ic_tv, null, tint = MaterialTheme.colorScheme.primary)
+                    AppIcon(R.drawable.ic_tv, null, tint = quietAccent)
                     Column(Modifier.weight(1f)) {
                         Text(info.name, style = MaterialTheme.typography.titleMedium)
                         Text(info.model ?: "Samsung", style = MaterialTheme.typography.bodyMedium, color = soft)
                     }
                 }
             }
-            if (now.found.isEmpty()) Text("Kein Samsung-Fernseher gefunden. Schalte ihn ein und prüfe, ob er selbst im WLAN ist: Einstellungen → Verbindung → Netzwerk.", color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-            FilledTonalButton({ search++ }, Modifier.height(48.dp)) { Text("Nochmal suchen") }
+            if (now.found.isEmpty()) Text("Kein Samsung-Fernseher gefunden. Schalte ihn ein und prüfe, ob er selbst im WLAN ist: Einstellungen → Verbindung → Netzwerk.", textAlign = TextAlign.Center)
+            FilledTonalButton({ search++ }, Modifier.height(48.dp), colors = glassButton()) { Text("Nochmal suchen") }
             Google()
         }
         is Step.Allow -> Waiting("Schau auf den Fernseher und wähle dort „Zulassen“.")
@@ -163,14 +163,14 @@ private fun ControlSetup(later: String, onClose: () -> Unit) {
             Text("Tippe den Code ein, der auf dem Fernseher steht.", textAlign = TextAlign.Center)
             OutlinedTextField(
                 code, { code = it.uppercase().filter { c -> c in '0'..'9' || c in 'A'..'F' }.take(6) }, Modifier.fillMaxWidth(), label = { Text("Code") }, singleLine = true,
-                isError = now.error != null, supportingText = now.error?.let { { Text(it) } },
+                isError = now.error != null, colors = fieldColors(), supportingText = now.error?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, false, KeyboardType.Ascii, ImeAction.Done), keyboardActions = KeyboardActions { send() },
             )
             Button({ send() }, Modifier.fillMaxWidth().height(52.dp), enabled = code.length == 6) { Text("Verbinden") }
         }
         is Step.Failed -> {
-            Text(now.text, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-            FilledTonalButton({ search++ }, Modifier.height(48.dp)) { Text("Nochmal versuchen") }
+            Text(now.text, textAlign = TextAlign.Center)
+            FilledTonalButton({ search++ }, Modifier.height(48.dp), colors = glassButton()) { Text("Nochmal versuchen") }
             Google()
         }
         is Step.Done -> {
@@ -178,10 +178,10 @@ private fun ControlSetup(later: String, onClose: () -> Unit) {
             LaunchedEffect(Unit) { graph.buttons.problems.collect { problem = it } }
             Text("Verbunden mit ${now.name}. Probier es gleich aus:", textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                FilledTonalButton({ problem = null; graph.buttons.press(TvKey.VOLUME_DOWN) }, Modifier.weight(1f).height(56.dp)) { Text("Leiser") }
-                FilledTonalButton({ problem = null; graph.buttons.press(TvKey.VOLUME_UP) }, Modifier.weight(1f).height(56.dp)) { Text("Lauter") }
+                FilledTonalButton({ problem = null; graph.buttons.press(TvKey.VOLUME_DOWN) }, Modifier.weight(1f).height(56.dp), colors = glassButton()) { Text("Leiser") }
+                FilledTonalButton({ problem = null; graph.buttons.press(TvKey.VOLUME_UP) }, Modifier.weight(1f).height(56.dp), colors = glassButton()) { Text("Lauter") }
             }
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
+            problem?.let { Text(it, textAlign = TextAlign.Center) }
             Button({ graph.user.controlAsked(); onClose() }, Modifier.fillMaxWidth().height(52.dp)) { Text("Klappt, fertig") }
             TextButton({ search++ }) { Text("Klappt nicht, anders verbinden") }
         }

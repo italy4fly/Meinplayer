@@ -78,7 +78,7 @@ internal fun SetupPage(icon: Int, title: String, text: String, content: @Composa
     Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
 ) {
-    AppIcon(icon, null, Modifier.size(64.dp), MaterialTheme.colorScheme.primary)
+    AppIcon(icon, null, Modifier.size(64.dp), quietAccent)
     Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
     content()
@@ -109,7 +109,7 @@ private fun TvList(selected: Tv?, onSelect: (Tv) -> Unit) {
             while (true) { delay(20_000); cast.discover(true) }
         }
     }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(RoundCard)
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp)) {
         // Der eingestellte Fernseher bleibt sichtbar, auch wenn er gerade aus ist.
         val all = if (selected == null || found.any { it.id == selected.id }) found else listOf(selected) + found
@@ -117,21 +117,21 @@ private fun TvList(selected: Tv?, onSelect: (Tv) -> Unit) {
             val chosen = tv.id == selected?.id
             Row(
                 Modifier.fillMaxWidth().pressable(shape) { onSelect(tv) }.background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .border(1.dp, if (chosen) MaterialTheme.colorScheme.primary else Hairline, shape).padding(16.dp),
+                    .border(1.dp, if (chosen) OnStage else Hairline, shape).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                AppIcon(if (tv.audioOnly) R.drawable.ic_volume else R.drawable.ic_tv, null, tint = MaterialTheme.colorScheme.primary)
+                AppIcon(if (tv.audioOnly) R.drawable.ic_volume else R.drawable.ic_tv, null, tint = quietAccent)
                 Column(Modifier.weight(1f)) {
                     Text(tv.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     val detail = when { chosen && found.none { it.id == tv.id } -> "Gerade nicht gefunden"; tv.audioOnly -> "Lautsprecher, nur Ton"; else -> tv.model }
                     if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                if (chosen) AppIcon(R.drawable.ic_check, "Ausgewählt", tint = MaterialTheme.colorScheme.primary)
+                if (chosen) AppIcon(R.drawable.ic_check, "Ausgewählt")
             }
         }
         if (found.isEmpty() && waited) Text(
             "Kein Gerät gefunden. Prüfe, ob der Fernseher oder Chromecast eingeschaltet ist und beide im selben WLAN sind (nicht im Gäste-WLAN).",
-            Modifier.fillMaxWidth().padding(vertical = 8.dp), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center,
+            Modifier.fillMaxWidth().padding(vertical = 8.dp), textAlign = TextAlign.Center,
         )
         Row(Modifier.align(Alignment.CenterHorizontally).padding(8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -203,7 +203,7 @@ fun SmartHomeDoor(onClose: () -> Unit) {
     if (straight) return
     GlassSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 32.dp), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-            AppIcon(R.drawable.ic_home, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary)
+            AppIcon(R.drawable.ic_home, null, Modifier.size(48.dp), quietAccent)
             Text("So kommst du zurück", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
             Text(
                 if (home) "Wische in Google Home vom unteren Rand nach oben oder drücke die Home-Taste. Schon ist die Fernbedienung wieder da.\n\nGeht der Bildschirm aus, kommt sie von selbst zurück."

@@ -27,8 +27,10 @@ import coil3.toBitmap
 // Was Handy und PC verschieden lösen. Das Gegenstück steht unter pc/src.
 
 const val ON_PC = false
-/** Die Oberfläche der Version 4.0. Fernbedienung, Fernseher und PC behalten ihre eigene. */
+/** Die Oberfläche der Version 4.0. Der Fernseher und der PC behalten ihre eigene. */
 val V4 = BuildConfig.V4
+/** Was nur Sinn hat, wo das Bild selbst läuft: kleines Bild, Bild im Bild, Erinnerungen, „Wer schaut gerade?“. Auf der Fernbedienung läuft nie eines, und sie schläft die meiste Zeit. */
+internal val PLAYS_HERE = BuildConfig.V4 && !BuildConfig.REMOTE
 /** "Tippe auf …" oder "Klicke auf …" */
 const val TAP = "Tippe"
 val THIS_DEVICE = if (BuildConfig.TV) "deine Box" else "dein Handy"

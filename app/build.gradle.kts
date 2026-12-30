@@ -45,7 +45,9 @@ android {
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
-            versionName = "3.2"
+            versionCode = defaultConfig.versionCode!! + 8
+            versionName = "4.0"
+            buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "true")
             buildConfigField("boolean", "TV", "false")
         }
@@ -94,8 +96,8 @@ android {
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL // ein seltener Fehler soll sich gleich beim ersten Mal erklären
             // Die übrigen Tests bedienen die Handy-Oberfläche, die es auf dem Fernseher nicht gibt.
             if ("Tv" in it.name) it.filter.includeTestsMatching("app.meinplayer.tv.*")
-            // Die Fernbedienung ist auf dem Stand von 3.2 geblieben. Ihr eigener Test läuft darum auch mit ihrer eigenen App.
-            if ("Fernbedienung" in it.name) it.filter.includeTestsMatching("app.meinplayer.RemoteTest")
+            // Die übrigen Tests bedienen das Handy. Für die Fernbedienung gelten ihre eigenen.
+            if ("Fernbedienung" in it.name) { it.filter.includeTestsMatching("app.meinplayer.RemoteTest"); it.filter.includeTestsMatching("app.meinplayer.fern.*") }
             // Jede App legt ihre Bilder in einen eigenen Ordner, sonst überschrieben sie sich gegenseitig.
             it.systemProperty("bilder", "build/outputs/roborazzi" + (listOf("Fold", "Fernbedienung").firstOrNull { f -> f in it.name }?.let { f -> "/" + f.lowercase() } ?: ""))
             it.systemProperty("roborazzi.test.record", "true")

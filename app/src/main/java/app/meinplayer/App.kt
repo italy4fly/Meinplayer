@@ -141,13 +141,13 @@ class Graph(context: Context, val box: BlackBox) {
     /** Was auf den anderen eigenen Geräten läuft. */
     val others = app.meinplayer.playback.Others(sync, user, repository, player, scope, when { BuildConfig.TV -> "dem Fernseher"; BuildConfig.HINGE -> "dem Fold"; context.resources.configuration.smallestScreenWidthDp >= 600 -> "dem Tablet"; else -> "dem Handy" })
 
-    /** Nur in Gebrauch, wo [BuildConfig.V4] gilt. */
+    /** Nur in Gebrauch, wo [BuildConfig.V4] gilt. Die Fernbedienung merkt sich darin nur, wonach zuletzt gesucht wurde. */
     val reminders = (context.applicationContext as App).reminders
 
     init {
         if (BuildConfig.V4) reminders.follow(this)
         // Fernbedienung und PC sagen weiterhin nichts darüber und werden auch nicht gefragt.
-        if (BuildConfig.V4 || BuildConfig.TV) sync.watch = others
+        if (PLAYS_HERE || BuildConfig.TV) sync.watch = others
         repository.awake = { sync.seen && player.state.value.item == null }
         DeadLinks.onNetwork(context, deadLinks::clear)
         repository.load.map { it.loading }.distinctUntilChanged().filter { it }.onEach { deadLinks.clear() }.launchIn(scope)

@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.test.junit4.createComposeRule
+import app.meinplayer.spiel.Key
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.test.isRoot
 import org.junit.Rule

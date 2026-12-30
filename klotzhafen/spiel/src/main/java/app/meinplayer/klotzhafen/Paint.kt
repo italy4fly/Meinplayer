@@ -1,46 +1,21 @@
 package app.meinplayer.klotzhafen
 
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.CornerPathEffect
 import android.graphics.LinearGradient
-import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
-import androidx.core.graphics.ColorUtils
-import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withClip
-import kotlin.math.ceil
-
-const val NAVY = 0xFF1B2A47.toInt()
-const val AMBER = 0xFFF5B84B.toInt()
-const val CREAM = 0xFFFFF3DC.toInt()
-const val WOOD = 0xFFB07B4A.toInt()
-const val WHITE = 0xFFFFFFFF.toInt()
-val PALETTE = intArrayOf(0xFFE8604C.toInt(), 0xFFF7BE4F.toInt(), 0xFF6FBF62.toInt(), 0xFF37B8B0.toInt(), 0xFF4C8BE0.toInt(), 0xFF9474D4.toInt(), 0xFFF193B4.toInt(), 0xFFFBEBD0.toInt())
-
-fun mix(a: Int, b: Int, t: Float) = ColorUtils.blendARGB(a, b, t)
-fun light(c: Int, t: Float) = mix(c, WHITE, t)
-/** Schatten werden bläulich statt grau, sonst wirken die Farben schmutzig. */
-fun shade(c: Int, t: Float) = mix(c, 0xFF2A2350.toInt(), t)
-fun alpha(c: Int, a: Float) = ColorUtils.setAlphaComponent(c, (a * 255).toInt().coerceIn(0, 255))
-
-/** Ein fertig gemaltes Teil. [x] und [y] sind der Abstand vom linken unteren Eck seines Feldes. */
-class Sprite(val bitmap: Bitmap, val x: Float, val y: Float)
+import app.meinplayer.spiel.*
 
 /** Malt alle Steine einmal in Bilder. Danach muss die Bühne nur noch fertige Bilder hinstellen, das schafft auch ein schwaches Tablet. */
-class Painter(val cw: Float, val ch: Float) {
+class Painter(val cw: Float, val ch: Float) : Brush() {
     val d = cw * .17f
     val dy = ch * .17f
     private val r = ch * .15f
     private val round = CornerPathEffect(r)
     private val tight = CornerPathEffect(r * .7f)
-    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
     private val cache = HashMap<Int, Sprite>()
-    private lateinit var c: Canvas
 
     /** [variant]: je nach Nachbarn sieht derselbe Stein anders aus. */
     fun piece(kind: Kind, color: Int, variant: Int = 0) = cache.getOrPut(kind.ordinal * 1000 + color * 50 + variant) {
@@ -50,25 +25,6 @@ class Painter(val cw: Float, val ch: Float) {
         sprite(kind.w * cw + left + right, kind.h * ch + up + ch * .2f, left, kind.h * ch + up) { paint(kind, PALETTE[color], variant) }
     }
 
-    fun sprite(w: Float, h: Float, ox: Float, oy: Float, scale: Float = 1f, draw: Painter.(Canvas) -> Unit): Sprite {
-        val ox = ceil(ox); val oy = ceil(oy); val w = w + 1; val h = h + 1
-        val b = createBitmap(ceil(w * scale).toInt().coerceAtLeast(1), ceil(h * scale).toInt().coerceAtLeast(1))
-        c = Canvas(b); c.scale(scale, scale); c.translate(ox, oy); draw(c)
-        return Sprite(b, ox, oy)
-    }
-
-    // --- Werkzeug ---
-
-    private fun fill(color: Int): Paint { p.reset(); p.isAntiAlias = true; p.color = color; return p }
-    private fun fade(y0: Float, y1: Float, a: Int, b: Int): Paint { fill(WHITE); p.shader = LinearGradient(0f, y0, 0f, y1, a, b, Shader.TileMode.CLAMP); return p }
-    private fun line(color: Int, w: Float): Paint { fill(color); p.style = Paint.Style.STROKE; p.strokeWidth = w; p.strokeCap = Paint.Cap.ROUND; p.strokeJoin = Paint.Join.ROUND; return p }
-    private fun poly(paint: Paint, soft: CornerPathEffect?, vararg xy: Float) {
-        path.rewind(); path.moveTo(xy[0], xy[1])
-        for (i in 2 until xy.size step 2) path.lineTo(xy[i], xy[i + 1])
-        path.close(); if (soft != null) paint.pathEffect = soft
-        c.drawPath(path, paint)
-    }
-    private fun rect(paint: Paint, l: Float, t: Float, rr: Float, b: Float, rad: Float) = c.drawRoundRect(l, t, rr, b, rad, rad, paint)
 
     /** Der Klotz: vorne, oben und rechts, mit weichen Kanten und einem Lichtstreifen wie auf bemaltem Holz. */
     fun box(l: Float, t: Float, rr: Float, b: Float, col: Int, grain: Boolean = true) {
@@ -126,11 +82,6 @@ class Painter(val cw: Float, val ch: Float) {
         val w = glass()
         rect(fade(w.top, w.bottom, 0xFFFFE9A8.toInt(), 0xFFFFC65A.toInt()), w.left, w.top, w.right, w.bottom, r * .6f)
         c.drawLine(w.centerX(), w.top, w.centerX(), w.bottom, line(0xFFC98F3E.toInt(), cw * .05f)); c.drawLine(w.left, w.centerY(), w.right, w.centerY(), line(0xFFC98F3E.toInt(), cw * .05f))
-    }
-
-    fun glow(size: Float, col: Int, strong: Float) = sprite(size * 2, size * 2, size, size) {
-        fill(WHITE); p.shader = RadialGradient(0f, 0f, size, intArrayOf(alpha(col, strong), alpha(col, strong * .35f), alpha(col, 0f)), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
-        c.drawCircle(0f, 0f, size, p)
     }
 
     /** Nebeneinander wachsen Dächer zu einem breiten Dach zusammen. */
@@ -268,16 +219,5 @@ class Painter(val cw: Float, val ch: Float) {
         for (k in floatArrayOf(-.115f, .165f)) c.drawCircle(s * k, -s * .37f, s * .028f, fill(alpha(0xFFFF8E8E.toInt(), .6f)))
     }
 
-    fun heart(s: Float) = sprite(s * 2, s * 2, s, s) { heartPath(path, s * .9f); c.drawPath(path, fade(-s, s, 0xFFFF9FA8.toInt(), 0xFFE8604C.toInt())) }
-    fun puff(s: Float) = sprite(s * 2, s * 2, s, s) { c.drawCircle(0f, 0f, s * .95f, fill(alpha(WHITE, .7f))); c.drawCircle(-s * .2f, -s * .2f, s * .6f, fill(alpha(WHITE, .6f))) }
-    fun cloud(w: Float) = sprite(w, w * .5f, w / 2, w * .45f) {
-        for (pass in 0..1) { val q = fill(if (pass == 0) alpha(0xFFBBD9EC.toInt(), .9f) else WHITE); val o = if (pass == 0) w * .015f else 0f
-            c.drawCircle(-w * .24f, -w * .1f + o, w * .1f, q); c.drawCircle(-w * .08f, -w * .19f + o, w * .15f, q); c.drawCircle(w * .11f, -w * .15f + o, w * .12f, q); c.drawCircle(w * .27f, -w * .09f + o, w * .085f, q)
-            rect(q, -w * .33f, -w * .1f + o, w * .355f, o, w * .05f) }
-    }
 }
 
-fun heartPath(path: Path, s: Float) {
-    path.rewind(); path.moveTo(0f, s * .9f)
-    path.cubicTo(-s * 1.5f, -s * .1f, -s * .75f, -s * 1.15f, 0f, -s * .4f); path.cubicTo(s * .75f, -s * 1.15f, s * 1.5f, -s * .1f, 0f, s * .9f); path.close()
-}

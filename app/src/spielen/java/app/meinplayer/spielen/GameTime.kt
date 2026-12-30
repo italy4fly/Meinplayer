@@ -1,6 +1,6 @@
 package app.meinplayer.spielen
 
-import app.meinplayer.klotzhafen.Time
+import app.meinplayer.spiel.Time
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

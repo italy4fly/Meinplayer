@@ -51,13 +51,15 @@ internal fun GamePage(room: GameRoom) {
     val time = room.allotment(context.graph.user.active.id)
     val group = remember { Group() }.apply { entry = "spiel/${room.games.first().id}" }
     Entry(group.entry)
+    // Zwei Karten sollen ganz zu sehen sein, damit niemand das zweite Spiel suchen muss.
+    val wide = if (room.games.size == 1) 560.dp else 376.dp
     Column(Modifier.fillMaxSize().padding(top = EdgeY, bottom = EdgeY), Arrangement.Center) {
         FocusArea(group) { area ->
             // Ein einzelnes Spiel steht in der Mitte, mehrere ziehen wie jede Reihe durch.
             LazyRow(area.fillMaxWidth(), contentPadding = PaddingValues(start = RailWidth + 28.dp, end = EdgeX, top = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
                 items(room.games, key = { it.id }) { game ->
-                    Column(Modifier.width(560.dp)) {
-                        TvCard("spiel/${game.id}", Modifier.size(560.dp, 315.dp).semantics { contentDescription = game.title }, onClick = { room.open(context, game) }) {
+                    Column(Modifier.width(wide)) {
+                        TvCard("spiel/${game.id}", Modifier.size(wide, wide * 9 / 16).semantics { contentDescription = game.title }, onClick = { room.open(context, game) }) {
                             Image(painterResource(if (time.over) game.night else game.day), null, Modifier.matchParentSize(), Alignment.Center, ContentScale.Crop)
                         }
                         Text(game.title, Modifier.padding(start = 4.dp, top = 26.dp), style = MaterialTheme.typography.headlineMedium)

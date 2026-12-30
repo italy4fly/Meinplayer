@@ -44,6 +44,10 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
     val people = ArrayList<Resident>()
     var houses = town.houses(); private set
     val kiro = Kiro(tops(town))
+    /** Ein Besuch geht dieselben Wege wie Kiro, ein paar Schritte hinter ihm. */
+    var guest: Kiro? = null; private set
+    private var follow = 0
+    fun welcome() { val t = tops(town); guest = Kiro(t, seat(t, kiro.x.toInt())) { seat(it) } }
     var tick = 0; private set
     /** 0 Tag, 1 Nacht. */
     var dark = 0f; private set
@@ -78,7 +82,7 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
             if (calm) { b.wait = 0; b.left = 1; b.span = 1 }
             blocks += b
         }
-        if (!before.heights.contentEquals(next.heights) || before.pieces.size != next.pieces.size) kiro.changed(tops(next))
+        if (!before.heights.contentEquals(next.heights) || before.pieces.size != next.pieces.size) { val t = tops(next); kiro.changed(t); guest?.changed(t) }
         settlePeople()
     }
 
@@ -114,7 +118,7 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
     /** Wer später noch einmal hereinschaut, findet alle schon im Bett. */
     fun rest() { asleep = true; sleepTicks = 1200; dark = 1f; people.forEach { it.out = 0f; it.x = it.home; it.px = it.home } }
     private var touring = false
-    fun tour() { kiro.run(); touring = true }
+    fun tour() { kiro.run(); touring = true; if (guest != null) follow = 50 }
 
     fun step() {
         tick++
@@ -144,6 +148,8 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
         }
         for (k in people.indices) people[k].step(seed ushr 8, asleep || dark > .7f, calm)
         kiro.step()
+        if (follow > 0 && --follow == 0) guest?.run()
+        guest?.step()
         // Nach der Runde freuen sich alle ein wenig mit.
         if (touring && !kiro.running) { touring = false; if (!calm) for (k in people.indices) people[k].hop = 50 }
     }

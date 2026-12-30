@@ -33,7 +33,7 @@ fun route(tops: FloatArray, from: Int, to: Int): List<Leg> {
 }
 
 /** Kiro sitzt auf dem höchsten Punkt, bis er laufen darf. Dann läuft er über die ganze Stadt und setzt sich wieder hin. */
-class Kiro(private var tops: FloatArray, start: Int = SHORES[0].first) {
+class Kiro(private var tops: FloatArray, start: Int = SHORES[0].first, private val seat: (FloatArray) -> Int = ::perch) {
     var x = start + .5f; private set
     var y = tops[start]; private set
     var px = x; private set
@@ -55,7 +55,7 @@ class Kiro(private var tops: FloatArray, start: Int = SHORES[0].first) {
     fun run() {
         if (goals.isNotEmpty()) return
         val first = if (column < COLS / 2) 0 else COLS - 1
-        goals = ArrayDeque(listOf(first, COLS - 1 - first, perch()).filterIndexed { i, g -> i != 0 || g != column })
+        goals = ArrayDeque(listOf(first, COLS - 1 - first, seat(tops)).filterIndexed { i, g -> i != 0 || g != column })
     }
 
     /** Die Stadt hat sich verändert: Von da, wo er gerade ist, geht es auf den neuen Höhen weiter. */
@@ -66,16 +66,13 @@ class Kiro(private var tops: FloatArray, start: Int = SHORES[0].first) {
         val open = if (leg < legs.size) goal else null
         legs = if (abs(y - now[c]) > .01f || abs(x - c - .5f) > .01f) listOf(settle(c + .5f, now[c])) else emptyList()
         leg = 0; done = 0; goal = null
-        if (open != null || goals.isNotEmpty()) goals = ArrayDeque(listOfNotNull(open.takeIf { goals.isNotEmpty() }) + goals.dropLast(1) + perch())
+        if (open != null || goals.isNotEmpty()) goals = ArrayDeque(listOfNotNull(open.takeIf { goals.isNotEmpty() }) + goals.dropLast(1) + seat(tops))
     }
 
     private fun settle(toX: Float, toY: Float): Leg {
         val dy = toY - y
         return Leg(if (dy < -1.1f) Move.GLIDE else if (dy > 1.1f) Move.CLIMB else Move.HOP, x, y, toX, toY, 24 + (abs(dy) * 13).toInt())
     }
-
-    /** Der höchste Platz; bei gleicher Höhe der nächste. */
-    private fun perch() = (0 until COLS).maxBy { tops[it] * 100 - abs(it - COLS / 2) - if (isWater(it)) 50 else 0 }
 
     fun step() {
         px = x; py = y
@@ -101,3 +98,8 @@ class Kiro(private var tops: FloatArray, start: Int = SHORES[0].first) {
         else -> 0f
     }
 }
+
+/** Der höchste Platz; bei gleicher Höhe der nächste. */
+fun perch(tops: FloatArray) = (0 until COLS).maxBy { tops[it] * 100 - abs(it - COLS / 2) - if (isWater(it)) 50 else 0 }
+/** Wo der Besuch steht: der höchste Platz mit etwas Abstand zu Kiro, damit sich die beiden nie verdecken. */
+fun seat(tops: FloatArray, taken: Int? = null): Int { val kiro = perch(tops); return (0 until COLS).filter { abs(it - kiro) > 1 && (taken == null || abs(it - taken) > 1) }.maxBy { tops[it] * 100 - abs(it - kiro) - if (isWater(it)) 50 else 0 } }

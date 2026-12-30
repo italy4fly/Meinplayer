@@ -94,6 +94,7 @@ android {
             res.srcDir("src/spielen/res")
             manifest.srcFile("src/spielen/AndroidManifest.xml")
             project.dependencies.add(implementationConfigurationName, project(":klotzhafen:spiel"))
+            project.dependencies.add(implementationConfigurationName, project(":spiele:heldenkino"))
         }
         sourceSets.maybeCreate("test${app.replaceFirstChar(Char::uppercase)}Debug").java.srcDir(if (look == "Tv") "src/testSpielenTv/java" else "src/testSpielen/java")
     }

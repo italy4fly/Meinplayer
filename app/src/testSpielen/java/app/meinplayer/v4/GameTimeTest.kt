@@ -1,6 +1,6 @@
 package app.meinplayer.v4
 
-import app.meinplayer.klotzhafen.Time
+import app.meinplayer.spiel.Time
 import app.meinplayer.spielen.Allotment
 import app.meinplayer.spielen.GameTime
 import app.meinplayer.spielen.summary

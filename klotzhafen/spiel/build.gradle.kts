@@ -34,14 +34,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 dependencies {
-    implementation(libs.coroutines.android)
-    implementation(libs.core.ktx)
-    api(libs.activity.compose)
-    implementation(libs.lifecycle.runtime.compose)
-    implementation(platform(libs.compose.bom))
-    implementation(libs.compose.ui)
-    implementation(libs.compose.foundation)
-    implementation(libs.compose.material3)
+    api(project(":spiele:gemeinsam"))
 
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.junit)

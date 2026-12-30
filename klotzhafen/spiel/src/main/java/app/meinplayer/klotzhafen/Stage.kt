@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import app.meinplayer.spiel.*
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -28,7 +29,7 @@ class Layout(val w: Float, val h: Float, val tray: Float, dp: Float, inset: Floa
 }
 
 /** Stellt die fertigen Bilder zusammen. Während des Zeichnens entsteht kein neues Objekt, damit die Bewegung auf schwachen Geräten nicht stockt. */
-class Stage(val at: Layout) {
+class Stage(val at: Layout, private val guest: Guest? = null) {
     val painter = Painter(at.cw, at.ch)
     private val cw = at.cw
     private val ch = at.ch
@@ -112,7 +113,8 @@ class Stage(val at: Layout) {
             val hop = if (p.hop > 0) abs(sin((p.hop - ahead) * .13f)) * ch * .16f else if (going) abs(sin(time * .16f + p.look)) * ch * .035f else 0f
             c.save(); c.translate(x, at.walk + (p.look % 3) * at.front * .035f - hop); val s = p.out; c.scale(if (p.right) s else -s, s); put(c, people[p.look], 0f, 0f, pic); c.restore()
         }
-        drawKiro(c, life, ahead, time)
+        life.guest?.let { if (guest != null) drawKiro(c, life, ahead, time, it, guest) }
+        drawKiro(c, life, ahead, time, life.kiro, null)
         drawBoats(c, life, ahead, time)
         if (life.joy > 0) for (n in 0..5) {
             val t = ((240 - life.joy + ahead) - n * 18) / 130f
@@ -288,8 +290,7 @@ class Stage(val at: Layout) {
 
     // --- Kiro ---
 
-    private fun drawKiro(c: Canvas, life: Life, ahead: Float, time: Float) {
-        val q = life.kiro
+    private fun drawKiro(c: Canvas, life: Life, ahead: Float, time: Float, q: Kiro, who: Guest?) {
         val col = (q.x).toInt().coerceIn(0, COLS - 1)
         val high = q.y > .05f
         // Kiro bleibt auch abends gut zu sehen.
@@ -297,7 +298,8 @@ class Stage(val at: Layout) {
         val x = (q.px + (q.x - q.px) * ahead) * cw + if (high) painter.d * .5f else 0f
         val y = at.base - (q.py + (q.y - q.py) * ahead) * ch - if (high) painter.dy * .4f else 0f
         c.save(); c.translate(x, y + if (!high && isWater(col)) 0f else if (high) 0f else at.front * .06f)
-        kiro(c, minOf(ch * 1.16f, cw), q.move, q.part, time, q.right, life.asleep && !q.running && life.sleepTicks > 200, life.calm)
+        val size = minOf(ch * 1.16f, cw); val sleeps = life.asleep && !q.running && life.sleepTicks > 200
+        if (who != null) who.draw(c, size, q.move, q.part, time, q.right, sleeps, life.calm, life.dark) else kiro(c, size, q.move, q.part, time, q.right, sleeps, life.calm)
         c.restore()
     }
 

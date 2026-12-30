@@ -7,7 +7,10 @@ import app.meinplayer.Playroom
 import app.meinplayer.data.Keys
 import app.meinplayer.klotzhafen.Phase
 import app.meinplayer.klotzhafen.Tile
+import app.meinplayer.heldenkino.Btn
+import app.meinplayer.heldenkino.Page
 import app.meinplayer.spielen.GameRoom
+import app.meinplayer.spielen.HeldenkinoActivity
 import app.meinplayer.spielen.KlotzhafenActivity
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Play
@@ -43,7 +46,8 @@ class TvGamesTest : TvRobot() {
 
     @Test fun theChildFindsItInTheRailAndComesBack() {
         family(); toRail("Spielen"); shot("spielen-leiste"); ok(); focusOn("Klotzhafen"); pause(400); shot("spielen")
-        repeat(4) { down(); up(); right() }; assertTrue("Der Fokus bleibt auf der Karte", "Klotzhafen" in focus())
+        repeat(4) { down(); up() }; assertTrue("Der Fokus bleibt auf der Karte", "Klotzhafen" in focus())
+        right(); focusOn("Heldenkino"); repeat(3) { right() }; assertTrue("Und auf der letzten auch", "Heldenkino" in focus()); pause(300); shot("spielen-heldenkino"); left(); focusOn("Klotzhafen")
         // Was läuft, endet: Der Zugang erlaubt nur eine Wiedergabe.
         server.videoCode = 503; ui.runOnUiThread { graph.player.playMovie(graph.repository.library.value!!.movieById.getValue(52)); graph.player.collapse() }
         until("Spiel offen") { if (shadowOf(ui.activity).peekNextStartedActivity() == null) { if ("Klotzhafen" in focus()) ok(); false } else true }
@@ -70,6 +74,19 @@ class TvGamesTest : TvRobot() {
         ActivityScenario.launch(KlotzhafenActivity::class.java).use { s -> s.onActivity { a ->
             assertEquals(listOf(Tile.CLOSE), a.play.tiles); a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)); assertFalse(a.play.closed)
             repeat(120) { a.play.step() }; a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)); assertTrue(a.play.closed)
+        } }
+    }
+
+    /** Vom leeren Kino bis zum ersten Helden, nur mit den Tasten der Fernbedienung. */
+    @Test fun aHeroByRemoteOnly() {
+        family(); ActivityScenario.launch(HeldenkinoActivity::class.java).use { s -> s.onActivity { a ->
+            fun press(code: Int) { a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
+            assertTrue(a.play.keys); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(Page.WORKSHOP, a.play.page); assertEquals(Btn.OPTION, a.play.focus.key)
+            press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(1, a.play.world.heroes.size); assertEquals(1, a.play.world.heroes[0].shape.ordinal)
+            var n = 0; while (a.play.focus.key != Btn.DONE && n++ < 12) press(if (a.play.focus.key == Btn.COLOR || n > 4) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_DOWN)
+            assertEquals(Btn.DONE, a.play.focus.key); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(Page.CARD, a.play.page)
+            // Zurück führt Schritt für Schritt hinauf und erst nach der ruhigen Frage in die Nacht.
+            repeat(2) { a.onBackPressedDispatcher.onBackPressed() }; assertEquals(Page.FOYER, a.play.page); a.onBackPressedDispatcher.onBackPressed(); assertTrue(a.play.menu); assertFalse(a.isFinishing)
         } }
     }
 

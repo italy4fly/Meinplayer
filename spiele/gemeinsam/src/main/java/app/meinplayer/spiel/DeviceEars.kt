@@ -1,20 +1,26 @@
-package app.meinplayer.klotzhafen
+package app.meinplayer.spiel
 
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.speech.tts.TextToSpeech
-import app.meinplayer.klotzhafen.spiel.R
 import java.util.Locale
 
-/** Töne und Stimme des Geräts. [ready] meldet einmal, ob es eine deutsche Stimme gibt. */
-class DeviceEars(context: Context, private val ready: (Boolean) -> Unit) : Ears {
+/**
+ * Töne und Stimme des Geräts.
+ * @param tones je Ton seine Datei
+ * @param varied Töne, die oft hintereinander kommen und darum jedes Mal ein wenig anders klingen
+ * @param loops leise Hintergrundgeräusche, von denen höchstens eines läuft
+ * @param ready meldet einmal, ob es eine deutsche Stimme gibt
+ */
+class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val varied: Set<T>, loops: List<Int>, private val loud: Float, private val ready: (Boolean) -> Unit) {
     private val looks = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private val pool = SoundPool.Builder().setMaxStreams(5).setAudioAttributes(looks).build()
-    private val ids = mapOf(Tone.TOCK to R.raw.tock, Tone.DEEP to R.raw.tief, Tone.SPLASH to R.raw.platsch, Tone.LIFT to R.raw.heben, Tone.CLICK to R.raw.klick, Tone.JOY to R.raw.freude).mapValues { pool.load(context, it.value, 1) }
-    private val sea = pool.load(context, R.raw.wellen, 1)
-    private var seaOn = false
-    private var seaStream = 0
+    private val ids = tones.mapValues { pool.load(context, it.value, 1) }
+    private val loopIds = loops.map { pool.load(context, it, 1) }
+    /** Welches Hintergrundgeräusch laufen soll; -1 heisst Stille. */
+    private var wanted = -1
+    private var stream = 0
     private var german = false
     private var answered = false
     private var closed = false
@@ -28,7 +34,7 @@ class DeviceEars(context: Context, private val ready: (Boolean) -> Unit) : Ears 
     private lateinit var tts: TextToSpeech
 
     init {
-        pool.setOnLoadCompleteListener { _, id, _ -> if (id == sea && seaOn) startSea() }
+        pool.setOnLoadCompleteListener { _, id, _ -> if (loopIds.getOrNull(wanted) == id) startLoop() }
         // Die Stimme meldet sich manchmal schon, bevor das Feld gesetzt ist; darum erst danach auf dem Hauptfaden weiter.
         val main = android.os.Handler(context.mainLooper)
         tts = TextToSpeech(context.applicationContext) { status -> main.post { if (!closed) { german = status == TextToSpeech.SUCCESS && prepare(); answered = true; ready(german); late() } } }
@@ -45,16 +51,16 @@ class DeviceEars(context: Context, private val ready: (Boolean) -> Unit) : Ears 
         return true
     }
 
-    override fun play(tone: Tone) {
+    fun play(tone: T) {
         // Winzige Unterschiede in der Tonhöhe, damit viele Klötze nicht wie eine Maschine klingen.
-        val rate = if (tone == Tone.TOCK || tone == Tone.DEEP) RATES[count++ % RATES.size] else 1f
+        val rate = if (tone in varied) RATES[count++ % RATES.size] else 1f
         pool.play(ids.getValue(tone), .55f, .55f, 1, 0, rate)
     }
 
-    override fun waves(on: Boolean) { if (on == seaOn) return; seaOn = on; if (on) startSea() else { pool.stop(seaStream); seaStream = 0 } }
-    private fun startSea() { if (seaStream == 0) seaStream = pool.play(sea, .22f, .22f, 0, -1, 1f) }
+    fun loop(which: Int) { if (which == wanted) return; pool.stop(stream); stream = 0; wanted = which; if (which >= 0) startLoop() }
+    private fun startLoop() { if (stream == 0) stream = pool.play(loopIds[wanted], loud, loud, 0, -1, 1f) }
 
-    override fun say(text: String) {
+    fun say(text: String) {
         if (!answered || !awake) { waiting = text; return }
         waiting = null
         // Wer schnell weitertippt, soll den Satz zu Ende hören und nicht immer wieder nur seinen Anfang.
@@ -62,7 +68,7 @@ class DeviceEars(context: Context, private val ready: (Boolean) -> Unit) : Ears 
         last = text; tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "k")
     }
     private fun late() { waiting?.let { if (answered && awake) say(it) } }
-    override fun quiet() { waiting = null; if (german) tts.stop() }
+    fun quiet() { waiting = null; if (german) tts.stop() }
     fun close() { closed = true; tts.shutdown(); pool.release() }
 
     private companion object { val RATES = floatArrayOf(1f, 1.06f, .95f, 1.02f, .98f, 1.09f) }

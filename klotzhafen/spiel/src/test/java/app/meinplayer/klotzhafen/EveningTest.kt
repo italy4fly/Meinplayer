@@ -2,6 +2,9 @@ package app.meinplayer.klotzhafen
 
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import app.meinplayer.spiel.Allowance
+import app.meinplayer.spiel.Key
+import app.meinplayer.spiel.Time
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

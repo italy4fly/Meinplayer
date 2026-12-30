@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["app/src/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/server.py", ".github/workflows/probe.yml"]
+    paths: ["app/src/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/server.py", ".github/workflows/probe.yml"]
 
 permissions:
   contents: read

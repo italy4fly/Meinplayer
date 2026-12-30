@@ -1,5 +1,6 @@
 package app.meinplayer.klotzhafen
 
+import app.meinplayer.spiel.Key
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

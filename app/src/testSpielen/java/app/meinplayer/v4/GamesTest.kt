@@ -14,7 +14,13 @@ import app.meinplayer.Playroom
 import app.meinplayer.klotzhafen.ASLEEP_WORDS
 import app.meinplayer.klotzhafen.Phase
 import app.meinplayer.klotzhafen.Tile
+import app.meinplayer.heldenkino.Area
+import app.meinplayer.heldenkino.Btn
+import app.meinplayer.heldenkino.Deed
+import app.meinplayer.heldenkino.Id
+import app.meinplayer.heldenkino.Page
 import app.meinplayer.spielen.GameRoom
+import app.meinplayer.spielen.HeldenkinoActivity
 import app.meinplayer.spielen.KlotzhafenActivity
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Play
@@ -51,6 +57,7 @@ abstract class GameRobot(private val games: Boolean = true) : AppRobot() {
     }
     protected fun switchTo(id: String) { ui.runOnUiThread { nav.reset(); graph.switchProfile(id) }; until { graph.user.active.id == id && graph.repository.library.value?.profileId == id } ; ui.waitForIdle() }
     protected fun play(minutes: Int) = repeat(minutes * 60) { room.time.spend(kid, 1000) }
+    protected fun cinema(block: (HeldenkinoActivity) -> Unit) = ActivityScenario.launch(HeldenkinoActivity::class.java).use { it.onActivity(block) }
     protected fun game(block: (KlotzhafenActivity) -> Unit) = ActivityScenario.launch(KlotzhafenActivity::class.java).use { it.onActivity(block) }
 }
 
@@ -98,7 +105,7 @@ class GamesTest : GameRobot() {
     @Test fun aFilmOnTheTelevisionGoesOn() {
         family(); val library = graph.repository.library.value!!
         ui.runOnUiThread { cast.connect(); graph.player.playMovie(library.movieById.getValue(52)) }; until { cast.loads.size == 1 }
-        ui.runOnUiThread { room.open(ui.activity, room.games.single()) }; assertTrue(graph.player.state.value.casting); assertNotNull(graph.player.state.value.item)
+        ui.runOnUiThread { room.open(ui.activity, room.games.first()) }; assertTrue(graph.player.state.value.casting); assertNotNull(graph.player.state.value.item)
     }
 
     @Test fun everyChildHasItsOwnHarbour() {
@@ -127,9 +134,50 @@ class GamesTest : GameRobot() {
         ui.runOnUiThread { nav.reset(); ui.activity.recreate() }; ui.waitForIdle(); until { nav.stack.lastOrNull() == Play }; ui.onNodeWithText("Klotzhafen").assertIsDisplayed()
     }
 
+    // --- Heldenkino ---
+
+    private fun HeldenkinoActivity.make() { play.tap(Id(Btn.START)); play.tap(Id(Btn.OPTION, 2)); play.tap(Id(Btn.AREA, Area.CAPE.ordinal)); play.tap(Id(Btn.OPTION, 1)); play.tap(Id(Btn.DONE)) }
+
+    @Test fun theCinemaOpensFromItsCard() {
+        family(); toPlay(); ui.onNodeWithText("Heldenkino").performScrollTo().performClick(); ui.waitForIdle()
+        assertEquals(HeldenkinoActivity::class.java.name, shadowOf(ui.activity).nextStartedActivity.component!!.className)
+        assertFalse(ui.activity.packageManager.getActivityInfo(android.content.ComponentName(ui.activity, HeldenkinoActivity::class.java), 0).exported)
+    }
+
+    @Test fun everyChildHasItsOwnHeroes() {
+        family(); cinema { a -> assertTrue(a.play.world.heroes.isEmpty()); a.make(); assertEquals(Page.CARD, a.play.page); assertEquals(1, a.play.world.heroes.size) }
+        lateinit var other: String
+        ui.runOnUiThread { other = graph.user.addProfile("Ben", 4, child = true); graph.switchProfile(other) }
+        cinema { a -> assertTrue(a.play.world.heroes.isEmpty()) }
+        // Der eigene Held ist im Hafen zu Besuch, und nur dort, wo er zu Hause ist.
+        game { a -> assertNull(a.play.life.guest) }
+        ui.runOnUiThread { graph.switchProfile(kid) }
+        cinema { a -> assertEquals(1, a.play.world.heroes.size) }; game { a -> assertNotNull(a.play.life.guest) }
+        ui.runOnUiThread { graph.user.renamed(mapOf(kid to "neu", other to other)) }
+        assertTrue(File(ui.activity.filesDir, "spielen/heldenkino-neu.txt").exists())
+    }
+
+    @Test fun processDeathKeepsTheComicOnTheTable() {
+        family(); ActivityScenario.launch(HeldenkinoActivity::class.java).use { s ->
+            s.onActivity { a -> a.make(); a.play.tap(Id(Btn.STAR)); a.play.tap(Id(Btn.PANEL, 1)); a.play.tap(Id(Btn.TAB, app.meinplayer.heldenkino.Tab.DEED.ordinal)); a.play.tap(Id(Btn.OPTION, Deed.RESCUE.ordinal)) }; s.recreate()
+            s.onActivity { a -> assertEquals(Page.COMIC, a.play.page); assertEquals(1, a.play.panel); assertEquals(Deed.RESCUE, a.play.shown.deed) }
+        }
+    }
+
+    /** Beide Spiele teilen sich dieselbe Zeit, und auch im Heldenkino wird es Abend. */
+    @Test fun oneTimeForBothGames() {
+        family(); play(20); ui.runOnUiThread { nav.reset() }; tap("Spielen"); waitFor("Die Helden schlafen. Morgen geht es weiter.")
+        ActivityScenario.launch(HeldenkinoActivity::class.java).use { s ->
+            s.onActivity { a -> assertEquals(Page.NIGHT, a.play.page); assertTrue(a.play.over); assertEquals(listOf(Btn.CLOSE), a.play.spots().map { it.id.key }) }
+            s.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); room.time.tenMore(kid); s.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            s.onActivity { a -> assertFalse(a.play.over); a.play.tap(Id(Btn.WAKE)); assertEquals(Page.FOYER, a.play.page) }
+        }
+    }
+
     /** Ein Erwachsenenprofil hat hier nichts verloren, auch wenn die Seite von selbst wieder aufgehen will. */
     @Test fun adultsNeverLandInTheGame() {
         family(child = false); ActivityScenario.launch(KlotzhafenActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
+        ActivityScenario.launch(HeldenkinoActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
         assertFalse("Und niemand sonst öffnet sie", ui.activity.packageManager.getActivityInfo(android.content.ComponentName(ui.activity, KlotzhafenActivity::class.java), 0).exported)
     }
 

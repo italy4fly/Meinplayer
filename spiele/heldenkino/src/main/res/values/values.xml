@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kino_saal">#2A1E38</color>
+    <style name="KinoSaal" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/kino_saal</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">shortEdges</item>
+    </style>
+</resources>

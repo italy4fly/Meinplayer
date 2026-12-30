@@ -16,6 +16,7 @@ import app.meinplayer.Graph
 import app.meinplayer.Playroom
 import app.meinplayer.R
 import app.meinplayer.sinceBoot
+import app.meinplayer.spiel.Home
 import app.meinplayer.ui.rememberNow
 import java.io.File
 import java.time.ZoneId
@@ -33,7 +34,10 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
     val time = GameTime(File(saves, "zeit.json"), System::currentTimeMillis, ::sinceBoot, Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0), ZoneId.systemDefault(), ::netTime)
 
     /** Ein weiteres Spiel ist ein weiterer Eintrag hier. */
-    val games = listOf(Game("klotzhafen", "Klotzhafen", "Bau dir deinen eigenen Hafen.", "Der Hafen schläft. Morgen geht es weiter.", R.drawable.spiel_klotzhafen, R.drawable.spiel_klotzhafen_nacht, KlotzhafenActivity::class.java))
+    val games = listOf(
+        Game("klotzhafen", "Klotzhafen", "Bau dir deinen eigenen Hafen.", "Der Hafen schläft. Morgen geht es weiter.", R.drawable.spiel_klotzhafen, R.drawable.spiel_klotzhafen_nacht, KlotzhafenActivity::class.java),
+        Game("heldenkino", "Heldenkino", "Erfinde Helden und dreh Filme.", "Die Helden schlafen. Morgen geht es weiter.", R.drawable.spiel_heldenkino, R.drawable.spiel_heldenkino_nacht, HeldenkinoActivity::class.java),
+    )
 
     override val icon get() = R.drawable.ic_spielen
     override fun shows(kid: String) = time.of(kid).limit > 0
@@ -48,6 +52,14 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
 
     /** Jedes Kind hat je Spiel seinen eigenen Stand. */
     fun save(game: String, kid: String) = "${saves.name}/$game-$kid.txt"
+
+    /** Der Stand und die Spielzeit des Kindes, das gerade angemeldet ist. null, wenn hier niemand spielen darf. */
+    fun home(game: String): Home? {
+        // Auch wenn das System die Seite von sich aus wieder öffnet: Gespielt wird nur in einem Kinderprofil, das es darf.
+        val kid = graph.user.active.takeIf { it.child && shows(it.id) }?.id ?: return null
+        time.enter(kid)
+        return Home(save(game, kid), game, { time.spend(kid, it) }) { time.of(kid).over }
+    }
 
     private fun move(ids: Map<String, String>) = ids.filter { (old, new) -> old != new }.forEach { (old, new) ->
         saves.listFiles().orEmpty().filter { it.name.endsWith("-$old.txt") }.forEach { f -> File(saves, f.name.removeSuffix("$old.txt") + "$new.txt").let { if (!it.exists()) f.renameTo(it) } }

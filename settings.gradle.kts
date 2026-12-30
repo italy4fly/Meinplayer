@@ -20,5 +20,6 @@ rootProject.name = "MeinPlayer"
 include(":core", ":app", ":pc")
 // Kleine private Probe-App: Läuft ein Film auf der Anzeige im geparkten Auto? Sie hängt von keinem anderen Modul ab.
 include(":autoprobe")
-// Ein Bauspiel für Kinder: das Spiel selbst und die Probe-App, in der es allein läuft. Beide hängen von keinem anderen Modul ab.
+// Die Spiele für Kinder. Gemeinsam ist ihnen nur der Rahmen; von MeinPlayer weiss keines etwas. Klotzhafen läuft auch allein, als Probe-App.
+include(":spiele:gemeinsam", ":spiele:heldenkino")
 include(":klotzhafen", ":klotzhafen:spiel")

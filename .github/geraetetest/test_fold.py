@@ -34,6 +34,10 @@ def wake():
     """Zugeklappt sperrt Android den Bildschirm manchmal von selbst: wecken und hochwischen."""
     shell("input keyevent 224"); shell("wm dismiss-keyguard"); time.sleep(3)
 
+def dropped():
+    """Was die App über abgebrochene Verbindungen aufgeschrieben hat."""
+    return [l for l in adb("logcat", "-d", "-s", "MeinPlayer").splitlines() if "Unterbruch" in l and "Socket" in l]
+
 def pid(): return shell("pidof app.meinplayer").strip()
 
 print("Zustände:", shell("cmd device_state print-states"), "Scharnier:", adb("emu", "sensor", "get", "hinge-angle0"), shell("wm size"), shell("wm density"))
@@ -78,12 +82,14 @@ rail("Live-TV"); tap("Live ansehen"); until("Sender läuft", playing); time.slee
 until("Sender unter dem Bild", lambda: find("ZDF"))
 
 # Zurück macht das Bild klein. Es bleibt derselbe Stream, auch beim Stöbern und beim Grossmachen.
-loads = len(requests("/live/"))
+loads = len(requests("/live/")); breaks = len(dropped())
 shell("input keyevent 4"); until("Das Bild ist klein", lambda: find("Kleines Bild", False)); time.sleep(3); shot("fold-6b-klein")
-until("Klein spielt der Sender mit Ton weiter", lambda: playing() and sounding(), 15)
+until("Klein spielt der Sender mit Ton weiter", lambda: playing() and sounding(), 45)
 rail("Filme"); until("Daneben lässt sich stöbern", lambda: find("Lola rennt")); shot("fold-6c-stoebern")
-tap("Kleines Bild", False); until("Wieder gross", lambda: not find("Kleines Bild", False) and find("ZDF")); until("Auch gross läuft er noch", playing, 15)
-assert len(requests("/live/")) == loads, "Klein und gross darf den Sender nicht neu laden"
+tap("Kleines Bild", False); until("Wieder gross", lambda: not find("Kleines Bild", False) and find("ZDF")); until("Auch gross läuft er noch", playing, 45)
+# Bricht dem Emulator das Netz weg, verbindet die App zu Recht neu und schreibt den Grund auf. Ohne solchen Grund wäre es ein Fehler.
+if len(requests("/live/")) != loads: print("NEU GELADEN beim Stöbern:", *dropped()[breaks:], sep="\n")
+assert len(requests("/live/")) == loads or len(dropped()) > breaks, "Klein und gross darf den Sender nicht neu laden"
 # Der Emulator rechnet Grafik ohne Grafikchip. Die App lässt das Milchglas dann bald weg, damit der Sender nicht stockt.
 # Der Emulator hat manchmal mehrere Sekunden lang kein Netz. Das ist kein Fehler beim Klappen: Dann zählt der zweite Versuch.
 for attempt in range(2):

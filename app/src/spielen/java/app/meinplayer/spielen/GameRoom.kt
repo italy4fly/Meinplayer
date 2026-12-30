@@ -111,3 +111,11 @@ internal const val TEN = "Heute noch 10 Minuten"
 internal const val TEN_TEXT = "Ab jetzt gerechnet, auch wenn die Zeit schon um ist"
 internal const val RULES = "Gilt für alle Spiele zusammen und nur auf diesem Gerät. Kurz vor Schluss sagt es das Spiel, dann wird es dort Abend. Um 4 Uhr früh beginnt ein neuer Tag."
 internal const val NO_PIN = "Ohne Eltern-PIN kann jeder, der MeinPlayer öffnet, die Spielzeit ändern, auch dein Kind."
+internal const val VOICE = "Stimme in den Spielen"
+internal const val VOICE_LINE = "Anhören und aussuchen"
+internal const val VOICE_TEXT = "Gilt für alle Spiele auf diesem Gerät. Beim Aussuchen spricht jede Stimme einen Satz."
+internal const val NO_VOICE = "Auf diesem Gerät ist keine deutsche Stimme eingerichtet. Die Spiele gehen auch ohne."
+internal const val MORE_VOICES = "Weitere Stimmen laden"
+internal const val MORE_VOICES_TEXT = "Öffnet die Seite des Geräts dafür und braucht einmal Internet"
+/** Von sich aus gibt es die Seite manchmal doch nicht, oder sie gehört nur dem System. */
+internal fun load(context: Context, page: Intent) { try { context.startActivity(page) } catch (_: android.content.ActivityNotFoundException) { } catch (_: SecurityException) { } }

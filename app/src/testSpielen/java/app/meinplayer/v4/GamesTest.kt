@@ -262,3 +262,34 @@ class GamesTest : GameRobot() {
     @Test fun tabletBigLetters() = pages("tablet-gross", "w960dp-h600dp-land-213dpi", 1.5f)
     @Test fun unfolded() = pages("fold", "w852dp-h883dp-390dpi")
 }
+
+/** Die Stimme, die in den Spielen spricht: Die Eltern hören sie sich an und suchen eine aus. */
+@Config(sdk = [35], qualifiers = OUTSIDE)
+class VoiceSettingsTest : GameRobot() {
+    private val pm get() = shadowOf(ui.activity.packageManager)
+    private val spoken get() = org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance()
+    private fun device(german: Boolean = true) {
+        fun voice(name: String, where: java.util.Locale, quality: Int, online: Boolean = false) = org.robolectric.shadows.ShadowTextToSpeech.addVoice(android.speech.tts.Voice(name, where, quality, 200, online, emptySet()))
+        if (german) { org.robolectric.shadows.ShadowTextToSpeech.addLanguageAvailability(java.util.Locale.GERMANY); voice("de-de-x-nfh-local", java.util.Locale.GERMANY, 300); voice("de-de-x-deb-local", java.util.Locale.GERMANY, 400); voice("de-de-x-deb-network", java.util.Locale.GERMANY, 500, true) }
+        voice("en-gb-x-rjs-local", java.util.Locale.UK, 500)
+    }
+    private fun open() {
+        family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(app.meinplayer.ui.Screen.Settings) }; waitFor("Wiedergabe")
+        ui.onNodeWithText("Stimme in den Spielen").performScrollTo(); shot("spielen-stimme-zeile"); tap("Stimme in den Spielen"); waitFor("Eltern-PIN"); typePin("2580"); ui.waitForIdle()
+        until { org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance() != null }; ui.runOnUiThread { shadowOf(spoken).onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS) }; ui.waitForIdle()
+    }
+
+    @Test fun parentsListenAndChoose() {
+        device()
+        val load = android.content.ComponentName("stimmen", "Laden"); pm.addActivityIfNotPresent(load); pm.addIntentFilterForActivity(load, android.content.IntentFilter(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA).apply { addCategory(android.content.Intent.CATEGORY_DEFAULT) })
+        open(); waitFor("Stimme 2"); ui.onAllNodesWithText("Stimme 3").assertCountEquals(0); ui.onAllNodesWithText("local", substring = true).assertCountEquals(0); sheetShot("spielen-stimme")
+        ui.onNodeWithText("Stimme 2").performClick(); ui.waitForIdle()
+        assertEquals("de-de-x-nfh-local", spoken.voice.name); assertEquals(app.meinplayer.spiel.SAMPLE, shadowOf(spoken).lastSpokenText)
+        ui.onNodeWithText("Weitere Stimmen laden").performClick(); ui.waitForIdle(); assertEquals(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA, shadowOf(ui.activity).nextStartedActivity.action)
+        // Die Spiele sprechen danach mit dieser Stimme.
+        ui.runOnUiThread { graph.switchProfile(kid) }
+        cinema { a -> val tts = spoken; shadowOf(tts).onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS); shadowOf(android.os.Looper.getMainLooper()).idle(); assertEquals("de-de-x-nfh-local", tts.voice.name); assertEquals("Willkommen im Heldenkino.", shadowOf(tts).lastSpokenText); assertFalse(a.isFinishing) }
+    }
+
+    @Test fun withoutAGermanVoiceItSaysSo() { device(german = false); open(); waitFor("keine deutsche Stimme"); ui.onAllNodesWithText("Stimme 1").assertCountEquals(0); ui.onAllNodesWithText("Weitere Stimmen laden").assertCountEquals(0) }
+}

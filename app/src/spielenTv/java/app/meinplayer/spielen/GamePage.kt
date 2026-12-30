@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
 import app.meinplayer.data.Profile
 import app.meinplayer.graph
+import app.meinplayer.spiel.rememberVoiceBox
 import app.meinplayer.tv.EdgeX
 import app.meinplayer.tv.EdgeY
 import app.meinplayer.tv.Entry
@@ -60,6 +61,7 @@ import app.meinplayer.tv.TvDialog
 import app.meinplayer.tv.TvEntry
 import app.meinplayer.tv.quiet
 import app.meinplayer.tv.rememberTvGate
+import app.meinplayer.ui.AppIcon
 
 /** Je Spiel eine grosse Karte nebeneinander. Ein Druck auf OK genügt. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -99,9 +101,12 @@ internal fun GameSettings(room: GameRoom) {
     if (family.children.isEmpty() || family.active.child) return
     val gate = rememberTvGate()
     var open by remember { mutableStateOf<Profile?>(null) }
+    var voice by remember { mutableStateOf(false) }
     Part("Spielen")
     family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } } }
     Text(RULES + if (family.pin == null) " $NO_PIN" else "", Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
+    TvEntry("spielstimme", VOICE, VOICE_LINE) { gate { voice = true } }
+    if (voice) VoiceDialog { voice = false }
     open?.let { kid ->
         val time = room.allotment(kid.id)
         TvDialog("regler", { open = null }) {
@@ -129,4 +134,18 @@ private fun TimeSlider(limit: Int, onSet: (Int) -> Unit, onClose: () -> Unit) {
         drawLine(Color.White.copy(alpha = .22f), Offset(r, r), Offset(size.width - r, r), thick, StrokeCap.Round); drawLine(full, Offset(r, r), Offset(x, r), thick, StrokeCap.Round); drawCircle(full, r, Offset(x, r))
     }
     Row(Modifier.fillMaxWidth().padding(16.dp, 6.dp), Arrangement.SpaceBetween) { listOf("Aus", "240 Minuten und mehr").forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet) } }
+}
+
+/** Bleibt nach jeder Wahl offen: So lassen sich die Stimmen nacheinander anhören. */
+@Composable
+private fun VoiceDialog(onClose: () -> Unit) {
+    val box = rememberVoiceBox(); val context = LocalContext.current; val count = box.count ?: return
+    TvDialog(remember { if (count > 0) "stimme${box.chosen}" else "laden" }, onClose) {
+        Text(VOICE, Modifier.padding(start = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
+        Text(if (count == 0) NO_VOICE else VOICE_TEXT, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
+        repeat(count) { i -> TvEntry("stimme$i", "Stimme ${i + 1}", selected = box.chosen == i, trailing = { if (box.chosen == i) AppIcon(R.drawable.ic_check, "Ausgewählt") }) { box.choose(i) } }
+        val page = box.more
+        if (page != null) TvEntry("laden", MORE_VOICES, MORE_VOICES_TEXT, icon = R.drawable.ic_download) { load(context, page) }
+        else if (count == 0) TvEntry("laden", "Schliessen", onClick = onClose)
+    }
 }

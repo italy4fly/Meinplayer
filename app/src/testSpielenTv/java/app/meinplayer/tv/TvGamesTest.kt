@@ -70,6 +70,17 @@ class TvGamesTest : TvRobot() {
         switchTo(kid); assertFalse(sees("Spielen"))
     }
 
+    /** Die Auswahl bleibt offen, damit man die Stimmen nacheinander anhören kann. */
+    @Test fun parentsChooseTheVoice() {
+        org.robolectric.shadows.ShadowTextToSpeech.addLanguageAvailability(java.util.Locale.GERMANY)
+        for ((name, quality) in listOf("eins" to 400, "zwei" to 300)) org.robolectric.shadows.ShadowTextToSpeech.addVoice(android.speech.tts.Voice(name, java.util.Locale.GERMANY, quality, 200, false, emptySet()))
+        family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(Screen.Settings) }; see("Spielzeit für Mia")
+        until("Stimme") { if ("Stimme in den Spielen" in focus()) true else { down(); false } }; ok(); see("Eltern-PIN"); type("2580"); pause(300)
+        val tts = org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance(); ui.runOnUiThread { shadowOf(tts).onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS) }
+        focusOn("Stimme 1"); shot("spielen-stimme"); down(); focusOn("Stimme 2"); ok(); until("spricht") { shadowOf(tts).lastSpokenText != null }; assertEquals("zwei", tts.voice.name)
+        focusOn("Stimme 2"); up(); focusOn("Stimme 1"); ok(); until("andere") { tts.voice.name == "eins" }; back(); focusOn("Stimme in den Spielen")
+    }
+
     @Test fun sleepingTownOnTheTelevision() {
         family(); repeat(20 * 60) { room.time.spend(kid, 1000) }; toPlay(); see("Der Hafen schläft"); pause(300); shot("spielen-schlaeft")
         // Die Tasten der Fernbedienung kommen im Spiel an, und hinaus geht es nur über die Nacht.

@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.speech.tts.TextToSpeech
-import java.util.Locale
 
 /**
  * Töne und Stimme des Geräts.
@@ -31,6 +30,7 @@ class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val vari
     var awake = false
         set(on) { field = on; if (on) late() }
     private var count = 0
+    private val voice = context.chosenVoice
     private lateinit var tts: TextToSpeech
 
     init {
@@ -41,12 +41,7 @@ class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val vari
     }
 
     private fun prepare(): Boolean {
-        val lang = listOf(Locale("de", "CH"), Locale.GERMANY, Locale.GERMAN).firstOrNull { tts.isLanguageAvailable(it) >= TextToSpeech.LANG_AVAILABLE } ?: return false
-        tts.language = lang
-        // Nur Stimmen, die auf dem Gerät liegen: Das Spiel braucht nie eine Verbindung.
-        val voices = try { tts.voices } catch (_: RuntimeException) { null }.orEmpty().filter { it.locale.language == "de" && !it.isNetworkConnectionRequired && TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features }
-        if (tts.voice?.isNetworkConnectionRequired == true) tts.voice = voices.maxByOrNull { it.quality } ?: return false
-        tts.setSpeechRate(.88f); tts.setPitch(1.03f)
+        if (!tts.speakGerman(voice)) return false
         tts.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
         return true
     }
@@ -69,7 +64,7 @@ class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val vari
         waiting = null
         // Wer schnell weitertippt, soll den Satz zu Ende hören und nicht immer wieder nur seinen Anfang.
         if (!german || text == last && tts.isSpeaking) return
-        last = text; tts.speak(text, if (after) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "k")
+        last = text; tts.speak(forEar(text), if (after) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "k")
     }
     private fun late() { waiting?.let { if (answered && awake) say(it) } }
     fun quiet() { waiting = null; if (german) tts.stop() }

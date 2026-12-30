@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
 import app.meinplayer.data.Profile
 import app.meinplayer.graph
+import app.meinplayer.spiel.rememberVoiceBox
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.Entry
 import app.meinplayer.ui.Feel
@@ -101,10 +102,36 @@ internal fun GameSettings(room: GameRoom) {
     if (family.children.isEmpty() || family.active.child) return
     val gate = rememberParentGate()
     var open by remember { mutableStateOf<Profile?>(null) }
+    var voice by remember { mutableStateOf(false) }
     Group("Spielen")
     family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } } }
+    Entry(VOICE, VOICE_LINE) { gate { voice = true } }
     if (family.pin == null) Text(NO_PIN, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     open?.let { kid -> TimeSheet(room, kid) { open = null } }
+    if (voice) VoiceSheet { voice = false }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VoiceSheet(onClose: () -> Unit) = GlassSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val box = rememberVoiceBox(); val context = LocalContext.current; val count = box.count
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Text(VOICE, Modifier.padding(24.dp, 4.dp), style = MaterialTheme.typography.titleLarge)
+        if (count != null) Text(if (count == 0) NO_VOICE else VOICE_TEXT, Modifier.padding(24.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
+        repeat(count ?: 0) { i ->
+            Row(Modifier.fillMaxWidth().selectable(box.chosen == i, role = Role.RadioButton) { box.choose(i) }.heightIn(min = 64.dp).padding(24.dp, 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                RadioButton(box.chosen == i, null); Text("Stimme ${i + 1}", style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+        box.more?.let { page ->
+            HorizontalDivider(Modifier.padding(24.dp, 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Row(Modifier.fillMaxWidth().clickable { load(context, page) }.heightIn(min = 64.dp).padding(24.dp, 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                AppIcon(R.drawable.ic_download, null, tint = quiet)
+                Column { Text(MORE_VOICES, style = MaterialTheme.typography.bodyLarge); Text(MORE_VOICES_TEXT, style = MaterialTheme.typography.bodyMedium, color = quiet) }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

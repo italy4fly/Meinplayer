@@ -4,5 +4,7 @@
     <!-- Ab Android 11 findet eine App die Stimme des Geräts nur, wenn sie danach fragt. -->
     <queries>
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
+        <!-- Und ebenso die Seite, auf der Eltern weitere Stimmen laden. -->
+        <intent><action android:name="android.speech.tts.engine.INSTALL_TTS_DATA" /></intent>
     </queries>
 </manifest>

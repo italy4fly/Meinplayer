@@ -7,6 +7,7 @@ import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.Movie
 import app.meinplayer.core.MovieDetails
 import app.meinplayer.core.Names
+import app.meinplayer.core.XtreamException
 import app.meinplayer.core.search.Collector
 import app.meinplayer.core.search.Content
 import app.meinplayer.core.search.Fact
@@ -94,8 +95,9 @@ class Finder(private val dir: File, private val repository: Repository, private 
 
     /** Themenreihen für dieses Profil und diesen Tag. */
     suspend fun shelves(library: Library, data: UserData, today: LocalDate = LocalDate.now()): List<Shelf> {
-        val index = index(library)
         val child = user.family.value.profiles.firstOrNull { it.id == library.profileId }?.child != false
+        // Beim Kind zählt auch, was erst seit eben über einen Titel bekannt ist.
+        val index = index(library, fresh = child)
         return withContext(Dispatchers.Default) { val context = currentCoroutineContext(); Shelves.of(index, today.toEpochDay(), started(data) + data.dismissed, child) { context.ensureActive() } }
     }
 
@@ -121,7 +123,10 @@ class Finder(private val dir: File, private val repository: Repository, private 
     /** Bewusst nicht über [Repository.movieDetails]: Das versuchte es nach einer Ablehnung gleich mit dem nächsten Zugang. */
     private suspend fun gather(ready: Flow<Boolean>) = ready.distinctUntilChanged().collectLatest { ok ->
         val store = (if (ok) store() else null) ?: return@collectLatest
-        val c = collector?.takeIf { it.first === store }?.second ?: collectorFactory(store, ::next) { id -> repository.api?.movieDetails(id) }.also { collector = store to it }
+        val c = collector?.takeIf { it.first === store }?.second ?: collectorFactory(store, ::next) { id ->
+            // Kein Zugang ist keine Antwort: Sonst gälte der Film für immer als unbekannt.
+            (repository.api ?: throw XtreamException(XtreamException.Kind.NETWORK, "Kein Zugang.")).movieDetails(id)
+        }.also { collector = store to it }
         c.run(flowOf(true))
     }
 
@@ -137,7 +142,7 @@ class Finder(private val dir: File, private val repository: Repository, private 
             if (m != null && !m.adult) store()?.put(Fact.of(id, m.name, film!!, now, own = true)) else if (s != null && !s.adult) store()?.put(Fact.of(id, s.name, show!!, now))
             store()?.save(least = 5)
         } } }
-        scope.launch { visible.collect { if (!it) guarded { withContext(Dispatchers.IO) { synchronized(lock) { current }?.save() } } } }
+        scope.launch { visible.collect { if (!it) { forget(); guarded { withContext(Dispatchers.IO) { synchronized(lock) { current }?.save() } } } } }
         if (quiet != null) scope.launch(Dispatchers.Default) { guarded { gather(combine(quiet, visible, repository.catalog.map { it != null }, repository.session) { q, v, c, s -> q && v && c && s is SessionState.LoggedIn }) } }
     }
 
@@ -154,6 +159,8 @@ class Finder(private val dir: File, private val repository: Repository, private 
         /** Kostenloses Netz, niemand schaut, nichts lädt. */
         fun quiet(graph: Graph, net: StateFlow<Net>): Flow<Boolean> = combine(
             net.map { it.online && !it.metered && !it.roaming }, graph.player.state.map { it.item == null }, graph.repository.load.map { !it.loading },
+            // Schaut jemand auf einem anderen eigenen Gerät über denselben Anbieter, hat das Vorrang, soweit es bekannt ist.
+            graph.others.seen.map { l -> l.none { it.now.streaming } },
             graph.repository.programGuide.state.map { !it.loading }, graph.downloads?.need?.map { it == Need.NONE || it == Need.LATER } ?: flowOf(true),
         ) { all -> all.all { it } }.distinctUntilChanged()
     }

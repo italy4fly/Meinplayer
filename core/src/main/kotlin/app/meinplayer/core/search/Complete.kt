@@ -31,8 +31,9 @@ fun SearchIndex.complete(found: Found, limit: Int = 6, alive: () -> Unit = {}): 
     val ideas = ArrayList<Completion>()
     if (typing.length >= 2 || !alone && typing[0].isDigit()) {
         val meant = LinkedHashSet<Idea>()
+        val plain = Words.pulledIn(typing).ifEmpty { typing }
         val phrase = words.takeLast(2).joinToString(" ")
-        for (w in Ideas.phrases) if (w.startsWith(typing) && (typing.length >= 3 || w.length <= 4)) Ideas.of(listOf(w)).let { it ?: Ideas.of(w.split(' ')) }?.singleOrNull()?.let(meant::add)
+        for (w in Ideas.phrases) if ((w.startsWith(typing) || w.startsWith(plain)) && (typing.length >= 3 || w.length <= 4)) Ideas.of(listOf(w)).let { it ?: Ideas.of(w.split(' ')) }?.singleOrNull()?.let(meant::add)
         if (typing[0].isDigit()) {
             // „19“ und „199“ sind auf dem Weg zu einem Jahrzehnt.
             for (from in 2010 downTo 1930 step 10) if (typing.length > 1 && from.toString().startsWith(typing) || "${from % 100}er".startsWith(typing)) meant += Ideas.decades(from)

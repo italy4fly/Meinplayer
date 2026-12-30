@@ -79,6 +79,8 @@ internal class Field(val size: Int, alive: () -> Unit, text: (Int) -> String) {
         if (digits) return
         if (word.length >= inside) for (i in words.indices) { val w = words[i]; if (w.length > word.length) { val p = w.indexOf(word, 1); if (p > 0) mark(i, Fit.INSIDE + if (p + word.length == w.length) 3 else 0, out) } }
         if (word.length >= 4) together(word, open, out)
+        // „kabel1“ steht als „kabel eins“ da.
+        for (o in Words.numbered(word)) together(o, open, out)
     }
 
     fun exact(word: String, open: Boolean, fit: Int, out: ByteArray) = starting(word) { i -> if (words[i].length == word.length || open) mark(i, fit, out) }

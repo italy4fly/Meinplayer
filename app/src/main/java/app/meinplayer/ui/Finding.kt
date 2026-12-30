@@ -273,6 +273,8 @@ internal fun themeRows(library: Library, nav: NavViewModel, covered: Boolean, wa
         if (covered || nav.themes?.fits(library, day) == true) return@LaunchedEffect
         delay(wait)
         nav.themes = Themes(library, day, finder.shelves(library, graph.user.data.value, today))
+        // Am Fernseher ist der Speicher knapp: Auf der Startseite braucht das Verzeichnis danach niemand mehr.
+        if (app.meinplayer.BuildConfig.TV && nav.tab != Tab.SEARCH) finder.forget()
     }
     val themes = nav.themes ?: return emptyList()
     return remember(themes, library, user.dismissed) { themes.rows(library, user) }

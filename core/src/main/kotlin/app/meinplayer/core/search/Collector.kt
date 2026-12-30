@@ -56,8 +56,10 @@ class Collector(
                 empty = if (fact.empty) empty + 1 else 0
                 if (empty >= POINTLESS) { empty = 0; stop(at, tomorrow = true) }
             } catch (e: CancellationException) { throw e } catch (e: XtreamException) {
+                // Scheitert es zum zweiten Mal hintereinander am selben Film, liegt es an ihm. Ohne das fragte die App jeden Tag nur noch nach diesem einen.
+                val stuck = store.diary.last == w.id; store.note { it.copy(last = w.id) }
                 // Eine unlesbare Antwort betrifft vielleicht nur diesen Film. Er kommt nicht noch einmal dran.
-                if (e.kind == XtreamException.Kind.FORMAT) store.put(Fact.of(w.id, w.name, NOTHING, at, own = false))
+                if (e.kind == XtreamException.Kind.FORMAT || stuck) store.put(Fact.of(w.id, w.name, NOTHING, at, own = false))
                 stop(at, tomorrow = e.kind != XtreamException.Kind.NETWORK)
             }
             store.save(least = 10)

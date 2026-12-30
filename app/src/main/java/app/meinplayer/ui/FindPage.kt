@@ -129,6 +129,10 @@ fun FindPage(library: Library, nav: NavViewModel) {
             R.drawable.ic_search, (if (waiting) "Noch nichts" else "Nichts") + " gefunden für „${f.query}“",
             if (waiting) "Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist." else "Versuche es mit weniger Wörtern. ${if (guide.loadedAt == 0L) "Das Fernsehprogramm ist gerade nicht erreichbar." else honest(f.known)}", modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalBelow.current), action = "Lieber stöbern",
         ) { keyboard?.hide(); nav.query = ""; nav.suggesting = false }
+        // Hier sucht gerade niemand im Fernsehprogramm, weil ein Filter es ausschliesst. Ohne das bliebe die Seite einfach leer.
+        if (f.total == 0 && !television) return@Column Message(
+            R.drawable.ic_search, "Nichts gefunden für „${f.query}“", "Es ist noch etwas eingegrenzt.", modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalBelow.current), action = "Überall suchen",
+        ) { change(Selection(sort = wish.sort)) }
         // Neue Suche, neue Liste: sonst bliebe sie auf halber Höhe stehen.
         key(f.query, f.wish) {
             val list = rememberLazyListState()

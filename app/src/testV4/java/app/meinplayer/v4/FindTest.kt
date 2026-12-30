@@ -68,6 +68,11 @@ class FindTest : FindRobot() {
         type("xyzxyz"); shows("Nichts gefunden für „xyzxyz“"); click("Lieber stöbern"); shows("Wonach ist dir?"); assertEquals("", nav.query)
     }
 
+    @Test fun `ein Filter von vorhin lässt die Seite bei einer neuen Suche nicht einfach leer`() {
+        begin(); type("boot"); shows("Das Boot"); main { nav.wish = Selection(Filter(kinds = setOf(Kind.MOVIE)), Sort.RATING) }
+        type("tagesschau"); shows("Nichts gefunden für „tagesschau“"); click("Überall suchen"); shows("Im Fernsehen"); assertEquals(Selection(sort = Sort.RATING), nav.wish)
+    }
+
     @Test fun `was nichts wegliesse, steht nicht zur Wahl`() {
         begin(); type("boot"); shows("Das Boot"); click("Filtern und sortieren"); shows("nichts einzugrenzen"); assertFalse(seen("von 10")); click("zeigen"); gone("nichts einzugrenzen"); settle()
     }

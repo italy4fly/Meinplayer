@@ -135,7 +135,7 @@ class TvFindTest : TvRobot() {
 
     @Test fun rowsOnTheStartPage() {
         begin(); main { history() }; see("Weiterschauen"); until("Reihen") { nav.themes != null }; until("Fokus") { focus().isNotEmpty() }
-        val library = graph.repository.library.value!!; val row = nav.themes!!.rows(library, graph.user.data.value).first()
+        val library = graph.repository.library.value!!; until("Der Speicher ist wieder frei") { graph.finder!!.ready(library) == null }; val row = nav.themes!!.rows(library, graph.user.data.value).first()
         assertFalse("Weit unter Weiterschauen", sees(row.title)); until("bei der Reihe") { if (sees(row.title) && row.titles.any { it.name in focus() }) true else { down(); false } }; pause(); shot("find-15-start")
     }
 

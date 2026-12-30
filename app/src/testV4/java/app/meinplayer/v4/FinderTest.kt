@@ -2,6 +2,9 @@ package app.meinplayer.v4
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import app.meinplayer.data.Elsewhere
+import app.meinplayer.data.Now
+import app.meinplayer.playback.Others
 import app.meinplayer.AppRobot
 import app.meinplayer.BuildConfig
 import app.meinplayer.Finder
@@ -53,7 +56,8 @@ class FinderTest : AppRobot() {
         await { graph.repository.movieDetails(1) }; until { finder.known == 1 }
         assertTrue("Beim Tippen bleibt das Verzeichnis, wie es ist", index().search("herbig").isEmpty)
         val f = index(fresh = true).search("lustig mit herbik"); assertEquals(listOf("Der Schuh des Manitu"), f.hits().map { it.name }); assertEquals("Zum Lachen mit Herbig", f.meant)
-        ui.runOnUiThread { finder.visible.value = false }; until { file.exists() && FactStore(file).open().size == 1 }
+        val library = graph.repository.library.value!!; assertNotNull(finder.ready(library))
+        ui.runOnUiThread { finder.visible.value = false }; until { finder.ready(library) == null }; until { file.exists() && FactStore(file).open().size == 1 }
         ui.runOnUiThread { graph.repository.logout() }; until { !file.parentFile!!.exists() }; assertEquals(0, finder.known)
     }
 
@@ -64,6 +68,9 @@ class FinderTest : AppRobot() {
         val kid = graph.user.family.value.profiles.first { it.child }
         ui.runOnUiThread { graph.user.editProfile(kid.id) { it.copy(access = KidsAccess(categories = listOf(Grant("MOVIE:23", "DE | KINDERFILME")), confirmed = true)) }; graph.switchProfile(kid.id) }
         until { graph.repository.library.value?.profileId == kid.id && graph.repository.library.value!!.movies.isNotEmpty() }
+        // Ohne ausdrücklich danach zu fragen: Die Reihen auf der Startseite sind oft das Erste, was entsteht.
+        index(); await { graph.repository.movieDetails(2) }; until { finder.known == 3 }; val before = await { finder.index(graph.repository.library.value!!) }
+        await { finder.shelves(graph.repository.library.value!!, graph.user.data.value) }; assertTrue("Reihen für Kinder rechnen mit dem Neuesten", index() !== before)
         val i = index(fresh = true)
         assertTrue(i.search("biene maja").isEmpty); assertEquals("Das Sams", i.search("sams").hits()[0].name)
         assertTrue(i.search("herbig").isEmpty); assertTrue(i.complete("her").isEmpty()); assertEquals(0, i.people); assertEquals(2, i.everything.view().total)
@@ -76,7 +83,11 @@ class FinderTest : AppRobot() {
         until { now == true }; net.value = Net(true, wifi = true, metered = true); until { now == false }; net.value = Net(false); until { now == false }
         net.value = Net(true, wifi = false, metered = false, roaming = true); until { now == false }; net.value = Net(true, wifi = true, metered = false); until { now == true }
         ui.runOnUiThread { graph.repository.library.value!!.channels.let { graph.player.playLive(it[0], it) } }; until { now == false }
-        ui.runOnUiThread { graph.player.stop() }; until { now == true }; watch.cancel(); assertEquals(0, asked)
+        ui.runOnUiThread { graph.player.stop() }; until { now == true }
+        // Auf einem anderen eigenen Gerät läuft etwas über denselben Anbieter.
+        @Suppress("UNCHECKED_CAST") val others = Others::class.java.getDeclaredField("_seen").apply { isAccessible = true }.get(graph.others) as MutableStateFlow<List<Elsewhere>>
+        val tv = Elsewhere("tv", "Fernseher", Now("x")); others.value = listOf(tv); until { now == false }
+        others.value = listOf(tv.copy(now = tv.now.copy(streaming = false))); until { now == true }; watch.cancel(); assertEquals(0, asked)
     }
 
     @Test fun `der Sammler findet Personen, ohne dass jemand etwas öffnet, und hält still, solange jemand schaut`() {
@@ -98,6 +109,8 @@ class FinderOffTest : AppRobot() {
         login(); assertNull(graph.finder)
         val j = graph.scope.async { graph.repository.movieDetails(1) }; until { j.isCompleted }; assertNotNull(graph.repository.knownMovie(1))
         until { File(ui.activity.filesDir, "catalog.json").exists() }
+        repeat(30) { shadowOf(android.os.Looper.getMainLooper()).idleFor(Duration.ofSeconds(10)); Thread.sleep(5) }
+        assertEquals("Nur die eine Seite, die jemand geöffnet hat", 1, server.requests.count { "get_vod_info" in it || "get_series_info" in it })
         assertFalse(File(ui.activity.filesDir, "suche").exists())
     }
 }

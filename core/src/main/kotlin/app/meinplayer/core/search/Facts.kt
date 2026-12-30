@@ -44,8 +44,8 @@ data class Fact(
  * Ist die Datei beschädigt, gilt alles bis zur ersten unlesbaren Stelle. Mehr als [most] Titel werden es nie, dann gehen die ältesten.
  */
 class FactStore(private val file: File, val most: Int = MOST) {
-    /** Was der Sammler über Neustarts hinweg wissen muss, sonst finge die Tagesmenge jedes Mal von vorn an. @param rest vorher wird nicht mehr gefragt */
-    @Serializable data class Diary(val version: Int = 1, val day: Long = 0, val asked: Int = 0, val rest: Long = 0, val trouble: Int = 0)
+    /** Was der Sammler über Neustarts hinweg wissen muss, sonst finge die Tagesmenge jedes Mal von vorn an. @param rest vorher wird nicht mehr gefragt @param last an diesem Film ist es zuletzt gescheitert */
+    @Serializable data class Diary(val version: Int = 1, val day: Long = 0, val asked: Int = 0, val rest: Long = 0, val trouble: Int = 0, val last: Int = 0)
 
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
     private val facts = LinkedHashMap<String, Fact>()

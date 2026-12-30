@@ -51,6 +51,9 @@ internal object Ideas {
     private val year = Regex("(19|20)\\d\\d")
     private val tens = Regex("(?:(19|20))?(\\d0)(er|ern|ers|s)")
 
+    /** Wie [of], auch wenn jemand „komoedie“ schreibt. */
+    fun said(words: List<String>): List<Idea>? = of(words) ?: words.map(Words::pulledIn).takeIf { it != words }?.let(::of)
+
     /** @return alles davon muss zutreffen; null, wenn es nur Wörter sind */
     fun of(words: List<String>): List<Idea>? {
         val text = words.joinToString(" ")
@@ -74,7 +77,9 @@ internal object Ideas {
         for ((end, kind) in listOf("filme" to Kind.MOVIE, "filmen" to Kind.MOVIE, "film" to Kind.MOVIE, "serien" to Kind.SERIES, "serie" to Kind.SERIES))
             if (w.length > end.length + 2 && w.endsWith(end)) Genre.byName[w.dropLast(end.length)]?.let { return listOf(Idea.Of(it), Idea.Only(kind)) }
         // „etwas Lustiges“, „spannender“
-        for (end in listOf("es", "er", "en", "em", "e", "s", "n")) if (w.length > end.length + 3 && w.endsWith(end)) known[w.dropLast(end.length)]?.takeIf { it[0] is Idea.Feels || it[0] is Idea.Of }?.let { return it }
+        for (end in listOf("es", "er", "en", "em", "e", "s", "n")) if (w.length > end.length + 3 && w.endsWith(end)) known[w.dropLast(end.length)]
+            // Ein „Krieger“ ist kein Krieg und ein „Musiker“ keine Musik.
+            ?.takeIf { it[0] is Idea.Feels || it[0] is Idea.Of && end != "er" }?.let { return it }
         return null
     }
 

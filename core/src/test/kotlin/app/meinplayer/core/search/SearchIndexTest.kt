@@ -184,4 +184,29 @@ class SearchIndexTest {
         i.everything.view().counts.let { assertTrue(it.offers(Facet.LANGUAGE)); assertEquals(1, it.german[false]) }
         assertEquals(listOf("Le Voyage"), i.everything.view(Filter(german = false)).hits.map { it.name })
     }
+
+    @Test fun `verrät eine Schreibweise, die es gibt, und rät keine herbei`() {
+        val table = mapOf("harry potter 9" to "Harry Potter", "speiderman" to "Spider-Man", "fakju" to "Fack ju", "fack you göte" to "Fack ju Göhte", "matrix 9" to "Matrix", "hary poter" to "Harry Potter")
+        for ((typed, meant) in table) assertEquals(typed, meant, Shop.index.search(typed).meant)
+        Shop.index.search("kein ohr hasen").let { assertEquals("Keinohrhasen", it.hits(1).single().name); assertNull("Das ist kein Tippfehler", it.meant) }
+    }
+
+    @Test fun `Ziffer und Wort zusammengeschrieben`() {
+        for ((typed, name) in listOf("pro7" to "ProSieben", "rtl2" to "RTLZWEI", "kabel1" to "kabel eins", "rocky2" to "Rocky II")) Shop.index.search(typed).let { assertEquals(typed, name, it.hits(1).firstOrNull()?.name); assertNull(it.meant) }
+    }
+
+    @Test fun `wer etwas beschreibt, bekommt keine zufälligen Titel, und ein Krieger ist kein Krieg`() {
+        assertTrue(Shop.index.search("krieger").hits().none { it.name == "Das Boot" }); assertTrue(Shop.index.search("musiker").isEmpty)
+        assertEquals(listOf("Das Erste"), Shop.index.search("das erste").hits().map { it.name }); assertTrue(Shop.index.search("arte").size > 0)
+        // „Im Westen nichts Neues“ und „Neues vom Nachbarn“ tragen das Wort nur im Namen.
+        val old = Shop.movies.first { it.name == "Rocky" }.copy(id = 900, name = "Neue Reise", added = 1, rating = 9.9, genre = null, categoryIds = emptyList())
+        val many = List(60) { old.copy(id = 1000 + it, name = "Titel $it", added = Shop.NOW - it, rating = 5.0) }
+        val index = SearchIndex.of(Shop.content(movies = many + old, series = emptyList(), facts = emptyMap()))
+        assertTrue(index.search("neue filme").hits(5).none { it.movie!!.id == 900 }); assertEquals(900, index.search("neue reise").hits(1).single().movie!!.id)
+    }
+
+    @Test fun `Umlaute ausgeschrieben gelten auch für Genres`() {
+        assertNull(Shop.index.search("komoedie").meant); assertEquals(Shop.index.search("komödie").size, Shop.index.search("komoedie").size)
+        assertTrue(Shop.index.complete("maerch").any { it.label == "Märchen" })
+    }
 }

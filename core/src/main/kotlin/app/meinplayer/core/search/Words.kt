@@ -40,6 +40,10 @@ internal object Words {
     /** „Rocky 2“ ist auch „Rocky II“ und „4 Blocks“ auch „Vier Blocks“. Einzelne Buchstaben bleiben, was sie sind. */
     fun sameNumber(word: String): List<String> = if (word.length == 1 && !word[0].isDigit()) emptyList() else numbers.firstOrNull { word in it }?.minus(word).orEmpty()
 
+    private val glued = Regex("([a-z]{2,})(\\d{1,2})")
+    /** „pro7“ heisst „ProSieben“ und „rtl2“ „RTLZWEI“. Ein einzelnes „i“ oder „v“ am Ende bleibt weg: Aus „sat1“ würde sonst „Satire“. */
+    fun numbered(word: String): List<String> = glued.matchEntire(word)?.destructured?.let { (w, n) -> sameNumber(n).filter { it.length > 1 }.map { w + it } }.orEmpty()
+
     /** Welche Buchstaben vorkommen; leicht verwechselte teilen sich ein Bit. Damit fallen fast alle Wörter weg, bevor genau verglichen wird. */
     fun mask(word: String): Int { var m = 0; for (c in word) m = m or (1 shl bit(c)); return m }
     private fun bit(c: Char): Int = when (c) { in 'a'..'z' -> family(c) - 'a'; in '0'..'9' -> 26 + (c - '0') % 5; else -> 31 }

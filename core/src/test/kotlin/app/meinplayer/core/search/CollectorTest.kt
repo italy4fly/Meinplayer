@@ -114,4 +114,11 @@ class CollectorTest {
         assertEquals(listOf("Michael Herbig", "Christian Tramitz", "Sky du Mont"), Fact.people(" Michael Herbig (Abahachi), Christian Tramitz / Sky du Mont, N/A, , michael  herbig, 12"))
         assertEquals(emptyList<String>(), Fact.people("Unbekannt")); assertEquals(8, Fact.people(('a'..'z').joinToString { "Name $it$it" }).size)
     }
+
+    @Test fun `ein einzelner Film, an dem der Anbieter scheitert, hält das Sammeln nicht für immer auf`() = runTest {
+        // Jeden Tag ein Neustart: Auch dann weiss es noch, woran es zuletzt lag.
+        ready.value = true
+        repeat(4) { val job = launch { collector(FactStore(file).open()) { if (it == 1) throw XtreamException(XtreamException.Kind.SERVER, "x") else details }.run(ready) }; advanceTimeBy(day); job.cancel(); runCurrent() }
+        assertEquals("Zweimal gefragt, dann nie wieder", 2, asked.count { it.first == 1 }); assertTrue(asked.any { it.first == 2 })
+    }
 }

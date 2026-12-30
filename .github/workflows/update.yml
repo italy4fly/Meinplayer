@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["app/src/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/laden.py", ".github/geraetetest/server.py", ".github/workflows/update.yml"]
+    paths: ["app/src/**", "!app/src/test*/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/laden.py", ".github/geraetetest/tasten.py", ".github/geraetetest/test_tv_spiele.py", ".github/geraetetest/server.py", ".github/workflows/update.yml"]
 
 permissions:
   contents: read
@@ -22,14 +22,14 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease
+      - run: ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease :app:assembleTvRelease
       # So liegt die App heute auf den Geräten: 4.0 und 4.0.1 Fold, dazu die Probe 1 zu 4.2. Die neue Version kommt im Gerätetest darüber, darum baut alle derselbe Rechner mit demselben Schlüssel.
       - run: |
-          mkdir apk; for a in handy fold; do mv app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a.apk; done
+          mkdir apk; for a in handy fold tv; do mv app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a.apk; done
           git fetch -q --depth 1 origin 199004583a133074a6bce69439933dcff3fb702d
           git worktree add -q ../alt 199004583a133074a6bce69439933dcff3fb702d
-          (cd ../alt && ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease)
-          for a in handy fold; do mv ../alt/app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a-alt.apk; done
+          (cd ../alt && ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease :app:assembleTvRelease)
+          for a in handy fold tv; do mv ../alt/app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a-alt.apk; done
           git fetch -q --depth 1 origin 6bc2b7db44b93b1eb8ea41d017d102b7ad4f7945
           git worktree add -q ../probe 6bc2b7db44b93b1eb8ea41d017d102b7ad4f7945
           (cd ../probe && ./gradlew -Pdownloads -Pspiele -Pprobe=1 :app:assembleHandyRelease :app:assembleFoldRelease)
@@ -47,6 +47,7 @@ jobs:
         include:
           # Bis Android 13 lädt ein Dienst, ab Android 14 ein Auftrag des Systems: beide Wege.
           - { api: 33, profile: pixel_5, app: handy, test: test_downloads.py }
+          - { api: 34, profile: tv_1080p, app: tv, target: android-tv, arch: x86, test: test_tv_spiele.py }
           - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_downloads.py }
           - { api: 35, profile: pixel_5, app: handy, test: test_update.py }
           - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_update.py }
@@ -54,7 +55,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: Probe }
-      - run: mv ${{ matrix.app }}-alt.apk Alt.apk && mv ${{ matrix.app }}-probe.apk Probe.apk && sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg > /dev/null
+      - run: mv ${{ matrix.app }}-alt.apk Alt.apk && if [ -f ${{ matrix.app }}-probe.apk ]; then mv ${{ matrix.app }}-probe.apk Probe.apk; fi && sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg > /dev/null
       - name: Hardware-Beschleunigung erlauben
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -62,8 +63,8 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
-          target: google_apis
-          arch: x86_64
+          target: ${{ matrix.target || 'google_apis' }}
+          arch: ${{ matrix.arch || 'x86_64' }}
           profile: ${{ matrix.profile }}
           cores: 4
           ram-size: 4096M

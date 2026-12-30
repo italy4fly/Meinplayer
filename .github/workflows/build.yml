@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, "claude/**"]
-    paths-ignore: ["werkzeug/**", ".github/workflows/stimme.yml", ".github/workflows/update.yml", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/laden.py", "lernspiel/**", "**.md", "pc/**", ".github/pctest/**", ".github/workflows/pc.yml", "klotzhafen/src/**", "klotzhafen/build.gradle.kts", ".github/geraetetest/klotzhafen.py", ".github/workflows/klotzhafen.yml"]
+    paths-ignore: ["werkzeug/**", ".github/workflows/stimme.yml", ".github/workflows/update.yml", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/laden.py", ".github/geraetetest/test_tv_spiele.py", "lernspiel/**", "**.md", "pc/**", ".github/pctest/**", ".github/workflows/pc.yml", "klotzhafen/src/**", "klotzhafen/build.gradle.kts", ".github/geraetetest/klotzhafen.py", ".github/workflows/klotzhafen.yml"]
 
 permissions:
   contents: read

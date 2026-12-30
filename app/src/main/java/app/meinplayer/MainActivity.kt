@@ -68,7 +68,8 @@ class MainActivity : FragmentActivity() {
     private var leftAt = 0L
 
     /** Listen und Detailseiten haben quer auf einem Handy keinen Platz. Tablets dürfen sich drehen. */
-    private val resting get() = if (resources.configuration.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    private val resting get() = resting(resources.configuration)
+    private fun resting(on: Configuration) = if (on.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
     /** Tablet oder aufgeklappt: Da passt jedes Bild auch ohne Drehen. */
     private val large get() = resources.configuration.smallestScreenWidthDp >= 600
@@ -104,7 +105,9 @@ class MainActivity : FragmentActivity() {
             // Im kleinen Bild hat der Hinweis keinen Platz: Solange steht er bei den Benachrichtigungen.
             if (BuildConfig.V4) if (inPip) graph.reminders.leave() else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) graph.reminders.back()
             // Bild-im-Bild weggewischt: Die Activity ist dann nur noch "erstellt".
-            if (!inPip && !watching) requestedOrientation = resting
+            // Hier gilt in der App noch die Grösse des kleinen Fensters. Danach fragte niemand mehr, und ein Tablet bliebe hochkant stecken.
+            if (!inPip && !watching) requestedOrientation = resting(info.newConfig)
+            if (inPip && Build.VERSION.SDK_INT < 31) tellPip()
             if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !player.state.value.casting) player.stop()
         })
 
@@ -159,7 +162,7 @@ class MainActivity : FragmentActivity() {
         val gone = this.picture && !picture
         watching = now; this.picture = picture; this.active = active
         if (picture && active) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (Build.VERSION.SDK_INT >= 31 && canPip) setPictureInPictureParams(pipParams().setAutoEnterEnabled(picture && active).build())
+        if (Build.VERSION.SDK_INT >= 31 && canPip) setPictureInPictureParams(pipParams().setAutoEnterEnabled(picture && active).build()) else tellPip()
         // Zu Ende (Schlummer-Timer, Übertragen): kein leeres Fensterchen stehen lassen.
         if (gone && inPip && !moveTaskToBack(true)) finish()
         if (now == before) return
@@ -263,7 +266,12 @@ class MainActivity : FragmentActivity() {
         frame = Rect(at.left.toInt(), at.top.toInt(), at.right.toInt(), at.bottom.toInt()); this.shape = shape
         tellPip()
     }
-    private fun tellPip() { if (Build.VERSION.SDK_INT >= 31 && canPip && picture) setPictureInPictureParams(pipParams().setAutoEnterEnabled(active).build()) }
+    /** Bis Android 11 zählt es nur, solange das kleine Fenster offen ist: Sonst bliebe dort nach „Pause“ der Knopf „Pause“ stehen, und es ginge nicht mehr weiter. */
+    private fun tellPip() {
+        if (!BuildConfig.V4 || !canPip || !picture) return
+        if (Build.VERSION.SDK_INT >= 31) setPictureInPictureParams(pipParams().setAutoEnterEnabled(active).build())
+        else if (isInPictureInPictureMode) setPictureInPictureParams(pipParams().build())
+    }
 
     /** Drei Knöpfe erlaubt Android: Pause in der Mitte, daneben die Sender oder bei Filmen ein Sprung. */
     private fun pipButtons(): List<RemoteAction> {

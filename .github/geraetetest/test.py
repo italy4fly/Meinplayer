@@ -55,7 +55,11 @@ tap("Programm von ZDF"); until("Seite des Senders", lambda: find("Live ansehen")
 assert not playing(), "Das Programm anzusehen darf nichts einschalten"
 tap("Zurück")
 tap_node(until("Taste 20:15", lambda: find("20:15") or find("Morgen 20:15")))  # abends heißt sie so
-until("Abendprogramm", lambda: len([n for n in screen() if re.match(r"(19|20):\d\d – ", n.get("text"))]) >= 2)
+def evening():
+    """Zwischen 20:15 und 22 Uhr läuft das Abendprogramm schon: Dann steht in der Zeile nicht von wann bis wann, sondern wie lange noch."""
+    lines = [n.get("text") for n in screen()]; on_air = "2015" <= shell("date +%H%M").strip() < "2200"
+    return len([t for t in lines if re.match(r"(19|20):\d\d – ", t) or on_air and t.startswith("noch ")]) >= 2
+until("Abendprogramm", evening)
 shot("3b-abend")
 tap("Jetzt")
 until("Wieder das laufende Programm", lambda: find("noch ", False))

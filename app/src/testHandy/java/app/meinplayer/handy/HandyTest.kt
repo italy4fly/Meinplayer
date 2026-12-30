@@ -1,11 +1,15 @@
 package app.meinplayer.handy
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.app.NotificationManager
+import android.app.PictureInPictureParams
+import android.app.RemoteAction
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -49,6 +53,10 @@ import org.junit.rules.ExternalResource
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowActivity
 
 /** MeinPlayer 4.0 auf gewöhnlichen Handys und Tablets: jede Grösse, quer, geteilt, mit grosser Schrift und auf dem ältesten Android. */
 class HandyTest : AppRobot() {
@@ -157,6 +165,26 @@ class HandyTest : AppRobot() {
         turn("w800dp-h1280dp-port-160dpi"); free("zurück"); assertTrue(player.docked.value)
     }
 
+    /** Android sagt erst Bescheid, dass das kleine Fenster weg ist, und nennt die neue Grösse danach. Ein Tablet darf dabei nicht hochkant stecken bleiben. */
+    @Test @Config(qualifiers = "w1280dp-h800dp-land-160dpi") fun aTabletStaysFreeAfterPictureInPicture() {
+        login(); live(); dock(); ui.runOnUiThread { ui.activity.enterPip() }
+        ui.runOnUiThread { RuntimeEnvironment.setQualifiers("sw168dp-w300dp-h168dp-land-160dpi"); assertEquals(168, ui.activity.resources.configuration.smallestScreenWidthDp); ui.activity.onPictureInPictureModeChanged(true, Configuration(ui.activity.resources.configuration)) }; ui.waitForIdle()
+        ShadowActivity::class.java.getDeclaredField("isInPictureInPictureMode").apply { isAccessible = true }.setBoolean(shadowOf(ui.activity), false)
+        ui.runOnUiThread { ui.activity.onPictureInPictureModeChanged(false, Configuration(ui.activity.resources.configuration).apply { smallestScreenWidthDp = 800; screenWidthDp = 1280; screenHeightDp = 800 }) }; turn("sw800dp-w1280dp-h800dp-land-160dpi")
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, ui.activity.requestedOrientation); assertTrue(player.docked.value)
+    }
+
+    /** Grosse Handys sind quer hoch genug für die breite Bedienung. Drehen muss man sie trotzdem können. */
+    @Test @Config(qualifiers = "w997dp-h448dp-land-360dpi") fun hugePhoneAcross() = across("h14-997x448")
+    @Test @Config(qualifiers = "w640dp-h360dp-land-320dpi") fun smallPhoneAcrossBigLetters() { big(1.5f); across("h15-640x360-gross") }
+    private fun across(name: String) {
+        login(); live(); rest(); live(); shot("$name-1-sender")
+        val tools = listOf("Ton und Untertitel", "Bildformat", "Schlummer-Timer", "Bildschirm sperren", "Drehen")
+        fun check(all: List<String>) { for (n in all) fits(n, reach(n), 44); for (a in all) for (b in all) assertTrue("$a liegt auf $b", a == b || !meets(button(a), button(b))) }
+        check(listOf("Schließen", "Voriger Sender", "Pause", "Nächster Sender") + tools)
+        film(); shot("$name-2-film"); check(listOf("Schließen", "10 Sekunden zurück", "Pause", "10 Sekunden vor", "Position") + tools)
+    }
+
     @Test fun remindersAreSetUp() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         for (action in listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED))
@@ -182,4 +210,24 @@ class HandyTest : AppRobot() {
         assertNotNull(notes.getNotificationChannel(note.channelId)); assertEquals("Einschalten", note.actions.single().title)
         ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
     }
+
+    /** Bis Android 11 fragt niemand nach den Knöpfen im kleinen Fenster: Nach „Pause“ muss dort trotzdem „Abspielen“ stehen, sonst geht es nie mehr weiter. */
+    @Test @Config(sdk = [30], shadows = [ToldActivity::class], qualifiers = "w360dp-h640dp-320dpi") fun theButtonInTheSmallWindowFollowsOnOlderAndroid() {
+        login(); shadowOf(ui.activity.packageManager).setSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
+        live(); ui.runOnUiThread { state.value = state.value.copy(status = Status.PLAYING, error = null); ui.activity.enterPip() }; ui.waitForIdle()
+        fun words() = Shadow.extract<ToldActivity>(ui.activity).buttons
+        assertTrue(ui.activity.isInPictureInPictureMode); assertTrue("${words()}", "Pause" in words())
+        ui.runOnUiThread { state.value = state.value.copy(status = Status.PAUSED) }; ui.waitForIdle()
+        assertTrue("${words()}", "Abspielen" in words() && "Pause" !in words())
+    }
+}
+
+/** Merkt sich, welche Knöpfe Android zuletzt für das kleine Fenster bekommen hat. */
+@Implements(Activity::class)
+class ToldActivity : ShadowActivity() {
+    var buttons = emptyList<String>(); private set
+    @Suppress("UNCHECKED_CAST")
+    private fun read(p: PictureInPictureParams) { buttons = (PictureInPictureParams::class.java.getMethod("getActions").invoke(p) as List<RemoteAction>?).orEmpty().map { it.title.toString() } }
+    @Implementation override fun enterPictureInPictureMode(params: PictureInPictureParams): Boolean { read(params); return super.enterPictureInPictureMode(params) }
+    @Implementation fun setPictureInPictureParams(params: PictureInPictureParams) = read(params)
 }

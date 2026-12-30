@@ -67,6 +67,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.meinplayer.R
+import app.meinplayer.rememberThemes
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.Suggestion
 import app.meinplayer.core.Title
@@ -124,6 +125,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
 
     val expiry = rememberExpiry()
     val elsewhere = rememberElsewhere()
+    val themes = rememberThemes(library, nav, covered)
     val downloads = rememberDownloads { nav.open(Screen.Downloads) }
     // Seit 4.0 kommt der Inhalt zuerst, und darunter steht höchstens ein Hinweis auf einmal.
     val hint = if (!V4) null else when {
@@ -206,6 +208,8 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         if (library.series.isNotEmpty()) row("Neue Serien & Folgen", library.series.take(20), { it.id }, "Alle", { nav.seriesCategory = null; nav.browse(Tab.SERIES) }) {
             SeriesCard(it, Modifier.width(posterWidth)) { nav.open(Screen.SeriesDetail(it.id)) }
         }
+        // Ganz unten: Themenreihen laden zum Stöbern ein, aber nie auf Kosten dessen, was man schon angefangen hat.
+        themes.forEach { t -> row(t.title, t.titles, { it.key }, note = t.note) { TitleCard(it, it.year?.toString(), 1, nav) { suggestionOptions(it) } } }
         if (downloads?.first == false) item(key = "downloads") { downloads.second() }
         item(key = "marke") { Box(Modifier.fillMaxWidth().padding(top = 32.dp), Alignment.Center) { PoweredBy() } }
     }

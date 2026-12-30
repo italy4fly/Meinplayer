@@ -86,6 +86,9 @@ class Finder(private val dir: File, private val repository: Repository, private 
         }
     } }
 
+    /** Das Verzeichnis, falls es schon fertig ist. */
+    fun ready(library: Library): SearchIndex? = built?.takeIf { it.library === library }?.index
+
     /** Gibt den Speicher frei; beim nächsten Mal entsteht es neu. */
     fun forget() { built = null }
 

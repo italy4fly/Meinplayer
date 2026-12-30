@@ -20,7 +20,13 @@ import app.meinplayer.core.Episode
 import app.meinplayer.core.Movie
 import app.meinplayer.core.MovieDetails
 import app.meinplayer.core.Series
+import app.meinplayer.core.search.Kind
 import app.meinplayer.data.Library
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.Screen
+import app.meinplayer.ui.Sieve
+import app.meinplayer.ui.ThemeRow
+import app.meinplayer.ui.finds
 import app.meinplayer.ui.DownloadSettings
 import app.meinplayer.ui.HomeRoleButton
 import app.meinplayer.ui.RemoteSettings
@@ -111,6 +117,20 @@ fun EpisodeDownload(series: Series, episode: Episode, all: List<Episode>, modifi
 
 @Composable
 fun NextDownloads(series: Series, all: List<Episode>, loading: Boolean, modifier: Modifier = Modifier) = app.meinplayer.ui.NextMarks(series, all, loading, modifier)
+
+// Neue Suche: Ist der Schalter dafür aus, zeigt nichts davon etwas an.
+
+/** Filter und Sortierung über der Film- oder Serienliste. */
+@Composable
+fun rememberSieve(library: Library, kind: Kind, category: String?, nav: NavViewModel): Sieve? = app.meinplayer.ui.listSieve(library, kind, category, nav)
+
+/** Themenreihen für die Startseite. */
+@Composable
+fun rememberThemes(library: Library, nav: NavViewModel, covered: Boolean): List<ThemeRow> = app.meinplayer.ui.themeRows(library, nav, covered).take(3)
+
+/** Führt von einem Namen zu allem, was von dieser Person bekannt ist. */
+@Composable
+fun personLink(nav: NavViewModel): ((String) -> Unit)? = appGraph().finds?.let { { name -> nav.follow(Screen.Person(name)) } }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

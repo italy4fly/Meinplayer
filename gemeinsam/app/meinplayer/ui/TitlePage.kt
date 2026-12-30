@@ -5,6 +5,9 @@ import app.meinplayer.FilmDownload
 import app.meinplayer.NextDownloads
 import app.meinplayer.hasDownloads
 import app.meinplayer.R
+import androidx.compose.ui.semantics.Role
+import app.meinplayer.core.search.Fact
+import app.meinplayer.personLink
 import app.meinplayer.appGraph
 import app.meinplayer.core.Episode
 import app.meinplayer.core.Movie
@@ -27,6 +30,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -131,7 +136,7 @@ internal fun FilmPage(movie: Movie, library: Library, nav: NavViewModel) {
             // Abspielen geht auch ohne Beschreibung. Fehlt sie, steht hier, woran es liegt.
             if (!plot.isNullOrEmpty()) Story(plot) else Hint(if (loaded is Loaded.Failed) loaded.message else "Zu diesem Film gibt es keine Beschreibung.")
         },
-        people = listOf("Mit" to details?.cast, "Regie" to details?.director),
+        people = listOf("Mit" to details?.cast, "Regie" to details?.director), onPerson = personLink(nav),
         kids = { KidsApproval(Keys.movie(movie.id), movie.name, movie.adult) { it.allows(playable) } },
     ) { alike("Mehr wie dieser", alike) }
 }
@@ -182,7 +187,7 @@ internal fun SeriesPage(series: Series, library: Library, nav: NavViewModel) {
             else if (all.isEmpty()) Hint("Noch keine Folgen vorhanden.")
             if (!plot.isNullOrEmpty()) Story(plot)
         },
-        people = listOf("Mit" to details?.cast),
+        people = listOf("Mit" to details?.cast), onPerson = personLink(nav),
         kids = { KidsApproval(Keys.series(series.id), series.name, series.adult) { it.allows(playable) } },
         middle = { fade ->
             val seasons = details?.seasons.orEmpty()
@@ -210,7 +215,7 @@ private fun short(genre: String?) = genre?.split(',', '/', '|')?.map { it.trim()
 @Composable
 private fun TitleStage(
     name: String, poster: String?, backdrop: String?, settled: Boolean, rating: Double?, facts: List<String?>, ahead: String?, main: Main?, progress: Float?,
-    actions: @Composable RowScope.() -> Unit, below: (@Composable () -> Unit)?, story: @Composable () -> Unit, people: List<Pair<String, String?>>, kids: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit, below: (@Composable () -> Unit)?, story: @Composable () -> Unit, people: List<Pair<String, String?>>, onPerson: ((String) -> Unit)?, kids: @Composable () -> Unit,
     middle: LazyListScope.(Modifier) -> Unit = {}, end: LazyListScope.() -> Unit,
 ) {
     CountRebuild("Titelseite")
@@ -235,7 +240,7 @@ private fun TitleStage(
         }
     }
     val text = @Composable { if (settled) Column(fade) { story() } else Waiting() }
-    val names = @Composable { if (settled) Column(fade, Arrangement.spacedBy(12.dp)) { people.forEach { (label, value) -> Person(label, value) } } }
+    val names = @Composable { if (settled) Column(fade, Arrangement.spacedBy(12.dp)) { people.forEach { (label, value) -> Person(label, value, onPerson) } } }
 
     LazyColumn(Modifier.fillMaxSize(), rememberLazyListState(), contentPadding = PaddingValues(top = 4.dp, bottom = 32.dp + LocalBelow.current)) {
         if (wide) item(key = "buehne") {
@@ -340,12 +345,26 @@ private fun Waiting() = Column(Modifier.padding(vertical = 8.dp), Arrangement.sp
 }
 
 @Composable
-private fun Person(label: String, value: String?) {
+private fun Person(label: String, value: String?, onOpen: ((String) -> Unit)?) {
     if (value.isNullOrBlank()) return
+    val names = remember(value, onOpen == null) { if (onOpen == null) emptyList() else Fact.people(value, 24) }
+    if (onOpen != null && names.isNotEmpty()) return People(label, names, onOpen)
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.bodyLarge, maxLines = 4, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/** Jeder Name führt zu dem, was von dieser Person sonst noch da ist. Alle stehen in einer Zeile zum Schieben: So bleibt die Seite auch bei zwanzig Namen kurz. */
+@Composable
+private fun People(label: String, names: List<String>, onOpen: (String) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) { names.forEach { n -> Name(n, "Mehr mit $n") { onOpen(n) } } }
+}
+
+@Composable
+private fun Name(text: String, does: String, onClick: () -> Unit) = Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(Glass).clickable(onClickLabel = does, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
+    Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 // ---- Folgen ----

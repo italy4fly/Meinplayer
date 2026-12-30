@@ -76,6 +76,19 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
     /** Alles zum Blättern mit Filtern. Was erst ab 18 ist, kommt hier nie vor. */
     val everything: Found by lazy { Found(this, "", IntArray(size - (0 until size).count(::adult)).also { a -> var n = 0; for (d in 0 until size) if (!adult(d)) a[n++] = d }, null, null) }
 
+    /** Eine ganze Liste zum Eingrenzen, auf Wunsch nur eine Kategorie daraus. Anders als beim Stöbern gehört alles dazu: Wer in dieser Liste blättert, sieht es dort ohnehin. */
+    fun all(kind: Kind, category: String? = null): Found {
+        val out = Ints()
+        for (d in 0 until size) if (kind(d) == kind && (category == null || when (val i = items[d]) { is Movie -> category in i.categoryIds; is Series -> category in i.categoryIds; else -> category in (i as LiveChannel).categoryIds })) out.add(d)
+        return Found(this, "", out.done(), null, null)
+    }
+
+    /** Worin genau diese Person vorkommt, soweit bekannt. Anders als bei der Suche zählt nur der ganze Name. */
+    fun with(person: String): Found {
+        val name = Words.joined(person); val p = told.names.indices.firstOrNull { Words.joined(told.names[it]) == name }
+        return Found(this, "", if (p == null) IntArray(0) else told.roles.copyOfRange(told.rolesAt[p], told.rolesAt[p + 1]), null, null)
+    }
+
     /** Warum dieser Titel zu dieser Stimmung gehört; null, wenn er es nicht tut. */
     fun reason(hit: Hit, mood: Mood): String? = mood.reason(told.genres[hit.doc], cues(hit.doc))
     fun genres(hit: Hit): List<Genre> = Genre.list(told.genres[hit.doc])

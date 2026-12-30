@@ -174,7 +174,10 @@ class TitlePageTest : AppRobot() {
         ui.runOnUiThread { nav.follow(Screen.MovieDetail(3)) }; ui.waitForIdle(); waitFor("Good Bye, Lenin!"); waitFor("Blutsbrüder")
         down("Mehr wie dieser")
         switchTo(OUTSIDE); settle(400); shot("125-zugeklappt")
-        assertEquals(2, nav.stack.size); ui.onNodeWithText("Mehr wie dieser").assertIsDisplayed()
+        assertEquals(2, nav.stack.size)
+        // Mit der neuen Suche sind die Namen Knöpfe und etwas höher: Aussen steht die Reihe dann knapp unter dem Rand.
+        if (app.meinplayer.BuildConfig.SEARCH) down("Mehr wie dieser")
+        ui.onNodeWithText("Mehr wie dieser").assertIsDisplayed()
         back(); title("Der Schuh des Manitu").assertIsDisplayed()
         ui.runOnUiThread { nav.follow(Screen.MovieDetail(3)) }
         switchTo(INSIDE); flat()

@@ -79,6 +79,8 @@ class SearchTest : AppRobot() {
         until { graph.repository.programGuide.state.value.let { it.loadedAt > 0 && !it.loading } }
     }
     private fun search(text: String) { nav.takeIf { it.tab != Tab.SEARCH }?.let { tap("Suche") }; ui.waitForIdle(); ui.onNode(hasSetTextAction()).performTextReplacement(text) }
+    /** In der neuen Suche stehen die Filme und Serien vor den Sendungen. */
+    private fun down(does: String) { if (app.meinplayer.BuildConfig.SEARCH) until { runCatching { ui.onAllNodes(hasScrollToIndexAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onFirst().performScrollToNode(hasContentDescription(does) or hasText(does, substring = true)) }.isSuccess }; ui.waitForIdle() }
     private fun bells() = ui.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Switch))
     private fun back() { ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
     private fun child(): String {
@@ -108,12 +110,12 @@ class SearchTest : AppRobot() {
 
     @Test fun moreOnDemandAndNothingFound() {
         begin(); search("Tagesschau"); shows("Alle"); ui.onNodeWithText("Alle", substring = true).performClick(); ui.waitForIdle()
-        search("xyzxyz"); shows("Nichts gefunden für „xyzxyz“"); shows("Prüfe die Schreibweise"); shot("S4-nichts")
+        search("xyzxyz"); shows("Nichts gefunden für „xyzxyz“"); shows(if (app.meinplayer.BuildConfig.SEARCH) "Versuche es mit weniger Wörtern" else "Prüfe die Schreibweise"); shot("S4-nichts")
         search("Das Boot"); shows("Filme"); ui.onAllNodesWithText("Im Fernsehen").fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
     }
 
     @Test fun recentSearchesCanBeForgotten() {
-        begin(); search("Tatort"); shows("Im Fernsehen"); ui.onNodeWithContentDescription("Das Erste einschalten").performClick(); ui.runOnUiThread { graph.player.stop() }
+        begin(); search("Tatort"); shows("Im Fernsehen"); down("Das Erste einschalten"); ui.onNodeWithContentDescription("Das Erste einschalten").performClick(); ui.runOnUiThread { graph.player.stop() }
         ui.onNodeWithContentDescription("Suche löschen").performClick(); shows("Zuletzt gesucht"); shot("S5-zuletzt")
         tap("Löschen"); gone("Zuletzt gesucht")
     }
@@ -277,7 +279,7 @@ class SearchTest : AppRobot() {
 
     @Test @Config(qualifiers = OUTSIDE) fun outside() {
         begin(false); tap("Suche"); shows("Kommt im Fernsehen"); shot("S20-aussen-leer")
-        search("Tatort"); shows("Jetzt, noch"); shows("Im Fernsehen"); ui.waitForIdle(); shot("S21-aussen")
+        search("Tatort"); shows("Jetzt, noch"); shows("Im Fernsehen"); ui.waitForIdle(); shot("S21-aussen"); down("Sendungen zeigen")
         ui.onAllNodes(hasText("Tatort: Das Haus am See") and hasClickAction()).onLast().performClick(); shows("Erinnern"); shot("S22-aussen-sender"); back()
         ui.onNode(hasSetTextAction()).assertIsDisplayed()
         remind("zdf", "Aktenzeichen XY"); ring(); shows("Aktenzeichen XY"); ui.waitForIdle(); shot("S23-aussen-hinweis")

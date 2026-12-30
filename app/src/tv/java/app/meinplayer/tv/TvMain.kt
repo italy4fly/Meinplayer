@@ -89,6 +89,7 @@ import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Play
 import app.meinplayer.ui.PoweredBy
 import app.meinplayer.ui.Screen
+import app.meinplayer.ui.finds
 import app.meinplayer.ui.STILL_TEXT
 import app.meinplayer.ui.STILL_TITLE
 import app.meinplayer.ui.Tab
@@ -202,7 +203,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     LaunchedEffect(page, covered, ready) { if (!covered) { launch { spots.tend({ onRail }) { inside } }; launch { spots.watch { inside || onRail } }; launch { spots.guard(view) { "drin=$inside Leiste=$onRail" } } } }
 
     // Das Verzeichnis aller Sendungen braucht gut zehn Megabyte. Ausserhalb der Suche hat die Box dafür Besseres zu tun.
-    LaunchedEffect(nav.tab) { if (nav.tab != Tab.SEARCH) graph.repository.programSearch.forget() }
+    LaunchedEffect(nav.tab) { if (nav.tab != Tab.SEARCH) { graph.repository.programSearch.forget(); graph.finder?.forget() } }
 
     /** Freigaben, die aus dem Kinderprofil heraus geöffnet wurden: Wer sie verlässt, ist wieder das Kind. */
     val visiting = (nav.stack.lastOrNull() as? Screen.Access)?.fromChild == true
@@ -277,13 +278,14 @@ private fun Page(screen: Screen?, lib: Library?, load: LoadState, nothingForKids
         lib == null || lib.isEmpty -> Empty(load, lib != null, nav)
         screen is Screen.MovieDetail -> lib.movieById[screen.id]?.let { TvMovie(it, lib, nav) } ?: gone()
         screen is Screen.SeriesDetail -> lib.seriesById[screen.id]?.let { TvSeries(it, lib, nav) } ?: gone()
+        screen is Screen.Person -> TvPerson(screen.name, lib, nav)
         screen is Screen.Guide -> lib.channelByKey[screen.channelKey]?.let { TvGuide(it, lib, screen.at) } ?: gone()
         else -> when (nav.tab) {
             Tab.HOME -> TvHome(lib, nav, covered)
             Tab.LIVE -> TvLive(lib, nav, covered)
             Tab.MOVIES -> TvMovies(lib, nav)
             Tab.SERIES -> TvSeriesList(lib, nav)
-            Tab.SEARCH -> TvSearch(lib, nav)
+            Tab.SEARCH -> if (graph.finds != null) TvFind(lib, nav) else TvSearch(lib, nav)
         }
     }
 }

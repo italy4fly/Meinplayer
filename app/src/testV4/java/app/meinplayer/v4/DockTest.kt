@@ -385,7 +385,7 @@ class DockTest : AppRobot() {
 
     /** Beim Schauen etwas suchen ist der Hauptzweck: Das Bild darf nicht hinter der Tastatur verschwinden. */
     @Test fun itStepsAsideForTheKeyboard() {
-        login(); flat(); setPip(); live(); back(); tap("Suche"); waitFor("Sendung, Film, Serie, Sender")
+        login(); flat(); setPip(); live(); back(); tap("Suche"); waitFor(if (app.meinplayer.BuildConfig.SEARCH) "Titel, Person, Genre" else "Sendung, Film, Serie, Sender")
         ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("das"); waitFor("Das Erste")
         val before = window(); keyboard(320.dp); shot("172-klein-tastatur")
         assertTrue("${window()}", window().bottom <= (HEIGHT - 320).dp && window().top > 68.dp); assertEquals(before.left.value, window().left.value, 1f)
@@ -395,7 +395,7 @@ class DockTest : AppRobot() {
         onHinge { table(); keyboard(320.dp); assertTrue("Nicht auf dem Knick: ${window()}", window().bottom < 441.dp) }
     }
     @Test @Config(qualifiers = OUTSIDE) fun outsideItStepsAsideToo() {
-        login(); live(); back(); tap("Suche"); waitFor("Sendung, Film, Serie, Sender"); ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("das"); waitFor("Das Erste")
+        login(); live(); back(); tap("Suche"); waitFor(if (app.meinplayer.BuildConfig.SEARCH) "Titel, Person, Genre" else "Sendung, Film, Serie, Sender"); ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("das"); waitFor("Das Erste")
         keyboard(300.dp); shot("173-aussen-tastatur"); assertTrue("${window()}", window().bottom <= (TALL - 300).dp && window().top > 300.dp)
     }
 

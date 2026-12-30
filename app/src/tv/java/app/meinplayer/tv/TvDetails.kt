@@ -64,7 +64,10 @@ import app.meinplayer.core.SeriesDetails
 import app.meinplayer.core.Title
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
+import app.meinplayer.core.search.Fact
 import app.meinplayer.graph
+import app.meinplayer.personLink
+import androidx.compose.foundation.layout.FlowRow
 import app.meinplayer.playback.Playable
 import app.meinplayer.ui.Alike
 import app.meinplayer.ui.AppIcon
@@ -103,12 +106,14 @@ private fun About(reason: String?, title: String, meta: String, plot: String?, l
 }
 
 @Composable
-private fun More(title: String, text: String, facts: List<Pair<String, String?>>, onClose: () -> Unit) = TvDialog("zu", onClose, 620.dp) {
+private fun More(title: String, text: String, facts: List<Pair<String, String?>>, nav: NavViewModel, onClose: () -> Unit) = TvDialog("zu", onClose, 620.dp) {
     Text(title, style = MaterialTheme.typography.titleLarge)
     Text(text, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
     facts.filter { !it.second.isNullOrBlank() }.forEach { (label, value) ->
         Text(label, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
-        Text(value!!, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        val open = personLink(nav); val names = if (open == null) emptyList() else Fact.people(value)
+        if (open != null && names.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(10.dp)) { names.forEach { n -> TvButton(n, "$label/$n", icon = R.drawable.ic_person) { onClose(); open(n) } } }
+        else Text(value!!, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
     TvButton("Schliessen", "zu", Modifier.padding(top = 20.dp), onClick = onClose)
 }
@@ -217,7 +222,7 @@ fun TvMovie(movie: Movie, library: Library, nav: NavViewModel) {
             ForKids(Keys.movie(movie.id), movie.name, movie.adult) { it.allows(playable) }
         }
     } }
-    if (more) More(movie.name, details?.plot.orEmpty(), listOf("Mit" to details?.cast, "Regie" to details?.director)) { more = false }
+    if (more) More(movie.name, details?.plot.orEmpty(), listOf("Mit" to details?.cast, "Regie" to details?.director), nav) { more = false }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -299,7 +304,7 @@ fun TvSeries(series: Series, library: Library, nav: NavViewModel) {
             }
         }
     } }
-    if (more) More(series.name, (details?.plot ?: series.plot).orEmpty(), listOf("Mit" to details?.cast)) { more = false }
+    if (more) More(series.name, (details?.plot ?: series.plot).orEmpty(), listOf("Mit" to details?.cast), nav) { more = false }
 }
 
 @Composable

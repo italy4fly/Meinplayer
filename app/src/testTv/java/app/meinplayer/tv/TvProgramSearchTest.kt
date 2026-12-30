@@ -2,6 +2,8 @@ package app.meinplayer.tv
 
 import android.view.KeyEvent
 import androidx.lifecycle.ViewModelProvider
+import app.meinplayer.BuildConfig
+import app.meinplayer.Graph
 import app.meinplayer.core.ProgramGuide
 import app.meinplayer.core.ProgramSearch
 import app.meinplayer.playback.Playable
@@ -11,13 +13,16 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.robolectric.shadows.ShadowDialog
 import java.util.concurrent.CountDownLatch
 
-/** Die Suche am Fernseher findet auch, was läuft und was noch kommt. */
+/** Die bisherige Suche am Fernseher findet auch, was läuft und was noch kommt. Die neue hat in [TvFindTest] ihre eigenen Tests. */
 class TvProgramSearchTest : TvRobot() {
     override val guides get() = listOf(ProgramGuide.Feed(server.guide, "DE"))
+    @get:Rule(order = -1) val old = object : ExternalResource() { override fun before() { Graph.withSearch = false }; override fun after() { Graph.withSearch = BuildConfig.SEARCH } }
     private val nav get() = ViewModelProvider(ui.activity)[NavViewModel::class.java]
     private val live get() = (graph.player.state.value.item as? Playable.Live)?.channel?.key
     private fun loaded() = until("Programm geladen") { graph.repository.programGuide.state.value.let { it.loadedAt > 0 && !it.loading } }
@@ -25,6 +30,24 @@ class TvProgramSearchTest : TvRobot() {
     /** So oft nach rechts, bis man die Tasten verlassen hat, und keinen Schritt weiter. */
     private fun across() = until("in den Treffern") { if (focus().substringBefore(" ").let { it.length > 1 && it !in setOf("Leerzeichen", "Löschen", "Alles") }) true else { right(); false } }
     private fun begin(text: String) { server.guideTitles = listOf("Tatort: Das Haus am See", "Tagesschau", "Der Bergdoktor", "Quiz am Abend"); login(); loaded(); search(text) }
+
+    @Test fun searchFindsEverything() {
+        login()
+        until("Fokus") { focus().isNotEmpty() }
+        left(8); down(4); focusOn("Suche"); ok()
+        focusOn("A")
+        shot("40-suche-leer")
+        type("da")
+        see("Das Boot")
+        shot("41-suche")
+        right(6)
+        focusOn("Das Erste")
+        down(); focusOn("Das ")
+        ok()
+        focusOn("Abspielen")
+        back()
+        focusOn("Das ")
+    }
 
     @Test fun runningFirstThenWhatComes() {
         begin("tatort"); see("Im Fernsehen"); see("Tatort: Das Haus am See"); pause(); shot("96-suche-fernsehen")

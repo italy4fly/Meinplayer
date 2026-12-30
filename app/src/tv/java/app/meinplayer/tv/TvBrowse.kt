@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import app.meinplayer.core.search.Kind
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -189,31 +191,35 @@ private class Tile(val key: String, val name: String, val poster: String?, val y
 @Composable
 fun TvMovies(library: Library, nav: NavViewModel) {
     val category = nav.movieCategory
-    val titles = remember(library, category) { (if (category == null) library.movies else library.movies.filter { category in it.categoryIds }).map { Tile(Keys.movie(it.id), it.name, it.poster, it.year, Screen.MovieDetail(it.id)) } }
-    TitleGrid(titles, named("Alle Filme", library.movieCategories), category, { nav.movieCategory = it }, nav, R.drawable.ic_movie, "Keine Filme gefunden", ContentType.MOVIE)
+    val sieve = rememberTvSieve(library, Kind.MOVIE, category, nav)
+    val titles = remember(library, category, sieve?.ids) { (sieve?.ids?.mapNotNull(library.movieById::get) ?: if (category == null) library.movies else library.movies.filter { category in it.categoryIds }).map { Tile(Keys.movie(it.id), it.name, it.poster, it.year, Screen.MovieDetail(it.id)) } }
+    TitleGrid(titles, named("Alle Filme", library.movieCategories), category, { nav.movieCategory = it }, nav, R.drawable.ic_movie, "Keine Filme gefunden", ContentType.MOVIE, sieve)
 }
 
 @Composable
 fun TvSeriesList(library: Library, nav: NavViewModel) {
     val category = nav.seriesCategory
-    val titles = remember(library, category) { (if (category == null) library.series else library.series.filter { category in it.categoryIds }).map { Tile(Keys.series(it.id), it.name, it.poster, it.year, Screen.SeriesDetail(it.id)) } }
-    TitleGrid(titles, named("Alle Serien", library.seriesCategories), category, { nav.seriesCategory = it }, nav, R.drawable.ic_series, "Keine Serien gefunden", ContentType.SERIES)
+    val sieve = rememberTvSieve(library, Kind.SERIES, category, nav)
+    val titles = remember(library, category, sieve?.ids) { (sieve?.ids?.mapNotNull(library.seriesById::get) ?: if (category == null) library.series else library.series.filter { category in it.categoryIds }).map { Tile(Keys.series(it.id), it.name, it.poster, it.year, Screen.SeriesDetail(it.id)) } }
+    TitleGrid(titles, named("Alle Serien", library.seriesCategories), category, { nav.seriesCategory = it }, nav, R.drawable.ic_series, "Keine Serien gefunden", ContentType.SERIES, sieve)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TitleGrid(titles: List<Tile>, entries: List<Pair<String?, String>>, category: String?, onCategory: (String?) -> Unit, nav: NavViewModel, icon: Int, nothing: String, type: ContentType) {
+private fun TitleGrid(titles: List<Tile>, entries: List<Pair<String?, String>>, category: String?, onCategory: (String?) -> Unit, nav: NavViewModel, icon: Int, nothing: String, type: ContentType, sieve: TvSieve?) {
     val graph = LocalContext.current.graph
     val user by graph.user.data.whileSeen()
-    if (titles.isEmpty() && category == null) return if (graph.user.active.child) NothingForKids(icon) else TvMessage(icon, nothing, "Unter Einstellungen → Kategorien kannst du weitere freigeben.", "Kategorien") { nav.open(Screen.Categories(type)) }
+    if (titles.isEmpty() && category == null && sieve?.ids == null) return if (graph.user.active.child) NothingForKids(icon) else TvMessage(icon, nothing, "Unter Einstellungen → Kategorien kannst du weitere freigeben.", "Kategorien") { nav.open(Screen.Categories(type)) }
     val left = remember { Group() }
     val right = remember { Group() }
     val state = rememberLazyGridState()
     var menu by remember { mutableStateOf<Tile?>(null) }
-    var shown by rememberSaveable { mutableStateOf(category.orEmpty()) }
-    LaunchedEffect(category) { if (shown != category.orEmpty()) { shown = category.orEmpty(); state.scrollToItem(0) } }
-    right.entry = titles.firstOrNull()?.key
-    right.Keep(titles, category) { it.key }
+    val mark = sieve?.mark ?: category.orEmpty()
+    var shown by rememberSaveable { mutableStateOf(mark) }
+    LaunchedEffect(mark) { if (shown != mark) { shown = mark; state.scrollToItem(0) } }
+    right.entry = titles.firstOrNull()?.key ?: sieve?.let { "f/filter" }
+    // Steht man auf dem Filterknopf, bleibt man dort, auch wenn sich die Liste darunter ändert.
+    if (right.last?.startsWith("f/") != true) right.Keep(titles, mark) { it.key }
     Entry(right.entry ?: "kat/${category.orEmpty()}")
     Row(Modifier.fillMaxSize().padding(start = RailWidth), Arrangement.spacedBy(16.dp)) {
         CategoryColumn(entries, category, left, 190.dp, onCategory)
@@ -223,6 +229,7 @@ private fun TitleGrid(titles: List<Tile>, entries: List<Pair<String?, String>>, 
                     GridCells.Fixed(5), area.weight(1f).fillMaxHeight(), state, PaddingValues(start = 6.dp, end = EdgeX, top = EdgeY, bottom = EdgeY),
                     verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
+                    if (sieve != null) item("filter", { GridItemSpan(maxLineSpan) }) { sieve.Top(titles.isEmpty()) }
                     items(titles, key = { it.key }) { t ->
                         TvPoster(t.key, t.name, t.poster, Dp.Unspecified, progress = user.progress[t.key]?.fraction, caption = t.year?.toString() ?: "", onLong = { menu = t }) { nav.open(t.screen) }
                     }

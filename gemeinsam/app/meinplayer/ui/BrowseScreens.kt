@@ -11,6 +11,7 @@ import app.meinplayer.appGraph
 import app.meinplayer.core.Names
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -63,6 +64,8 @@ import app.meinplayer.core.KidsPolicy
 import app.meinplayer.core.Movie
 import app.meinplayer.core.PrimeTime
 import app.meinplayer.core.Series
+import app.meinplayer.core.search.Kind
+import app.meinplayer.rememberSieve
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
 import app.meinplayer.data.UserData
@@ -76,13 +79,14 @@ internal fun screenPadding() = PaddingValues(bottom = 24.dp + LocalBelow.current
 internal val posterWidth @Composable get() = (if (ON_PC) 156.dp else if (LocalRoom.current == Room.WIDE) 148.dp else 124.dp) * if (bigLetters) 1.25f else 1f
 /** So breit darf ein Plakat im Raster mindestens sein. */
 @Composable
-private fun posterCell(child: Boolean) = (if (ON_PC) 148.dp else if (LocalRoom.current == Room.WIDE) 132.dp else 108.dp) + if (child) 42.dp else if (bigLetters) 28.dp else 0.dp
+internal fun posterCell(child: Boolean) = (if (ON_PC) 148.dp else if (LocalRoom.current == Room.WIDE) 132.dp else 108.dp) + if (child) 42.dp else if (bigLetters) 28.dp else 0.dp
 
 internal fun <T> LazyListScope.row(
-    title: String, items: List<T>, key: (T) -> Any, action: String? = null, onAction: () -> Unit = {}, card: @Composable (T) -> Unit,
+    title: String, items: List<T>, key: (T) -> Any, action: String? = null, onAction: () -> Unit = {}, note: String? = null, card: @Composable (T) -> Unit,
 ) = item(key = title) {
     Column {
         SectionTitle(title, action = action, onAction = onAction)
+        if (note != null) Text(note, Modifier.offset(y = (-8).dp).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val state = rememberLazyListState()
         val first = items.firstOrNull()?.let(key)
         // Neues landet links; wer am Anfang steht, soll es auch sehen.
@@ -206,14 +210,18 @@ fun MoviesScreen(library: Library, nav: NavViewModel) {
     val user by graph.user.data.whileSeen()
     val child = graph.user.active.child
     val category = nav.movieCategory
-    val movies = remember(library, category) { if (category == null) library.movies else library.movies.filter { category in it.categoryIds } }
+    val sieve = rememberSieve(library, Kind.MOVIE, category, nav)
+    val picked = sieve?.ids
+    val movies = remember(library, category, picked) { picked?.mapNotNull(library.movieById::get) ?: if (category == null) library.movies else library.movies.filter { category in it.categoryIds } }
     val state = rememberLazyGridState()
-    ScrollToTopOnChange(category, nav.jumps[Tab.MOVIES]) { state.scrollToItem(0) }
+    ScrollToTopOnChange(sieve?.mark ?: category, nav.jumps[Tab.MOVIES]) { state.scrollToItem(0) }
     val beside = (LocalBeside.current as? Screen.MovieDetail)?.id
     KeepInView(state, beside, remember(movies, beside) { movies.indexOfFirst { it.id == beside } })
     Column(Modifier.fillMaxSize()) {
-        CategoryChips(library.movieCategories, category) { nav.movieCategory = it }
-        if (movies.isEmpty() && child) NothingForKids(R.drawable.ic_movie)
+        val chips = @Composable { CategoryChips(library.movieCategories, category) { nav.movieCategory = it } }
+        if (sieve == null) chips() else sieve.Top(chips)
+        if (movies.isEmpty() && picked != null) sieve?.Nothing()
+        else if (movies.isEmpty() && child) NothingForKids(R.drawable.ic_movie)
         else if (movies.isEmpty()) Message(R.drawable.ic_movie, "Keine Filme gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", action = "Kategorien") { nav.open(Screen.Categories(ContentType.MOVIE)) }
         else WithScrollbar(state) { LazyVerticalGrid(GridCells.Adaptive(posterCell(child)), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(movies, key = { it.id }) { m -> MovieCard(m, user, Modifier.beside(m.id == beside)) { nav.open(Screen.MovieDetail(m.id)) } }
@@ -222,20 +230,24 @@ fun MoviesScreen(library: Library, nav: NavViewModel) {
 }
 
 @Composable
-private fun gridPadding() = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBelow.current)
+internal fun gridPadding() = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBelow.current)
 
 @Composable
 fun SeriesScreen(library: Library, nav: NavViewModel) {
     val child = appGraph().user.active.child
     val category = nav.seriesCategory
-    val series = remember(library, category) { if (category == null) library.series else library.series.filter { category in it.categoryIds } }
+    val sieve = rememberSieve(library, Kind.SERIES, category, nav)
+    val picked = sieve?.ids
+    val series = remember(library, category, picked) { picked?.mapNotNull(library.seriesById::get) ?: if (category == null) library.series else library.series.filter { category in it.categoryIds } }
     val state = rememberLazyGridState()
-    ScrollToTopOnChange(category, nav.jumps[Tab.SERIES]) { state.scrollToItem(0) }
+    ScrollToTopOnChange(sieve?.mark ?: category, nav.jumps[Tab.SERIES]) { state.scrollToItem(0) }
     val beside = (LocalBeside.current as? Screen.SeriesDetail)?.id
     KeepInView(state, beside, remember(series, beside) { series.indexOfFirst { it.id == beside } })
     Column(Modifier.fillMaxSize()) {
-        CategoryChips(library.seriesCategories, category) { nav.seriesCategory = it }
-        if (series.isEmpty() && child) NothingForKids(R.drawable.ic_series)
+        val chips = @Composable { CategoryChips(library.seriesCategories, category) { nav.seriesCategory = it } }
+        if (sieve == null) chips() else sieve.Top(chips)
+        if (series.isEmpty() && picked != null) sieve?.Nothing()
+        else if (series.isEmpty() && child) NothingForKids(R.drawable.ic_series)
         else if (series.isEmpty()) Message(R.drawable.ic_series, "Keine Serien gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", action = "Kategorien") { nav.open(Screen.Categories(ContentType.SERIES)) }
         else WithScrollbar(state) { LazyVerticalGrid(GridCells.Adaptive(posterCell(child)), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(series, key = { it.id }) { s -> SeriesCard(s, Modifier.beside(s.id == beside)) { nav.open(Screen.SeriesDetail(s.id)) } }

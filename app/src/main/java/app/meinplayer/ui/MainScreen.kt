@@ -306,7 +306,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                             Tab.LIVE -> LiveScreen(lib, nav)
                             Tab.MOVIES -> MoviesScreen(lib, nav)
                             Tab.SERIES -> SeriesScreen(lib, nav)
-                            Tab.SEARCH -> if (BuildConfig.V4) SearchPage(lib, nav) else SearchScreen(lib, nav)
+                            Tab.SEARCH -> if (LocalContext.current.graph.finds != null) FindPage(lib, nav) else if (BuildConfig.V4) SearchPage(lib, nav) else SearchScreen(lib, nav)
                         }
                     }
                 }
@@ -363,7 +363,7 @@ private val SEAM = 6.dp
 /** Einstellungen werden nie breiter. */
 private val PAGE = 640.dp
 
-private fun kind(screen: Screen) = when (screen) { is Screen.MovieDetail -> "Film"; is Screen.SeriesDetail -> "Serie"; else -> "Programm" }
+private fun kind(screen: Screen) = when (screen) { is Screen.MovieDetail -> "Film"; is Screen.SeriesDetail -> "Serie"; is Screen.Person -> "Person"; else -> "Programm" }
 
 @Composable
 private fun ProfileButton(profile: Profile, onClick: () -> Unit) = IconButton(onClick, Modifier.padding(end = 4.dp).semantics { contentDescription = "Profil wechseln" }) { Avatar(profile, 36.dp) }
@@ -520,6 +520,7 @@ private fun Detail(screen: Screen, library: Library, nav: NavViewModel) {
     when (screen) {
         is Screen.MovieDetail -> library.movieById[screen.id]?.let { MovieDetailScreen(it, library, nav) } ?: gone()
         is Screen.SeriesDetail -> library.seriesById[screen.id]?.let { SeriesDetailScreen(it, library, nav) } ?: gone()
+        is Screen.Person -> PersonPage(screen.name, library, nav)
         is Screen.Guide -> library.channelByKey[screen.channelKey]?.let {
             // Wer in der Übersicht auf 20:15 steht, meint auch hier die Sendung am Abend.
             val profile = LocalContext.current.graph.user.active

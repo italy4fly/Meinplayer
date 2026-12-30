@@ -279,8 +279,8 @@ class Reminders(
         graph.user.renamed = ::rename
         people(graph.user.family.value)
         graph.scope.launch { graph.user.family.map { f -> f.active.id to f.profiles.map { Triple(it.id, it.name, it.child) } }.distinctUntilChanged().collect { guarded { people(graph.user.family.value) } } }
-        // Die Fernbedienung erinnert an nichts: Sie stellt darum auch keine Wecker.
-        if (graph.remote) return
+        // Die Fernbedienung erinnert an nichts: Sie stellt darum auch keine Wecker. Am Fernseher geht es hier nur um die letzten Suchen.
+        if (graph.remote || !BuildConfig.V4) return
         graph.scope.launch {
             combine(graph.user.family.map { f -> f.profiles.map { Triple(it.id, it.child to it.access, it.data.settings.hideAdult) } }.distinctUntilChanged(), graph.repository.catalog) { _, c -> c }
                 .collectLatest { c -> if (c != null) guarded { withContext(Dispatchers.Default) { prune(graph.user.family.value, c) } } }

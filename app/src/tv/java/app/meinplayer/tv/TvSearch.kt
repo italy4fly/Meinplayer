@@ -89,7 +89,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /** Eigene Tasten statt der Systemtastatur: Die verdeckt am Fernseher den halben Bildschirm und liegt auf jeder Box anders. */
 @Composable
-private fun RowScope.KeyCap(id: String, label: String, weight: Float = 1f, icon: Int? = null, on: Boolean = false, onClick: () -> Unit) {
+internal fun RowScope.KeyCap(id: String, label: String, weight: Float = 1f, icon: Int? = null, on: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val color = if (focused) OnHere else if (on) MaterialTheme.colorScheme.primary else Color.White
@@ -100,7 +100,7 @@ private fun RowScope.KeyCap(id: String, label: String, weight: Float = 1f, icon:
 
 /** Auch eine angeschlossene Tastatur oder die Tippfunktion einer Fernbedienungs-App schreibt hier hinein. */
 @Composable
-private fun Modifier.typing(onChar: (Char) -> Unit, onErase: () -> Unit): Modifier {
+internal fun Modifier.typing(onChar: (Char) -> Unit, onErase: () -> Unit): Modifier {
     val char by rememberUpdatedState(onChar)
     val erase by rememberUpdatedState(onErase)
     return onPreviewKeyEvent {
@@ -121,13 +121,13 @@ private class TvFound(val query: String, val hits: Library.Hits, val tv: List<Pr
     fun fits(query: String, library: Library) = this.query == query && this.library.get() === library
 }
 
-private const val TELEVISION = "Im Fernsehen"
-private val ShowHeight = 132.dp
-private val ProgramSearch.Hit.id get() = "${channel.key}@${program.start}"
+internal const val TELEVISION = "Im Fernsehen"
+internal val ShowHeight = 132.dp
+internal val ProgramSearch.Hit.id get() = "${channel.key}@${program.start}"
 
 /** Eine Sendung: Was läuft, leuchtet in der Farbe des Senders und zeigt, wie weit es ist. Was erst kommt, bleibt matt. */
 @Composable
-private fun ShowCard(hit: ProgramSearch.Hit, id: String, now: Long, onLong: () -> Unit, onClick: () -> Unit) {
+internal fun ShowCard(hit: ProgramSearch.Hit, id: String, now: Long, onLong: () -> Unit, onClick: () -> Unit) {
     val p = hit.program
     val live = now in p.start until p.end
     val time = moment(p.start, p.end, now) + if (live) "  ·  noch ${minutes((p.end - now).toInt().coerceAtLeast(60))}" else ""

@@ -83,8 +83,8 @@ private class Found(val query: String, val hits: Library.Hits, val tv: List<Prog
 }
 
 /** Danach lohnt es sich zu suchen, wenn einem nichts einfällt. Gezeigt wird nur, wozu gerade wirklich etwas kommt. */
-private val IDEAS = listOf("Tatort", "Tagesschau", "Fussball", "Quiz", "Krimi", "Doku", "Rosenheim-Cops", "Bergdoktor", "Wetter")
-private val KIDS_IDEAS = listOf("Maus", "Sandmännchen", "Löwenzahn", "Wickie", "Biene Maja", "Peppa", "Checker", "Heidi")
+internal val IDEAS = listOf("Tatort", "Tagesschau", "Fussball", "Quiz", "Krimi", "Doku", "Rosenheim-Cops", "Bergdoktor", "Wetter")
+internal val KIDS_IDEAS = listOf("Maus", "Sandmännchen", "Löwenzahn", "Wickie", "Biene Maja", "Peppa", "Checker", "Heidi")
 
 /** Die Suche: findet neben Filmen, Serien und Sendern auch, was im Fernsehen läuft und kommt. */
 @Composable
@@ -180,19 +180,19 @@ fun SearchPage(library: Library, nav: NavViewModel) {
 }
 
 /** So viele Sendungen stehen zuerst da. Sonst lägen die Filme unter Dutzenden Wiederholungen begraben. */
-private const val FEW = 5
+internal const val FEW = 5
 
 @Composable
-private fun Quietly(text: String) = Text(text, Modifier.padding(16.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun Quietly(text: String) = Text(text, Modifier.padding(16.dp, 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 @Composable
-private fun More(text: String, onClick: () -> Unit) = Row(Modifier.padding(start = 4.dp).clip(CircleShape).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+internal fun More(text: String, onClick: () -> Unit) = Row(Modifier.padding(start = 4.dp).clip(CircleShape).clickable(onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(text, style = MaterialTheme.typography.labelLarge, color = quietAccent); AppIcon(R.drawable.ic_down, null, Modifier.padding(start = 4.dp).size(18.dp), quietAccent)
 }
 
 /** Eine Sendung: Antippen zeigt den Sender und worum es geht. Rechts steht, was man jetzt gleich damit tun kann. */
 @Composable
-private fun TvHit(hit: ProgramSearch.Hit, library: Library, nav: NavViewModel, onUse: () -> Unit) {
+internal fun TvHit(hit: ProgramSearch.Hit, library: Library, nav: NavViewModel, onUse: () -> Unit) {
     val graph = LocalContext.current.graph
     val p = hit.program; val c = hit.channel
     val now = rememberNow()
@@ -249,7 +249,7 @@ private fun Ideas(library: Library, version: Any, nav: NavViewModel, onPick: (St
 }
 
 @Composable
-private fun RemindersCard(count: Int, above: Dp, onOpen: () -> Unit) {
+internal fun RemindersCard(count: Int, above: Dp, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(RoundCard)
     Row(
         Modifier.padding(16.dp, above, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onOpen).heightIn(min = 72.dp).padding(16.dp, 12.dp),
@@ -265,6 +265,6 @@ private fun RemindersCard(count: Int, above: Dp, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun Words(words: List<String>, onPick: (String) -> Unit) = FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
+internal fun Words(words: List<String>, onPick: (String) -> Unit) = FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
     words.forEach { w -> AssistChip({ onPick(w) }, { Text(w, maxLines = 1, overflow = TextOverflow.Ellipsis) }, Modifier.heightIn(min = 48.dp), shape = CircleShape, colors = AssistChipDefaults.assistChipColors(containerColor = Glass, labelColor = MaterialTheme.colorScheme.onSurface), border = null) }
 }

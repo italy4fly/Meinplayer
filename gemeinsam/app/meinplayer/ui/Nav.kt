@@ -12,6 +12,7 @@ import app.meinplayer.Graph
 import app.meinplayer.R
 import app.meinplayer.core.ContentType
 import app.meinplayer.core.Title
+import app.meinplayer.core.search.Sort
 import app.meinplayer.data.HomePicks
 import app.meinplayer.data.Library
 import java.lang.ref.WeakReference
@@ -29,6 +30,8 @@ sealed interface Screen {
     data class SeriesDetail(val id: Int) : Screen
     /** @param at Beginn der Sendung, um die es geht; null = was gerade läuft */
     data class Guide(val channelKey: String, val at: Long? = null) : Screen
+    /** Was von dieser Person bekannt ist. */
+    data class Person(val name: String) : Screen
     /** Woran das Handy erinnern soll. */
     data object Reminders : Screen
     /** Was auch ohne Internet geht. */
@@ -46,8 +49,8 @@ sealed interface Screen {
     /** @param fromChild aus dem Kinderprofil geöffnet; danach geht es dorthin zurück */
     data class Access(val id: String, val fromChild: Boolean = false) : Screen
 
-    /** Zeigt einen Titel oder einen Sender. */
-    val title get() = this is MovieDetail || this is SeriesDetail || this is Guide
+    /** Zeigt einen Titel, einen Sender oder eine Person. */
+    val title get() = this is MovieDetail || this is SeriesDetail || this is Guide || this is Person
     /** Nur für Erwachsene. */
     val parental get() = this is Settings || this is Devices || this is Categories || behindPin
     /** Nur mit Eltern-PIN. */
@@ -68,6 +71,16 @@ class NavViewModel : ViewModel() {
     var query by mutableStateOf("")
     /** Was die Suche zuletzt gefunden hat, damit sie beim Zurückkehren sofort dasteht. */
     var found: Any? = null
+
+    // Neue Suche: Was eingegrenzt ist, bleibt beim Drehen, Falten und Zurückkommen stehen.
+    var wish by mutableStateOf(Selection())
+    var movieWish by mutableStateOf(LIST)
+    var seriesWish by mutableStateOf(LIST)
+    /** Es wird gerade getippt: Dann helfen Vorschläge. */
+    var suggesting by mutableStateOf(false)
+    /** Zuletzt Gefundenes je Seite, damit sie beim Zurückkehren sofort dasteht. */
+    val kept = HashMap<String, Any>()
+    var themes by mutableStateOf<Themes?>(null)
 
     /** Zuletzt berechnete Startseite, damit sie beim Zurückkehren sofort dasteht. */
     var picks by mutableStateOf<HomePicks?>(null)
@@ -187,6 +200,10 @@ class NavViewModel : ViewModel() {
         liveCategory = null; movieCategory = null; seriesCategory = null
         query = ""
         found = null
+        wish = Selection(); movieWish = LIST; seriesWish = LIST
+        suggesting = false
+        kept.clear()
+        themes = null
         picks = null
         heroIndex = 0
         glow = null
@@ -195,7 +212,7 @@ class NavViewModel : ViewModel() {
     }
 
     /** So viele Titel weit merkt sich die App den Weg. */
-    private companion object { const val TRAIL = 6 }
+    private companion object { const val TRAIL = 6; val LIST = Selection(sort = Sort.NEW) }
 
     val canGoBack get() = stack.isNotEmpty() || origin != null || tab != Tab.HOME
 }

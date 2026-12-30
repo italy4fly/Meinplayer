@@ -56,6 +56,7 @@ import app.meinplayer.core.XtreamException
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
 import app.meinplayer.graph
+import app.meinplayer.rememberThemes
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.PoweredBy
 import app.meinplayer.ui.Resume
@@ -122,6 +123,7 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
     val channels = mine.ifEmpty { library.channels.take(12) }
     val channelRow = if (mine.isEmpty()) "Jetzt im Fernsehen" else "Jetzt auf deinen Sendern"
     val discover = if (picks?.suggestions?.personal == true) "Für dich" else "Zum Entdecken"
+    val themes = rememberThemes(library, nav, covered)
     val lists = listOf("Meine Liste" to myList, "Neue Filme" to newMovies, "Neue Serien & Folgen" to newSeries)
     Entry(
         when {
@@ -174,6 +176,14 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
                     item(name) {
                         TvRow(name, titles, { it.key }, start) { t, id ->
                             TvPoster(id, t.name, t.poster, Poster, progress = t.movie?.let { user.progress[Keys.movie(it.id)]?.fraction }, onFocus = { stage = Stage.Of(t, null) }, onLong = { options(t, false) }) { open(t) }
+                        }
+                    }
+                }
+                themes.forEach { row ->
+                    item("reihe ${row.id}") {
+                        TvRow(row.title, row.titles, { it.key }, start) { t, id ->
+                            // Was die Reihe verspricht, steht oben auf der Bühne.
+                            TvPoster(id, t.name, t.poster, Poster, onFocus = { stage = Stage.Of(t, row.note) }, onLong = { options(t, true) }) { open(t) }
                         }
                     }
                 }

@@ -44,7 +44,11 @@ import app.meinplayer.core.MovieDetails
 import app.meinplayer.core.Program
 import app.meinplayer.core.Series
 import app.meinplayer.data.Library
+import app.meinplayer.core.search.Kind
 import app.meinplayer.ui.ActionIcon
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.Sieve
+import app.meinplayer.ui.ThemeRow
 import coil3.Image
 import coil3.request.ImageRequest
 import coil3.toBitmap
@@ -157,6 +161,11 @@ fun LoginExtras() = Unit
 @Suppress("UNUSED_PARAMETER") @Composable fun FilmDownload(movie: Movie, library: Library, details: MovieDetails?, wide: Boolean = false, modifier: Modifier = Modifier) = Unit
 @Suppress("UNUSED_PARAMETER") @Composable fun EpisodeDownload(series: Series, episode: Episode, all: List<Episode>, modifier: Modifier) = Unit
 @Suppress("UNUSED_PARAMETER") @Composable fun NextDownloads(series: Series, all: List<Episode>, loading: Boolean, modifier: Modifier = Modifier) = Unit
+
+// Die neue Suche gibt es auf dem PC nicht.
+@Suppress("UNUSED_PARAMETER") @Composable fun rememberSieve(library: Library, kind: Kind, category: String?, nav: NavViewModel): Sieve? = null
+@Suppress("UNUSED_PARAMETER") @Composable fun rememberThemes(library: Library, nav: NavViewModel, covered: Boolean): List<ThemeRow> = emptyList()
+@Suppress("UNUSED_PARAMETER") @Composable fun personLink(nav: NavViewModel): ((String) -> Unit)? = null
 
 /** Erinnerungen gibt es nur auf dem Handy. */
 @Composable

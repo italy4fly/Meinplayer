@@ -98,24 +98,6 @@ class TvBrowseTest : TvRobot() {
         focusOn("Folge 1")
     }
 
-    @Test fun searchFindsEverything() {
-        login()
-        until("Fokus") { focus().isNotEmpty() }
-        left(8); down(4); focusOn("Suche"); ok()
-        focusOn("A")
-        shot("40-suche-leer")
-        type("da")
-        see("Das Boot")
-        shot("41-suche")
-        right(6)
-        focusOn("Das Erste")
-        down(); focusOn("Das ")
-        ok()
-        focusOn("Abspielen")
-        back()
-        focusOn("Das ")
-    }
-
     /** Verschwindet, worauf man steht, rückt der Nachbar nach. */
     @Test fun focusSurvivesRemoval() {
         login { listOf(3, 4, 5).forEach { graph.user.toggleFavorite(Keys.movie(it)) } }

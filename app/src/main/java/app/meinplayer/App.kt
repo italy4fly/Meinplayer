@@ -168,7 +168,7 @@ class Graph(context: Context, val box: BlackBox) {
     val finder: Finder? = if (!withSearch) null else Finder(File(context.filesDir, "suche"), repository, user, scope, if (remote) null else Finder.quiet(this, net))
 
     init {
-        if (BuildConfig.V4) reminders.follow(this)
+        if (BuildConfig.V4 || withSearch) reminders.follow(this)
         playroom = Playroom.of(context, this)
         // Fernbedienung und PC sagen weiterhin nichts darüber und werden auch nicht gefragt.
         if (PLAYS_HERE || BuildConfig.TV) sync.watch = others

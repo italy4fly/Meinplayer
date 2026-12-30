@@ -112,6 +112,19 @@ class SearchIndexTest {
         for (title in listOf("Der Schuh des Manitu", "Harry Potter und der Stein der Weisen", "Zurück in die Zukunft", "Keinohrhasen")) for (i in 4..title.length) assertTrue(title.take(i), title in names(title.take(i), 80) || i < 5)
     }
 
+    @Test fun `eine Liste zum Eingrenzen enthält alles, was in ihr steht, und nichts anderes`() {
+        assertEquals(Shop.movies.size, index.all(Kind.MOVIE).size); assertEquals(Shop.series.size, index.all(Kind.SERIES).size)
+        assertEquals("Was erst ab 18 ist, steht in der Liste auch", Shop.movies.filter { "29" in it.categoryIds }.map { it.name }, index.all(Kind.MOVIE, "29").hits().map { it.name })
+        assertEquals(Shop.movies.filter { "23" in it.categoryIds }.map { it.name }.toSet(), index.all(Kind.MOVIE, "23").hits().map { it.name }.toSet())
+        assertTrue(index.all(Kind.SERIES, "23").isEmpty)
+    }
+
+    @Test fun `eine Person auf der Titelseite führt genau zu ihren Titeln`() {
+        assertEquals(setOf("Der Schuh des Manitu", "Der Dieb der Farben"), index.with("Christian Tramitz").hits().map { it.name }.toSet())
+        assertEquals("Serien gehören dazu", setOf("Lola rennt", "Stromberg"), index.with("Henrike Falkenrath").hits().map { it.name }.toSet())
+        assertTrue("Ein halber Name ist nicht dieselbe Person", index.with("Tramitz").isEmpty); assertTrue(index.with("").isEmpty); assertTrue(index.with("Niemand Bekanntes").isEmpty)
+    }
+
     @Test fun `was erst ab 18 ist, findet nur der Titel`() {
         assertEquals(listOf("Heisse Nächte"), names("heisse nächte"))
         for (q in listOf("2005", "film", "2000er", "ohne horror")) assertFalse(q, "Heisse Nächte" in names(q, 500))

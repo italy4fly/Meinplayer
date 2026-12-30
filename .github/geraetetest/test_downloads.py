@@ -119,7 +119,7 @@ shell("am force-stop app.meinplayer"); open_app(); tab("Spielen"); tap("Klotzhaf
 until("Das Spiel ist wieder offen", lambda: find("Los")); time.sleep(3); shot("sp-4-wieder")
 def bricks(name):
     """Anteil kräftig roter Punkte in der Mitte des Bildes: die gebauten Klötze."""
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "crop=iw*0.5:ih*0.25:iw*0.25:ih*0.45,scale=160:90,format=rgb24", "-f", "rawvideo", "-"], capture_output=True).stdout
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "crop=iw*0.5:ih*0.35:iw*0.25:ih*0.45,scale=160:90,format=rgb24", "-f", "rawvideo", "-"], capture_output=True).stdout
     return sum(r > 180 and g < 110 and b < 110 for r, g, b in zip(raw[::3], raw[1::3], raw[2::3])) * 3 / max(len(raw), 1)
 print("Rot im Hafen, leer, gebaut, nach dem Neustart:", *[f"{bricks(n):.3f}" for n in ("sp-2-offen", "sp-3-gebaut", "sp-4-wieder")])
 assert bricks("sp-4-wieder") > bricks("sp-2-offen") + 0.02, "Die Stadt ist nach dem Neustart weg"

@@ -10,6 +10,7 @@ def logo(w=176,h=112):
     part=lambda t,d: struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d))
     return b'\x89PNG\r\n\x1a\n'+part(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+part(b'IDAT',zlib.compress(rows))+part(b'IEND',b'')
 LOGO=logo()
+SLOW={"rate":0,"cut":0}  # /bremse?rate=2000000&cut=6000000: Filme kommen so langsam wie zu Hause, und einmal reisst die Leitung mittendrin
 BUSY=set()  # Über diese Zugänge schaut gerade jemand anderes: /belegt?anna,bert
 def api(q,host):
     a=q.get('action',[None])[0]
@@ -30,6 +31,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path.endswith('player_api.php'):
             d=json.dumps(api(parse_qs(u.query),s.headers['Host'])).encode(); s.send_response(200); s.send_header('Content-Length',len(d)); s.end_headers(); s.wfile.write(d); return
         if u.path=='/belegt': BUSY.clear(); BUSY.update(filter(None,u.query.split(','))); s.send_response(200); s.send_header('Content-Length',0); s.end_headers(); return
+        if u.path=='/bremse': SLOW.update({k:int(v[0]) for k,v in parse_qs(u.query).items()}); s.send_response(200); s.send_header('Content-Length',0); s.end_headers(); return
         if ('/live/' in u.path or '/movie/' in u.path) and u.path.split('/')[2] in BUSY: s.send_response(403); s.send_header('Content-Length',0); s.end_headers(); return
         if u.path=='/logo.png': s.send_response(200); s.send_header('Content-Type','image/png'); s.send_header('Content-Length',len(LOGO)); s.end_headers(); s.wfile.write(LOGO); return
         if '/live/' in u.path:
@@ -51,6 +53,15 @@ class H(http.server.BaseHTTPRequestHandler):
         s.send_response(206 if m else 200); s.send_header('Content-Length',e-a+1); s.send_header('Accept-Ranges','bytes')
         if m: s.send_header('Content-Range',f'bytes {a}-{e}/{len(d)}')
         s.end_headers()
+        if SLOW['rate']:
+            n=a
+            try:
+                while n<=e:
+                    if SLOW['cut'] and n>=SLOW['cut']: SLOW['cut']=0; print('Leitung gekappt bei',n,flush=True); s.close_connection=True; return
+                    k=min(65536,e+1-n); s.wfile.write(d[n:n+k]); n+=k; time.sleep(k/SLOW['rate'])
+                print('Film ganz gesendet ab',a,flush=True)
+            except Exception: print('Film abgebrochen bei',n,flush=True)
+            return
         try: s.wfile.write(d[a:e+1])
         except Exception: pass
 http.server.ThreadingHTTPServer(('0.0.0.0',18080),H).serve_forever()

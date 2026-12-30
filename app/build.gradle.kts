@@ -10,6 +10,8 @@ plugins {
 val games = providers.gradleProperty("spiele").orNull.let { it != null && it != "false" }
 // Downloads sind noch in Arbeit. Nur mit „-Pdownloads“ sind sie dabei, samt Dienst und Berechtigungen; sonst steht davon nichts in der App.
 val downloads = findProperty("downloads").let { it != null && it != "false" }
+// Eine Probe zum Ausprobieren, „-Pprobe=1“: Sie lässt sich über die 4.0 installieren und heisst auch so.
+val probe = providers.gradleProperty("probe").orNull?.toIntOrNull()
 
 android {
     namespace = "app.meinplayer"
@@ -34,8 +36,8 @@ android {
     productFlavors {
         create("handy") {
             isDefault = true
-            versionCode = defaultConfig.versionCode!! + 8
-            versionName = "4.0"
+            versionCode = defaultConfig.versionCode!! + (probe?.plus(9) ?: 8)
+            versionName = if (probe != null) "4.2 Probe $probe" else "4.0"
             buildConfigField("boolean", "DOWNLOADS", "$downloads")
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "false")
@@ -43,8 +45,8 @@ android {
         }
         // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
         create("fold") {
-            versionCode = defaultConfig.versionCode!! + 9
-            versionName = "4.0.1 Fold"
+            versionCode = defaultConfig.versionCode!! + 9 + (probe ?: 0)
+            versionName = if (probe != null) "4.2 Probe $probe Fold" else "4.0.1 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "V4", "true")

@@ -1,5 +1,5 @@
 """Klotzhafen auf einem simulierten Tablet und Fernseher: bauen, weglegen, beenden, weiterbauen. Aufruf: klotzhafen.py APK ORDNER tablet|tv"""
-import os, re, subprocess, sys, time
+import base64, os, re, subprocess, sys, time
 
 APK, OUT, KIND = sys.argv[1:4]
 PKG = "app.meinplayer.klotzhafen"
@@ -9,23 +9,30 @@ def adb(*a, raw=False):
     r = subprocess.run(["adb", *a], capture_output=True, timeout=120)
     return r.stdout if raw else r.stdout.decode(errors="replace") + r.stderr.decode(errors="replace")
 def shell(c): return adb("shell", c)
-def shot(name): open(f"{OUT}/{KIND}-{name}.png", "wb").write(adb("exec-out", "screencap", "-p", raw=True))
+def shot(name):
+    file = f"{OUT}/{KIND}-{name}.png"
+    open(file, "wb").write(adb("exec-out", "screencap", "-p", raw=True))
+    small = subprocess.run(["ffmpeg", "-v", "error", "-i", file, "-vf", "scale=800:-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
+    print(f"BILD {KIND}-{name} {base64.b64encode(small).decode()}", flush=True)
 def until(what, check, seconds=40):
     end = time.time() + seconds
     while time.time() < end:
         if check(): print("ok  ", what); return
         time.sleep(0.5)
-    shot("fehlt"); print("FEHLT:", what); print(adb("logcat", "-d", "-b", "crash")[-4000:]); sys.exit(1)
+    shot("fehlt"); print("FEHLT:", what); print("STADT", town(), shell(f"ls -la /data/data/{PKG}/files"), shell("id")); print(adb("logcat", "-d", "-b", "crash")[-4000:]); sys.exit(1)
 
 def front(): return any(PKG in l for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l)
 def pid(): return shell(f"pidof {PKG}").strip()
-def town(): return shell(f"cat /data/data/{PKG}/files/stadt.txt")
+def town():
+    """Die gespeicherte Stadt; leer, solange nichts gebaut ist."""
+    t = shell(f"cat /data/data/{PKG}/files/stadt.txt")
+    return t if t.startswith("klotzhafen") else ""
 def start(): shell(f"am start -n {PKG}/.MainActivity"); until("Klotzhafen offen", front); time.sleep(4)
 def frames():
     s = shell(f"dumpsys gfxinfo {PKG}")
     return {k: re.search(k + r": *(.*)", s).group(1) for k in ("Total frames rendered", "Janky frames", "50th percentile", "90th percentile", "99th percentile") if re.search(k + r": *(.*)", s)}
 
-adb("root"); time.sleep(3); adb("wait-for-device")
+print(adb("root")); time.sleep(3); adb("wait-for-device")
 if KIND == "tablet":
     # Masse wie beim Tablet im Kinderzimmer: 1280 x 800 Punkte, 8 Zoll
     shell("wm size 800x1280"); shell("wm density 213"); shell("settings put system accelerometer_rotation 0"); shell("settings put system user_rotation 1"); time.sleep(3)
@@ -38,7 +45,7 @@ def key(*k):
     for c in k: shell(f"input keyevent {c}"); time.sleep(0.35)
 LEFT, RIGHT, UP, DOWN, OK, BACK = 21, 22, 19, 20, 23, 4
 
-if KIND == "tablet": tap(0.5, 0.5)
+if KIND == "tablet": tap(0.5, 0.34)
 else: key(OK)
 time.sleep(2); shot("2-leer")
 before = town()
@@ -52,7 +59,7 @@ else:
         key(DOWN); [key(RIGHT) for _ in range(2)]; key(OK)
         key(OK, RIGHT, OK, RIGHT, OK)
 time.sleep(3); shot("3-gebaut")
-until("Gebautes ist gespeichert", lambda: len(town()) > max(20, len(before)) and town() != before)
+until("Gebautes ist gespeichert", lambda: len(town()) > len(before))
 
 # Kiro l채uft: Dabei messen, wie fl체ssig gezeichnet wird. Der Emulator zeichnet ohne Grafikchip, die Zahlen sind darum nur ein Hinweis.
 shell(f"dumpsys gfxinfo {PKG} reset")
@@ -75,7 +82,7 @@ assert town().split("\n")[-1] == saved.split("\n")[-1], "Die Stadt hat sich ver�
 print("ok   Die Stadt steht noch")
 
 # Wildes Dr체cken: nichts st체rzt ab, Zur체ck wirft nie einfach hinaus.
-if KIND == "tablet": tap(0.5, 0.5)
+if KIND == "tablet": tap(0.5, 0.34)
 else: key(OK)
 p = pid()
 if KIND == "tablet": print(shell(f"monkey -p {PKG} --pct-touch 80 --pct-motion 20 --throttle 40 -s 7 1500")[-300:])

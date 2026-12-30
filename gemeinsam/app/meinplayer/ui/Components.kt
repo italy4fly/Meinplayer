@@ -67,6 +67,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
@@ -276,6 +277,10 @@ fun CategoryChips(categories: List<Category>, selected: String?, extra: List<Pai
         }
     } }
 }
+
+/** Eingabefelder: Auf dem Fold wird der Rand beim Tippen nur heller. Amber bleibt der Hauptsache vorbehalten. */
+@Composable
+fun fieldColors() = if (!ON_FOLD) OutlinedTextFieldDefaults.colors() else MaterialTheme.colorScheme.onSurfaceVariant.let { OutlinedTextFieldDefaults.colors(focusedBorderColor = it, focusedLabelColor = it) }
 
 @Composable
 fun glassChip() = FilterChipDefaults.filterChipColors(containerColor = Glass, selectedContainerColor = GlassStrong, selectedLabelColor = Color.White)

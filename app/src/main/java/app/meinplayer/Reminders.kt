@@ -382,8 +382,11 @@ class Reminders(
 /** Wird geweckt: zur Zeit einer Sendung, nach dem Einschalten, nach einem Update und wenn jemand die Uhr stellt oder verreist. In jedem Fall ist dasselbe zu tun. */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // Alles andere hat jemand anders geschickt.
+        if (intent.action !in REASONS) return
         val app = context.applicationContext as? App ?: return
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO + app.box.handler).launch { try { app.reminders.run { check(); save() } } finally { pending?.finish() } }
     }
+    private companion object { val REASONS = setOf(Reminders.WINDOW, Reminders.IDLE, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED) }
 }

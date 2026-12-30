@@ -204,9 +204,11 @@ class MainActivity : FragmentActivity() {
             if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 120_000) nav.home(graph)
         }
         player.onForeground()
-        if (BuildConfig.FOLD) { turned(); resumeFilm(); if (!isInPictureInPictureMode) graph.reminders.back() }
+        if (BuildConfig.FOLD) { turned(); resumeFilm() }
         if (!busy()) graph.repository.refreshIfStale()
         graph.sync.start()
+        // Erst wenn die App als sichtbar gilt: Klingelte es dazwischen, stünde der Hinweis sonst nur bei den Benachrichtigungen.
+        if (BuildConfig.FOLD && !isInPictureInPictureMode) graph.reminders.back()
     }
 
     override fun onStop() {
@@ -220,8 +222,9 @@ class MainActivity : FragmentActivity() {
             (FoldGlass.active || turnedAt > 0 && leftAt - turnedAt < 3_000)
         player.onBackground(folding) // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
-        if (last && BuildConfig.FOLD) graph.reminders.leave()
         if (last) graph.sync.stop()
+        // Danach: Was jetzt noch fällig wird, geht gleich zu den Benachrichtigungen, statt in einer unsichtbaren App zu stehen.
+        if (last && BuildConfig.FOLD) graph.reminders.leave()
     }
 
     /** Home-Taste, wenn die App der Startbildschirm ist: zurück zu den Tasten. */

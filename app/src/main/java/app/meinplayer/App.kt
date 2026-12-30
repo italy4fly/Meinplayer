@@ -54,6 +54,8 @@ class App : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         box.install()
+        // Liest eine Datei: Bis die Oberfläche danach fragt, ist das erledigt.
+        if (BuildConfig.FOLD) thread(name = "Erinnerungen", isDaemon = true) { reminders }
         // Android braucht für die Antwort manchmal einen Moment; der Start wartet nicht darauf.
         thread(name = "Fehlerbericht", isDaemon = true) { box.review(this) }
     }

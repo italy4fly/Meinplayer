@@ -198,7 +198,7 @@ fun CategoriesScreen(initial: ContentType) {
             }
         }
         OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), singleLine = true, shape = CircleShape,
+            query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), singleLine = true, colors = fieldColors(), shape = CircleShape,
             placeholder = { Text("Kategorie suchen") }, leadingIcon = { AppIcon(R.drawable.ic_search, null) },
         )
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {

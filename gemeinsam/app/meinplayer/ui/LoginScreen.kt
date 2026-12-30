@@ -133,15 +133,15 @@ fun androidx.compose.foundation.layout.ColumnScope.LoginForm(submit: String, ser
 
     OutlinedTextField(
         server, { typed(server, it) { v -> server = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Server") },
-        placeholder = { Text("http://beispiel.tv:8080") }, singleLine = true,
+        placeholder = { Text("http://beispiel.tv:8080") }, singleLine = true, colors = fieldColors(),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
     )
     OutlinedTextField(
-        username, { typed(username, it) { v -> username = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Benutzername") }, singleLine = true,
+        username, { typed(username, it) { v -> username = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Benutzername") }, singleLine = true, colors = fieldColors(),
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
     )
     OutlinedTextField(
-        password, { typed(password, it) { v -> password = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Passwort") }, singleLine = true,
+        password, { typed(password, it) { v -> password = v } }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("Passwort") }, singleLine = true, colors = fieldColors(),
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         trailingIcon = {
             ActionIcon(

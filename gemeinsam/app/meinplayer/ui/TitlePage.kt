@@ -202,6 +202,7 @@ private fun TitleStage(
     actions: @Composable RowScope.() -> Unit, story: @Composable () -> Unit, people: List<Pair<String, String?>>, kids: @Composable () -> Unit,
     middle: LazyListScope.(Modifier) -> Unit = {}, end: LazyListScope.() -> Unit,
 ) {
+    CountRebuild("Titelseite")
     val wide = LocalRoom.current == Room.WIDE
     val shown = remember { Animatable(if (settled) 1f else 0f) }
     LaunchedEffect(settled) { if (settled) shown.animateTo(1f, tween(280)) else shown.snapTo(0f) }

@@ -2,6 +2,7 @@ package app.meinplayer.ui
 
 import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -120,7 +121,7 @@ private fun Permission(reminders: Reminders) {
     var denied by remember { mutableStateOf(false) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> denied = !ok }
     val due by reminders.permit.collectAsStateWithLifecycle()
-    LaunchedEffect(due) { if (due) { reminders.permitted(); ask.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+    LaunchedEffect(due) { if (due) { reminders.permitted(); if (Build.VERSION.SDK_INT >= 33) ask.launch(Manifest.permission.POST_NOTIFICATIONS) else denied = true } }
     val settings = rememberNotificationSettings()
     if (denied) AlertDialog(
         { denied = false }, title = { Text("Gemerkt, aber leise") },
@@ -141,12 +142,17 @@ private fun rememberNotificationSettings(): () -> Unit {
  */
 @Composable
 private fun Wanted(reminders: Reminders, nav: NavViewModel) {
-    val graph = LocalContext.current.graph
     val wanted by reminders.wanted.collectAsStateWithLifecycle()
+    // Fast immer gibt es nichts zu tun: Dann hört hier auch niemand auf Profile und Sender, die sich beim Schauen laufend ändern.
+    wanted?.let { SwitchOn(it, reminders, nav) }
+}
+
+@Composable
+private fun SwitchOn(r: Reminder, reminders: Reminders, nav: NavViewModel) {
+    val graph = LocalContext.current.graph
     val family by graph.user.family.collectAsStateWithLifecycle()
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val toast = rememberToast()
-    val r = wanted ?: return
     val owner = family.profiles.firstOrNull { it.id == r.owner } ?: return
     val active = family.active
     if (owner.id != active.id) {

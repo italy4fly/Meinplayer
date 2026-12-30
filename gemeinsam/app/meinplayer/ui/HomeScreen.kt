@@ -87,6 +87,9 @@ private sealed interface Hero {
     data class Habit(val channel: LiveChannel, val usual: Boolean = true) : Hero { override val name get() = channel.name; override val art get() = channel.logo }
     data class Pick(val suggestion: Suggestion) : Hero { override val name get() = suggestion.title.name; override val art get() = suggestion.title.poster }
     data object Welcome : Hero { override val name get() = "MeinPlayer" }
+
+    /** Derselbe Vorschlag, auch wenn der Film inzwischen weiter ist. Neben dem kleinen Bild ändert sich das alle zehn Sekunden. */
+    val same: Any get() = if (this is Continue) resume.key else this
 }
 
 @Composable
@@ -125,8 +128,8 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         family.profiles.size == 1 && !family.introSeen -> Notice.FAMILY
         else -> null
     }
-    // Hat ein Kind nur ein, zwei Sender, wäre die Liste daneben fast leer. Dann bleibt es bei der Reihe.
-    val stage = LocalStage.current.takeIf { LocalRoom.current == Room.WIDE && library.channels.size >= 3 }
+    // Hat ein Kind nur ein, zwei Sender, wäre die Liste daneben fast leer. Dann bleibt es bei der Reihe, und auch neben einer zweiten App: Der Knopf hätte sonst keinen Platz für sein Wort.
+    val stage = LocalStage.current?.takeIf { LocalRoom.current == Room.WIDE && library.channels.size >= 3 && it.left >= 300.dp }
     // Beim Schauen am Fernseher bleibt die Startseite offen: Was man eben einschaltet, soll dort nicht unter dem Finger den Platz wechseln.
     val order = remember(library, picks, favorites, covered) { (mine + library.channels.take(12)).distinctBy { it.key } }
     val state = rememberLazyListState()
@@ -212,7 +215,7 @@ private fun SuggestionCard(s: Suggestion, nav: NavViewModel, onLongClick: () -> 
 private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: (() -> Unit)?, tall: Boolean = false, onOptions: () -> Unit) {
     val graph = appGraph()
     val scope = rememberCoroutineScope()
-    var busy by remember(hero) { mutableStateOf(false) }
+    var busy by remember(hero.same) { mutableStateOf(false) }
     val now = rememberNow()
     val program = if (hero is Hero.Habit) rememberPrograms(hero.channel).firstOrNull { now in it.start until it.end } else null
 
@@ -256,8 +259,8 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
         }
     }
 
-    val fade = remember(hero) { Animatable(0.25f) }
-    LaunchedEffect(hero) { fade.animateTo(1f, tween(280)) }
+    val fade = remember(hero.same) { Animatable(0.25f) }
+    LaunchedEffect(fade) { fade.animateTo(1f, tween(280)) }
     val shape = RoundedCornerShape(if (ON_FOLD) RoundStage else 24.dp)
     val buttons = @Composable { modifier: Modifier ->
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -371,7 +374,7 @@ private fun NowRow(channel: LiveChannel, modifier: Modifier, onGuide: () -> Unit
     val current = programs?.firstOrNull { now in it.start until it.end }
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
-        modifier.fillMaxWidth().combinedClickable(null, TouchIndication(true), onClickLabel = "Einschalten", onClick = onClick, onLongClick = onGuide, onLongClickLabel = "Programm anzeigen").padding(horizontal = 16.dp),
+        modifier.fillMaxWidth().combinedClickable(null, TouchIndication(true), onClickLabel = "Einschalten", onClick = onClick, onLongClick = onGuide, onLongClickLabel = "Programm zeigen").padding(horizontal = 16.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
         // Der Name steht daneben; vorgelesen wird er nur einmal.

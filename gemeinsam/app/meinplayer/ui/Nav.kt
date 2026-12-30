@@ -14,6 +14,7 @@ import app.meinplayer.core.ContentType
 import app.meinplayer.core.Title
 import app.meinplayer.data.HomePicks
 import app.meinplayer.data.Library
+import java.lang.ref.WeakReference
 
 enum class Tab(val label: String, @param:DrawableRes val icon: Int) {
     HOME("Start", R.drawable.ic_home),
@@ -119,12 +120,13 @@ class NavViewModel : ViewModel() {
         else { stack.add(screen); if (stack.size > TRAIL) stack.removeAt(0) }
     }
 
-    private var alikeIn: Library? = null
+    // Nur lose gemerkt: Ein überholter Katalog soll nicht deswegen im Speicher bleiben.
+    private var alikeIn = WeakReference<Library>(null)
     private val alike = LinkedHashMap<String, List<Title>>()
     /** „Mehr wie dieser“ der zuletzt offenen Titel, solange die Bibliothek dieselbe ist. */
-    fun alike(library: Library, key: String): List<Title>? = alike[key].takeIf { alikeIn === library }
+    fun alike(library: Library, key: String): List<Title>? = alike[key].takeIf { alikeIn.get() === library }
     fun keep(library: Library, key: String, titles: List<Title>) {
-        if (alikeIn !== library) { alike.clear(); alikeIn = library }
+        if (alikeIn.get() !== library) { alike.clear(); alikeIn = WeakReference(library) }
         alike[key] = titles
         if (alike.size > 2 * TRAIL) alike.remove(alike.keys.first())
     }
@@ -187,7 +189,7 @@ class NavViewModel : ViewModel() {
         heroIndex = 0
         glow = null
         besideGlow = null
-        alike.clear(); alikeIn = null
+        alike.clear(); alikeIn.clear()
     }
 
     /** So viele Titel weit merkt sich die App den Weg. */

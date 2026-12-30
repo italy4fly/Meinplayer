@@ -508,7 +508,11 @@ class PlaybackController(
     fun collapse() {
         val s = _state.value
         if (s.casting) expanded.value = false
-        else if (BuildConfig.FOLD && s.item != null && s.status != Status.ERROR && s.status != Status.ENDED) { _docked.value = true; expanded.value = false }
+        else if (BuildConfig.FOLD && s.item != null && s.status != Status.ERROR && s.status != Status.ENDED) {
+            // Gleich steht die Startseite wieder da: Was dort zum Weiterschauen steht, soll nicht erst Sekunden später nachrücken.
+            saveProgress()
+            _docked.value = true; expanded.value = false
+        }
         else stop()
     }
 

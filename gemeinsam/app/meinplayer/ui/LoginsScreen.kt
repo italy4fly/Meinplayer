@@ -131,7 +131,7 @@ fun LoginsScreen(nav: NavViewModel) {
         var text by remember(l.id) { mutableStateOf(l.name) }
         AlertDialog(
             { naming = null }, title = { Text("Name des Zugangs") },
-            text = { OutlinedTextField(text, { text = it.take(24) }, singleLine = true, placeholder = { Text(graph.repository.nameOf(l.id)) }) },
+            text = { OutlinedTextField(text, { text = it.take(24) }, singleLine = true, colors = fieldColors(), placeholder = { Text(graph.repository.nameOf(l.id)) }) },
             confirmButton = { TextButton({ graph.repository.rename(l.id, text); naming = null }) { Text("Speichern") } }, dismissButton = { TextButton({ naming = null }) { Text("Abbrechen") } },
         )
     }

@@ -28,7 +28,6 @@ import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -68,13 +67,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.lang.ref.WeakReference
 
 /** @param tv null = wird noch gesucht @param replays null = der Anbieter wird noch gefragt */
-private class Found(val query: String, val hits: Library.Hits, val tv: List<ProgramSearch.Hit>?, val replays: List<ProgramSearch.Hit>?, val library: Library, val version: Any) {
+private class Found(val query: String, val hits: Library.Hits, val tv: List<ProgramSearch.Hit>?, val replays: List<ProgramSearch.Hit>?, library: Library, val version: Any) {
+    // Nur lose gemerkt: Kommt ein neuer Katalog, soll nicht eine alte Suche den ganzen vorigen mit seinen zwanzigtausend Titeln im Speicher halten.
+    private val library = WeakReference(library)
     private val at = System.currentTimeMillis()
     /** Erst wenn auch der Anbieter nichts weiss, ist es wirklich nichts. Fehlt noch das Programm, gibt es auch nichts, wonach er zu fragen wäre. */
     fun empty(loading: Boolean) = hits.isEmpty && tv?.isEmpty() == true && (loading || replays?.isEmpty() == true)
-    fun fits(query: String, library: Library, version: Any) = this.query == query && this.library === library && this.version == version
+    fun fits(query: String, library: Library, version: Any) = this.query == query && this.library.get() === library && this.version == version
     /** Alles beisammen und noch nicht lange her: Niemand muss dafür noch einmal suchen oder den Anbieter fragen. */
     val fresh get() = replays != null && System.currentTimeMillis() - at < 60_000
 }
@@ -86,6 +88,7 @@ private val KIDS_IDEAS = listOf("Maus", "Sandmännchen", "Löwenzahn", "Wickie",
 /** Die Suche auf dem Fold: findet neben Filmen, Serien und Sendern auch, was im Fernsehen läuft und kommt. */
 @Composable
 fun SearchPage(library: Library, nav: NavViewModel) {
+    CountRebuild("Suche")
     val graph = LocalContext.current.graph
     val repository = graph.repository
     val user by graph.user.data.whileSeen()
@@ -123,7 +126,7 @@ fun SearchPage(library: Library, nav: NavViewModel) {
             placeholder = { Text("Sendung, Film, Serie, Sender", maxLines = 1, overflow = TextOverflow.Ellipsis) }, leadingIcon = { AppIcon(R.drawable.ic_search, null) },
             trailingIcon = { if (query.isNotEmpty()) ActionIcon(R.drawable.ic_close, "Suche löschen") { nav.query = ""; focus.requestFocus() } },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keep() }),
-            colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant),
+            colors = fieldColors(),
         )
         val f = found
         when {

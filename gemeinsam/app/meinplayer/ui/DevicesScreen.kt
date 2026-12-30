@@ -265,7 +265,7 @@ internal fun JoinDialog(onClose: () -> Unit) {
                     Joining.Step.CODE -> {
                         Text(SYNC_CODE)
                         OutlinedTextField(
-                            text, { v -> text = v.filter { it in '0'..'9' }.take(6) }, Modifier.fillMaxWidth(), label = { Text("Sechs Ziffern") }, singleLine = true, isError = joining.error != null,
+                            text, { v -> text = v.filter { it in '0'..'9' }.take(6) }, Modifier.fillMaxWidth(), label = { Text("Sechs Ziffern") }, singleLine = true, colors = fieldColors(), isError = joining.error != null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { joining.submit(text) }),
                         )
                         joining.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

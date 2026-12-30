@@ -229,7 +229,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
                 var password by remember { mutableStateOf("") }
                 fun send() = entry.password(password)
                 OutlinedTextField(
-                    password, { password = it }, Modifier.focusRequester(focus).fillMaxWidth(), label = { Text("Passwort des TV-Zugangs") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                    password, { password = it }, Modifier.focusRequester(focus).fillMaxWidth(), label = { Text("Passwort des TV-Zugangs") }, singleLine = true, colors = fieldColors(), visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { send() }),
                 )
@@ -305,7 +305,7 @@ private fun NewPinSheet(onClose: () -> Unit) {
         onClose, title = { Text("Neue Eltern-PIN") },
         text = {
             OutlinedTextField(
-                text, { v -> text = v.filter { it in '0'..'9' }.take(4) }, label = { Text("Vier Ziffern") }, singleLine = true,
+                text, { v -> text = v.filter { it in '0'..'9' }.take(4) }, label = { Text("Vier Ziffern") }, singleLine = true, colors = fieldColors(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { save() }),
             )
         },
@@ -356,7 +356,7 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
             if (look != null) TextButton({ look = null }) { Text("Nur Buchstabe") }
         }
         OutlinedTextField(
-            name, { name = it.replace("\n", "").take(14) }, side.fillMaxWidth(), label = { Text("Name") }, singleLine = true,
+            name, { name = it.replace("\n", "").take(14) }, side.fillMaxWidth(), label = { Text("Name") }, singleLine = true, colors = fieldColors(),
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.Words, imeAction = ImeAction.Done),
         )
         if (existing == null) {
@@ -461,7 +461,7 @@ fun AccessScreen(id: String, nav: NavViewModel, onDone: () -> Unit) {
             }
         }
         OutlinedTextField(
-            query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), singleLine = true, shape = CircleShape,
+            query, { query = it }, Modifier.fillMaxWidth().padding(16.dp, 8.dp), singleLine = true, colors = fieldColors(), shape = CircleShape,
             placeholder = { Text(if (type == ContentType.LIVE) "Sender suchen" else "Titel suchen") }, leadingIcon = { AppIcon(R.drawable.ic_search, null) },
         )
         val found by produceState(emptyList<AccessEntry>(), catalog, draft, type, query, opened) {

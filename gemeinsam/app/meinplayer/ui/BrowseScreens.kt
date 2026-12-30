@@ -146,7 +146,7 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
         ) { nav.evening = it }
         CategoryChips(library.liveCategories, category, listOf(FAVORITES to "♥ Favoriten")) { nav.liveCategory = it }
         if (limited && !KidsPolicy.daytime(rememberNow())) Text(
-            KidsGate.BEDTIME, Modifier.fillMaxWidth().padding(16.dp, 12.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium,
+            KidsGate.BEDTIME, Modifier.fillMaxWidth().padding(16.dp, 12.dp), color = quietAccent, style = MaterialTheme.typography.titleMedium,
         )
         if (channels.isEmpty()) {
             if (library.channels.isEmpty() && child) NothingForKids(R.drawable.ic_live)

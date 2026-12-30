@@ -114,9 +114,9 @@ internal fun ChannelPage(channel: LiveChannel, siblings: List<LiveChannel>, even
             }
             when (loaded) {
                 is Loaded.Loading -> item(key = "laden") { Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) { Spinner() } }
-                is Loaded.Failed -> item(key = "fehler") { Message(R.drawable.ic_error, "Programm nicht verfügbar", loaded.message, action = "Nochmal versuchen") { retry++ } }
+                is Loaded.Failed -> item(key = "fehler") { Message(R.drawable.ic_error, "Programm nicht abrufbar", loaded.message, action = "Nochmal versuchen") { retry++ } }
                 is Loaded.Ready -> if (entries.isEmpty() && (current == null || back)) item(key = "leer") {
-                    if (back) Message(R.drawable.ic_replay, "Hier gibt es gerade keinen Rückblick", null) else Message(R.drawable.ic_schedule, "Kein Programm vorhanden", "Für diesen Sender gibt es keine Sendezeiten.")
+                    if (back) Message(R.drawable.ic_replay, "Hier gibt es gerade keinen Rückblick", null) else Message(R.drawable.ic_schedule, "Keine Programmangaben", "Für diesen Sender gibt es keine Sendezeiten.")
                 }
             }
             items(entries, key = { if (it is Program) it.start else it }, contentType = { it is Program }) { e ->

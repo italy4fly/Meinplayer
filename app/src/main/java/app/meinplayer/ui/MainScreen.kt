@@ -296,16 +296,26 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                     }
                 }
             } }
-            // Aufgestellt wie ein Laptop endet die Bühne über dem Knick.
-            val stage = if (posture.wide) Stage(left, posture.table?.let { (top, _) -> (top - padding.calculateTopPadding() - 12.dp).coerceAtLeast(300.dp) } ?: (posture.size.height * 0.54f).coerceIn(320.dp, 520.dp)) else null
+            // Aufgestellt wie ein Laptop endet die Bühne über dem Knick. Schaut oben schon das kleine Bild zu, beginnt sie erst darunter: Quer über dem Knick stünde sie sonst.
+            val table = posture.table
+            // Mit normaler Schrift passt der Knopf eines Senders noch über den Knick.
+            val large = bigLetters
+            val head = padding.calculateTopPadding()
+            val below = table?.takeIf { corner?.top == true }?.let { (_, bottom) -> bottom - head }
+            fun lowered(side: Boolean?, page: Screen?) = below != null && (side == null || corner?.left == side) && (page is Screen.MovieDetail || page is Screen.SeriesDetail || page is Screen.Guide && large || page == null && nav.tab == Tab.HOME)
+            fun stage(side: Boolean?, page: Screen?) = if (!posture.wide) null else Stage(left, when {
+                table == null -> (posture.size.height * 0.54f).coerceIn(320.dp, 520.dp)
+                lowered(side, page) -> (posture.size.height - table.second - padding.calculateBottomPadding() - 12.dp).coerceAtLeast(300.dp)
+                else -> (table.first - head - 12.dp).coerceAtLeast(300.dp)
+            })
             // Unten dürfen Listen darunter durchlaufen, oben und bei festen Seiten beginnt der Inhalt erst daneben.
-            val beneath = @Composable { left: Boolean?, inner: @Composable () -> Unit ->
+            val beneath = @Composable { left: Boolean?, page: Screen?, inner: @Composable () -> Unit ->
                 val here = corner != null && dock != null && (left == null || corner.left == left)
                 val floats = here && !corner!!.top && under
                 val ends = here && !corner!!.top && !under
                 val ground = MaterialTheme.colorScheme.background
                 CompositionLocalProvider(LocalBelow provides LocalBelow.current + if (floats) dock!!.need else 0.dp) {
-                    Box(Modifier.fillMaxSize().padding(top = if (here && corner!!.top) dock!!.need else 0.dp, bottom = if (ends) dock!!.need else 0.dp)
+                    Box(Modifier.fillMaxSize().padding(top = if (here && corner!!.top) maxOf(dock!!.need, below?.takeIf { lowered(left, page) } ?: 0.dp) else 0.dp, bottom = if (ends) dock!!.need else 0.dp)
                         // Eine feste Seite endet über dem kleinen Bild weich statt mitten in einer Zeile.
                         .then(if (ends) Modifier.drawWithContent { drawContent(); val h = 40.dp.toPx(); drawRect(Brush.verticalGradient(listOf(ground.copy(alpha = 0f), ground), size.height - h, size.height), Offset(0f, size.height - h)) } else Modifier)) { inner() }
                 }
@@ -313,13 +323,13 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
             Row(Modifier.fillMaxSize()) {
                 if (posture.wide) SideRail(nav.tab.takeIf { screen == null || split }, low = posture.size.height < 700.dp) { switchTo(it) }
                 // Liste und Titel haben je ihren festen Platz. So bleiben beide beim Auf- und Zuklappen, wo sie waren.
-                if (screen == null || split) CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalBeside provides beside, LocalStage provides stage) {
-                    Box(if (split) Modifier.width(left).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) { beneath(true.takeIf { split }) { content(null) } }
+                if (screen == null || split) CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalBeside provides beside, LocalStage provides stage(true.takeIf { split }, null)) {
+                    Box(if (split) Modifier.width(left).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) { beneath(true.takeIf { split }, null) { content(null) } }
                 }
                 (if (split) beside else screen)?.let { open ->
-                    CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalStage provides stage) {
+                    CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalStage provides stage(false.takeIf { split }, open)) {
                         // Einstellungen quer über den ganzen Bildschirm liest niemand gern.
-                        Box(Modifier.weight(1f).fillMaxHeight().padding(start = if (split) SEAM else 0.dp), Alignment.TopCenter) { Box(if (posture.wide && !open.title) Modifier.widthIn(max = PAGE) else Modifier) { beneath(false.takeIf { split }) { content(open) } } }
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(start = if (split) SEAM else 0.dp), Alignment.TopCenter) { Box(if (posture.wide && !open.title) Modifier.widthIn(max = PAGE) else Modifier) { beneath(false.takeIf { split }, open) { content(open) } } }
                     }
                 }
             }

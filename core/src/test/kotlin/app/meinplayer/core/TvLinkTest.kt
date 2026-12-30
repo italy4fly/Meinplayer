@@ -147,25 +147,28 @@ class TvLinkTest {
 
     @Test fun googleTvPairsWithTheCodeOnTheScreen() {
         val me = TvIdentity.load(File(folder.root, "me"))
-        val code = LinkedBlockingQueue<String>()
+        val code = LinkedBlockingQueue<String>(); val wrong = LinkedBlockingQueue<String>()
         googleTv { s ->
             fun ok(field: Int) = Proto().number(1, 2).number(2, 200).message(field) {}.writeTo(s)
             assertEquals("Fernbedienung", String(Proto.read(s.inputStream).child(10)!![2] as ByteArray)); ok(11)
             assertTrue(20 in Proto.read(s.inputStream)); ok(20)
             assertTrue(30 in Proto.read(s.inputStream))
-            val hash = MessageDigest.getInstance("SHA-256").run {
+            fun hash(end: Int) = MessageDigest.getInstance("SHA-256").run {
                 listOf(s.session.peerCertificates[0].publicKey, TvIdentity.load(File(folder.root, "google")).certificate.publicKey).forEach {
                     it as RSAPublicKey
                     update(it.modulus.toByteArray().dropWhile { b -> b == 0.toByte() }.toByteArray()); update(byteArrayOf(1, 0, 1))
                 }
-                update(byteArrayOf(0x4F, 0x21)); digest()
+                update(byteArrayOf(0x4F, end.toByte())); digest()
             }
+            val hash = hash(0x21)
+            // Die Prüfsumme ist nur ein Byte: Von 256 vertippten Codes geht einer trotzdem auf. Hier soll es sicher ein falscher sein.
+            wrong += "%02X4F%02X".format(hash[0], (0x22..0x2F).first { hash(it)[0] != hash[0] })
             code += "%02X4F21".format(hash[0])
             ok(31)
             assertArrayEquals(hash, Proto.read(s.inputStream).child(40)!![1] as ByteArray); ok(41)
         }.use { server ->
             runBlocking { AndroidTv.Pairing.start("127.0.0.1", me, server.localPort).finish(code.take().lowercase()) }
-            assertEquals(TvProblem.Reason.WRONG_CODE, reason { AndroidTv.Pairing.start("127.0.0.1", me, server.localPort).finish(code.take().dropLast(1) + "7") })
+            assertEquals(TvProblem.Reason.WRONG_CODE, reason { AndroidTv.Pairing.start("127.0.0.1", me, server.localPort).finish(wrong.apply { poll() }.take()) })
         }
     }
 

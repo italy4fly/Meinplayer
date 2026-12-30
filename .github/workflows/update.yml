@@ -49,11 +49,10 @@ jobs:
           - { api: 33, profile: pixel_5, app: handy, test: test_downloads.py }
           - { api: 34, profile: tv_1080p, app: tv, target: android-tv, arch: x86, test: test_tv_spiele.py }
           - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_downloads.py }
-          # Welche nachgebildete Grafik die Webansicht aushält, ist noch offen.
-          - { api: 33, profile: pixel_5, app: handy, test: test_sternenreise.py, web: "--disable-gpu --disable-gpu-rasterization", art: ohne }
-          - { api: 34, profile: pixel_5, app: handy, test: test_sternenreise.py, gpu: swangle_indirect, art: swangle }
+          # Die übliche Grafik der Emulatoren stürzt mit der Webansicht ab, diese beiden nicht.
+          - { api: 33, profile: pixel_5, app: handy, test: test_sternenreise.py, gpu: swangle_indirect }
           - { api: 35, profile: pixel_5, app: handy, test: test_sternenreise.py, gpu: guest, art: guest }
-          - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_sternenreise.py, web: "--disable-gpu --disable-gpu-rasterization", art: ohne }
+          - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_sternenreise.py, gpu: guest }
           - { api: 35, profile: pixel_5, app: handy, test: test_update.py }
           - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_update.py }
     steps:
@@ -74,7 +73,7 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
-          script: WEBANSICHT="${{ matrix.web }}" .github/geraetetest/start.sh ${{ matrix.app }}.apk bilder ${{ matrix.test }}
+          script: .github/geraetetest/start.sh ${{ matrix.app }}.apk bilder ${{ matrix.test }}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "${{ matrix.app }}-${{ matrix.test }}${{ matrix.art }}", path: bilder, if-no-files-found: ignore }

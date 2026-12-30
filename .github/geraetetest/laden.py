@@ -23,7 +23,14 @@ def tab(name):
     tap_node(max(hits, key=lambda n: int(re.findall(r"\d+", n.get("bounds"))[1])))
 def allow():
     """Beim ersten Mal fragt Android, ob die App Mitteilungen zeigen darf."""
-    tap_node(until("Frage nach Mitteilungen", lambda: next((n for n in screen() if n.get("resource-id", "").endswith("permission_allow_button")), None)))
+    button = lambda: next((n for n in screen() if n.get("resource-id", "").endswith("permission_allow_button")), None)
+    until("Frage nach Mitteilungen", button)
+    # Das Fenster nimmt kurz nach dem Erscheinen noch keine Berührung an.
+    def answered():
+        n = button()
+        if n is not None: time.sleep(1); tap_node(n)
+        return n is None
+    until("Mitteilungen erlaubt", answered)
 def order(film, first=False):
     tab("Filme"); tap(film)
     tap_node(until("Knopf zum Laden", lambda: find("Film herunterladen") or find("Herunterladen")))

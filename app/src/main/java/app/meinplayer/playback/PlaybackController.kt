@@ -16,6 +16,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -97,6 +98,14 @@ class PlaybackController(
     val sleepAt: StateFlow<Long?> = _sleepAt.asStateFlow()
 
     private val kids = KidsGate(user, repository)
+    /** Die Downloads, falls es sie in dieser App gibt. */
+    var offline: Offline? = null
+    /** Es läuft eine Datei vom Gerät. Dafür braucht es weder Netz noch Zugang, und der Anbieter zählt nichts. */
+    var fromFile = false
+        private set
+    /** Am Fernseher läuft immer der Stream: Er kommt an die Datei nicht heran. */
+    private fun fileOf(item: Playable) = if (cast.device.value == null) offline?.file(item) else null
+    private fun barred(item: Playable) = if (fileOf(item) != null) offline?.blocked(item) else kids.blocked(item)
     private val diary = Diary(user)
     /** Über welchen Zugang geschaut wird. */
     private val lines = Lines(repository)
@@ -234,13 +243,17 @@ class PlaybackController(
         zapJob?.cancel()
         unresolved = null
         previous = null
-        kids.blocked(item)?.let { return block(item, it) }
+        barred(item)?.let { return block(item, it) }
+        fileOf(item)?.let { return startFile(item, it, startMs) }
+        if (fromFile) { fromFile = false; stopLocal() }
         if (kids.needsGenre(item)) return check(item, startMs)
         castSince = 0
         val device = cast.device.value
         if (remote && device == null) return connect(item, startMs)
         connecting = false
         val hadLocal = _local.value?.mediaItemCount?.let { it > 0 } == true
+        // Lief eben noch ein Download, zählt ihn der Anbieter noch einen Moment. Das ist wie ein Platz, den ein anderes Gerät eben frei gemacht hat.
+        offline?.giveWay()?.let(lines::handed)
         val ready = lines.begin()
         _state.value = PlayState(item, Status.LOADING, device, startMs, _state.value.durationMs.takeIf { _state.value.item?.key == item.key } ?: 0)
         if (device == null) {
@@ -351,7 +364,7 @@ class PlaybackController(
     private fun refused(item: Playable): Boolean {
         val now = _state.value
         if (now.item == null || now.item.key == item.key || now.status == Status.ERROR || now.status == Status.ENDED) return false
-        val reason = kids.blocked(item) ?: return false
+        val reason = barred(item) ?: return false
         Toast.makeText(context, reason, Toast.LENGTH_LONG).show()
         return true
     }
@@ -393,11 +406,11 @@ class PlaybackController(
 
     // ---- Mit den anderen Geräten ----
 
-    fun blocked(item: Playable) = kids.blocked(item)
+    fun blocked(item: Playable) = barred(item)
     fun live(channel: LiveChannel) = Playable.Live(channel, variantOf(channel), repository.library.value?.channels.orEmpty().ifEmpty { listOf(channel) })
 
     /** Belegt dieses Gerät gerade einen Zugang, auch pausiert oder am Fernseher? */
-    val streaming get() = _state.value.let { s -> s.item != null && s.status != Status.ERROR && s.status != Status.ENDED && (s.casting || s.status == Status.LOADING || _local.value?.let { it.mediaItemCount > 0 } == true) }
+    val streaming get() = _state.value.let { s -> s.item != null && s.status != Status.ERROR && s.status != Status.ENDED && !fromFile && (s.casting || s.status == Status.LOADING || _local.value?.let { it.mediaItemCount > 0 } == true) }
 
     /** Ein anderes Gerät hat eben für uns aufgehört. Der Anbieter braucht einen Moment, bis er das merkt; so lange steht schon da, worauf man wartet. @param line Zugang, der dort frei wird */
     fun playInstead(item: Playable, startMs: Long, line: String?) {
@@ -405,6 +418,7 @@ class PlaybackController(
         saveProgress()
         listOf(startJob, zapJob, checkJob).forEach { it?.cancel() }
         stopLocal()
+        fromFile = false
         // Läuft hier schon etwas, geht es auf dem eigenen Zugang weiter.
         if (!holding) lines.handed(line)
         (item as? Playable.Live)?.let { user.addRecent(it.channel.key) }
@@ -621,7 +635,7 @@ class PlaybackController(
         // Verbindung ganz schließen, auch bei Filmen: Der Anbieter zählt offene Verbindungen, und oft ist nur eine erlaubt.
         // Sofort und nicht später, denn Android friert die App im Hintergrund bald ein.
         val alone = (lines.account?.maxConnections ?: 1) <= 1
-        if (s.item.isLive || checking || broken() || BuildConfig.TV || alone) park() else _local.value?.pause()
+        if (s.item.isLive || checking || broken() || BuildConfig.TV || alone && !fromFile) park() else _local.value?.pause()
     }
 
     fun onForeground() {
@@ -656,7 +670,7 @@ class PlaybackController(
             .setExtensionRendererMode(if (user.family.value.plainSound) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
             .setEnableDecoderFallback(true)
         ExoPlayer.Builder(context, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http), extractors).setLoadErrorHandlingPolicy(patience))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(http).let { net -> if (offline == null) net else DefaultDataSource.Factory(context, net) }, extractors).setLoadErrorHandlingPolicy(patience))
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(20_000, 60_000, 1_000, 2_500)
                 // Eine TV-Box hat wenig Speicher und beendet bei Knappheit gern die ganze App. Auch Handys ziehen seit Android 17 eine Grenze.
                 .apply { if (BuildConfig.TV) setTargetBufferBytes(64 * 1024 * 1024) else setTargetBufferBytes(96 * 1024 * 1024) }.build())
@@ -696,7 +710,20 @@ class PlaybackController(
 
     private fun startLocal(item: Playable, startMs: Long) {
         val api = lines.api ?: return
-        sources = Sources.local(item, api, formats(), if (BuildConfig.TV) user.family.value.uhd else null)
+        open(Sources.local(item, api, formats(), if (BuildConfig.TV) user.family.value.uhd else null), startMs)
+    }
+
+    private fun startFile(item: Playable, file: java.io.File, startMs: Long) {
+        connecting = false
+        // Lief eben noch ein Stream, endet er hier.
+        rest()
+        fromFile = true
+        _state.value = PlayState(item, Status.LOADING, null, startMs, _state.value.durationMs.takeIf { _state.value.item?.key == item.key } ?: 0)
+        open(listOf(LocalSource(android.net.Uri.fromFile(file).toString())), startMs)
+    }
+
+    private fun open(from: List<LocalSource>, startMs: Long) {
+        sources = from
         startedAt = SystemClock.elapsedRealtime()
         everWorked = false
         lostAt = 0
@@ -720,7 +747,7 @@ class PlaybackController(
                 MediaMetadata.Builder().setTitle(item.title).setArtist(item.subtitle)
                     .setArtworkUri(item.art?.let(android.net.Uri::parse)).build(),
             ).build()
-        lines.hold()
+        if (!fromFile) lines.hold()
         playingSince = 0
         waitingSince = if (play) SystemClock.elapsedRealtime() else 0
         if (startMs > 0) player.setMediaItem(media, startMs) else player.setMediaItem(media)
@@ -747,6 +774,7 @@ class PlaybackController(
         lines.release()
         _local.value = null
         _tracks.value = Tracks.EMPTY
+        fromFile = fromFile && _state.value.item != null
         p.removeListener(playerEvents)
         mediaSession?.release()
         mediaSession = null
@@ -848,6 +876,7 @@ class PlaybackController(
             return
         }
         if (!player.playWhenReady) return park()
+        if (fromFile) return fileFailure(item, error)
         val now = SystemClock.elapsedRealtime()
         if (playingSince > 0 && now - playingSince > 20_000) { retries = 0; lines.settled() }
         val http = generateSequence<Throwable>(error) { it.cause }
@@ -896,6 +925,15 @@ class PlaybackController(
             val reason = repository.refusal(lines.current) ?: return@launch
             _state.update { if (it.item?.key == item.key && it.status == Status.ERROR) it.copy(error = reason, busy = false) else it }
         }
+    }
+
+    /** Eine Datei vom Gerät: Da hilft weder Netz noch ein anderer Zugang. „Nochmal versuchen“ nimmt den Stream, falls sie nicht mehr da ist. */
+    private fun fileFailure(item: Playable, error: PlaybackException?) {
+        broke("beim Abspielen einer Datei", error, null)
+        _local.value?.stop()
+        val gone = offline?.file(item) == null
+        val decoder = error != null && error.errorCode in 4000..5999
+        _state.update { it.copy(status = Status.ERROR, notice = null, error = if (gone) "Der Download ist nicht mehr auf dem Gerät." else if (decoder) trouble(item, null, true, null) else "Der Download lässt sich nicht lesen. Lösche ihn und lade ihn neu.") }
     }
 
     /** Wartet auf das Netz und macht dann an derselben Stelle weiter. */
@@ -977,7 +1015,8 @@ class PlaybackController(
         // Ganz fertig: Die Serie belegt keinen Platz mehr bei "Weiterschauen". Wer wieder eine Folge schaut, sieht sie dort wieder.
         (_state.value.item as? Playable.Show)?.takeIf { it.next == null }?.let { user.hideSeries(it.series.id) }
         val next = (_state.value.item as? Playable.Show)?.takeIf { user.data.value.settings.autoNext }?.let { show -> show.next?.let { show.copy(episode = it) } }
-        if (next != null) { still.nextEpisode(); begin(next, 0) } else _state.update { it.copy(status = Status.ENDED, positionMs = it.durationMs) }
+        // Nach einer Folge vom Gerät geht es nur dann übers Netz weiter, wenn das nichts kostet: Wer im Zug Geladenes schaut, rechnet nicht mit Gigabytes übers Mobilnetz.
+        if (next != null && (!fromFile || fileOf(next) != null || offline?.freeNet == true)) { still.nextEpisode(); begin(next, 0) } else _state.update { it.copy(status = Status.ENDED, positionMs = it.durationMs) }
     }
 
     private fun tick() {
@@ -989,7 +1028,7 @@ class PlaybackController(
         } }
         if (s.item == null) return
         // Neben dem kleinen Bild können Eltern die Freigaben ändern, während der Film läuft.
-        if ((s.item is Playable.Live || _docked.value && !expanded.value) && s.status != Status.ERROR) kids.blocked(s.item)?.let { saveProgress(); listOf(startJob, zapJob, checkJob).forEach { j -> j?.cancel() }; return block(s.item, it) }
+        if ((s.item is Playable.Live || _docked.value && !expanded.value) && s.status != Status.ERROR) barred(s.item)?.let { saveProgress(); listOf(startJob, zapJob, checkJob).forEach { j -> j?.cancel() }; return block(s.item, it) }
         diary.count(s)
         // Beim Übertragen sähe die Frage niemand: Sie stünde auf dem Handy, nicht am Fernseher. Im kleinen Bild hat sie keinen Platz.
         if (still.tick(!s.casting && !inPip && (s.status == Status.PLAYING || s.status == Status.LOADING) && _sleepAt.value == null, s.item.isLive)) return stop()
@@ -1002,11 +1041,11 @@ class PlaybackController(
             // Manche Server nehmen die Verbindung an und schicken dann nichts.
             val time = SystemClock.elapsedRealtime()
             // Beim Wechsel vom WLAN ins Mobilnetz bleibt die alte Verbindung oft einfach stumm: Dann gleich eine neue, aber nur einmal je Wechsel.
-            val moved = movedAt > 0 && time - movedAt < 60_000
+            val moved = !fromFile && movedAt > 0 && time - movedAt < 60_000
             val since = if (moved) maxOf(waitingSince, movedAt) else waitingSince
             val patience = if (moved) 5_000 else if (s.item.isLive && !sourceWorked) 12_000 else 18_000
             // Ganz ohne Netz kommt sicher nichts mehr: Das gleich sagen, statt noch lange „Verbinde neu“ zu zeigen.
-            if (s.status == Status.LOADING && waitingSince > 0 && time - waitingSince > 1_000 && !online.value && retryJob?.isActive != true) failure(null)
+            if (s.status == Status.LOADING && waitingSince > 0 && time - waitingSince > 1_000 && !online.value && !fromFile && retryJob?.isActive != true) failure(null)
             else if (s.status == Status.LOADING && waitingSince > 0 && time - since > patience) {
                 movedAt = 0
                 waitingSince = time

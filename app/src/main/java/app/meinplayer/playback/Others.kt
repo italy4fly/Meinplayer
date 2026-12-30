@@ -58,6 +58,9 @@ class Others(
     private val _handed = MutableStateFlow<Handed?>(null)
     val handed: StateFlow<Handed?> = _handed.asStateFlow()
 
+    /** Lädt dieses Gerät gerade, belegt auch das einen Zugang. Es steht nirgends auf einer Startseite; nur wer nicht schauen kann, weil alles belegt ist, sieht dort „Dort läuft gerade etwas“ und kann übernehmen. */
+    var downloads: app.meinplayer.downloads.Downloads? = null
+
     private var job: Job? = null
     /** Zählt, was eine noch laufende Frage überholt: Ein langsames Gerät soll nicht zurückbringen, was eben übernommen wurde. */
     private var round = 0
@@ -80,6 +83,7 @@ class Others(
             before != null -> Reply(now = before, done = true)
             // Entschieden wurde über etwas anderes: Hier läuft es weiter.
             now == null || now.token != ask.stop -> Reply(now = now)
+            now.token == downloading()?.token -> { last = now to sinceBoot(); downloads?.cede(); Reply(now = now, done = true) }
             else -> { last = now to sinceBoot(); stepAside(ask, from); Reply(now = now, done = true) }
         }
     }
@@ -95,7 +99,11 @@ class Others(
         withContext(Dispatchers.IO) { user.flush() }
     }
 
-    private fun now(child: Boolean): Now? {
+    private fun downloading(): Now? = downloads?.line?.takeIf { !player.streaming }?.let { Now(HomeLink.digest("$salt Download $it".toByteArray()).take(16), line = it) }
+
+    private fun now(child: Boolean): Now? = downloading() ?: playing(child)
+
+    private fun playing(child: Boolean): Now? {
         val s = player.state.value
         val item = s.item ?: return null
         if (s.status == Status.ERROR || s.status == Status.ENDED || s.status == Status.IDLE) return null

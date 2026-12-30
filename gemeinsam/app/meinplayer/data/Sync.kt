@@ -144,10 +144,14 @@ class Sync(
     /** Vor dem Beenden. Wartet höchstens so lange, auch wenn eine Verbindung hängt. */
     suspend fun last(timeoutMs: Long) { if (linked) { val work = scope.launch(Dispatchers.IO) { round() }; withTimeoutOrNull(timeoutMs) { work.join() } } }
 
+    @Volatile private var listening = false
+    /** Fragen anderer Geräte auch dann beantworten, wenn die App nicht zu sehen ist. Abgeglichen wird dabei nichts. */
+    fun listen(on: Boolean) { if (listening == on) return; listening = on; scope.launch(Dispatchers.IO) { tend() } }
+
     /** Hört genau dann zu, wenn es etwas zu hören gibt. */
     @Synchronized
     private fun tend() {
-        val wanted = canHost && (_code.value != null || linked && (visible || always))
+        val wanted = canHost && (_code.value != null || linked && (visible || always || listening))
         if (wanted && server == null) server = try {
             HomeLink.Server(book.id, { key }, { _code.value }, ::wrongCode, ::answer, ::welcome, port)
         } catch (_: IOException) { null }

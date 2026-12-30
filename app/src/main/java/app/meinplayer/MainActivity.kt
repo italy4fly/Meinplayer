@@ -212,6 +212,8 @@ class MainActivity : FragmentActivity() {
         if (BuildConfig.HINGE) resumeFilm()
         if (!busy()) graph.repository.refreshIfStale()
         graph.sync.start()
+        // Nur solange die App zu sehen ist, darf sie einen längeren Download anmelden.
+        graph.keeper?.opened()
         // Erst wenn die App als sichtbar gilt: Klingelte es dazwischen, stünde der Hinweis sonst nur bei den Benachrichtigungen.
         if (PLAYS_HERE && !isInPictureInPictureMode) graph.reminders.back()
     }
@@ -227,7 +229,7 @@ class MainActivity : FragmentActivity() {
             (FoldGlass.active || turnedAt > 0 && leftAt - turnedAt < 3_000)
         player.onBackground(folding) // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
-        if (last) graph.sync.stop()
+        if (last) { graph.sync.stop(); graph.keeper?.left() }
         // Danach: Was jetzt noch fällig wird, geht gleich zu den Benachrichtigungen, statt in einer unsichtbaren App zu stehen.
         if (last && PLAYS_HERE) graph.reminders.leave()
     }

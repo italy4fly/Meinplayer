@@ -8,6 +8,8 @@ plugins {
 }
 
 val games = providers.gradleProperty("spiele").orNull.let { it != null && it != "false" }
+// Downloads sind noch in Arbeit. Nur mit „-Pdownloads“ sind sie dabei, samt Dienst und Berechtigungen; sonst steht davon nichts in der App.
+val downloads = findProperty("downloads").let { it != null && it != "false" }
 
 android {
     namespace = "app.meinplayer"
@@ -24,6 +26,7 @@ android {
         buildConfigField("boolean", "HINGE", "false")
         // „Spielen“ in Kinderprofilen, noch nicht freigegeben: Nur mit -Pspiele gebaut ist es in einer App zu sehen.
         buildConfigField("boolean", "GAMES", "$games")
+        buildConfigField("boolean", "DOWNLOADS", "false")
     }
 
     // Vier Apps aus demselben Code: fürs Handy, für faltbare Handys, als Fernbedienung und für die Box am Fernseher.
@@ -33,6 +36,7 @@ android {
             isDefault = true
             versionCode = defaultConfig.versionCode!! + 8
             versionName = "4.0"
+            buildConfigField("boolean", "DOWNLOADS", "$downloads")
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
@@ -45,6 +49,7 @@ android {
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "HINGE", "true")
+            buildConfigField("boolean", "DOWNLOADS", "$downloads")
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
@@ -78,6 +83,7 @@ android {
     sourceSets["test"].java.srcDir("../gemeinsam-test")
     // Was seit 4.0 auf dem Handy und auf dem Fold gleich ist, prüfen dieselben Tests, jede App auf ihren eigenen Bildschirmgrössen (Sizes.kt).
     for (app in listOf("Handy", "Fold")) sourceSets["test$app"].java.srcDir("src/testV4/java")
+    if (downloads) for (app in listOf("handy", "fold")) sourceSets[app].res.srcDir("src/downloads/res")
 
     // Die Spiele liegen für sich: nie in der Fernbedienung, und ohne -Pspiele auch in keiner App, die ausgeliefert wird. Zum Prüfen sind sie immer dabei.
     for ((app, look) in listOf("handy" to "Touch", "fold" to "Touch", "tv" to "Tv")) {
@@ -121,6 +127,8 @@ android {
     }
     lint { abortOnError = true; checkReleaseBuilds = false }
 }
+
+if (downloads) androidComponents.onVariants { v -> if (v.flavorName == "handy" || v.flavorName == "fold") v.sources.manifests.addStaticManifestFile("src/downloads/AndroidManifest.xml") }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 

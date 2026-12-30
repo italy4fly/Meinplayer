@@ -33,6 +33,15 @@ class DemoServer {
     @Volatile var noChannels = false
     /** Womit der Anbieter auf Videos antwortet. 404 heißt endgültig weg, bei 503 versucht es die App weiter. */
     @Volatile var videoCode = 404
+    /** Liefert Filme und Folgen wirklich aus; null = wie [videoCode]. */
+    @Volatile var film: ((RecordedRequest) -> MockResponse)? = null
+    /** So lang sind Filme und Folgen laut Anbieter, in Sekunden. */
+    @Volatile var filmSecs = 5220
+    @Volatile var episodeSecs = 3060
+    /** Vergibt der Anbieter seine Nummern neu, rücken alle Filme um so viel weiter. */
+    @Volatile var renumbered = 0
+    /** Diese Filme hat der Anbieter aus dem Angebot genommen. */
+    @Volatile var withdrawn = emptySet<String>()
     /** Die Leitung ist tot: Statt einer Antwort bricht die Verbindung ab. */
     @Volatile var cut = false
     /** Sender nehmen die Verbindung an und schicken dann nichts, wie nach einem Wechsel des Netzes. */
@@ -89,6 +98,7 @@ class DemoServer {
                     streams += who
                     if (cut) return MockResponse.Builder().onResponseStart(mockwebserver3.SocketEffect.CloseSocket()).build()
                     if (mute && request.url.encodedPath.startsWith("/live/")) return MockResponse.Builder().onResponseStart(mockwebserver3.SocketEffect.Stall).build()
+                    film?.takeIf { (active[who] ?: 0) < maxConnections && !request.url.encodedPath.startsWith("/live/") }?.let { return it(request) }
                     return MockResponse(code = if ((active[who] ?: 0) >= maxConnections) 403 else videoCode)
                 }
                 if (request.url.queryParameter("password") != (others[request.url.queryParameter("username")] ?: "geheim")) return MockResponse(body = """{"user_info":{"auth":0}}""")
@@ -131,16 +141,16 @@ class DemoServer {
         }.plus(listOf("""{"num":90,"name":"UK: BBC One","stream_id":901,"category_id":"5"}""", """{"num":91,"name":"TR: TRT 1","stream_id":902,"category_id":"6"}""", """{"num":92,"name":"DE: Nachtprogramm","stream_id":903,"category_id":"7"}"""))
             .joinToString(",", "[", "]")
         "get_vod_categories" -> cats("20" to "DE | KLASSIKER", "21" to "DE | DRAMA", "23" to "DE | KINDERFILME", "22" to "FR | FILMS DE NOEL")
-        "get_vod_streams" -> movies.mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${i + 1},"stream_icon":"${if (covers) http.url("/cover/$i") else ""}","rating":"${7 + i % 3}.${i % 10}","added":"${1_700_000_000 - i}","category_id":"${20 + i % 2}","container_extension":"mkv"}""" }
+        "get_vod_streams" -> movies.withIndex().filter { it.value !in withdrawn }.map { (i, n) -> """{"name":"DE - $n","stream_id":${i + 1 + renumbered},"stream_icon":"${if (covers) http.url("/cover/$i") else ""}","rating":"${7 + i % 3}.${i % 10}","added":"${1_700_000_000 - i}","category_id":"${20 + i % 2}","container_extension":"mkv"}""" }
             .plus(listOf("Der Räuber Hotzenplotz (2022)", "Die Biene Maja (2014)", "Das Sams (2001)", "Krieg der Knöpfe (2011)").mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${50 + i},"rating":"7.5","added":"${1_600_000_000 - i}","category_id":"23","container_extension":"mp4"}""" })
             .plus(List(moreMovies) { i -> """{"name":"DE - Heimatfilm ${movieEdition * 1000 + i}","stream_id":${1000 + movieEdition * 1000 + i},"added":"${1_650_000_000 - i}","category_id":"21","container_extension":"mkv"}""" })
             .plus(listOfNotNull(extraMovie).map { """{"name":"DE - $it","stream_id":60,"added":"1500000000","category_id":"20","container_extension":"mkv"}""" })
             .plus("""{"name":"Le Père Noël","stream_id":99,"category_id":"22"}""").joinToString(",", "[", "]")
         "get_series_categories" -> cats("30" to "DE | SERIEN", "31" to "EN | SERIES")
         "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"cover":"${if (covers) http.url("/cover/${i + 2}") else ""}","rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30","genre":"Drama"}""" }.joinToString(",", "[", "]")
-        "get_vod_info" -> """{"info":{"plot":"$plot","genre":"${if (r.url.queryParameter("vod_id") == "51") "Psychothriller" else "Komödie, Western"}","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":5220${scene(r.url.queryParameter("vod_id"))}},"movie_data":{"container_extension":"mkv"}}"""
+        "get_vod_info" -> """{"info":{"plot":"$plot","genre":"${if (r.url.queryParameter("vod_id") == "51") "Psychothriller" else "Komödie, Western"}","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":$filmSecs${scene(r.url.queryParameter("vod_id"))}},"movie_data":{"container_extension":"mkv"}}"""
         "get_series_info" -> """{"info":{"plot":"Ein verschwundenes Kind bringt die Geheimnisse von vier Familien ans Licht."${scene(r.url.queryParameter("series_id"))}},"episodes":{${(1..if (r.url.queryParameter("series_id") == "6") 14 else 2).joinToString(",") { s ->
-            "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":3060,"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"
+            "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":$episodeSecs,"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"
         }}}}"""
         "get_short_epg", "get_simple_data_table" -> {
             val short = r.url.queryParameter("limit")?.toInt()

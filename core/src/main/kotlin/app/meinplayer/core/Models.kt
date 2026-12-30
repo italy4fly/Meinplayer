@@ -135,6 +135,7 @@ data class MovieDetails(
     val extension: String?,
 )
 
+@Serializable
 data class Episode(
     val id: Int,
     val season: Int,

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur dabei, wenn mit „-Pdownloads“ gebaut wird. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Ab Android 14: ein Download, den jemand bestellt hat, darf so lange laufen, wie er braucht. -->
+    <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
+    <!-- Bis Android 13 übernimmt das ein Vordergrunddienst. Die Berechtigung dazu gibt es erst später; ohne sie hält Lint den Dienst für falsch angemeldet. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Damit Angefangenes nach einem Neustart weitergeht. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application>
+        <service android:name=".downloads.DownloadJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <service android:name=".downloads.DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <receiver android:name=".downloads.DownloadButtons" android:exported="false" />
+    </application>
+</manifest>

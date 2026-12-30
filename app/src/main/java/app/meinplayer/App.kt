@@ -7,6 +7,7 @@ import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.SystemClock
+import app.meinplayer.core.Downloader
 import app.meinplayer.core.HomeLink
 import app.meinplayer.data.SessionState
 import app.meinplayer.data.Sync
@@ -17,6 +18,10 @@ import app.meinplayer.data.PinLock
 import app.meinplayer.data.Repository
 import app.meinplayer.data.UserStore
 import app.meinplayer.data.Vault
+import app.meinplayer.downloads.DownloadKeeper
+import app.meinplayer.downloads.Downloads
+import app.meinplayer.downloads.Net
+import app.meinplayer.downloads.nets
 import app.meinplayer.playback.CastManager
 import app.meinplayer.playback.CastTarget
 import app.meinplayer.playback.HomeTvLinks
@@ -29,6 +34,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
@@ -146,6 +152,15 @@ class Graph(context: Context, val box: BlackBox) {
 
     /** „Spielen“ für Kinder; null, wo es das nicht gibt. */
     internal val playroom: Playroom?
+    /** Filme und Folgen für unterwegs. Null, wo es sie nicht gibt: Dann läuft davon auch nichts. */
+    val downloads: Downloads? = if (!withDownloads || !PLAYS_HERE) null else Downloads(
+        File(context.filesDir, "downloads"), { context.getExternalFilesDir("downloads") }, repository, user, http, imageHttp, scope, netFactory(context), loader = loaderFactory,
+    ).also { d ->
+        d.follow(player, { sync.elsewhere(child = true) }, sync::listen)
+        others.downloads = d
+    }
+    /** Hält die App wach, solange geladen wird. */
+    val keeper = downloads?.let { DownloadKeeper(context.applicationContext, it, user, scope) { sync.seen } }
 
     init {
         if (BuildConfig.V4) reminders.follow(this)
@@ -173,6 +188,9 @@ class Graph(context: Context, val box: BlackBox) {
         internal var guideSources = ProgramGuide.SOURCES
         internal var asRemote = BuildConfig.REMOTE
         internal var syncPort = HomeLink.PORT
+        internal var withDownloads = BuildConfig.DOWNLOADS
+        internal var netFactory: (Context) -> StateFlow<Net> = ::nets
+        internal var loaderFactory: (OkHttpClient) -> Downloader = { Downloader(it) }
 
         private fun deviceName(context: Context, remote: Boolean): String {
             val model = android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)?.ifBlank { null } ?: Build.MODEL ?: "Android"

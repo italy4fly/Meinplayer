@@ -55,16 +55,23 @@ def main():
         for versuch in range(4):
             torch.manual_seed(100 + versuch); a = time.time()
             w, r = m.generate_voice_clone(text=gesprochen, language="German", voice_clone_prompt=vorlage, max_new_tokens=60 + 3 * len(satz))
+            if not len(w[0]): continue
             w = beschneiden(np.asarray(w[0], "f4"), r); text = gehoert(ohr, w, r); h = hoehe(w, r)
             gleich = aehnlich(satz, text, worte); tempo = len(w) / r / max(8, len(satz))
             # Verständlich, nicht gehetzt und nicht gedehnt, und in der Stimmlage der Erzählerin.
             note = gleich - (0 if .04 < tempo < .13 else .2) - (0 if .8 < h / mitte < 1.25 else .1)
+            # Mehr als zehn Sekunden kann die App nicht halten, der Schluss fehlte.
+            if len(w) / r > 10: note -= .5
             if bester is None or note > bester[0]: bester = (note, w, r, text, h, versuch)
             print(f"{note:.2f} {len(w) / r:.1f}s in {time.time() - a:.0f}s {h:.0f}Hz | {satz} | {text}", flush=True)
             if note > .93: break
+        # Ein Satz, zu dem das Modell schweigt, hält die übrigen nicht auf.
+        if bester is None: print(f"nichts gehört: {satz}", flush=True); continue
         note, w, r, text, h, versuch = bester
-        wav = f"{ziel}/satz-{teil}.wav"; sf.write(wav, w, r)
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wav, "-af", "loudnorm=I=-18:TP=-2,aresample=48000", "-c:a", "libopus", "-b:a", "32k", datei], check=True); os.remove(wav)
+        wav = f"{ziel}/teil-{teil}.wav"; halb = f"{ziel}/teil-{teil}.halb"; sf.write(wav, w, r)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", wav, "-af", "loudnorm=I=-18:TP=-2,aresample=48000", "-c:a", "libopus", "-b:a", "32k", "-f", "ogg", halb], check=True); os.remove(wav)
+        # Erst fertig bekommt die Aufnahme ihren Namen: Bricht der Rechner mittendrin ab, bleibt kein halber Satz liegen.
+        os.replace(halb, datei)
         liste.append(dict(satz=satz, datei=os.path.basename(datei), note=round(note, 3), gehoert=text, hz=round(h), sekunden=round(len(w) / r, 2)))
         # Nach jedem Satz: Bricht der Rechner ab, ist nichts verloren.
         notieren()

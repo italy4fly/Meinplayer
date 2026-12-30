@@ -62,6 +62,13 @@ class DeviceEarsTest {
         e.say("Willkommen im Heldenkino."); e.arrive("Willkommen im Heldenkino."); shadowOf(tts()).clearLastSpokenText(); e.say("Noch ein fremder Satz.", after = true); assertNull(shadowOf(tts()).lastSpokenText)
         idle(600); assertEquals("Erst danach", "Noch ein fremder Satz.", shadowOf(tts()).lastSpokenText); assertTrue(e.speaking); e.quiet(); assertFalse(e.speaking); e.close()
     }
+    /** Auf einem langsamen Gerät stünden sonst zwanzig Sätze vor dem, den das Kind zuletzt angetippt hat. */
+    @Test fun quickFingersDoNotQueueUpOldRecordings() {
+        val e = ears(); until("bereit") { told.isNotEmpty() }; fun loading() = e.field<Any>("narrator").field<Any>("clips").field<Map<Int, Any>>("waiting").size
+        repeat(20) { e.say(if (it % 2 == 0) HELLO else "Willkommen im Heldenkino."); val end = System.currentTimeMillis() + 20; while (System.currentTimeMillis() < end) { Thread.sleep(2); idle() } }
+        assertTrue("${loading()} warten", loading() <= 2); e.arrive("Willkommen im Heldenkino."); assertTrue(shadowOf(e.pool).wasPathPlayed(path("Willkommen im Heldenkino.")))
+        e.say(HELLO); until("lädt") { loading() == 2 }; e.quiet(); assertEquals(0, loading()); e.close()
+    }
     @Test fun nobodyTalksInTheBackground() {
         val e = ears(); until("bereit") { told.isNotEmpty() }; e.say("Willkommen im Heldenkino."); e.arrive("Willkommen im Heldenkino."); val before = e.speaking; e.say("Willkommen im Heldenkino."); assertTrue("Derselbe Satz fängt nicht neu an", before && e.speaking)
         e.awake = false; e.quiet(); assertFalse(e.speaking); e.say("Was spielen wir heute?"); assertFalse(e.speaking); e.awake = true; assertTrue("Beim Zurückkommen folgt der letzte Satz", e.speaking); e.close(); assertFalse(e.speaking)

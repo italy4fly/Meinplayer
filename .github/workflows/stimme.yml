@@ -36,7 +36,7 @@ jobs:
     steps:
       # Wartete der Lauf hinter einem anderen, liegen dessen Aufnahmen schon im Zweig.
       - uses: actions/checkout@v4
-        with: { ref: "${{ github.ref_name }}" }
+        with: { ref: "${{ github.ref_name }}", persist-credentials: false }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: |
@@ -52,6 +52,8 @@ jobs:
         if: always()
         with:
           name: stimme-${{ matrix.teil }}
+          # Wird nur ein gescheiterter Teil wiederholt, liegt sein altes Paket noch da; dessen Aufnahmen sind dann schon im Zweig.
+          overwrite: true
           path: |
             aus/*.ogg
             aus/liste-*.json
@@ -63,6 +65,8 @@ jobs:
     needs: aufnahme
     if: ${{ !cancelled() && needs.aufnahme.result != 'skipped' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Nur hier darf geschrieben werden, und hier läuft nichts Fremdes aus dem Internet.
     permissions:
       contents: write
     steps:
@@ -77,14 +81,15 @@ jobs:
           set -o pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          python3 werkzeug/stimme/verzeichnis.py werkzeug/stimme/saetze.txt "$AUFNAHMEN" "$RUNNER_TEMP/neu" | tee -a "$GITHUB_STEP_SUMMARY"
-          git add -A "$AUFNAHMEN" werkzeug/stimme/schwach.txt
-          if git diff --cached --quiet; then echo "Nichts Neues"; exit 0; fi
-          git commit -q -m "Erzählerin: neue Aufnahmen für die Spiele"
-          # Hat inzwischen jemand etwas in den Zweig gelegt, kommen die Aufnahmen obendrauf.
+          # Jeder Versuch beginnt beim neuesten Stand des Zweigs und sortiert neu ein: So stösst nichts zusammen, auch wenn inzwischen Sätze oder Aufnahmen geändert wurden.
           for i in 1 2 3 4 5; do
-            if git push origin "HEAD:refs/heads/$ZWEIG"; then exit 0; fi
-            sleep $((i * 10)); git fetch -q origin "$ZWEIG"; git rebase FETCH_HEAD || { git rebase --abort; exit 1; }
+            git fetch -q origin "refs/heads/$ZWEIG"; git reset -q --hard FETCH_HEAD
+            python3 werkzeug/stimme/verzeichnis.py werkzeug/stimme/saetze.txt "$AUFNAHMEN" "$RUNNER_TEMP/neu" | tee ergebnis.log
+            for d in "$AUFNAHMEN" werkzeug/stimme/schwach.txt; do if [ -n "$(git status --porcelain -- "$d")" ]; then git add -A -- "$d"; fi; done
+            if git diff --cached --quiet; then echo "Nichts Neues"; cat ergebnis.log >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            git commit -q -m "Erzählerin: neue Aufnahmen für die Spiele"
+            if git push origin "HEAD:refs/heads/$ZWEIG"; then cat ergebnis.log >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            sleep $((i * 10))
           done
           exit 1
 
@@ -99,6 +104,7 @@ jobs:
         modell: ["1.7B", "0.6B"]
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: |

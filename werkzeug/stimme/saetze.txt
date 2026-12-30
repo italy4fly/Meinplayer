@@ -293,6 +293,9 @@ Dann atmen alle zusammen ein, und wieder aus.
 Dann fährt Runa über die Brücke.
 Dann gibt es eine lange Umarmung.
 Dann gilt er mehrmals.
+Darauf schwebt er sanft hinunter.
+Darauf schwebt es sanft hinunter.
+Darauf schwebt sie sanft hinunter.
 Daraus wird eine lange Eisrutsche.
 Das Band ist voll.
 Das Buch.
@@ -312,7 +315,6 @@ Das Huhn ist froh.
 Das Huhn ist müde.
 Das Huhn ist traurig.
 Das Huhn ist wütend.
-Das Huhn kommt auch vor.
 Das Huhn möchte auch einmal fliegen.
 Das Huhn sitzt ganz oben fest.
 Das Huhn staunt.
@@ -348,7 +350,6 @@ Das Schaf ist froh.
 Das Schaf ist müde.
 Das Schaf ist traurig.
 Das Schaf ist wütend.
-Das Schaf kommt auch vor.
 Das Schaf möchte auch einmal fliegen.
 Das Schaf sitzt ganz oben fest.
 Das Schaf staunt.
@@ -360,7 +361,6 @@ Das Sternchen ist froh.
 Das Sternchen ist müde.
 Das Sternchen ist traurig.
 Das Sternchen ist wütend.
-Das Sternchen kommt auch vor.
 Das Sternchen möchte auch einmal fliegen.
 Das Sternchen sitzt ganz oben fest.
 Das Sternchen staunt.
@@ -465,7 +465,6 @@ Der Igel ist froh.
 Der Igel ist müde.
 Der Igel ist traurig.
 Der Igel ist wütend.
-Der Igel kommt auch vor.
 Der Igel möchte Besuch.
 Der Igel möchte auch einmal fliegen.
 Der Igel möchte nach Hause.
@@ -483,7 +482,6 @@ Der Kuddelmuddel ist froh.
 Der Kuddelmuddel ist müde.
 Der Kuddelmuddel ist traurig.
 Der Kuddelmuddel ist wütend.
-Der Kuddelmuddel kommt auch vor.
 Der Kuddelmuddel kommt.
 Der Kuddelmuddel möchte auch einmal fliegen.
 Der Kuddelmuddel sitzt ganz oben fest.
@@ -499,7 +497,6 @@ Der Moosriese ist froh.
 Der Moosriese ist müde.
 Der Moosriese ist traurig.
 Der Moosriese ist wütend.
-Der Moosriese kommt auch vor.
 Der Moosriese möchte auch einmal fliegen.
 Der Moosriese sitzt ganz oben fest.
 Der Moosriese staunt.
@@ -518,7 +515,6 @@ Der Pinguin ist froh.
 Der Pinguin ist müde.
 Der Pinguin ist traurig.
 Der Pinguin ist wütend.
-Der Pinguin kommt auch vor.
 Der Pinguin möchte auch einmal fliegen.
 Der Pinguin sitzt ganz oben fest.
 Der Pinguin staunt.
@@ -532,7 +528,6 @@ Der Roboter ist froh.
 Der Roboter ist müde.
 Der Roboter ist traurig.
 Der Roboter ist wütend.
-Der Roboter kommt auch vor.
 Der Roboter möchte auch einmal fliegen.
 Der Roboter sitzt ganz oben fest.
 Der Roboter staunt.
@@ -563,7 +558,6 @@ Der kleine Drache ist froh.
 Der kleine Drache ist müde.
 Der kleine Drache ist traurig.
 Der kleine Drache ist wütend.
-Der kleine Drache kommt auch vor.
 Der kleine Drache möchte auch einmal fliegen.
 Der kleine Drache sitzt ganz oben fest.
 Der kleine Drache staunt.
@@ -582,7 +576,6 @@ Der kleine Krake ist froh.
 Der kleine Krake ist müde.
 Der kleine Krake ist traurig.
 Der kleine Krake ist wütend.
-Der kleine Krake kommt auch vor.
 Der kleine Krake möchte auch einmal fliegen.
 Der kleine Krake sitzt ganz oben fest.
 Der kleine Krake staunt.
@@ -686,7 +679,6 @@ Die kleine Schnecke ist froh.
 Die kleine Schnecke ist müde.
 Die kleine Schnecke ist traurig.
 Die kleine Schnecke ist wütend.
-Die kleine Schnecke kommt auch vor.
 Die kleine Schnecke möchte auch einmal fliegen.
 Die kleine Schnecke sitzt ganz oben fest.
 Die kleine Schnecke staunt.
@@ -698,7 +690,6 @@ Die kleine Wolke ist froh.
 Die kleine Wolke ist müde.
 Die kleine Wolke ist traurig.
 Die kleine Wolke ist wütend.
-Die kleine Wolke kommt auch vor.
 Die kleine Wolke möchte auch einmal fliegen.
 Die kleine Wolke sitzt ganz oben fest.
 Die kleine Wolke staunt.
@@ -729,7 +720,7 @@ Ein Fenster.
 Ein Fest.
 Ein Fisch.
 Ein Frosch.
-Ein Haarkamm.
+Ein Hahnenkamm.
 Ein Hase.
 Ein Haus.
 Ein Helm.
@@ -809,12 +800,9 @@ Es ist hell und schön am Meeresgrund.
 Es ist hell und schön in der Glitzerhöhle.
 Es regnet auf der Mühlenwiese.
 Es regnet im Pilzwald.
-Es regnet in der alten Burg.
 Es regnet über den Dächern der Stadt.
+Es regnet über der alten Burg.
 Es schneit auf dem Schneeberg.
-Es trägt es hinunter.
-Es trägt ihn hinunter.
-Es trägt sie hinunter.
 Es wird Abend am Meeresgrund.
 Es wird Abend auf dem Mond.
 Es wird Abend auf dem Schneeberg.
@@ -1111,6 +1099,7 @@ Jetzt ist Nelja dran.
 Jetzt ist Runa dran.
 Jetzt ist Tamo dran.
 Jetzt ist er ein Freund.
+Jetzt ist es kuschelig warm.
 Jetzt ist wieder Platz.
 Jetzt kommt das letzte Bild.
 Jetzt schlafen alle im Hafen.
@@ -1403,7 +1392,6 @@ Schon ist er wieder ganz.
 Schon ist es wieder ganz.
 Schon ist sie wieder ganz.
 Schritt für Schritt geht es hinunter.
-Schön zugedeckt.
 Sein Wagen kann schwimmen.
 Setz ein Tier auf deine Insel.
 Sie gräbt sich durch jeden Erdhügel.
@@ -1744,7 +1732,19 @@ Tamo, der Otter.
 Traurig.
 Trösten.
 Türkis.
+Und das Huhn macht auch mit.
 Und das Kätzchen möchte nach Hause.
+Und das Schaf macht auch mit.
+Und das Sternchen macht auch mit.
+Und der Igel macht auch mit.
+Und der Kuddelmuddel macht auch mit.
+Und der Moosriese macht auch mit.
+Und der Pinguin macht auch mit.
+Und der Roboter macht auch mit.
+Und der kleine Drache macht auch mit.
+Und der kleine Krake macht auch mit.
+Und die kleine Schnecke macht auch mit.
+Und die kleine Wolke macht auch mit.
 Und was passiert dann?
 Und was passiert hier?
 Unter Wasser leuchten sieben Farben.
@@ -2307,7 +2307,7 @@ Zusammen ist es nicht mehr schlimm.
 Zwei Bälle, bitte.
 Zwei Decken, bitte.
 Zwei Freunde haben Hunger.
-Zwei Knödel.
+Zwei Haarknoten.
 Zwei Laternen, bitte.
 Zwei Zöpfe.
 Zwei warten auf dich: die Ente im Wasser und der Frosch auf der kleinen Insel.

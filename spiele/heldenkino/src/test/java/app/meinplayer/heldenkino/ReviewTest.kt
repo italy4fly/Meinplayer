@@ -78,9 +78,9 @@ class ReviewTest {
     @Test fun oneHasANameTwoAreTheHeroes() {
         fun film(vararg cast: Hero, name: Panel) = Film(1, cast.toList(), List(3) { name })
         val gift = Panel(Place.WOOD, Light.DAY, Guest.SHEEP, Mood.HAPPY, Prop.CAKE, Deed.GIVE)
-        assertEquals("Sonnenflitz hat ein Geschenk dabei. Schau, die Torte ist für dich! Danke, sagt das Schaf.", tell(film(HEROES[0], name = gift))[0].action); assertEquals("Hier spielt Sonnenflitz mit. Das Schaf kommt auch vor.", film(HEROES[0], name = gift).intro)
-        assertEquals("Die beiden Helden haben ein Geschenk dabei. Schau, die Torte ist für dich! Danke, sagt das Schaf.", tell(film(HEROES[0], HEROES[2], name = gift))[0].action); assertEquals("Hier spielt Sonnenflitz mit. Auch Wellentanz ist dabei. Das Schaf kommt auch vor.", film(HEROES[0], HEROES[2], name = gift).intro)
-        assertEquals("Hier spielt Sonnenflitz mit. Auch ein zweiter Held ist dabei. Das Schaf kommt auch vor.", film(HEROES[0], HEROES[2].copy(name = 0), name = gift).intro)
+        assertEquals("Sonnenflitz hat ein Geschenk dabei. Schau, die Torte ist für dich! Danke, sagt das Schaf.", tell(film(HEROES[0], name = gift))[0].action); assertEquals("Hier spielt Sonnenflitz mit. Und das Schaf macht auch mit.", film(HEROES[0], name = gift).intro)
+        assertEquals("Die beiden Helden haben ein Geschenk dabei. Schau, die Torte ist für dich! Danke, sagt das Schaf.", tell(film(HEROES[0], HEROES[2], name = gift))[0].action); assertEquals("Hier spielt Sonnenflitz mit. Auch Wellentanz ist dabei. Und das Schaf macht auch mit.", film(HEROES[0], HEROES[2], name = gift).intro)
+        assertEquals("Hier spielt Sonnenflitz mit. Auch ein zweiter Held ist dabei. Und das Schaf macht auch mit.", film(HEROES[0], HEROES[2].copy(name = 0), name = gift).intro)
     }
     /** Mit Aufnahmen wartet der Film genau so lange, wie sie dauern. */
     @Test fun theFilmKnowsHowLongTheNarratorNeeds() {

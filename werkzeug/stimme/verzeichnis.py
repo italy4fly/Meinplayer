@@ -21,7 +21,10 @@ def main(saetze, ziel, neu, schwach=f"{HIER}/schwach.txt"):
     for ordner in neu:
         for f in glob.glob(f"{ordner}/**/s*.ogg", recursive=True): shutil.copy(f, ziel)
         for l in glob.glob(f"{ordner}/**/liste-*.json", recursive=True):
-            for x in json.load(open(l, encoding="utf-8")):
+            # Brach ein Rechner mitten im Schreiben ab, fehlen nur seine Noten; die Aufnahmen aller anderen bleiben.
+            try: noten = json.load(open(l, encoding="utf-8"))
+            except ValueError: print(f"unlesbar: {l}"); continue
+            for x in noten:
                 k = x["datei"][:-4]; marken.pop(k, None)
                 if x["note"] < SCHWACH: marken[k] = [f"{x['note']:.2f}", k, x["satz"], x["gehoert"].replace("\t", " ").replace("\n", " ")]
     index = []
@@ -38,7 +41,8 @@ def main(saetze, ziel, neu, schwach=f"{HIER}/schwach.txt"):
     if index: open(f"{ziel}/index.txt", "w", encoding="utf-8").write("\n".join(index) + "\n")
     elif os.path.exists(f"{ziel}/index.txt"): os.remove(f"{ziel}/index.txt")
     zeilen = sorted("\t".join(f) for k, f in marken.items() if k in da)
-    open(schwach, "w", encoding="utf-8").write("".join(z + "\n" for z in zeilen))
+    # Ohne eine einzige Aufnahme gibt es auch nichts nachzuhören.
+    if da or os.path.exists(schwach): open(schwach, "w", encoding="utf-8").write("".join(z + "\n" for z in zeilen))
     mb = sum(os.path.getsize(f"{ziel}/{k}.ogg") for k in da) / 1e6
     print(f"{len(da)} von {len(soll)} Sätzen aufgenommen, {mb:.1f} MB, {len(zeilen)} zum Nachhören")
 

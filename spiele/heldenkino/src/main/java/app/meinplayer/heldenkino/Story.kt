@@ -27,7 +27,7 @@ fun weather(place: Place, light: Light) = when (light) {
     Light.DAY -> if (place == Place.CAVE || place == Place.SEA) "Es ist hell und schön ${place.where}." else "Es ist ein schöner Tag ${place.where}."
     Light.EVENING -> "Es wird Abend ${place.where}."
     Light.NIGHT -> "Es ist Nacht ${place.where}."
-    Light.RAIN -> when (place) { Place.SNOW -> "Es schneit auf dem Schneeberg."; Place.SEA -> "Kleine Blasen steigen am Meeresgrund auf."; Place.MOON -> "Sternschnuppen fallen auf den Mond."; Place.CAVE -> "In der Glitzerhöhle tropft es leise."; else -> "Es regnet ${place.where}." }
+    Light.RAIN -> when (place) { Place.SNOW -> "Es schneit auf dem Schneeberg."; Place.SEA -> "Kleine Blasen steigen am Meeresgrund auf."; Place.MOON -> "Sternschnuppen fallen auf den Mond."; Place.CAVE -> "In der Glitzerhöhle tropft es leise."; Place.CASTLE -> "Es regnet über der alten Burg."; else -> "Es regnet ${place.where}." }
 }
 
 /** Was in einem Bild erzählt wird: zuerst wo wir sind und wie es dem Gast geht, danach was geschieht. */
@@ -61,13 +61,13 @@ fun tell(film: Film): List<Told> {
             } + " Da ist ${q.he} ja!"
             Deed.RESCUE -> when (power) {
                 Power.WIND -> both("schickt einen weichen Wind.", "schicken einen weichen Wind.") + " Er trägt ${g.him} hinunter."; Power.LIGHT -> both("baut eine Treppe aus Licht.", "bauen eine Treppe aus Licht.") + " Schritt für Schritt geht es hinunter."
-                Power.WATER -> both("macht ein Kissen aus Wasser.", "machen ein Kissen aus Wasser.") + " Es trägt ${g.him} hinunter."; Power.PLANTS -> both("lässt eine Ranke wachsen.", "lassen eine Ranke wachsen.") + " Hui, da rutscht ${g.he} hinunter."
+                Power.WATER -> both("macht ein Kissen aus Wasser.", "machen ein Kissen aus Wasser.") + " Darauf schwebt ${g.he} sanft hinunter."; Power.PLANTS -> both("lässt eine Ranke wachsen.", "lassen eine Ranke wachsen.") + " Hui, da rutscht ${g.he} hinunter."
                 Power.MUSIC -> both("singt ein Lied.", "singen ein Lied.") + " Jeder Ton wird zu einer Stufe. Pling, pling, geht es hinunter."; Power.RAINBOW -> both("malt einen Regenbogen.", "malen einen Regenbogen.") + " Hui, da rutscht ${g.he} hinunter."
             }
             Deed.COMFORT -> when (p.mood) {
                 Mood.HAPPY -> "Alle hüpfen und lachen zusammen."; Mood.SAD -> both("kommt ganz nah.", "kommen ganz nah.") + " Dann gibt es eine lange Umarmung. Das tut gut."
                 Mood.AFRAID -> both("streckt die Hand aus.", "kommen ganz nah.") + " Zusammen ist es nicht mehr schlimm."; Mood.ANGRY -> both("hört gut zu.", "hören gut zu.") + " Dann atmen alle zusammen ein, und wieder aus."
-                Mood.AMAZED -> both("staunt mit.", "staunen mit.") + " So viele Sterne!"; Mood.TIRED -> both("bringt eine warme Decke.", "bringen eine warme Decke.") + " Schön zugedeckt. Ruh dich aus."
+                Mood.AMAZED -> both("staunt mit.", "staunen mit.") + " So viele Sterne!"; Mood.TIRED -> both("bringt eine warme Decke.", "bringen eine warme Decke.") + " Jetzt ist es kuschelig warm. Ruh dich aus."
             }
             Deed.MEND -> both("flickt ganz sorgfältig.", "flicken ganz sorgfältig.") + " Schon ist ${q.he} wieder ganz."
             Deed.CARRY -> both("packt mit an.", "packen mit an.") + " Zusammen geht es. Hau ruck!"
@@ -85,7 +85,7 @@ fun tell(film: Film): List<Told> {
 /** Wer mitspielt, angesagt vor dem Film und beim Plakat: jeder Name in seinem eigenen Satz. */
 val Film.intro: String get() {
     val second = cast.getOrNull(1)?.let { if (it.called == lead.called) " Auch ein zweiter Held ist dabei." else " Auch ${it.called} ist dabei." }.orEmpty()
-    return "Hier spielt ${lead.called} mit.$second ${(told.firstOrNull() ?: panels[0]).guest.noun.named} kommt auch vor."
+    return "Hier spielt ${lead.called} mit.$second Und ${(told.firstOrNull() ?: panels[0]).guest.noun.who} macht auch mit."
 }
 
 /** So viele Schritte braucht die Stimme des Geräts ungefähr für einen Satz. Eher zu lang als zu kurz: Kein Satz soll abgeschnitten werden. */

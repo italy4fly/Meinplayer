@@ -44,6 +44,7 @@ internal interface Clips {
     /** Holt eine Aufnahme im Hintergrund. [ready] kommt immer später und immer auf dem Hauptfaden; null heisst, es ging nicht. */
     fun load(key: String, ready: (Int?) -> Unit)
     fun play(clip: Int)
+    /** Still, und was noch unterwegs ist, wird nicht mehr gebraucht. */
     fun stop()
     fun drop(clip: Int)
     fun close()
@@ -101,15 +102,18 @@ internal class PoolClips(private val context: Context, private val main: Handler
     private val early = HashMap<Int, Boolean>()
     private var stream = 0
     private var closed = false
+    /** Zählt die Abbrüche. Wer schnell weitertippt, müsste sonst warten, bis lauter Sätze entpackt sind, die niemand mehr hört. */
+    @Volatile private var era = 0
 
     init { pool.setOnLoadCompleteListener { _, id, status -> val ready = waiting.remove(id); if (ready != null) ready(id.takeIf { status == 0 }) else early[id] = status == 0 } }
 
-    override fun load(key: String, ready: (Int?) -> Unit) { try { worker.execute {
+    override fun load(key: String, ready: (Int?) -> Unit) { val mine = era; try { worker.execute {
+        if (mine != era) return@execute
         val id = try { Takes.folder?.let { pool.load(File(it, "$key.ogg").path, 1) } ?: Takes.fd(context, key).use { pool.load(it, 1) } } catch (_: IOException) { 0 }
-        main.post { if (!closed) { val known = early.remove(id); if (id == 0) ready(null) else if (known != null) ready(id.takeIf { known }) else waiting[id] = ready } }
+        main.post { if (!closed) { val known = early.remove(id); if (mine != era) pool.unload(id) else if (id == 0) ready(null) else if (known != null) ready(id.takeIf { known }) else waiting[id] = ready } }
     } } catch (_: RejectedExecutionException) { } }
     override fun play(clip: Int) { stream = pool.play(clip, 1f, 1f, 1, 0, 1f) }
-    override fun stop() { pool.stop(stream); stream = 0 }
+    override fun stop() { era++; pool.stop(stream); stream = 0; waiting.keys.forEach(pool::unload); waiting.clear() }
     override fun drop(clip: Int) { if (!closed) pool.unload(clip) }
     override fun close() { closed = true; waiting.clear(); worker.shutdown(); pool.release() }
 }

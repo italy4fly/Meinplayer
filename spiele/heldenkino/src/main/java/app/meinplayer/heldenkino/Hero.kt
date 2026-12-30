@@ -5,7 +5,7 @@ interface Choice { val spoken: String }
 
 /** Der Rollstuhl ist ein Heldengefährt wie jedes andere: Er rollt, und mit Umhang fliegt er. */
 enum class Shape(override val spoken: String) : Choice { NORMAL("Gerade richtig."), TALL("Gross und schlank."), ROUND("Rund und gemütlich."), STRONG("Breit und stark."), SMALL("Klein und flink."), WHEELS("Auf schnellen Rädern.") }
-enum class Hair(override val spoken: String) : Choice { NONE("Keine Haare."), SHORT("Kurze Haare."), TOUSLED("Wuschelhaare."), BRAIDS("Zwei Zöpfe."), LONG("Lange Haare."), CURLS("Viele Locken."), TAIL("Ein Pferdeschwanz."), BUNS("Zwei Knödel."), CREST("Ein Haarkamm."), HOOD("Eine Kapuze."), HELMET("Ein Helm."), CAP("Eine Fliegermütze.") }
+enum class Hair(override val spoken: String) : Choice { NONE("Keine Haare."), SHORT("Kurze Haare."), TOUSLED("Wuschelhaare."), BRAIDS("Zwei Zöpfe."), LONG("Lange Haare."), CURLS("Viele Locken."), TAIL("Ein Pferdeschwanz."), BUNS("Zwei Haarknoten."), CREST("Ein Hahnenkamm."), HOOD("Eine Kapuze."), HELMET("Ein Helm."), CAP("Eine Fliegermütze.") }
 enum class Face(override val spoken: String) : Choice { PLAIN("Ein freundliches Gesicht."), FRECKLES("Sommersprossen."), GLASSES("Eine Brille."), LASHES("Lange Wimpern."), GAP("Eine Zahnlücke."), BEARD("Ein Bart.") }
 enum class Mask(override val spoken: String) : Choice { NONE("Keine Maske."), BAND("Eine Augenmaske."), GOGGLES("Eine Schutzbrille."), PETAL("Eine Blütenmaske."), VISOR("Ein Leuchtvisier."), PAINT("Bemalte Backen.") }
 enum class Suit(override val spoken: String) : Choice { PLAIN("Ein Anzug mit Gürtel."), STRIPES("Ein Ringelanzug."), YOKE("Ein Anzug mit Kragen."), DOTS("Ein Tupfenanzug."), OVERALL("Eine Latzhose."), COAT("Ein langer Mantel.") }

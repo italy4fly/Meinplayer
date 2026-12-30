@@ -58,9 +58,11 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
+import app.meinplayer.Graph
 import app.meinplayer.ReminderBell
 import app.meinplayer.core.Names
 import app.meinplayer.core.ProgramSearch
+import app.meinplayer.core.search.Guess
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
 import app.meinplayer.graph
@@ -132,10 +134,14 @@ fun SearchPage(library: Library, nav: NavViewModel) {
         val f = found
         when {
             f == null -> if (query.isBlank()) Ideas(library, guide.version, nav) { nav.query = it; keyboard?.hide() }
-            f.empty(guide.loading || !guide.opened) -> Message(
-                R.drawable.ic_search, (if (guide.loading || !guide.opened) "Noch nichts" else "Nichts") + " gefunden für „${f.query}“",
-                if (guide.loading || !guide.opened) "Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist." else if (guide.loadedAt == 0L) "Das Fernsehprogramm ist gerade nicht erreichbar. Filme, Serien und Sender findest du trotzdem." else "Prüfe die Schreibweise oder versuche es mit weniger Wörtern.",
-            )
+            f.empty(guide.loading || !guide.opened) -> {
+                val near by produceState<String?>(null, f) { value = withContext(Dispatchers.Default) { meant(f.query, library, graph, guide.version) } }
+                Message(
+                    R.drawable.ic_search, (if (guide.loading || !guide.opened) "Noch nichts" else "Nichts") + " gefunden für „${f.query}“",
+                    if (guide.loading || !guide.opened) "Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist." else if (guide.loadedAt == 0L) "Das Fernsehprogramm ist gerade nicht erreichbar. Filme, Serien und Sender findest du trotzdem." else "Prüfe die Schreibweise oder versuche es mit weniger Wörtern.",
+                    action = near?.let { "Meintest du „$it“?" }, onAction = { near?.let { nav.query = it; keyboard?.hide() } },
+                )
+            }
             // Neue Suche, neue Liste: sonst bliebe sie auf halber Höhe stehen.
             else -> key(f.query) {
                 val h = f.hits
@@ -177,6 +183,13 @@ fun SearchPage(library: Library, nav: NavViewModel) {
             }
         }
     }
+}
+
+/** Was jemand mit einem Tippfehler wohl gemeint hat. Sendungen zuerst, aber nur, wenn davon wirklich etwas kommt. */
+private suspend fun meant(query: String, library: Library, graph: Graph, version: Any): String? {
+    val now = System.currentTimeMillis() / 1000
+    return Guess.nearest(query, (if (graph.user.active.child) KIDS_IDEAS else IDEAS).asSequence())?.takeIf { graph.repository.programSearch.find(it, library.channels, version, now, 1).isNotEmpty() }
+        ?: Guess.nearest(query, library.channels.asSequence().map { it.name } + library.movies.asSequence().map { it.name } + library.series.asSequence().map { it.name })
 }
 
 /** So viele Sendungen stehen zuerst da. Sonst lägen die Filme unter Dutzenden Wiederholungen begraben. */

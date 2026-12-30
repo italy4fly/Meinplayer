@@ -150,6 +150,12 @@ class CalmRemoteTest : AppRobot() {
         ui.onNodeWithText("Folge 1 ansehen").performClick(); waitFor("Verbinde mit Wohnzimmer TV")
     }
 
+    @Test fun aTypoGetsASuggestion() {
+        begin(); tap("Suche"); search("tatrot"); waitFor("Meintest du „Tatort“?"); ui.waitForIdle(); shot("f06-suche-tippfehler")
+        ui.onNodeWithText("Meintest du „Tatort“?").performClick(); waitFor("Im Fernsehen"); assertEquals("Tatort", nav.query)
+        search("das bot"); waitFor("Meintest du „Das Boot“?"); search("xyzxyz"); waitFor("Nichts gefunden für „xyzxyz“"); settle(); assertFalse(exists("Meintest du")); untouched()
+    }
+
     @Test fun searchFindsWhatIsOnTelevision() {
         begin(); tap("Suche"); waitFor("Kommt im Fernsehen"); noBell(); shot("f06-suche-leer")
         search("Tatort"); waitFor("Im Fernsehen"); waitFor("Jetzt, noch"); ui.waitForIdle(); shot("f07-suche")

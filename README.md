@@ -6,7 +6,7 @@ IPTV-App für Android und Windows: Live-TV, Filme und Serien vom eigenen Xtream-
 
 ## Installieren
 
-1. `MeinPlayer-4.0.apk` auf dem Handy oder Tablet öffnen und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
+1. `MeinPlayer-4.5.apk` auf dem Handy oder Tablet öffnen (für den Pixel Fold gibt es `MeinPlayer-Fold-4.5.apk`) und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
 2. Die Nachricht des Anbieters mit Benutzername, Passwort und Server kopieren.
 3. In der App auf **Einfügen und anmelden** tippen. Fertig.
 
@@ -14,7 +14,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert und nur auf au
 
 ## Fernbedienung für ein eigenes Gerät
 
-`MeinPlayer-Fernbedienung-4.0.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
+`MeinPlayer-Fernbedienung-4.5.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
 
 1. Installieren und einmal mit den Zugangsdaten anmelden.
 2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
@@ -22,7 +22,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert und nur auf au
 4. **Als Startbildschirm festlegen** – danach erscheint die Fernbedienung von selbst, sobald das Gerät entsperrt oder eingeschaltet wird.
 5. Tipp: Displaysperre auf „Keine“ stellen (Einstellungen der App → Displaysperre).
 
-Alles, was man auswählt, startet sofort auf dem Fernseher; auf dem Gerät selbst läuft nie etwas. Es gibt Tasten für Lautstärke, Stumm, Sender auf/ab, letzten Sender und Sendernummern, dazu Favoriten, Weiterschauen, Spulen und den Schlummer-Timer. Bei Live-TV steht vor jedem Sender seine Nummer: Antippen schaltet ihn am Fernseher ein, das Uhr-Symbol zeigt sein Programm. Die Suche findet auch, was im Fernsehen läuft und kommt. Erinnerungen gibt es hier keine, denn das Gerät liegt meistens mit dunklem Bildschirm da. Verbunden wird erst beim Auswählen, nicht schon beim Entsperren – sonst würde der Fernseher jedes Mal angehen.
+Alles, was man auswählt, startet sofort auf dem Fernseher; auf dem Gerät selbst läuft nie etwas. Es gibt Tasten für Lautstärke, Stumm, Sender auf/ab, letzten Sender und Sendernummern, dazu Favoriten, Weiterschauen, Spulen und den Schlummer-Timer. Bei Live-TV steht vor jedem Sender seine Nummer: Antippen schaltet ihn am Fernseher ein, das Uhr-Symbol zeigt sein Programm. Die Suche findet auch, was im Fernsehen läuft und kommt. Bei Tippfehlern schlägt sie vor, was gemeint sein könnte. Erinnerungen gibt es hier keine, denn das Gerät liegt meistens mit dunklem Bildschirm da. Verbunden wird erst beim Auswählen, nicht schon beim Entsperren – sonst würde der Fernseher jedes Mal angehen.
 
 Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernseher lässt sich nicht ausschalten, Lautstärke und Stumm wirken nur, solange etwas übertragen wird, und an vielen Fernsehern gar nicht. HDMI-Eingänge und andere Apps lassen sich nicht steuern.
 
@@ -32,7 +32,7 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 
 ## Für den Fernseher (Google TV Streamer)
 
-`MeinPlayer-TV-4.0.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
+`MeinPlayer-TV-4.5.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
 
 1. Auf der Box: Einstellungen → System → Info → siebenmal auf **Android TV OS-Build** drücken. Das schaltet die Entwickleroptionen frei.
 2. Die App **Send files to TV** auf Box und Handy installieren und die APK vom Handy an die Box schicken.
@@ -79,6 +79,10 @@ Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Pr
 - **Mehrere Anbieterzugänge:** „Einstellungen“ → „Anbieterzugänge“ (nur für Erwachsene, hinter der Eltern-PIN). Ist ein Zugang belegt, nimmt die App von selbst den nächsten freien, auch beim Übertragen; Filme gehen an derselben Stelle weiter. Alle Zugänge müssen beim selben Anbieter sein. Auf Wunsch kennen alle verbundenen Geräte dieselben Zugänge, sobald überall Version 3.2 läuft.
 - **Wer schaut gerade?** Handy, Tablet und Fold zeigen, was auf den eigenen Geräten ab Version 4.0 läuft. Erwachsene holen es nach einer Rückfrage herüber: Dort stoppt es, hier geht es an derselben Stelle weiter. Unter „Geräte abgleichen“ lässt sich ausschalten, dass andere den Titel sehen.
 - **„Schaust du noch?“** gibt nach vier Stunden ohne Tastendruck den Zugang für andere frei; abschaltbar. Zwei Wochen bevor ein Zugang abläuft, steht das auf der Startseite.
+- **Downloads (Handy, Tablet, Fold):** Filme und Folgen mit dem Pfeil laden und ohne Internet schauen. Geladen wird nur auf Wunsch über mobile Daten, und wer live schaut, hat immer Vorrang vor dem Laden. Kinder sehen nur, was für sie freigegeben ist.
+- **Suche, die mitdenkt:** verzeiht Tippfehler, ergänzt beim Schreiben und findet auch nach Schauspielern, Genre, Sprache oder Stimmung. Dazu Filter, Sortierung und zusammengestellte Reihen. Schauspieler und Handlung sammelt die App nach und nach; am Anfang fehlen darum noch welche.
+- **Spielen (Kinderprofile):** Klotzhafen, Heldenkino und Inselretter auf Handy, Tablet, Fold und am Fernseher, die Sternenreise zum Lesen und Rechnen auf Handy, Tablet und Fold. Ohne Werbung, ohne Punkte, ohne Verlieren und ohne Internet, vorgelesen von einer eigenen Erzählerin. Die Eltern stellen die Spielzeit je Kind hinter der PIN ein: von 0 bis 240 Minuten am Tag oder uneingeschränkt.
+- **Kinderradio (Kinderprofile):** Mini Flux und Wolkenradio, auch neben einem Spiel; spricht das Spiel, wird das Radio leiser. Eltern schalten Sender je Kind ein oder aus.
 - **Avatare:** Jedes Profil bekommt ein eigenes Gesicht: Mensch oder Tier, mit Frisur, Haar- und Hautfarbe, Ausdruck, Brille, Mütze und mehr.
 - **Farben aus dem Cover:** Seite, Player und Fernbedienung nehmen die Farben des Films oder Senders an, Leisten und Fenster sind durchscheinend.
 - **Flüssiges Glas**: Die Leiste schwebt über den Inhalten und bricht am Rand das Licht (ab Android 13), die Auswahl gleitet als Tropfen
@@ -106,12 +110,13 @@ Codecs, die das Gerät nicht kennt (z. B. HEVC auf älteren Chromecasts, AC-3-To
 
 ```
 ./gradlew :core:test :app:testHandyDebugUnitTest :app:testTvDebugUnitTest   # Tests, Bildschirmfotos in app/build/outputs/roborazzi
-./gradlew :app:assembleRelease                     # alle drei APKs
+./gradlew :app:assembleRelease                     # alle vier APKs
 ```
 
 - `core/` – reines Kotlin: Xtream-Client, Deutsch-Filter, Sendergruppierung, Cast-Relay
 - `app/` – Oberfläche (Compose), Wiedergabe (Media3/ExoPlayer), Google Cast
 - `app/src/fernbedienung/` – was die Fernbedienung anders macht: Name, Symbol, Startbildschirm. Der Rest hängt an `Graph.remote`.
+- `spiele/`, `klotzhafen/` – die Spiele der Kinder, `werkzeug/stimme/` die Aufnahmen der Erzählerin
 - `app/src/tv/` – Oberfläche für Google TV; Daten und Wiedergabe kommen aus `app/src/main/`.
 
 GitHub Actions baut bei jedem Push. Ist das Secret `SIGNING_KEYSTORE` (Base64 eines PKCS12-Schlüssels, Alias und Passwort `meinplayer`) gesetzt, entsteht auf `main` zusätzlich ein Release mit gleichbleibender Signatur, das sich als Update installieren lässt.

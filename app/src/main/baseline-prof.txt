@@ -1,12 +1,15 @@
 # Was die App beim Öffnen und beim ersten Blättern selbst braucht, übersetzt Android damit schon beim Installieren.
+# Die Oberfläche für den Fernseher (tv) gibt es nur in dessen App; in den anderen passt die Regel auf nichts.
 # Die Regeln für Compose und die anderen Bibliotheken bringen diese selbst mit.
 HSPLapp/meinplayer/*;->**(**)**
 HSPLapp/meinplayer/ui/**;->**(**)**
 HSPLapp/meinplayer/data/**;->**(**)**
 HSPLapp/meinplayer/playback/**;->**(**)**
 HSPLapp/meinplayer/core/**;->**(**)**
+HSPLapp/meinplayer/tv/**;->**(**)**
 Lapp/meinplayer/*;
 Lapp/meinplayer/ui/**;
 Lapp/meinplayer/data/**;
 Lapp/meinplayer/playback/**;
 Lapp/meinplayer/core/**;
+Lapp/meinplayer/tv/**;

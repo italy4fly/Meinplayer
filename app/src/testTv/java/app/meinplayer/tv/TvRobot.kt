@@ -37,8 +37,9 @@ import java.time.Duration
 abstract class TvRobot {
     protected val server = DemoServer()
     protected open val intro = false
+    protected open val guides: List<app.meinplayer.core.ProgramGuide.Feed> get() = emptyList()
     @get:Rule(order = 0) val noNetwork = object : org.junit.rules.ExternalResource() {
-        override fun before() { app.meinplayer.ui.Intro.enabled = intro; app.meinplayer.Graph.guideSources = emptyList() }
+        override fun before() { app.meinplayer.ui.Intro.enabled = intro; app.meinplayer.ui.seen = false; app.meinplayer.Graph.guideSources = guides }
     }
     @get:Rule(order = 1) val ui = createAndroidComposeRule<TvActivity>()
     protected val graph get() = ui.activity.graph
@@ -81,6 +82,9 @@ abstract class TvRobot {
     protected fun focusOn(text: String) = until("Fokus auf „$text“") { text in focus() }
     protected fun see(text: String) = until("„$text“ sichtbar") { ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes(false).isNotEmpty() }
     protected fun sees(text: String) = ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes(false).isNotEmpty()
+    /** Lässt Bewegungen und Bilder zur Ruhe kommen. */
+    protected fun pause(ms: Long = 1_000) { val end = System.nanoTime() + ms * 1_000_000; until("Ruhe") { System.nanoTime() > end } }
+    protected fun top(text: String) = ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().first().positionInRoot.y
     protected fun shot(name: String) = ui.onAllNodes(isRoot()).onLast().captureRoboImage("build/outputs/roborazzi/tv-$name.png")
 
     protected fun login(prepare: () -> Unit = {}) {

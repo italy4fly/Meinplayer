@@ -3,7 +3,7 @@ import re, time, urllib.parse, urllib.request
 from handgriffe import *
 from belastung import endurance
 
-KEYS = dict(hoch=19, runter=20, links=21, rechts=22, ok=23, zurueck=4, programm_hoch=166, play=85)
+KEYS = dict(hoch=19, runter=20, links=21, rechts=22, ok=23, zurueck=4, programm_hoch=166, play=85, loeschen=67)
 
 def press(*names):
     for n in names: shell(f"input keyevent {KEYS[n]}"); time.sleep(0.35)
@@ -76,6 +76,11 @@ press("links", "links"); move("runter", "Filme"); press("ok")
 until("Filme", lambda: find("Alle Filme"))
 focus_on("Manitu"); press("ok")
 focus_on("Abspielen"); shot("07-film")
+# Ähnliche Filme stehen darunter: hinunter, einen öffnen, und Zurück führt genau dorthin zurück.
+until("Ähnliche Filme", lambda: find("Mehr wie dieser")); press("runter"); time.sleep(1)
+alike = until("Ein ähnlicher Film ist gewählt", lambda: (f := focus()) and "Abspielen" not in f and f); shot("07b-aehnliche")
+press("ok"); focus_on("Abspielen"); press("zurueck"); until("Zurück beim ähnlichen Film", lambda: focus() == alike)
+press("hoch"); focus_on("Abspielen")
 press("ok")
 until("Film läuft", lambda: number("movie") > 0); until("Ton beim Film (AC-3)", sounding); time.sleep(5)
 press("rechts", "rechts", "rechts", "rechts"); shot("08-spulen"); time.sleep(4)
@@ -118,6 +123,13 @@ for n in range(4):
 
 # Suche mit den Tasten auf dem Bildschirm
 burst("zurueck"); until("Leiste", leftover); move("runter", "Suche"); press("ok"); focus_on("A")
+# Sendungen kommen aus dem echten Programm. Jeder grosse Sender zeigt in den nächsten Tagen eine Tagesschau.
+shell("input text tagesschau"); until("Sendungen in der Suche", lambda: find("Im Fernsehen"), 90)
+until("Auf einer Sendung", lambda: "agesschau" in focus() or press("rechts")); time.sleep(1); shot("11b-fernsehen")
+show = focus(); press("ok"); until("Sender dazu", lambda: find("Live ansehen") or find("Video")); time.sleep(1); press("zurueck")
+until("Zurück bei der Sendung", lambda: focus()[:10] == show[:10])
+until("Wieder auf den Tasten", lambda: (f := focus()).split()[:1] == ["A"] or "agesschau" in f and press("links"))
+burst(*["loeschen"] * 12); until("Suche leer", lambda: find("Wonach ist dir heute?")); focus_on("A")
 press("rechts", "rechts", "rechts", "ok"); until("Treffer", lambda: find("Das Boot")); shot("11-suche")
 
 # Fernseher aus: kein Stream läuft weiter, und beim Wiederkommen ist alles noch da

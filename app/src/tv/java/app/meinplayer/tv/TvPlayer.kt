@@ -2,6 +2,8 @@
 
 package app.meinplayer.tv
 
+import app.meinplayer.ui.CountRebuild
+import app.meinplayer.ui.LiveRed
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.FAVORITES
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -85,10 +87,12 @@ import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.Bar
 import app.meinplayer.ui.ChannelLogo
 import app.meinplayer.ui.LiveBadge
+import app.meinplayer.ui.OnStage
 import app.meinplayer.ui.choices
 import app.meinplayer.ui.clock
 import app.meinplayer.ui.duration
 import app.meinplayer.ui.rememberNow
+import app.meinplayer.ui.rememberPart
 import app.meinplayer.ui.rememberPrograms
 import app.meinplayer.ui.surround
 import app.meinplayer.ui.trackLabel
@@ -108,6 +112,7 @@ private val padDigits = listOf(Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad
 
 /**
  * Bild ohne alles, bis man eine Taste drückt.
+ * [state] kommt ohne die laufende Stelle; nur der Balken liest sie.
  * Live: hoch/runter schaltet um, links öffnet die Senderliste, OK die Bedienung. Film: OK hält an, links/rechts spult.
  */
 @OptIn(UnstableApi::class)
@@ -118,6 +123,7 @@ fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
     val player by controller.local.collectAsStateWithLifecycle()
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val item = state.item ?: return
+    CountRebuild("Fernseher")
     val live = item as? Playable.Live
     val spots = remember { Spots() }
     val root = remember { FocusRequester() }
@@ -148,7 +154,8 @@ fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
         val speed = when { repeat < 6 -> 1; repeat < 20 -> 3; else -> 6 }
         val step = minOf(kotlin.math.abs(delta) * speed, maxOf(kotlin.math.abs(delta), s.durationMs / 80))
         // Nie ganz bis ans Ende: Das gälte als gesehen, und schon liefe die nächste Folge.
-        target = ((target ?: s.positionMs) + if (delta < 0) -step else step).coerceIn(0, maxOf(s.positionMs, s.durationMs - 10_000))
+        val at = controller.state.value.positionMs
+        target = ((target ?: at) + if (delta < 0) -step else step).coerceIn(0, maxOf(at, s.durationMs - 10_000))
         if (layer != Layer.CONTROLS) { show(Layer.CONTROLS); scrubbing = true } else touch()
     }
     fun commit() { target?.let { controller.seekTo(it) }; target = null }
@@ -299,7 +306,7 @@ fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
             }
 
             if (typed.isNotEmpty()) Row(Modifier.align(Alignment.TopEnd).padding(EdgeX, EdgeY).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(24.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(typed, style = MaterialTheme.typography.displayMedium, color = MaterialTheme.colorScheme.primary)
+                Text(typed, style = MaterialTheme.typography.displayMedium, color = Color.White)
                 Text(library?.channels?.getOrNull((typed.toIntOrNull() ?: 0) - 1)?.name ?: "–", Modifier.padding(start = 20.dp).widthIn(max = 260.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -322,7 +329,7 @@ private fun Overlay(
             if (live != null) NowNext(live, library?.channelNumber?.get(live.channel.key)) else {
                 Text(item.title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 item.subtitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                SeekLine(state, target, controls, onScrub, onOk)
+                SeekLine(controller, state.durationMs, target, controls, onScrub, onOk)
             }
             if (controls) {
                 val playing = state.status == Status.PLAYING || state.status == Status.LOADING
@@ -339,7 +346,7 @@ private fun Overlay(
                         TvIcon(R.drawable.ic_list, "Senderliste", "sender", onClick = onChannels)
                         if (before != null) TvIcon(R.drawable.ic_last, before.title, "davor") { onBefore(before) }
                         val key = Keys.live(live.channel.key)
-                        TvIcon(if (key in user.favorites) R.drawable.ic_favorite else R.drawable.ic_favorite_border, "Favorit", "favorit", on = key in user.favorites) { graph.user.toggleFavorite(key) }
+                        TvIcon(if (key in user.favorites) R.drawable.ic_favorite else R.drawable.ic_favorite_border, "Favorit", "favorit", mark = LiveRed.takeIf { key in user.favorites }) { graph.user.toggleFavorite(key) }
                         TvIcon(if (playing) R.drawable.ic_pause else R.drawable.ic_play, if (playing) "Pause" else "Abspielen", "play") { if (state.status == Status.LOADING) controller.pause() else controller.togglePlay() }
                     }
                     Spacer(Modifier.weight(1f))
@@ -363,7 +370,7 @@ private fun NowNext(item: Playable.Live, number: Int?) {
         ChannelLogo(item.channel, Modifier.size(120.dp, 76.dp))
         Column(Modifier.weight(1f).padding(start = 20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (number != null) Text("$number", Modifier.padding(end = 10.dp), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                if (number != null) Text("$number", Modifier.padding(end = 10.dp), style = MaterialTheme.typography.titleLarge, color = OnStage)
                 Text(item.title, Modifier.weight(1f, false), style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 LiveBadge(Modifier.padding(start = 12.dp))
                 Text(item.variant.label, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f))
@@ -382,11 +389,12 @@ private fun NowNext(item: Playable.Live, number: Int?) {
 
 /** Mit den Pfeilen links und rechts spulen; das Ziel steht gross über dem Balken. */
 @Composable
-private fun SeekLine(state: PlayState, target: Long?, active: Boolean, onScrub: (Long, Int) -> Unit, onOk: () -> Unit) {
+private fun SeekLine(controller: PlaybackController, durationMs: Long, target: Long?, active: Boolean, onScrub: (Long, Int) -> Unit, onOk: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val max = state.durationMs.coerceAtLeast(1)
-    val shown = target ?: state.positionMs
+    val max = durationMs.coerceAtLeast(1)
+    val position by controller.state.rememberPart { it.positionMs }
+    val shown = target ?: position
     val scrub by rememberUpdatedState(onScrub)
     Row(
         Modifier.fillMaxWidth().padding(top = 10.dp).then(
@@ -407,7 +415,7 @@ private fun SeekLine(state: PlayState, target: Long?, active: Boolean, onScrub: 
             }
             if (focused || target != null) Box(Modifier.fillMaxWidth(fraction.coerceAtLeast(0.02f)), Alignment.CenterEnd) { Box(Modifier.size(20.dp).background(Here, CircleShape)) }
         }
-        Text(if (state.durationMs > 0) "−" + duration(state.durationMs - shown) else "--:--", Modifier.width(84.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
+        Text(if (durationMs > 0) "−" + duration(durationMs - shown) else "--:--", Modifier.width(84.dp), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.End)
     }
 }
 

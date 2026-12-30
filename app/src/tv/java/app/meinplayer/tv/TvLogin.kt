@@ -109,7 +109,7 @@ fun TvLogin() {
                         val image = remember(url) { qr("$url/?code=$code").asImageBitmap() }
                         Box(Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White).padding(18.dp)) { Image(image, "QR-Code", Modifier.size(210.dp), filterQuality = FilterQuality.None) }
                         Text("Oder im Browser: $url", style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
-                        Text("Code: $code", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+                        Text("Code: $code", style = MaterialTheme.typography.headlineSmall, color = Color.White)
                     } else {
                         CircularProgressIndicator()
                         Text("Die Box ist noch nicht im WLAN. Sobald sie verbunden ist, erscheint hier der Code.", textAlign = TextAlign.Center)
@@ -123,7 +123,7 @@ fun TvLogin() {
 
 @Composable
 private fun Step(number: Int, text: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(34.dp).background(MaterialTheme.colorScheme.primaryContainer, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Text("$number", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium) }
+    Box(Modifier.size(34.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, androidx.compose.foundation.shape.CircleShape), Alignment.Center) { Text("$number", color = Color.White, style = MaterialTheme.typography.titleMedium) }
     Text(text, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
 }
 

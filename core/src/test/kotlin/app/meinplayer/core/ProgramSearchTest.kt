@@ -27,6 +27,7 @@ class ProgramSearchTest {
         assertEquals(listOf("Neu im Programm"), find("neu", of = 2)); assertEquals(4, reads)
     }
     @Test fun preparedInAdvanceItIsReadyForEveryLetter() { runBlocking { search.prepare(all, 1) }; find("ta"); find("tat"); assertEquals(2, reads) }
+    @Test fun forgettingItMeansReadingAgain() { find("ta"); search.forget(); assertEquals(3, find("tatort").size); assertEquals(4, reads) }
     @Test fun regionalEditionsDoNotFillTheList() {
         val many = (1..9).map { channel("WDR $it") }
         val hits = runBlocking { ProgramSearch { listOf(show("Lokalzeit", 500)) }.find("lokal", many, 1, 0) }

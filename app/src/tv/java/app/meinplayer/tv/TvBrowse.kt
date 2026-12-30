@@ -59,6 +59,7 @@ import app.meinplayer.ui.Screen
 import app.meinplayer.ui.clock
 import app.meinplayer.ui.rememberNow
 import app.meinplayer.ui.rememberPrograms
+import app.meinplayer.ui.whileSeen
 import kotlinx.coroutines.delay
 
 internal fun channelActions(c: LiveChannel, favorites: List<String>, graph: Graph, nav: NavViewModel): List<TvAction> {
@@ -110,7 +111,7 @@ internal fun ChannelColumns(
     library: Library, category: String?, onCategory: (String?) -> Unit, playing: String?, start: LiveChannel? = null, onFocus: (LiveChannel) -> Unit = {}, onLong: ((LiveChannel) -> Unit)?, onPlay: (LiveChannel, List<LiveChannel>) -> Unit,
 ) {
     val graph = LocalContext.current.graph
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     val channels = remember(library, category, if (category == FAVORITES) user.favorites else null) { channelsOf(library, category, user.favorites) }
     val entries = remember(library) { listOf<Pair<String?, String>>(null to "Alle Sender", FAVORITES to "♥ Favoriten") + library.liveCategories.map { it.id to it.name } }
     val left = remember { Group() }
@@ -140,7 +141,7 @@ internal fun ChannelColumns(
 @Composable
 fun TvLive(library: Library, nav: NavViewModel, covered: Boolean) {
     val graph = LocalContext.current.graph
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     var menu by remember { mutableStateOf<LiveChannel?>(null) }
     var looking by remember { mutableStateOf<LiveChannel?>(null) }
     if (library.channels.isEmpty()) return if (graph.user.active.child) NothingForKids(R.drawable.ic_live) else TvMessage(R.drawable.ic_live, "Keine Sender gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", "Kategorien") { nav.open(Screen.Categories(ContentType.LIVE)) }
@@ -163,10 +164,10 @@ private fun ProgramPanel(channel: LiveChannel, modifier: Modifier) {
     val current = programs.firstOrNull { now in it.start until it.end }
     Column(modifier, Arrangement.spacedBy(8.dp)) {
         ChannelLogo(channel, Modifier.size(112.dp, 70.dp))
-        if (profile.child && profile.access.daytimeOnly && !KidsPolicy.daytime(now)) Text(KidsGate.BEDTIME, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleSmall)
+        if (profile.child && profile.access.daytimeOnly && !KidsPolicy.daytime(now)) Text(KidsGate.BEDTIME, style = MaterialTheme.typography.titleSmall)
         Text(current?.title ?: channel.name, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (current != null) {
-            Text("${clock(current.start)} – ${clock(current.end)} Uhr", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Text("${clock(current.start)} – ${clock(current.end)} Uhr", style = MaterialTheme.typography.labelLarge, color = quiet)
             Bar(current.progress(now), Modifier.clip(CircleShape), Color.White.copy(alpha = 0.2f))
             if (current.description.isNotBlank()) Text(current.description, style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 5, overflow = TextOverflow.Ellipsis)
         }
@@ -203,7 +204,7 @@ fun TvSeriesList(library: Library, nav: NavViewModel) {
 @Composable
 private fun TitleGrid(titles: List<Tile>, entries: List<Pair<String?, String>>, category: String?, onCategory: (String?) -> Unit, nav: NavViewModel, icon: Int, nothing: String, type: ContentType) {
     val graph = LocalContext.current.graph
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     if (titles.isEmpty() && category == null) return if (graph.user.active.child) NothingForKids(icon) else TvMessage(icon, nothing, "Unter Einstellungen → Kategorien kannst du weitere freigeben.", "Kategorien") { nav.open(Screen.Categories(type)) }
     val left = remember { Group() }
     val right = remember { Group() }

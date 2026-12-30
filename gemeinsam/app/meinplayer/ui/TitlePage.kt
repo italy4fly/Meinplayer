@@ -414,7 +414,7 @@ private fun EpisodeCard(e: Episode, fallback: String?, progress: Progress?, next
 
 /** Einmal je offenem Titel gesucht, abseits der Oberfläche. Beim Zurückkommen steht die Reihe sofort wieder da. */
 @Composable
-private fun rememberAlike(title: Title, library: Library, nav: NavViewModel, settled: Boolean): Alike {
+internal fun rememberAlike(title: Title, library: Library, nav: NavViewModel, settled: Boolean): Alike {
     val graph = appGraph()
     val user by graph.user.data.whileSeen()
     val found by produceState(nav.alike(library, title.key), library, settled) {
@@ -429,7 +429,7 @@ private fun rememberAlike(title: Title, library: Library, nav: NavViewModel, set
     return Alike(wanted, nav) { graph.user.dismiss(it.key) }
 }
 
-private class Alike(val titles: List<Title>, val nav: NavViewModel, val onDismiss: (Title) -> Unit)
+internal class Alike(val titles: List<Title>, val nav: NavViewModel, val onDismiss: (Title) -> Unit)
 
 /** Zwei einsame Plakate sehen nach Versehen aus. */
 private fun LazyListScope.alike(heading: String, a: Alike) {

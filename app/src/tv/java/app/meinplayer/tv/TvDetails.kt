@@ -1,11 +1,14 @@
 package app.meinplayer.tv
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,11 +42,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
@@ -54,24 +61,32 @@ import app.meinplayer.core.MovieDetails
 import app.meinplayer.core.Program
 import app.meinplayer.core.Series
 import app.meinplayer.core.SeriesDetails
+import app.meinplayer.core.Title
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
 import app.meinplayer.graph
 import app.meinplayer.playback.Playable
+import app.meinplayer.ui.Alike
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.Artwork
 import app.meinplayer.ui.Bar
 import app.meinplayer.ui.ChannelLogo
 import app.meinplayer.ui.Label
 import app.meinplayer.ui.LiveBadge
+import app.meinplayer.ui.LiveRed
 import app.meinplayer.ui.Loaded
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.OnStage
+import app.meinplayer.ui.Screen
 import app.meinplayer.ui.clock
 import app.meinplayer.ui.day
 import app.meinplayer.ui.duration
 import app.meinplayer.ui.load
 import app.meinplayer.ui.minutes
 import app.meinplayer.ui.nextUp
+import app.meinplayer.ui.rememberAlike
 import app.meinplayer.ui.rememberNow
+import app.meinplayer.ui.whileSeen
 import java.util.Locale
 
 private val Left = RailWidth + 12.dp
@@ -81,7 +96,7 @@ private fun stars(rating: Double?) = rating?.takeIf { it > 0 }?.let { "★ " + S
 /** Titel, Angaben, Handlung. Ist die Handlung länger als der Platz, zeigt sie der Knopf "Mehr" ganz. */
 @Composable
 private fun About(reason: String?, title: String, meta: String, plot: String?, lines: Int, onLong: (Boolean) -> Unit) = Column(Modifier.width(560.dp), Arrangement.spacedBy(8.dp)) {
-    if (reason != null) Text(reason, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    if (reason != null) Text(reason, style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
     if (!plot.isNullOrBlank()) Text(plot, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f), maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { onLong(it.hasVisualOverflow) })
@@ -92,7 +107,7 @@ private fun More(title: String, text: String, facts: List<Pair<String, String?>>
     Text(title, style = MaterialTheme.typography.titleLarge)
     Text(text, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge)
     facts.filter { !it.second.isNullOrBlank() }.forEach { (label, value) ->
-        Text(label, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Text(label, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
         Text(value!!, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
     TvButton("Schliessen", "zu", Modifier.padding(top = 20.dp), onClick = onClose)
@@ -102,7 +117,7 @@ private fun More(title: String, text: String, facts: List<Pair<String, String?>>
 private fun MyList(key: String, favorites: List<String>) {
     val graph = LocalContext.current.graph
     val on = key in favorites
-    TvButton(if (on) "Gemerkt" else "Merken", "merken", icon = if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, on = on) { graph.user.toggleFavorite(key) }
+    TvButton(if (on) "Gemerkt" else "Merken", "merken", icon = if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, mark = LiveRed.takeIf { on }) { graph.user.toggleFavorite(key) }
 }
 
 /** Einzelne Titel und Sender gleich hier für ein Kind freigeben. */
@@ -121,6 +136,45 @@ private fun ForKids(id: String, name: String, adult: Boolean, allows: (KidsPolic
     }
 }
 
+/** Die Liste bewegt sich hier nicht mit dem Fokus, sondern nur zwischen zwei festen Stellen. */
+@OptIn(ExperimentalFoundationApi::class)
+private object Still : BringIntoViewSpec { override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float) = 0f }
+
+/**
+ * Oben der Titel, darunter verwandte. Wie viel von der Reihe hervorschaut, steht von Anfang an fest: Kommt sie einen Moment später, rückt nichts.
+ * @param peek so hoch schaut die Reihe unten hervor, damit man sieht, dass es weitergeht
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WithAlike(heading: String, alike: Alike, peek: Dp, content: @Composable () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val graph = LocalContext.current.graph
+    val user by graph.user.data.whileSeen()
+    val scroll = rememberScrollState()
+    var below by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf<Title?>(null) }
+    // Zwei einsame Plakate sehen nach Versehen aus. Hat man selbst welche weggeräumt, bleiben die übrigen stehen.
+    var enough by remember { mutableStateOf(false) }
+    if (alike.titles.size >= 3) enough = true
+    val top = maxHeight - peek
+    val usual = LocalBringIntoViewSpec.current
+    LaunchedEffect(below, scroll.maxValue) { if (scroll.maxValue < Int.MAX_VALUE) scroll.animateScrollTo(if (below) scroll.maxValue else 0, tween(260)) }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides Still) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            CompositionLocalProvider(LocalBringIntoViewSpec provides usual) {
+                Box(Modifier.fillMaxWidth().height(top).graphicsLayer { alpha = 1f - 0.65f * scroll.value / scroll.maxValue.coerceAtLeast(1).toFloat() }) { content() }
+                if (enough && alike.titles.isNotEmpty()) Box(Modifier.onFocusChanged { below = it.hasFocus }.padding(bottom = 16.dp)) {
+                    TvRow(heading, alike.titles, { it.key }, Left) { t, id ->
+                        TvPoster(id, t.name, t.poster, 108.dp, progress = t.movie?.let { user.progress[Keys.movie(it.id)]?.fraction }, caption = t.year?.toString() ?: "", onLong = { menu = t }) {
+                            alike.nav.follow(t.movie?.let { Screen.MovieDetail(it.id) } ?: Screen.SeriesDetail(t.series!!.id))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    menu?.let { t -> TvMenu(t.name, listOf(listAction(t.key, user.favorites, graph), TvAction(R.drawable.ic_visibility_off, "Nicht mehr vorschlagen") { alike.onDismiss(t) })) { menu = null } }
+}
+
 @Composable
 private fun Buttons(content: @Composable () -> Unit) {
     val group = remember { Group() }
@@ -128,10 +182,11 @@ private fun Buttons(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun TvMovie(movie: Movie) {
+fun TvMovie(movie: Movie, library: Library, nav: NavViewModel) {
     val graph = LocalContext.current.graph
-    val user by graph.user.data.collectAsStateWithLifecycle()
-    val details = (load(movie.id, 0) { graph.repository.movieDetails(movie.id) } as? Loaded.Ready<MovieDetails>)?.value
+    val user by graph.user.data.whileSeen()
+    val loaded = load(movie.id, 0) { graph.repository.movieDetails(movie.id) }
+    val details = (loaded as? Loaded.Ready<MovieDetails>)?.value
     val progress = user.progress[Keys.movie(movie.id)]
     val resumable = progress != null && graph.player.resumePosition(Playable.Film(movie)) > 0
     // Die Detailantwort kennt die Dateiendung manchmal genauer als die Liste, und das Genre entscheidet mit, ob ein Kind den Film sehen darf.
@@ -139,8 +194,9 @@ fun TvMovie(movie: Movie) {
     var long by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
     Entry("abspielen")
+    val alike = rememberAlike(Title(playable), library, nav, loaded !is Loaded.Loading)
     BackdropImage(movie.name, details?.backdrop, movie.poster)
-    Column(Modifier.fillMaxSize().padding(top = EdgeY, bottom = 48.dp), Arrangement.Bottom) {
+    WithAlike("Mehr wie dieser", alike, 84.dp) { Column(Modifier.fillMaxSize().padding(top = EdgeY, bottom = 12.dp), Arrangement.Bottom) {
         Column(Modifier.padding(start = Left)) {
             About(
                 details?.genre, movie.name, listOfNotNull((movie.year ?: details?.year)?.toString(), details?.durationSecs?.let(::minutes), stars(movie.rating ?: details?.rating)).joinToString("  ·  "),
@@ -153,21 +209,21 @@ fun TvMovie(movie: Movie) {
         }
         Spacer(Modifier.height(16.dp))
         Buttons {
-            TvButton(if (resumable) "Weiterschauen ab ${duration(progress.positionMs)}" else "Abspielen", "abspielen", icon = R.drawable.ic_play) { graph.player.playMovie(playable) }
+            TvButton(if (resumable) "Weiterschauen ab ${duration(progress.positionMs)}" else "Abspielen", "abspielen", icon = R.drawable.ic_play, mark = MaterialTheme.colorScheme.primary) { graph.player.playMovie(playable) }
             if (resumable) TvButton("Von vorn", "vorn", icon = R.drawable.ic_replay) { graph.player.playMovie(playable, fromStart = true) }
             MyList(Keys.movie(movie.id), user.favorites)
             if (long || !details?.cast.isNullOrBlank()) TvButton("Mehr dazu", "mehr") { more = true }
             ForKids(Keys.movie(movie.id), movie.name, movie.adult) { it.allows(playable) }
         }
-    }
+    } }
     if (more) More(movie.name, details?.plot.orEmpty(), listOf("Mit" to details?.cast, "Regie" to details?.director)) { more = false }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvSeries(series: Series) {
+fun TvSeries(series: Series, library: Library, nav: NavViewModel) {
     val graph = LocalContext.current.graph
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(series.id, retry) { graph.repository.seriesDetails(series.id) }
     val details = (loaded as? Loaded.Ready<SeriesDetails>)?.value
@@ -179,8 +235,9 @@ fun TvSeries(series: Series) {
     var more by remember { mutableStateOf(false) }
     LaunchedEffect(details) { if (season == null) season = upNext?.season }
     Entry(if (upNext != null) "abspielen" else if (loaded is Loaded.Loading) null else "merken")
+    val alike = rememberAlike(Title(playable), library, nav, loaded !is Loaded.Loading)
     BackdropImage(series.name, details?.backdrop, series.poster)
-    Column(Modifier.fillMaxSize().padding(top = EdgeY)) {
+    WithAlike("Mehr wie diese", alike, 34.dp) { Column(Modifier.fillMaxSize().padding(top = EdgeY)) {
         val plot = details?.plot ?: series.plot
         Box(Modifier.fillMaxWidth().height(204.dp).padding(start = Left)) {
             val e = aimed
@@ -194,7 +251,7 @@ fun TvSeries(series: Series) {
         Buttons {
             if (upNext != null) {
                 val started = user.progress[Keys.episode(upNext.id)]?.let { !it.finished && it.positionMs > 30_000 } == true
-                TvButton("S${upNext.season} F${upNext.number} ${if (started) "weiterschauen" else "abspielen"}", "abspielen", icon = R.drawable.ic_play, onFocus = { aimed = null }) { graph.player.playEpisode(Playable.Show(playable, upNext, details!!.episodes)) }
+                TvButton("S${upNext.season} F${upNext.number} ${if (started) "weiterschauen" else "abspielen"}", "abspielen", icon = R.drawable.ic_play, mark = MaterialTheme.colorScheme.primary, onFocus = { aimed = null }) { graph.player.playEpisode(Playable.Show(playable, upNext, details!!.episodes)) }
             }
             MyList(Keys.series(series.id), user.favorites)
             if (long || !details?.cast.isNullOrBlank()) TvButton("Mehr dazu", "mehr", onFocus = { aimed = null }) { more = true }
@@ -240,7 +297,7 @@ fun TvSeries(series: Series) {
                 }
             }
         }
-    }
+    } }
     if (more) More(series.name, (details?.plot ?: series.plot).orEmpty(), listOf("Mit" to details?.cast)) { more = false }
 }
 
@@ -254,22 +311,32 @@ private fun EpisodeCard(e: Episode, fallback: String?, progress: Float?, seen: B
     Text("${e.number}. ${e.title}", Modifier.padding(top = 9.dp, start = 2.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-/** Programm eines Senders. Was schon lief und noch gespeichert ist, startet mit OK. */
+/**
+ * Programm eines Senders. Was schon lief und noch gespeichert ist, startet mit OK.
+ * @param at Beginn der Sendung, um die es geht; sonst steht man auf dem, was gerade läuft
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TvGuide(channel: LiveChannel, library: Library) {
+fun TvGuide(channel: LiveChannel, library: Library, at: Long? = null) {
     val graph = LocalContext.current.graph
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
-    val loaded = load(channel.key, retry) { graph.repository.guide(channel) }
+    val loaded = load(channel.key, retry) {
+        val all = graph.repository.guide(channel)
+        // Gesucht wurde im eigenen Programm. Nennt der Anbieter um diese Zeit etwas anderes, gilt hier trotzdem, was man eben gewählt hat.
+        val own = if (at == null || at <= System.currentTimeMillis() / 1000) null else graph.repository.programGuide.programs(channel).firstOrNull { it.start == at }
+        if (own == null) all else (all.filterNot { (it.start + it.end) / 2 in own.start until own.end } + own).sortedBy { it.start }
+    }
     val now = rememberNow()
     var aimed by remember { mutableStateOf<Program?>(null) }
     val archiveFrom = now - (channel.archive?.archiveDays ?: 0) * 86_400L
     val programs = remember(loaded, archiveFrom / 3600) { (loaded as? Loaded.Ready<List<Program>>)?.value.orEmpty().filter { it.end > now || channel.archive != null && it.start >= archiveFrom } }
     fun replayable(p: Program) = channel.archive != null && p.start < now && p.serverStart != null
     val current = programs.firstOrNull { it.end > now }
+    // Der Anbieter nennt manchmal eine etwas andere Zeit als das Programm, in dem gesucht wurde.
+    val start = at?.let { a -> programs.firstOrNull { it.start == a } ?: programs.firstOrNull { a in it.start until it.end } } ?: current
     val left = remember { Group() }.apply { entry = "live" }
-    val right = remember { Group() }.apply { entry = current?.let { "p/${it.start}" } }
+    val right = remember { Group() }.apply { entry = start?.let { "p/${it.start}" } }
     Entry(if (loaded is Loaded.Loading) null else right.entry ?: "live")
     Row(Modifier.fillMaxSize().padding(start = Left, end = EdgeX), Arrangement.spacedBy(28.dp)) {
         FocusArea(left) { area ->
@@ -279,13 +346,13 @@ fun TvGuide(channel: LiveChannel, library: Library) {
                     Text(channel.name, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(4.dp))
-                TvButton("Live ansehen", "live", icon = R.drawable.ic_play) { graph.player.playLive(channel, library.channels) }
+                TvButton("Live ansehen", "live", icon = R.drawable.ic_play, mark = MaterialTheme.colorScheme.primary) { graph.player.playLive(channel, library.channels) }
                 MyList(Keys.live(channel.key), user.favorites)
                 ForKids(Keys.live(channel.key), channel.name, channel.adult) { it.allows(channel) }
                 Spacer(Modifier.weight(1f))
                 aimed?.let { p ->
                     Text(p.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text("${day(p.start)}, ${clock(p.start)} – ${clock(p.end)} Uhr", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text("${day(p.start)}, ${clock(p.start)} – ${clock(p.end)} Uhr", style = MaterialTheme.typography.labelLarge, color = quiet)
                     if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 6, overflow = TextOverflow.Ellipsis)
                     if (replayable(p)) Text(if (p.end > now) "OK: von Anfang an ansehen" else "OK: ansehen", style = MaterialTheme.typography.labelLarge, color = dim())
                 }
@@ -297,12 +364,12 @@ fun TvGuide(channel: LiveChannel, library: Library) {
             programs.isEmpty() -> TvMessage(R.drawable.ic_schedule, "Kein Programm vorhanden", "Für diesen Sender gibt es keine Sendezeiten.")
             else -> {
                 val rows = remember(programs) { programs.groupBy { day(it.start) }.flatMap { (d, l) -> listOf<Any>(d) + l } }
-                val state = rememberLazyListState((rows.indexOf(current as Any?) - 3).coerceAtLeast(0))
+                val state = rememberLazyListState((rows.indexOf(start as Any?) - 3).coerceAtLeast(0))
                 CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) {
                     FocusArea(right) { area ->
                         LazyColumn(area.fillMaxSize(), state, PaddingValues(vertical = EdgeY), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             items(rows, key = { if (it is Program) it.start else it }) { row ->
-                                if (row !is Program) Text(row as String, Modifier.padding(16.dp, 14.dp, 16.dp, 4.dp), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                if (row !is Program) Text(row as String, Modifier.padding(16.dp, 14.dp, 16.dp, 4.dp), style = MaterialTheme.typography.titleMedium, color = quiet)
                                 else TvLine("p/${row.start}", onFocus = { aimed = row }, onClick = {
                                     if (replayable(row)) graph.player.playCatchUp(channel, row) else if (now in row.start until row.end) graph.player.playLive(channel, library.channels)
                                 }) {

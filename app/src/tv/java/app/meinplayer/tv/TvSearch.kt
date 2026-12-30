@@ -26,11 +26,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -58,16 +62,30 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
 import app.meinplayer.core.LiveChannel
 import app.meinplayer.core.Movie
+import app.meinplayer.core.ProgramSearch
 import app.meinplayer.core.Series
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
 import app.meinplayer.graph
 import app.meinplayer.ui.AppIcon
+import app.meinplayer.ui.Bar
+import app.meinplayer.ui.ChannelLogo
+import app.meinplayer.ui.LocalCovered
 import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.OnStage
 import app.meinplayer.ui.Screen
+import app.meinplayer.ui.ambience
+import app.meinplayer.ui.minutes
+import app.meinplayer.ui.moment
+import app.meinplayer.ui.rememberMood
+import app.meinplayer.ui.rememberNow
+import app.meinplayer.ui.softly
+import app.meinplayer.ui.whileSeen
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Eigene Tasten statt der Systemtastatur: Die verdeckt am Fernseher den halben Bildschirm und liegt auf jeder Box anders. */
 @Composable
@@ -96,19 +114,68 @@ private fun Modifier.typing(onChar: (Char) -> Unit, onErase: () -> Unit): Modifi
     }
 }
 
+/** @param tv null = wird noch gesucht */
+private class TvFound(val query: String, val hits: Library.Hits, val tv: List<ProgramSearch.Hit>?, library: Library) {
+    // Nur lose gemerkt: Eine alte Suche soll nicht den ganzen vorigen Katalog im Speicher halten.
+    private val library = WeakReference(library)
+    fun fits(query: String, library: Library) = this.query == query && this.library.get() === library
+}
+
+private const val TELEVISION = "Im Fernsehen"
+private val ShowHeight = 132.dp
+private val ProgramSearch.Hit.id get() = "${channel.key}@${program.start}"
+
+/** Eine Sendung: Was läuft, leuchtet in der Farbe des Senders und zeigt, wie weit es ist. Was erst kommt, bleibt matt. */
+@Composable
+private fun ShowCard(hit: ProgramSearch.Hit, id: String, now: Long, onLong: () -> Unit, onClick: () -> Unit) {
+    val p = hit.program
+    val live = now in p.start until p.end
+    val time = moment(p.start, p.end, now) + if (live) "  ·  noch ${minutes((p.end - now).toInt().coerceAtLeast(60))}" else ""
+    TvCard(id, Modifier.size(236.dp, ShowHeight).semantics { contentDescription = "${p.title}, $time, ${hit.channel.name}" }, onLong = onLong, onClick = onClick) {
+        val ground = if (live) Modifier.ambience(rememberMood(hit.channel.name, hit.channel.logo).softly()) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        Column(Modifier.fillMaxSize().then(ground).padding(12.dp), Arrangement.SpaceBetween) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ChannelLogo(hit.channel, Modifier.size(52.dp, 32.dp))
+                Text(hit.channel.name, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Column {
+                Text(p.title, style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(time, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.labelMedium, color = OnStage, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (live) Bar(p.progress(now), Modifier.padding(top = 6.dp).clip(CircleShape), Color.White.copy(alpha = 0.2f))
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TvSearch(library: Library, nav: NavViewModel) {
     val context = LocalContext.current
     val graph = context.graph
-    val user by graph.user.data.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
     val query = nav.query
     var menu by remember { mutableStateOf<LiveChannel?>(null) }
     var title by remember { mutableStateOf<Pair<String, String>?>(null) }
-    val hits by produceState<Pair<String, Library.Hits>?>(null, library, query) {
+    // Kommt ein neues Programm, während das Bild läuft, wartet das Verzeichnis damit, bis man zurück ist: Die Kraft der Box gehört dann dem Bild.
+    val guide by graph.repository.programGuide.state.whileSeen()
+    val now = rememberNow()
+    val search = graph.repository.programSearch
+    val covered = LocalCovered.current
+    LaunchedEffect(library, guide.version, covered) { if (!covered) { delay(200); withContext(Dispatchers.Default) { search.prepare(library.channels, guide.version) } } }
+    // Beim Zurückkommen steht alles sofort wieder da, sonst fände der Fokus seine Stelle nicht mehr.
+    val found by produceState((nav.found as? TvFound)?.takeIf { it.fits(query, library) }, library, query, guide.version) {
         if (query.isBlank()) { value = null; return@produceState }
-        delay(150)
-        value = query to withContext(Dispatchers.Default) { library.search(query) }
+        val known = value?.takeIf { it.fits(query, library) }
+        if (known == null) delay(150)
+        withContext(Dispatchers.Default) {
+            val hits = known?.hits ?: library.search(query)
+            val at = System.currentTimeMillis() / 1000
+            // Was läuft, kann man gleich sehen: Es steht vor allem, was erst kommt, und beides der Zeit nach.
+            suspend fun tv() = search.find(query, library.channels, guide.version, at, 30).sortedBy { maxOf(it.program.start, at) }
+            // Meist ist beides zugleich da. Sonst steht der Platz für die Sendungen schon frei, und nichts rückt nach.
+            val tv = withTimeoutOrNull(300) { tv() } ?: run { value = TvFound(query, hits, known?.tv, library).also { nav.found = it }; tv() }
+            value = TvFound(query, hits, tv, library).also { nav.found = it }
+        }
     }
     val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { nav.query = it }
@@ -120,13 +187,14 @@ fun TvSearch(library: Library, nav: NavViewModel) {
 
     Entry("t/a")
     val keys = remember { Group() }.apply { entry = "t/a" }
-    val found = remember { Group() }
+    val results = remember { Group() }
+    var inside by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
         FocusArea(keys) { area ->
             Column(area.width(280.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth().height(48.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(R.drawable.ic_search, null, Modifier.padding(end = 10.dp).size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(query.ifEmpty { "Sender, Filme, Serien" }, style = MaterialTheme.typography.titleMedium, color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White, maxLines = 1, overflow = TextOverflow.StartEllipsis)
+                    Text(query.ifEmpty { "Was suchst du?" }, style = MaterialTheme.typography.titleMedium, color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White, maxLines = 1, overflow = TextOverflow.StartEllipsis)
                 }
                 "abcdefghijklmnopqrstuvwxyz1234567890".chunked(6).forEach { line -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { line.forEach { c -> KeyCap("t/$c", c.uppercase()) { add(c) } } } }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -137,20 +205,40 @@ fun TvSearch(library: Library, nav: NavViewModel) {
                 if (canListen) Row { KeyCap("t/sprechen", "Sprechen") { try { speech.launch(listen) } catch (_: ActivityNotFoundException) { } } }
             }
         }
-        val h = hits?.second
+        val h = found?.hits
+        val tv = found?.tv
+        val waiting = guide.loading || !guide.opened
         when {
-            h == null -> TvMessage(R.drawable.ic_search, "Wonach ist dir heute?", "Die Suche findet Sender, Filme und Serien gleichzeitig. Zwei, drei Buchstaben genügen meist.")
-            h.isEmpty -> TvMessage(R.drawable.ic_search, "Nichts gefunden für „$query“", "Versuche es mit weniger Buchstaben.")
-            else -> key(hits?.first) {
+            h == null -> TvMessage(R.drawable.ic_search, "Wonach ist dir heute?", "Die Suche findet Sendungen, Filme, Serien und Sender. Zwei, drei Buchstaben genügen meist.")
+            h.isEmpty && tv == null -> TvMessage(R.drawable.ic_search, "Sucht im Fernsehprogramm …", null)
+            h.isEmpty && tv!!.isEmpty() -> TvMessage(
+                R.drawable.ic_search, (if (waiting) "Noch nichts" else "Nichts") + " gefunden für „${found?.query}“",
+                if (waiting) "Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist." else if (guide.loadedAt == 0L) "Versuche es mit weniger Buchstaben. Das Fernsehprogramm ist gerade nicht erreichbar." else "Versuche es mit weniger Buchstaben.",
+            )
+            else -> key(found?.query) {
                 val pivot = with(LocalDensity.current) { remember { Pivot(60.dp.toPx()) } }
-                found.entry = h.channels.firstOrNull()?.let { "Sender/${it.key}" } ?: h.movies.firstOrNull()?.let { "Filme/${it.id}" } ?: h.series.firstOrNull()?.let { "Serien/${it.id}" }
-                CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                results.entry = h.channels.firstOrNull()?.let { "Sender/${it.key}" } ?: tv?.firstOrNull()?.let { "$TELEVISION/${it.id}" } ?: h.movies.firstOrNull()?.let { "Filme/${it.id}" } ?: h.series.firstOrNull()?.let { "Serien/${it.id}" }
+                val state = rememberLazyListState()
+                // Kommen die Sendungen später dazu, stehen sie zuoberst im Bild, ausser man ist schon weiter unten unterwegs: Dann bleibt alles stehen.
+                val television = tv == null || tv.isNotEmpty()
+                remember(television) { if (!inside && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0); television }
+                CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) { FocusArea(results) { area ->
+                    LazyColumn(area.onFocusChanged { inside = it.hasFocus }.fillMaxSize(), state, PaddingValues(top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         if (h.channels.isNotEmpty()) item("sender") { TvRow("Sender", h.channels, LiveChannel::key, 8.dp) { c, id -> NowCard(c, id, { }, { menu = c }) { graph.player.playLive(c, library.channels) } } }
+                        if (television) item("fernsehen") {
+                            if (tv != null) TvRow(TELEVISION, tv, { it.id }, 8.dp) { hit, id ->
+                                ShowCard(hit, id, now, { menu = hit.channel }) {
+                                    if (now in hit.program.start until hit.program.end) graph.player.playLive(hit.channel, library.channels) else nav.open(Screen.Guide(hit.channel.key, hit.program.start))
+                                }
+                            } else Column {
+                                Heading(TELEVISION, Modifier.padding(start = 8.dp, bottom = 2.dp))
+                                Box(Modifier.height(ShowHeight + 22.dp).padding(start = 8.dp), Alignment.CenterStart) { Text("Sucht im Programm …", style = MaterialTheme.typography.titleSmall, color = quiet) }
+                            }
+                        }
                         if (h.movies.isNotEmpty()) item("filme") { TvRow("Filme", h.movies, Movie::id, 8.dp) { m, id -> TvPoster(id, m.name, m.poster, 112.dp, progress = user.progress[Keys.movie(m.id)]?.fraction, caption = m.year?.toString() ?: "", onLong = { title = Keys.movie(m.id) to m.name }) { nav.open(Screen.MovieDetail(m.id)) } } }
                         if (h.series.isNotEmpty()) item("serien") { TvRow("Serien", h.series, Series::id, 8.dp) { s, id -> TvPoster(id, s.name, s.poster, 112.dp, caption = s.year?.toString() ?: "", onLong = { title = Keys.series(s.id) to s.name }) { nav.open(Screen.SeriesDetail(s.id)) } } }
                     }
-                }
+                } }
             }
         }
     }

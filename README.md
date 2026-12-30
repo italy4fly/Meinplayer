@@ -89,6 +89,7 @@ Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Pr
 - **Gesten im Player:** links wischen = Helligkeit, rechts = Lautstärke, doppelt tippen = 10 s spulen, waagrecht wischen = Sender wechseln.
 - **Kleines Bild:** Zurück macht das Bild klein, statt es zu beenden: So lässt sich beim Schauen weiterstöbern. Das X beendet, ein Tipp macht wieder gross.
 - **Erinnerungen:** Die Suche findet auch Sendungen im Fernsehen. Die Glocke daneben erinnert kurz vor Beginn, auch wenn die App geschlossen ist.
+- **Am Fernseher:** Auch dort findet die Suche, was läuft und kommt, und unter jedem Film und jeder Serie steht „Mehr wie dieser“. Das Logo beim Öffnen läuft einmal am Tag ganz, sonst nur kurz.
 - **Jugendschutz:** Erwachsenen-Inhalte sind ab Werk ausgeblendet.
 
 ## Übertragen auf Google-Geräte

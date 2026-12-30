@@ -1,6 +1,7 @@
 package app.meinplayer.tv
 
 import androidx.compose.ui.graphics.lerp
+import app.meinplayer.ui.OnStage
 import app.meinplayer.ui.softly
 import app.meinplayer.ui.rememberMood
 import app.meinplayer.ui.Ambience
@@ -66,6 +67,7 @@ import app.meinplayer.ui.rememberHome
 import app.meinplayer.ui.rememberNow
 import app.meinplayer.ui.rememberPrograms
 import app.meinplayer.ui.showOf
+import app.meinplayer.ui.whileSeen
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size
@@ -87,8 +89,8 @@ internal sealed interface Stage {
 fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
     val graph = LocalContext.current.graph
     val scope = rememberCoroutineScope()
-    val user by graph.user.data.collectAsStateWithLifecycle()
-    val family by graph.user.family.collectAsStateWithLifecycle()
+    val user by graph.user.data.whileSeen()
+    val family by graph.user.family.whileSeen()
     val (picks, resume, mine, suggestions, similar, _, myList) = rememberHome(library, nav, covered)
     val newMovies = remember(library) { library.movies.take(20).map(::Title) }
     val newSeries = remember(library) { library.series.take(20).map(::Title) }
@@ -220,7 +222,7 @@ private fun StageText(stage: Stage, extra: Extra?) {
         }
     }
     Column(Modifier.width(520.dp), Arrangement.spacedBy(6.dp)) {
-        Text(stage.reason ?: "", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(stage.reason ?: "", style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(title, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(meta, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!text.isNullOrBlank()) Text(text, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f), maxLines = 3, overflow = TextOverflow.Ellipsis)

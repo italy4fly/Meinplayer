@@ -86,10 +86,13 @@ import app.meinplayer.ui.rememberPrograms
 val EdgeX = 48.dp
 val EdgeY = 28.dp
 
-/** Weiss heisst am Fernseher immer: Hier bist du gerade. Amber heisst: Das ist eingeschaltet. */
+/** Weiss heisst am Fernseher immer: Hier bist du gerade. Amber bleibt der Hauptsache, dem Fortschritt und dem, was eingeschaltet ist. */
 val Here = Color(0xFFF4F7FD)
 val OnHere = Color(0xFF0B0F17)
 val shape = RoundedCornerShape(12.dp)
+
+/** Überschriften und Angaben, die nur begleiten. */
+val quiet: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
 
 @Composable
 fun dim(): Color = LocalContentColor.current.copy(alpha = 0.72f)
@@ -121,8 +124,9 @@ fun TvCard(id: String, modifier: Modifier, onFocus: () -> Unit = {}, onLong: (()
     }
 }
 
+/** @param mark Farbe des Symbols, solange man nicht darauf steht: Amber für die Hauptsache der Seite, Rot fürs Herz */
 @Composable
-fun TvButton(text: String, id: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, on: Boolean = false, enabled: Boolean = true, onFocus: () -> Unit = {}, onClick: () -> Unit) {
+fun TvButton(text: String, id: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, on: Boolean = false, mark: Color? = null, enabled: Boolean = true, onFocus: () -> Unit = {}, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val scale = grow(focused, 1.05f, source)
@@ -132,14 +136,14 @@ fun TvButton(text: String, id: String, modifier: Modifier = Modifier, @DrawableR
             .background(if (focused) Here else Color.White.copy(alpha = 0.13f)).border(1.dp, Rim, CircleShape).press(source, enabled, onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 18.dp),
         Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
-        if (icon != null) AppIcon(icon, null, Modifier.size(20.dp), color)
+        if (icon != null) AppIcon(icon, null, Modifier.size(20.dp), mark?.takeIf { !focused } ?: color)
         Text(text, color = color, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** Nur ein Symbol; der Name erscheint darunter, sobald man darauf steht. */
 @Composable
-fun TvIcon(@DrawableRes icon: Int, label: String, id: String, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, big: Boolean = false, onClick: () -> Unit) {
+fun TvIcon(@DrawableRes icon: Int, label: String, id: String, modifier: Modifier = Modifier, on: Boolean = false, enabled: Boolean = true, big: Boolean = false, mark: Color? = null, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val scale = grow(focused, 1.08f, source)
@@ -147,7 +151,7 @@ fun TvIcon(@DrawableRes icon: Int, label: String, id: String, modifier: Modifier
         Box(
             Modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.35f }.spot(id).clip(CircleShape).background(if (focused) Here else Color.White.copy(alpha = 0.13f))
                 .press(source, enabled, onClick = onClick).size(if (big) 58.dp else 48.dp).semantics { contentDescription = label }, Alignment.Center,
-        ) { AppIcon(icon, null, Modifier.size(if (big) 32.dp else 25.dp), if (focused) OnHere else if (on) MaterialTheme.colorScheme.primary else Color.White) }
+        ) { AppIcon(icon, null, Modifier.size(if (big) 32.dp else 25.dp), if (focused) OnHere else mark ?: if (on) MaterialTheme.colorScheme.primary else Color.White) }
         Text(label, Modifier.padding(top = 6.dp).graphicsLayer { alpha = if (focused) 1f else 0f }, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1, softWrap = false)
     }
 }

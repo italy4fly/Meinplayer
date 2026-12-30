@@ -59,7 +59,7 @@ import app.meinplayer.ui.rememberGuideInfo
 import app.meinplayer.ui.syncSummary
 
 @Composable
-private fun Part(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+private fun Part(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
 
 @Composable
 fun TvSettings(nav: NavViewModel) {

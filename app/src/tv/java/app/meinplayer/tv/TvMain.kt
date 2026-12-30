@@ -1,5 +1,7 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.LocalCovered
+import app.meinplayer.ui.calm
 import app.meinplayer.ui.rememberDrop
 import app.meinplayer.ui.Drop
 import androidx.compose.ui.layout.positionInParent
@@ -90,6 +92,7 @@ import app.meinplayer.ui.STILL_TITLE
 import app.meinplayer.ui.Tab
 import app.meinplayer.ui.expiryText
 import app.meinplayer.ui.rememberExpiry
+import app.meinplayer.ui.rememberPart
 import kotlinx.coroutines.launch
 
 val RailWidth = 84.dp
@@ -113,7 +116,8 @@ class TvHub : ViewModel() {
 fun TvRoot(hub: TvHub = viewModel()) {
     val graph = LocalContext.current.graph
     val session by graph.repository.session.collectAsStateWithLifecycle()
-    val play by graph.player.state.collectAsStateWithLifecycle()
+    // Ohne die laufende Stelle: Sonst entstünde alles über dem Bild zweimal je Sekunde neu.
+    val play by graph.player.state.rememberPart { it.calm() }
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (session) {
@@ -176,8 +180,9 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
 
     // Hinter der Tür für Eltern hat ein Kind nichts verloren, egal wie es dorthin geriete.
     val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
+    // Ein Titel, den man neu öffnet, beginnt bei „Abspielen“; nur der Weg zurück führt an die alte Stelle.
     // Beim Koppeln bekommt das Profil eine neue Kennung; das Fenster dazu soll dabei stehen bleiben.
-    val page = if (screen == Screen.Devices) "geraete" else "${profile.id}/${screen?.toString() ?: nav.tab.name}"
+    val page = if (screen == Screen.Devices) "geraete" else "${profile.id}/${screen?.let { if (it.title) "$it#${nav.visit(it)}" else "$it" } ?: nav.tab.name}"
     val spots = hub.spots(page)
     val rail = remember { Spots() }
     /** Links wird gerade gehalten: Wer an den Anfang einer Reihe zurückfährt, will nicht ins Menü. */
@@ -191,6 +196,9 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     // Nach jedem Seitenwechsel und nach dem Player steht der Fokus wieder dort, wo man war.
     val ready = library?.takeIf { it.profileId == profile.id }.let { it?.isEmpty == false || !load.loading && (load.error != null || it != null) }
     LaunchedEffect(page, covered, ready) { if (!covered) { launch { spots.tend({ onRail }) { inside } }; launch { spots.watch { inside || onRail } }; launch { spots.guard(view) { "drin=$inside Leiste=$onRail" } } } }
+
+    // Das Verzeichnis aller Sendungen braucht gut zehn Megabyte. Ausserhalb der Suche hat die Box dafür Besseres zu tun.
+    LaunchedEffect(nav.tab) { if (nav.tab != Tab.SEARCH) graph.repository.programSearch.forget() }
 
     /** Freigaben, die aus dem Kinderprofil heraus geöffnet wurden: Wer sie verlässt, ist wieder das Kind. */
     val visiting = (nav.stack.lastOrNull() as? Screen.Access)?.fromChild == true
@@ -214,7 +222,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
         Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) holding[0] = it.key == Key.DirectionLeft && it.nativeKeyEvent.repeatCount > 0; false },
     ) {
-        CompositionLocalProvider(LocalSpots provides spots) {
+        CompositionLocalProvider(LocalSpots provides spots, LocalCovered provides covered) {
             Box(
                 Modifier.fillMaxSize().onFocusChanged { inside = it.hasFocus }
                     .focusProperties {
@@ -260,9 +268,9 @@ private fun Page(screen: Screen?, lib: Library?, load: LoadState, nothingForKids
         screen is Screen.Access -> TvAccess(screen.id) { nav.leave(graph) }
         lib != null && lib.isEmpty && nothingForKids -> TvKidsEmpty(nav, hub)
         lib == null || lib.isEmpty -> Empty(load, lib != null, nav)
-        screen is Screen.MovieDetail -> lib.movieById[screen.id]?.let { TvMovie(it) } ?: gone()
-        screen is Screen.SeriesDetail -> lib.seriesById[screen.id]?.let { TvSeries(it) } ?: gone()
-        screen is Screen.Guide -> lib.channelByKey[screen.channelKey]?.let { TvGuide(it, lib) } ?: gone()
+        screen is Screen.MovieDetail -> lib.movieById[screen.id]?.let { TvMovie(it, lib, nav) } ?: gone()
+        screen is Screen.SeriesDetail -> lib.seriesById[screen.id]?.let { TvSeries(it, lib, nav) } ?: gone()
+        screen is Screen.Guide -> lib.channelByKey[screen.channelKey]?.let { TvGuide(it, lib, screen.at) } ?: gone()
         else -> when (nav.tab) {
             Tab.HOME -> TvHome(lib, nav, covered)
             Tab.LIVE -> TvLive(lib, nav, covered)

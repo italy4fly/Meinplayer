@@ -48,9 +48,10 @@ fun introFor(graph: Graph, saved: Bundle?): Intro {
     // Wer auf eine Erinnerung tippt, will die Sendung sehen und keinen Vorspann.
     val due = Intro.enabled && !seen && (!BuildConfig.V4 || graph.reminders.wanted.value == null) && saved == null && graph.player.state.value.item == null && graph.user.data.value.settings.intro
     if (Intro.enabled) seen = true
-    if (!due || !BuildConfig.V4) return Intro(due)
+    if (!due || !BuildConfig.V4 && !BuildConfig.TV) return Intro(due)
     val full = graph.introDay.full()
-    return Intro(true, short = !full, beneath = true) { if (full) graph.introDay.seen() }
+    // Die Box hat einen schwachen Chip, und unter dem Film kämpfte die Seite mit ihm um den Fokus: Dort entsteht sie wie bisher erst danach.
+    return Intro(true, short = !full, beneath = !BuildConfig.TV) { if (full) graph.introDay.seen() }
 }
 
 @Composable

@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -83,7 +84,7 @@ fun TvDevices() {
                 TvEntry("weiteres", "Weiteres Gerät verbinden", "Zeigt einen Code", icon = R.drawable.ic_add) { gate { hosting = true } }
                 TvEntry("beenden", "Abgleich beenden", "Die Profile bleiben auf diesem Fernseher, wie sie sind", icon = R.drawable.ic_close) { leaving = true }
                 TvToggle("zeigen", TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
-                Text("Verbundene Geräte", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text("Verbundene Geräte", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
                 if (peers.isEmpty()) Text("Noch hat sich kein Gerät gemeldet.", Modifier.padding(16.dp, 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 peers.forEach { p ->
                     Column(Modifier.padding(16.dp, 6.dp)) {
@@ -116,12 +117,12 @@ private fun TvHost(onClose: () -> Unit) {
             val c = code
             if (c != null) {
                 Text("Code für das andere Gerät", style = MaterialTheme.typography.titleLarge)
-                Text(spaced(c), Modifier.semantics { contentDescription = "Code " + c.toList().joinToString(" ") }, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Text(spaced(c), Modifier.semantics { contentDescription = "Code " + c.toList().joinToString(" ") }, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold, color = Color.White)
                 Text(SYNC_WHERE, textAlign = TextAlign.Center)
                 Text(if (linked) SYNC_LEAVE else SYNC_REVERSE, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else if (joined != null) {
                 Text(if (done) "Verbunden" else "Fast fertig", style = MaterialTheme.typography.titleLarge)
-                if (done) AppIcon(R.drawable.ic_check, null, Modifier.size(56.dp), MaterialTheme.colorScheme.primary) else CircularProgressIndicator()
+                if (done) AppIcon(R.drawable.ic_check, null, Modifier.size(56.dp), Color.White) else CircularProgressIndicator()
                 joined?.let { Text(if (done) joined(it.name) else almost(it.name), textAlign = TextAlign.Center) }
             } else if (lapsed) Text(SYNC_LAPSED, style = MaterialTheme.typography.titleLarge)
             else CircularProgressIndicator()
@@ -149,7 +150,7 @@ internal fun TvJoin(onClose: () -> Unit) {
         }
         Joining.Step.DONE -> TvDialog("zu", ::close) {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
-                AppIcon(R.drawable.ic_check, null, Modifier.size(56.dp), MaterialTheme.colorScheme.primary)
+                AppIcon(R.drawable.ic_check, null, Modifier.size(56.dp), Color.White)
                 Text("Dieser Fernseher gleicht sich jetzt mit „${joining.from}“ ab. Ab jetzt geht das von selbst.", textAlign = TextAlign.Center)
                 if (joining.newPin) Text(newPin(joining.from), textAlign = TextAlign.Center)
                 TvButton("Fertig", "zu", onClick = ::close)

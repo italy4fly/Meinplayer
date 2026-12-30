@@ -165,8 +165,8 @@ class PlaybackController(
             val media = unresolved
             if (library != null && media != null && _state.value.item is Playable.External) { _state.update { it.copy(item = restore(media)) }; recognise(media) }
         } }.launchIn(scope)
-        // Klein läuft es weiter, während man in den Einstellungen den letzten Zugang löscht: Danach gibt es kein Fenster mehr, in dem man es beenden könnte.
-        if (BuildConfig.V4) repository.session.onEach { s -> guarded { if (s == SessionState.LoggedOut && _state.value.item != null) stop() } }.launchIn(scope)
+        // Klein läuft es weiter, während man in den Einstellungen den letzten Zugang löscht, oder am Fernseher verschwindet er durch den Abgleich: Danach gibt es kein Fenster mehr, in dem man es beenden könnte.
+        if (BuildConfig.V4 || BuildConfig.TV) repository.session.onEach { s -> guarded { if (s == SessionState.LoggedOut && _state.value.item != null) stop() } }.launchIn(scope)
         scope.launch {
             while (true) {
                 delay(500)

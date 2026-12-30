@@ -123,7 +123,7 @@ private fun TimeSlider(limit: Int, onSet: (Int) -> Unit, onClose: () -> Unit) {
     var chosen by remember(limit) { mutableIntStateOf(limit) }
     val save by rememberUpdatedState { if (chosen != limit) onSet(chosen) }
     DisposableEffect(Unit) { onDispose { save() } }
-    TvEntry("regler", "Jeden Tag: ${choice(chosen)}", if (chosen == 0) OFF_TEXT else if (chosen >= Allotment.ALL) FREE_TEXT else "Mit links und rechts einstellen", Modifier.onPreviewKeyEvent { e ->
+    TvEntry("regler", "Jeden Tag: ${choice(chosen)}", if (chosen == 0) OFF_TEXT else if (chosen >= Allotment.ALL) LIMITLESS_TEXT else "Mit links und rechts einstellen", Modifier.onPreviewKeyEvent { e ->
         val up = when (e.key) { Key.DirectionRight -> true; Key.DirectionLeft -> false; else -> return@onPreviewKeyEvent false }
         if (e.type == KeyEventType.KeyDown) chosen = Allotment.next(chosen, up) else save()
         true

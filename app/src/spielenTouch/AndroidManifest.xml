@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Nur von innen zu öffnen. Die Sternenreise geht hoch und quer; Drehen und Aufklappen verkraftet sie selbst, mitten in der Aufgabe. -->
+        <activity
+            android:name=".spielen.SternenreiseActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/ReiseNacht" />
+    </application>
+</manifest>

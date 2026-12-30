@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -261,6 +262,55 @@ class GamesTest : GameRobot() {
     @Test fun tablet() = pages("tablet", "w960dp-h600dp-land-213dpi")
     @Test fun tabletBigLetters() = pages("tablet-gross", "w960dp-h600dp-land-213dpi", 1.5f)
     @Test fun unfolded() = pages("fold", "w852dp-h883dp-390dpi")
+}
+
+/** Die Sternenreise: ein Lernspiel aus einer Seite, mit denselben Regeln wie die anderen und zwei Schaltern für die Eltern. */
+@Config(sdk = [35], qualifiers = OUTSIDE)
+class JourneyInAppTest : GameRobot() {
+    private val journey get() = room.games.first { it.id == "sternenreise" }
+    private fun launch(block: (app.meinplayer.spielen.SternenreiseActivity) -> Unit) = ActivityScenario.launch(app.meinplayer.spielen.SternenreiseActivity::class.java).use { it.onActivity(block) }
+    private fun closed() = ActivityScenario.launch(app.meinplayer.spielen.SternenreiseActivity::class.java).use { it.state == androidx.lifecycle.Lifecycle.State.DESTROYED }
+
+    @Test fun itOpensFromItsCard() {
+        family(); tap("Spielen"); waitFor("Bau dir"); ui.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Sternenreise")); shot("spielen-sternenreise"); ui.onNodeWithText("Sternenreise").performClick(); ui.waitForIdle()
+        assertEquals(app.meinplayer.spielen.SternenreiseActivity::class.java.name, shadowOf(ui.activity).nextStartedActivity.component!!.className)
+        assertFalse(ui.activity.packageManager.getActivityInfo(android.content.ComponentName(ui.activity, app.meinplayer.spielen.SternenreiseActivity::class.java), 0).exported)
+    }
+
+    @Test fun everyChildHasItsOwnStarsAndTheyGoWithTheProfile() {
+        family(); val dir = File(ui.activity.filesDir, "spielen")
+        launch { a -> assertNull(a.store.load()); a.store.save("{\"stickers\":[1]}") }
+        lateinit var other: String
+        ui.runOnUiThread { other = graph.user.addProfile("Ben", 4, child = true); graph.switchProfile(other) }
+        launch { a -> assertNull(a.store.load()); a.store.save("{\"stickers\":[2]}") }; game { a -> a.play.press(Tile.START); a.play.touch(4, 0) }
+        assertTrue("In keiner Datei steht ein Name", dir.listFiles()!!.none { "Mia" in it.readText() || "Ben" in it.readText() })
+        File(dir, "sternenreise-$other.txt.kaputt").writeText("x"); ui.runOnUiThread { graph.switchProfile(kid); graph.user.removeProfile(other) }; ui.waitForIdle()
+        until { dir.listFiles()!!.none { other in it.name } }; assertFalse(other in File(dir, "zeit.json").readText()); launch { a -> assertEquals("{\"stickers\":[1]}", a.store.load()) }
+    }
+
+    @Test fun itSleepsWithTheOthersUnlessParentsSayOtherwise() {
+        family(); play(20); launch { a -> assertTrue(a.play.night); assertNull("Wer schläft, braucht keine Webansicht", shownWeb(a)) }
+        ui.runOnUiThread { room.time.count(kid, "sternenreise", false) }; launch { a -> assertFalse(a.play.night); assertNotNull(shownWeb(a)) }
+        ui.runOnUiThread { nav.reset() }; tap("Spielen"); waitFor("Der Hafen schläft"); ui.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText("Sternenreise")); ui.onNodeWithText(journey.line).assertIsDisplayed()
+        ui.runOnUiThread { room.time.show(kid, "sternenreise", false) }; ui.waitForIdle(); ui.onAllNodesWithText("Sternenreise").assertCountEquals(0); assertTrue(closed())
+        ui.runOnUiThread { room.time.show(kid, "sternenreise", true); room.time.limit(kid, 0) }; assertTrue(closed())
+        switchTo(parent); assertTrue("Erwachsene haben hier nichts verloren", closed())
+    }
+    private fun shownWeb(a: app.meinplayer.spielen.SternenreiseActivity): android.webkit.WebView? { shadowOf(android.os.Looper.getMainLooper()).idle(); return webIn(a.window.decorView) }
+    private fun webIn(v: android.view.View): android.webkit.WebView? = if (v is android.webkit.WebView) v else if (v is android.view.ViewGroup) (0 until v.childCount).firstNotNullOfOrNull { webIn(v.getChildAt(it)) } else null
+
+    @Test fun parentsDecideBehindThePin() {
+        family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(app.meinplayer.ui.Screen.Settings) }; waitFor("Wiedergabe")
+        ui.onNodeWithText("Spielzeit für Mia").performScrollTo(); tap("Spielzeit für Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("Jeden Tag")
+        ui.onNodeWithText("Sternenreise zählt zur Spielzeit").performScrollTo(); sheetShot("spielen-zeit-sternenreise"); ui.onNodeWithText("Sternenreise zählt zur Spielzeit").performClick(); until { "sternenreise" in room.time.of(kid).free }
+        ui.onNodeWithText("Sternenreise anzeigen").performScrollTo().performClick(); until { "sternenreise" in room.time.of(kid).hidden }; ui.waitForIdle(); ui.onAllNodesWithText("Sternenreise zählt zur Spielzeit").assertCountEquals(0)
+    }
+
+    /** Der Elternbereich der Seite geht nur mit derselben PIN auf. */
+    @Test fun thePagesParentsNeedTheSamePin() {
+        family(); val s = ActivityScenario.launch(app.meinplayer.spielen.SternenreiseActivity::class.java)
+        s.onActivity { it.play.askParents() }; ui.waitForIdle(); waitFor("Eltern-PIN"); typePin("2580"); ui.waitForIdle(); until { var open = true; s.onActivity { open = it.play.asking }; !open }; s.close()
+    }
 }
 
 /** Die Stimme, die in den Spielen spricht: Die Eltern hören sie sich an und suchen eine aus. */

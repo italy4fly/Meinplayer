@@ -16,8 +16,12 @@ import app.meinplayer.Graph
 import app.meinplayer.Playroom
 import app.meinplayer.R
 import app.meinplayer.sinceBoot
+import app.meinplayer.data.guarded
 import app.meinplayer.spiel.Home
 import app.meinplayer.ui.rememberNow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import java.io.File
 import java.time.ZoneId
 
@@ -25,8 +29,9 @@ import java.time.ZoneId
  * Ein Spiel auf der Seite „Spielen“.
  * @param line sagt mit wenigen Wörtern, was man dort tut
  * @param asleep steht da, wenn für heute genug gespielt ist; dazu gehört das Bild [night]
+ * @param choosable Eltern entscheiden je Kind, ob es zu sehen ist und ob es zur Spielzeit zählt
  */
-class Game(val id: String, val title: String, val line: String, val asleep: String, @param:DrawableRes val day: Int, @param:DrawableRes val night: Int, val page: Class<out Activity>)
+class Game(val id: String, val title: String, val line: String, val asleep: String, @param:DrawableRes val day: Int, @param:DrawableRes val night: Int, val page: Class<out Activity>, val choosable: Boolean = false)
 
 @Keep // Wird über seinen Namen gefunden, siehe Playroom.
 class GameRoom(context: Context, private val graph: Graph) : Playroom {
@@ -38,7 +43,7 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
         Game("klotzhafen", "Klotzhafen", "Bau dir deinen eigenen Hafen.", "Der Hafen schläft. Morgen geht es weiter.", R.drawable.spiel_klotzhafen, R.drawable.spiel_klotzhafen_nacht, KlotzhafenActivity::class.java),
         Game("heldenkino", "Heldenkino", "Erfinde Helden und dreh Filme.", "Die Helden schlafen. Morgen geht es weiter.", R.drawable.spiel_heldenkino, R.drawable.spiel_heldenkino_nacht, HeldenkinoActivity::class.java),
         Game("inselretter", "Inselretter", "Plane den Weg und hilf den Tieren.", "Die Inseln schlafen. Morgen geht es weiter.", R.drawable.spiel_inselretter, R.drawable.spiel_inselretter_nacht, InselretterActivity::class.java),
-    )
+    ) + moreGames
 
     override val icon get() = R.drawable.ic_spielen
     override fun shows(kid: String) = time.of(kid).limit > 0
@@ -49,6 +54,11 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
         // Auch die Erinnerungen gehen beim Koppeln mit; beide müssen davon erfahren.
         val others = graph.user.renamed
         graph.user.renamed = { ids -> others(ids); time.rename(ids); move(ids) }
+        // Mit einem Profil gehen auch seine Spielstände, egal auf welchem Gerät es gelöscht wurde. Gelöscht wird nur, was eben noch da war: Eine unlesbare Datei beim Start darf nie alles mitnehmen.
+        graph.scope.launch {
+            var before = emptySet<String>()
+            graph.user.family.map { f -> f.profiles.mapTo(HashSet()) { it.id } }.distinctUntilChanged().collect { now -> guarded { (before - now).forEach(::forget) }; before = now }
+        }
     }
 
     /** Jedes Kind hat je Spiel seinen eigenen Stand. */
@@ -59,8 +69,12 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
         // Auch wenn das System die Seite von sich aus wieder öffnet: Gespielt wird nur in einem Kinderprofil, das es darf.
         val kid = graph.user.active.takeIf { it.child && shows(it.id) }?.id ?: return null
         time.enter(kid)
+        if (game in time.of(kid).hidden) return null
+        if (game in time.of(kid).free) return Home(save(game, kid), game)
         return Home(save(game, kid), game, { time.spend(kid, it) }) { time.of(kid).over }
     }
+
+    private fun forget(kid: String) { time.forget(kid); saves.listFiles().orEmpty().filter { "-$kid.txt" in it.name }.forEach { it.delete() } }
 
     private fun move(ids: Map<String, String>) = ids.filter { (old, new) -> old != new }.forEach { (old, new) ->
         saves.listFiles().orEmpty().filter { it.name.endsWith("-$old.txt") }.forEach { f -> File(saves, f.name.removeSuffix("$old.txt") + "$new.txt").let { if (!it.exists()) f.renameTo(it) } }
@@ -92,6 +106,9 @@ fun GameRoom.allotment(kid: String): Allotment {
     return remember(book, now / 60, kid) { time.of(kid) }
 }
 
+/** Für heute ist in diesem Spiel genug gespielt. */
+internal fun Allotment.sleeps(game: Game) = over && game.id !in free
+
 private fun minutes(ms: Long) = ((ms + Allotment.MINUTE - 1) / Allotment.MINUTE).let { if (it == 1L) "1 Minute" else "$it Minuten" }
 
 /** Für Eltern: was gilt und was heute noch übrig ist. */
@@ -106,11 +123,14 @@ internal fun Allotment.summary() = when {
 internal fun daily(limit: Int) = if (limit >= Allotment.ALL) "Uneingeschränkt" else "$limit Minuten am Tag"
 internal fun choice(minutes: Int) = when { minutes == 0 -> "Aus"; minutes >= Allotment.ALL -> "Uneingeschränkt"; else -> "$minutes Minuten" }
 internal const val OFF_TEXT = "„Spielen“ ist in diesem Profil nicht zu sehen"
-internal const val FREE_TEXT = "Keine Grenze: Das Spiel wird nie von selbst beendet"
+internal const val LIMITLESS_TEXT = "Keine Grenze: Das Spiel wird nie von selbst beendet"
 internal const val TEN = "Heute noch 10 Minuten"
 internal const val TEN_TEXT = "Ab jetzt gerechnet, auch wenn die Zeit schon um ist"
 internal const val RULES = "Gilt für alle Spiele zusammen und nur auf diesem Gerät. Kurz vor Schluss sagt es das Spiel, dann wird es dort Abend. Um 4 Uhr früh beginnt ein neuer Tag."
 internal const val NO_PIN = "Ohne Eltern-PIN kann jeder, der MeinPlayer öffnet, die Spielzeit ändern, auch dein Kind."
+internal fun shown(game: Game) = "${game.title} anzeigen"
+internal fun counted(game: Game) = "${game.title} zählt zur Spielzeit"
+internal const val FREE_TEXT = "Aus: Sie geht auch noch, wenn die anderen Spiele schon schlafen"
 internal const val VOICE = "Stimme in den Spielen"
 internal const val VOICE_LINE = "Anhören und aussuchen"
 internal const val VOICE_TEXT = "Gilt für alle Spiele auf diesem Gerät. Beim Aussuchen spricht jede Stimme einen Satz."

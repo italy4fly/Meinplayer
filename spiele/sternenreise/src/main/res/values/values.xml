@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="reise_nacht">#151A3A</color>
+    <style name="ReiseNacht" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/reise_nacht</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">shortEdges</item>
+    </style>
+</resources>

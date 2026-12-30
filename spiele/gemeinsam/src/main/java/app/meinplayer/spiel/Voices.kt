@@ -62,9 +62,10 @@ internal fun TextToSpeech.speakGerman(chosen: String?): Boolean {
     fun take(v: Voice) = try { setVoice(v) == TextToSpeech.SUCCESS } catch (_: RuntimeException) { false }
     // Nennt das Gerät keine Liste, bleibt seine eigene Wahl; ins Internet geht auch sie nie.
     val ok = wanted(found.keys.toList(), chosen, own).any { take(found.getValue(it)) } || own != null && try { voice?.isNetworkConnectionRequired != true } catch (_: RuntimeException) { true }
-    if (ok) { setSpeechRate(PACE); setPitch(1f) }
+    if (ok) { pace(1f); setPitch(1f) }
     return ok
 }
+internal fun TextToSpeech.pace(by: Float) = setSpeechRate(PACE * by)
 
 /** Für die Einstellungen der Eltern: welche Stimmen es gibt, wie sie klingen, und wo es mehr davon gibt. Ihre technischen Namen sieht niemand. */
 class VoiceBox internal constructor(private val context: Context) {
@@ -93,7 +94,7 @@ class VoiceBox internal constructor(private val context: Context) {
     fun choose(i: Int) {
         val v = all.getOrNull(i) ?: return
         chosen = i; context.chosenVoice = v.name
-        try { tts.voice = v; tts.setSpeechRate(PACE); tts.setPitch(1f); tts.speak(SAMPLE, TextToSpeech.QUEUE_FLUSH, null, "probe") } catch (_: RuntimeException) { }
+        try { tts.voice = v; tts.pace(1f); tts.setPitch(1f); tts.speak(SAMPLE, TextToSpeech.QUEUE_FLUSH, null, "probe") } catch (_: RuntimeException) { }
     }
     internal fun quiet() { if (ready) tts.stop() }
     internal fun close() { closed = true; tts.shutdown() }

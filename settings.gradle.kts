@@ -22,4 +22,5 @@ include(":core", ":app", ":pc")
 include(":autoprobe")
 // Die Spiele für Kinder. Gemeinsam ist ihnen nur der Rahmen; von MeinPlayer weiss keines etwas. Klotzhafen läuft auch allein, als Probe-App.
 include(":spiele:gemeinsam", ":spiele:heldenkino", ":spiele:inselretter")
+include(":spiele:sternenreise")
 include(":klotzhafen", ":klotzhafen:spiel")

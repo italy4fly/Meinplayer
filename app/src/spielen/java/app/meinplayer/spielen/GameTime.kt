@@ -17,9 +17,11 @@ import kotlin.math.roundToInt
  * @param limit Minuten am Tag, [ALL] = uneingeschränkt, 0 = in diesem Profil gibt es kein „Spielen“
  * @param cap „Heute noch 10 Minuten“: Bis zu diesem Stand von [used] geht es heute, egal was sonst gilt
  * @param said das Ende ist schon angekündigt
+ * @param hidden Spiele, die dieses Kind nicht sieht
+ * @param free Spiele, die keine Spielzeit verbrauchen und darum auch nie schlafen gehen
  */
 @Serializable
-data class Allotment(val limit: Int = START, val day: Long = 0, val used: Long = 0, val cap: Long? = null, val said: Boolean = false) {
+data class Allotment(val limit: Int = START, val day: Long = 0, val used: Long = 0, val cap: Long? = null, val said: Boolean = false, val hidden: Set<String> = emptySet(), val free: Set<String> = emptySet()) {
     val left get() = if (limit == 0) 0 else ((cap ?: (limit * MINUTE)) - used).coerceAtLeast(0)
     /** Wegen einer halben Minute fängt niemand mehr an: Kaum hätte das Kind gebaut, würde es schon Abend. */
     val over get() = left < MINUTE
@@ -102,6 +104,11 @@ class GameTime(private val file: File, private val wall: () -> Long, private val
 
     fun limit(kid: String, minutes: Int) { change(kid) { it.copy(limit = minutes, cap = null, said = false) }; flush() }
     fun tenMore(kid: String) { change(kid) { it.copy(cap = it.used + 10 * Allotment.MINUTE, said = false) }; flush() }
+
+    fun show(kid: String, game: String, on: Boolean) { change(kid) { it.copy(hidden = if (on) it.hidden - game else it.hidden + game) }; flush() }
+    fun count(kid: String, game: String, on: Boolean) { change(kid) { it.copy(free = if (on) it.free - game else it.free + game) }; flush() }
+    /** Das Profil gibt es nicht mehr. */
+    fun forget(kid: String) { val b = _book.value; if (kid in b.kids) { _book.value = b.copy(kids = b.kids - kid); flush() } }
 
     /** Beim Koppeln bekommen Profile neue Kennungen. Hatten beide schon gespielt, zählt der grössere Verbrauch. */
     fun rename(ids: Map<String, String>) {

@@ -1,0 +1,80 @@
+// Spielt die Seite im Browser durch, so wie sie in der App ausgeliefert wird: node pruefe.js <Ordner von FrameTest> <Bilder> [bilder]
+// Die Brücke ist nachgebaut, das Netz ist zu. Jede Anfrage nach draussen ist ein Fehler.
+const { chromium } = require("playwright"); const fs = require("fs"), path = require("path");
+const dir = process.argv[2], out = process.argv[3]; fs.mkdirSync(out, { recursive: true });
+const MIME = { html: "text/html", css: "text/css", js: "text/javascript", ttf: "font/ttf", woff2: "font/woff2" };
+const headers = JSON.parse(fs.readFileSync(path.join(dir, "kopf.json"), "utf8"));
+const SIZES = { "handy-hoch": [360, 800], "handy-quer": [800, 360], "tablet-hoch": [800, 1280], "tablet-quer": [960, 600], "fold-zu": [411, 923], "fold-auf": [841, 701], "fold-auf-hoch": [701, 841] };
+let bad = 0; const check = (ok, what) => { if (!ok) { bad++; console.log("FEHLER " + what); } };
+
+async function open(browser, size, { store = "", voice = "ready" } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1.5, hasTouch: true, serviceWorkers: "block" });
+  const page = await ctx.newPage(); const outside = [], errors = [];
+  await ctx.route("**/*", r => {
+    const u = new URL(r.request().url()); const f = path.join(dir, u.pathname);
+    if (u.host !== "sternenreise.invalid" || !fs.existsSync(f)) { if (!u.pathname.endsWith("favicon.ico")) outside.push(u.href); return r.abort(); }
+    r.fulfill({ body: fs.readFileSync(f), contentType: MIME[f.split(".").pop()], headers });
+  });
+  page.on("pageerror", e => errors.push(String(e))); page.on("console", m => { if (m.type() === "error" && !/favicon/.test(m.text() + m.location().url)) errors.push(m.text()); });
+  await page.addInitScript(([saved, state]) => {
+    window.T = { save: saved, at: [], more: true, parents: 0, left: 0, said: [], report: "" };
+    // Wie in der App: Ein Speicher je App gehörte allen Kindern zusammen, darum gibt es ihn nicht.
+    Object.defineProperty(window, "localStorage", { get() { throw new Error("aus"); } });
+    window.Android = {
+      load: () => T.save, save: s => { T.save = s; }, voiceState: () => state, at: w => { T.at.push(w); }, more: () => T.more, parents: () => { T.parents++; }, leave: () => { T.left++; }, stopSpeaking() { },
+      speak(text, id) { T.said.push(text); setTimeout(() => { __voice(id, "start"); setTimeout(() => __voice(id, "end"), 30); }, 5); }, report: l => { T.report = l; }
+    };
+  }, [store, voice]);
+  await page.goto("https://sternenreise.invalid/index.html"); await page.evaluate(() => document.fonts.ready);
+  return { page, ctx, outside, errors, last: () => page.evaluate(() => T.at[T.at.length - 1]) };
+}
+const solve = p => p.evaluate(() => {
+  if (task.build) for (const l of task.build) [...document.querySelectorAll(".tile")].find(t => !t.classList.contains("used") && t.textContent === l).click();
+  else document.getElementById("options").children[task.options.findIndex(o => o.value === task.correct)].click();
+});
+
+(async () => {
+  const browser = await chromium.launch();
+  for (const [name, size] of Object.entries(SIZES)) {
+    const o = await open(browser, size);
+    const p = o.page; await p.waitForTimeout(150); await p.screenshot({ path: `${out}/${name}-1-start.png` });
+    // Alles, worauf man tippt, ist ganz da und gross genug.
+    const small = await p.evaluate(() => [...document.querySelectorAll("#s-home button")].filter(b => !b.hidden).map(b => [b.id || b.textContent, b.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 44 || r.left < 0 || r.right > innerWidth + 1).map(([n, r]) => `${n} ${r.width | 0}x${r.height | 0}`));
+    check(!small.length, `${name}: zu klein oder draussen: ${small}`);
+    check(await p.evaluate(() => { const s = document.getElementById("s-home"); return s.scrollHeight <= s.clientHeight + 1 && document.scrollingElement.scrollHeight <= innerHeight + 1; }), `${name}: Startseite passt nicht ganz hin`);
+    await p.evaluate(() => startGame("plus")); await p.waitForTimeout(700); await p.screenshot({ path: `${out}/${name}-2-erklaerung.png` });
+    await p.click("#btn-go"); await p.waitForTimeout(500); check(await o.last() === "aufgabe", `${name}: Aufgabe nicht gemeldet`); await p.screenshot({ path: `${out}/${name}-3-aufgabe.png` });
+    check(await p.evaluate(() => { const s = document.getElementById("s-game"); return s.scrollWidth <= s.clientWidth + 1; }), `${name}: Aufgabe zu breit`);
+    await p.evaluate(() => { runId++; round.done = round.len - 1; }); await solve(p); await p.waitForTimeout(3200); check(await o.last() === "done", `${name}: Abschluss nicht gemeldet`); await p.screenshot({ path: `${out}/${name}-4-geschafft.png` });
+    await p.evaluate(() => { __back(); __parents(); }); await p.waitForTimeout(100); await p.screenshot({ path: `${out}/${name}-5-eltern.png` });
+    await p.evaluate(() => { const e = document.createElement("script"); e.src = "selftest.js"; document.body.append(e); }); await p.waitForFunction(() => T.report, null, { timeout: 120000 });
+    const report = await p.evaluate(() => T.report); console.log(name, report.slice(0, 700)); check(report.startsWith("OK"), `${name}: Selbsttest`);
+    check(!o.outside.length, `${name}: nach draussen ${o.outside}`); check(!o.errors.length, `${name}: ${o.errors}`); await o.ctx.close();
+  }
+
+  // Aufklappen und Drehen mitten in der Aufgabe: Es bleibt dieselbe Aufgabe mit denselben Antworten.
+  { const o = await open(browser, SIZES["fold-zu"]), p = o.page; await p.evaluate(() => startGame("build")); await p.waitForTimeout(700); await p.click("#btn-go"); await p.waitForTimeout(500);
+    await p.evaluate(() => [...document.querySelectorAll(".tile")].find(t => t.textContent === task.build[0]).click());
+    const what = () => p.evaluate(() => JSON.stringify([task.key, task.pos, round, document.getElementById("options").innerHTML])); const before = await what();
+    for (const s of ["fold-auf", "fold-auf-hoch", "fold-zu"]) { await p.setViewportSize({ width: SIZES[s][0], height: SIZES[s][1] }); await p.waitForTimeout(200); check(await what() === before, "Aufklappen: Aufgabe verloren"); await p.screenshot({ path: `${out}/klappen-${s}.png` }); } await o.ctx.close(); }
+
+  // Abend: Die laufende Aufgabe darf fertig werden, danach kommt keine neue. Gibt es wieder Zeit, geht dieselbe Runde weiter.
+  { const o = await open(browser, SIZES["tablet-quer"]), p = o.page; await p.evaluate(() => startGame("count")); await p.waitForTimeout(700); await p.click("#btn-go"); await p.waitForTimeout(500);
+    await p.evaluate(() => { T.more = false; }); await solve(p); await p.waitForTimeout(2600); check(await o.last() === "abend", "Abend: nicht angehalten"); check(await p.evaluate(() => round.done) === 1, "Abend: Runde weg");
+    await p.evaluate(() => { __pause(); T.more = true; __resume(); }); await p.waitForTimeout(100); check(await o.last() === "aufgabe" && await p.evaluate(() => round.done) === 1, "Morgen: geht nicht weiter");
+    await p.evaluate(() => { __back(); T.more = false; }); await p.click(".card"); check(await o.last() === "abend", "Abend: neue Runde begonnen");
+    // Eine fertige Runde bekommt auch am Abend noch ihren Sticker.
+    await p.evaluate(() => { T.more = true; startGame("count"); if (current === "intro") { introQuietUntil = 0; leaveIntro(); } round.done = round.len - 1; task.quietUntil = 0; T.more = false; }); await solve(p); await p.waitForTimeout(2800); check(await o.last() === "done", "Abend: kein Sticker"); await o.ctx.close(); }
+
+  // Eltern: Nur die App öffnet den Bereich, auch nach dem Halten, mit der Tastatur und nach dem Zurücksetzen. Kein Weg hinaus, kein Name.
+  { const o = await open(browser, SIZES["tablet-quer"]), p = o.page; const b = await p.locator("#btn-parents").boundingBox(); await p.mouse.move(b.x + 20, b.y + 20); await p.mouse.down(); await p.waitForTimeout(1400); await p.mouse.up();
+    check(await p.evaluate(() => T.parents === 1 && current === "home"), "Eltern: ohne PIN offen"); await p.focus("#btn-parents"); await p.keyboard.press("Enter"); check(await p.evaluate(() => T.parents === 2 && current === "home"), "Eltern: Tastatur");
+    await p.evaluate(() => __parents()); check(await o.last() === "parents", "Eltern: nicht gemeldet"); for (const id of ["#set-name", "#btn-pin", "#btn-voice-install", "#app-version"]) check(!await p.isVisible(id), "Eltern: " + id + " sichtbar");
+    await p.click("#btn-reset"); await p.click("#btn-reset"); check(await p.evaluate(() => current === "parents" && T.parents === 2), "Eltern: Zurücksetzen fragt noch einmal"); await p.evaluate(() => __back()); await p.click("#btn-out"); check(await p.evaluate(() => T.left === 1), "Fertig geht nicht hinaus"); await o.ctx.close(); }
+
+  // Spielstand: kommt wieder, beschädigter schadet nicht, und nichts bleibt für ein anderes Kind liegen.
+  { let o = await open(browser, SIZES["tablet-quer"]); await o.page.evaluate(() => { store.stickers = ["🦊"]; store.games.plus.level = 3; saveStore(); }); const saved = await o.page.evaluate(() => T.save); check(!/localStorage/.test(o.errors), "Speicher"); await o.ctx.close();
+    o = await open(browser, SIZES["tablet-quer"], { store: saved }); check(await o.page.evaluate(() => store.stickers.length === 1 && store.games.plus.level === 3), "Spielstand nicht wieder da"); await o.ctx.close();
+    for (const s of ["", "Unsinn", "[]", '{"games":{"plus":5},"stickers":{},"day":{"date":7}}', '{"games":null,"settings":{"len":-1}}']) { o = await open(browser, SIZES["tablet-quer"], { store: s, voice: "missing" }); check(await o.page.evaluate(() => current === "home" && store.stickers.length === 0 && store.settings.len === 5) && !o.errors.length, "beschädigt: " + s + o.errors); await o.ctx.close(); } }
+  await browser.close(); console.log(bad ? `${bad} Fehler` : "Alles gut"); process.exit(bad ? 1 : 0);
+})();

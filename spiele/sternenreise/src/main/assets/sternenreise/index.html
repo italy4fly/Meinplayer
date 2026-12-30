@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sternenreise</title>
+<meta name="claude:search" content="Ein ruhiges Lernspiel auf Deutsch zum Lesen und Rechnen lernen. Kinder hören eine Aufgabe, tippen Buchstaben, Bilder, Wörter oder Zahlen an und sammeln Sterne und Sticker auf einer Raketenreise durch den Nachthimmel. Acht kurze Spiele mit drei Stufen, ohne Zeitdruck, mit Vorlesestimme, Pausen-Atemübung und Elternbereich. Lernspiel, Leselernspiel, Rechenspiel, Buchstaben, Zahlen bis 20.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Baloo+2:wght@700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one calm night-sky screen at a time; the question sits on top,
+   the answers are big cream tiles below, a rocket travels a star track as progress. */
+:root {
+  color-scheme: dark;
+  --night: #151a3a;        /* page background */
+  --night-2: #212958;      /* panels and cards */
+  --night-3: #323d7d;      /* borders, quiet controls */
+  --paper: #fdf5e2;        /* answer tiles */
+  --ink: #1c2047;          /* text on tiles */
+  --star: #ffd166;         /* reward and focus accent */
+  --read: #63d6c6;         /* reading games */
+  --math: #ff9f7c;         /* maths games */
+  --ok: #9be8ac;           /* correct answer */
+  --text: #eef0ff;
+  --muted: #b3b8e6;
+  --font-display: "Baloo 2", "Andika", "Trebuchet MS", system-ui, sans-serif;
+  --font-body: "Andika", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  --radius: 22px;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  background: var(--night);
+  background-image:
+    radial-gradient(2px 2px at 12% 18%, #ffffff66 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 78% 9%, #ffffff55 50%, transparent 51%),
+    radial-gradient(2px 2px at 91% 62%, #ffffff44 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 33% 81%, #ffffff44 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 58% 38%, #ffffff33 50%, transparent 51%),
+    radial-gradient(2px 2px at 6% 67%, #ffffff33 50%, transparent 51%),
+    radial-gradient(120% 80% at 50% 110%, #2a2f6e 0%, transparent 60%);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 18px;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+  overflow: hidden;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 4px solid var(--star);
+  outline-offset: 3px;
+}
+[hidden] { display: none !important; }
+
+.screen {
+  height: 100%;
+  overflow-y: auto;
+  padding: clamp(14px, 3vmin, 28px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 2.5vmin, 24px);
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+h1, h2 { font-family: var(--font-display); margin: 0; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: clamp(1.7rem, 5vmin, 2.8rem); }
+h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
+
+/* ---------- shared controls ---------- */
+.round-btn {
+  flex: none;
+  width: 60px; height: 60px;
+  border-radius: 50%;
+  border: 3px solid var(--night-3);
+  background: var(--night-2);
+  display: grid; place-items: center;
+}
+.round-btn svg { width: 30px; height: 30px; fill: none; stroke: var(--text); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.round-btn:active { background: var(--night-3); }
+.round-btn:disabled { opacity: 0.35; cursor: default; }
+
+.pill-btn {
+  min-height: 60px;
+  padding: 10px 26px;
+  border-radius: 999px;
+  border: 3px solid var(--night-3);
+  background: var(--night-2);
+  font-weight: 700;
+  font-size: 1.15rem;
+}
+.pill-btn.primary { background: var(--star); border-color: var(--star); color: var(--ink); }
+.pill-btn:active { filter: brightness(0.92); }
+
+/* ---------- home ---------- */
+.home-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.home-head h1 { flex: 1 1 240px; }
+.home-head h1 span { color: var(--star); }
+.album-btn { display: flex; align-items: center; gap: 10px; }
+.album-btn b { color: var(--star); font-variant-numeric: tabular-nums; }
+
+.group { display: flex; flex-direction: column; gap: 12px; }
+.group h2 { display: flex; align-items: center; gap: 12px; }
+.group h2::before { content: ""; width: 14px; height: 1.1em; border-radius: 7px; background: var(--tone); }
+.group.read { --tone: var(--read); }
+.group.math { --tone: var(--math); }
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 2vmin, 18px); }
+
+
+.card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  min-height: clamp(96px, 20vh, 150px);
+  padding: clamp(10px, 2.4vh, 16px) 16px;
+  text-align: left;
+  border-radius: var(--radius);
+  border: 3px solid var(--night-3);
+  border-top: 8px solid var(--tone);
+  background: var(--night-2);
+}
+.card:active { background: var(--night-3); }
+.card .glyph {
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 5vmin, 2.4rem);
+  line-height: 1.1;
+  color: var(--tone);
+  letter-spacing: 0.04em;
+  flex: 1;
+  display: flex; align-items: center;
+}
+.card .name { font-weight: 700; font-size: 1.1rem; }
+.level { display: flex; gap: 6px; }
+.level i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); }
+.level i.on { background: var(--star); border-color: var(--star); }
+
+@media (max-width: 720px) and (orientation: portrait) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .card { display: grid; grid-template-columns: 1fr auto; align-items: center; align-content: start; gap: 4px 8px; min-height: 0; padding: 8px 12px; border-top-width: 6px; }
+  .card .glyph { font-size: 1.2rem; }
+  .card .name { grid-column: 1 / -1; grid-row: 2; font-size: 0.95rem; line-height: 1.25; min-height: 2.5em; }
+  .card .level i { width: 9px; height: 9px; }
+  .home-head h1 { flex: 1 1 auto; }
+  .home-head .pill-btn { min-height: 48px; padding: 6px 16px; font-size: 1rem; }
+  .group { gap: 8px; }
+}
+/* small tablets held sideways: the whole start page stays on one screen */
+@media (orientation: landscape) and (min-height: 481px) and (max-height: 580px) {
+  #s-home { gap: 10px; }
+  #s-home .group { gap: 8px; }
+  #s-home .card { min-height: 92px; gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  #s-home .card .glyph { font-size: 1.6rem; }
+  #s-home .today { padding: 6px 18px; }
+  #s-home .pill-btn { min-height: 52px; }
+}
+
+/* today's plan: one star per round */
+.today {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 10px 18px; border-radius: var(--radius);
+  background: var(--night-2); border: 3px solid var(--night-3);
+}
+.today b { font-family: var(--font-display); font-size: 1.2rem; }
+.today-stars { display: flex; gap: 8px; font-size: 1.7rem; line-height: 1; color: var(--star); }
+.today-stars .open { color: var(--night-3); }
+.today-note { color: var(--muted); }
+.card.off { opacity: 0.35; }
+.today-stars .more { font-family: var(--font-display); font-size: 1.1rem; align-self: center; }
+.pill-btn:disabled { opacity: 0.4; cursor: default; }
+
+.home-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: auto; }
+.parent-btn { position: relative; overflow: hidden; font-size: 0.95rem; color: var(--muted); min-height: 52px; font-weight: 400; }
+.parent-btn .fill { position: absolute; inset: 0; background: var(--night-3); transform: scaleX(0); transform-origin: left; z-index: 0; }
+.parent-btn.holding .fill { transform: scaleX(1); transition: transform 1.2s linear; }
+.parent-btn span { position: relative; z-index: 1; }
+
+/* ---------- game ---------- */
+.game-bar { display: flex; align-items: center; gap: 12px; }
+.track {
+  flex: 1; min-width: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  min-height: 60px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--night-2);
+  border: 3px solid var(--night-3);
+  font-size: clamp(1.2rem, 4vmin, 1.8rem);
+  line-height: 1;
+}
+.track .dot { width: 14px; height: 14px; border-radius: 50%; border: 3px solid var(--night-3); }
+.track .star { color: var(--star); }
+.track .rocket { display: inline-block; transform: rotate(45deg); }
+
+.task {
+  flex: 1; min-height: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-evenly;
+  gap: clamp(10px, 2.5vmin, 22px);
+}
+.prompt { font-size: clamp(1.15rem, 3.4vmin, 1.6rem); font-weight: 700; text-align: center; margin: 0; text-wrap: balance; }
+.stage {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: clamp(10px, 3vmin, 26px);
+  width: 100%;
+  flex-shrink: 0;
+}
+.stage:empty { display: none; }
+.options, .prompt, .next-btn { flex-shrink: 0; }
+
+/* which pile is asked for: the ringed one */
+.cue { display: flex; align-items: flex-end; gap: 14px; }
+.cue span { display: grid; place-items: center; border-radius: 50%; background: var(--muted); opacity: 0.45; }
+.cue .big { width: clamp(48px, 11vmin, 84px); height: clamp(48px, 11vmin, 84px); }
+.cue .little { width: clamp(20px, 4.5vmin, 34px); height: clamp(20px, 4.5vmin, 34px); }
+.cue .want { opacity: 1; background: var(--star); box-shadow: 0 0 0 5px var(--night), 0 0 0 9px var(--star); }
+.big-pic { font-size: clamp(4rem, 20vmin, 9rem); line-height: 1.1; }
+.big-word, .big-letter {
+  background: var(--paper); color: var(--ink);
+  border-radius: var(--radius);
+  padding: 6px clamp(18px, 5vmin, 44px);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+}
+.big-word { font-size: clamp(2.4rem, 12vmin, 5.5rem); }
+.big-letter { font-size: clamp(3.4rem, 16vmin, 7rem); }
+.listen-btn { width: clamp(84px, 20vmin, 130px); height: clamp(84px, 20vmin, 130px); border-color: var(--read); }
+.listen-btn svg { width: 50%; height: 50%; }
+.sum { font-family: var(--font-display); font-size: clamp(2.6rem, 12vmin, 5.2rem); line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sum .q { color: var(--star); }
+.help { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(10px, 3vmin, 24px); width: 100%; }
+.help-btn { border-color: var(--star); }
+.help-btn svg { stroke: var(--star); }
+
+/* counted things */
+.objs-wrap { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(10px, 3vmin, 26px); }
+.objs {
+  display: grid; grid-template-columns: repeat(var(--cols, 5), auto);
+  gap: clamp(3px, 1vmin, 8px);
+  padding: clamp(6px, 1.6vmin, 12px);
+  border-radius: 16px;
+  background: #ffffff12;
+  font-size: var(--obj, clamp(1.5rem, 6vmin, 2.9rem));
+  line-height: 1.15;
+}
+.objs.small { --obj: clamp(1.1rem, 4.2vmin, 2rem); }
+.objs span { display: grid; place-items: center; width: 1.3em; height: 1.3em; }
+.dot-obj { width: 0.9em !important; height: 0.9em !important; margin: 0.2em; border-radius: 50%; background: var(--read); }
+.dot-obj.b { background: var(--math); }
+.dot-obj.gone { background: transparent; outline: 2px solid var(--muted); outline-offset: -2px; position: relative; }
+.dot-obj.gone::after { content: ""; position: absolute; left: -20%; right: -20%; top: calc(50% - 1.5px); height: 3px; border-radius: 2px; background: var(--text); transform: rotate(-45deg); }
+@media (orientation: portrait) {
+  .objs { font-size: var(--obj, clamp(1.9rem, 8vw, 3.2rem)); }
+  .objs.small { --obj: clamp(1.5rem, 6.4vw, 2.6rem); }
+  .stage .objs-wrap { flex-direction: column; align-items: center; }
+  .help .objs { --obj: clamp(1.4rem, 5.5vw, 2rem); }
+  .opt.group .objs { --obj: clamp(1.1rem, min(5.5vw, 7vh), 2.4rem); }
+}
+.op-sign { font-family: var(--font-display); font-size: clamp(1.8rem, 7vmin, 3rem); color: var(--muted); }
+
+/* answers */
+.options { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: clamp(10px, 2.4vmin, 20px); width: 100%; max-width: 860px; }
+@media (max-width: 520px) { .options.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.opt {
+  min-height: clamp(84px, 20vmin, 150px);
+  padding: 8px;
+  border: 0;
+  border-bottom: 7px solid #d9cba6;
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: clamp(2.2rem, 9vmin, 4.2rem);
+  line-height: 1.15;
+  display: grid; place-items: center;
+  transition: opacity 0.3s, background-color 0.3s;
+}
+.opt.word { font-size: clamp(1.4rem, 5.6vmin, 2.6rem); letter-spacing: 0.05em; overflow-wrap: anywhere; }
+.opt.pic { font-size: clamp(2.8rem, 12vmin, 5.2rem); }
+.opt.group { background: var(--night-2); border: 3px solid var(--night-3); border-bottom-width: 7px; color: var(--text); min-height: clamp(130px, 30vmin, 240px); }
+.opt.group .objs { background: none; }
+.opt:active:not(:disabled) { transform: translateY(3px); border-bottom-width: 4px; }
+.opt.wrong { opacity: 0.3; animation: nudge 0.35s; }
+.opt.hint { box-shadow: 0 0 0 6px var(--star); }
+.opt.right { background: var(--ok); border-bottom-color: #62c57a; color: var(--ink); animation: pop 0.4s; }
+.opt.group.right { border-color: var(--ok); }
+.opt.group.right .dot-obj { background: var(--ink); }
+.opt:disabled { cursor: default; }
+.locked .opt:not(.right) { opacity: 0.3; }
+
+/* word building */
+.slots, .tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(6px, 1.8vmin, 14px); width: 100%; }
+.slot {
+  width: clamp(48px, 12vmin, 92px); height: clamp(58px, 14vmin, 106px);
+  border-radius: 16px;
+  border: 4px dashed var(--night-3);
+  display: grid; place-items: center;
+  font-weight: 700; font-size: clamp(1.8rem, 8vmin, 3.8rem); line-height: 1;
+  color: #ffffff99;
+  border-color: #5a68b8;
+}
+.slot.next { border-color: var(--star); }
+.slot.filled { border: 0; background: var(--ok); color: var(--ink); animation: pop 0.3s; }
+.tile { min-height: 0; width: clamp(56px, 13vmin, 100px); height: clamp(64px, 15vmin, 112px); font-size: clamp(1.9rem, 8vmin, 3.8rem); }
+.tile.used { visibility: hidden; }
+.tile.wrong { opacity: 1; }
+
+.next-btn { align-self: center; }
+.task.show-next .tiles { display: none; }
+
+/* phones held sideways: picture left, answers right */
+@media (orientation: landscape) and (max-height: 480px) {
+  .screen { padding: 10px 16px; gap: 8px; }
+  .round-btn { width: 48px; height: 48px; }
+  .round-btn svg { width: 24px; height: 24px; }
+  .track { min-height: 48px; }
+  .task { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; align-content: space-evenly; gap: 8px 16px; }
+  .task.is-build { grid-template-columns: auto minmax(0, 1fr); }
+  .task.no-stage { grid-template-columns: minmax(0, 1fr); }
+  .prompt, .next-btn { grid-column: 1 / -1; }
+  .next-btn { justify-self: center; min-height: 48px; }
+  .task.show-next .prompt { display: none; }
+  #s-intro .demo { zoom: 0.4; padding: 14px; }
+  #s-intro .intro-body { gap: 8px 14px; flex-wrap: nowrap; }
+  #s-intro .intro-text { flex: 1 1 0; min-width: 0; font-size: 0.95rem; line-height: 1.3; }
+  .q-btn { font-size: 1.4rem; }
+  .big-pic { font-size: clamp(3rem, 16vmin, 5rem); }
+  .opt { min-height: 72px; }
+  .tile { min-height: 0; }
+  .opt.group { min-height: 120px; }
+  .cards { gap: 8px; }
+  .card { min-height: 0; padding: 8px 12px; border-top-width: 6px; gap: 2px; }
+  .card .glyph { font-size: 1.3rem; }
+  .card .name { font-size: 0.95rem; }
+  .group { gap: 6px; }
+  .group h2, .home-head h1 { font-size: 1.25rem; }
+  .pill-btn { min-height: 48px; padding: 6px 18px; font-size: 1rem; }
+  .parent-btn { min-height: 44px; }
+  .today { padding: 4px 14px; gap: 10px; }
+  .today-stars { font-size: 1.3rem; }
+}
+
+@keyframes nudge { 0%, 100% { transform: translateX(0); } 30% { transform: translateX(-6px); } 65% { transform: translateX(6px); } }
+@keyframes pop { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
+
+@media (orientation: portrait) and (max-width: 480px) {
+  .game-bar { gap: 6px; }
+  .game-bar .round-btn { width: 46px; height: 46px; }
+  .game-bar .round-btn svg { width: 24px; height: 24px; }
+  .game-bar .q-btn { font-size: 1.4rem; }
+  .track { min-height: 46px; padding: 4px 6px; gap: 1px; font-size: 0.9rem; }
+  .track .dot { width: 9px; height: 9px; border-width: 2px; }
+  .track > span { flex: none; }
+}
+
+/* ---------- how a game works ---------- */
+.intro-body { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(12px, 3vmin, 28px); }
+.demo {
+  flex: 0 1 auto; max-width: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: 18px;
+  padding: 22px; border-radius: var(--radius);
+  background: var(--night-2); border: 3px solid var(--night-3);
+  pointer-events: none;
+  zoom: 0.6;
+}
+.demo .options { width: auto; }
+.demo .opt { min-width: 110px; }
+.demo .opt.group { min-width: 190px; min-height: 0; padding: 14px 8px; }
+.demo .opt.tile { min-width: 0; }
+.intro-text { flex: 1 1 280px; max-width: 34ch; margin: 0; font-size: clamp(1.1rem, 3vmin, 1.4rem); line-height: 1.5; }
+.q-btn { font-family: var(--font-display); font-size: 1.7rem; line-height: 1; color: var(--text); }
+
+/* ---------- round finished ---------- */
+.center { align-items: center; justify-content: center; text-align: center; }
+.sticker-new {
+  width: clamp(150px, 38vmin, 240px); height: clamp(150px, 38vmin, 240px);
+  border-radius: 50%;
+  background: var(--paper);
+  border: 8px solid var(--star);
+  display: grid; place-items: center;
+  font-size: clamp(5rem, 22vmin, 8.5rem); line-height: 1;
+  animation: land 0.7s ease-out;
+}
+@keyframes land { from { transform: translateY(-30px) scale(0.7); opacity: 0; } to { transform: none; opacity: 1; } }
+.done-stars { color: var(--star); font-size: clamp(1.8rem, 6vmin, 2.6rem); letter-spacing: 0.15em; line-height: 1; }
+.done-note { margin: 0; color: var(--muted); font-size: 1.15rem; max-width: 30ch; }
+.row { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+
+/* ---------- album ---------- */
+.page-head { display: flex; align-items: center; gap: 14px; }
+.album { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 12px; }
+.album div {
+  aspect-ratio: 1; border-radius: 50%;
+  display: grid; place-items: center;
+  font-size: 2.6rem; line-height: 1;
+  background: var(--night-2); border: 3px dashed var(--night-3);
+  color: var(--night-3); font-family: var(--font-display);
+}
+.album div.have { background: var(--paper); border: 4px solid var(--star); }
+
+/* ---------- break ---------- */
+.breath {
+  width: clamp(150px, 40vmin, 260px); height: clamp(150px, 40vmin, 260px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #8fe8dc, var(--read) 60%, #3aa99b);
+  transform: scale(0.6);
+  transition: transform 4s ease-in-out;
+}
+.breath.in { transform: scale(1); }
+.breath-word { font-family: var(--font-display); font-size: clamp(1.8rem, 6vmin, 2.6rem); min-height: 1.3em; margin: 0; }
+
+/* ---------- parents ---------- */
+.parents { max-width: 720px; }
+.panel { background: var(--night-2); border: 3px solid var(--night-3); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.panel h2 { font-size: 1.25rem; }
+.panel p { margin: 0; color: var(--muted); max-width: 65ch; }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; min-height: 48px; }
+.field input[type="checkbox"] { width: 28px; height: 28px; accent-color: var(--star); }
+.field input[type="text"], .field select {
+  min-height: 48px; padding: 6px 12px; border-radius: 12px;
+  border: 3px solid var(--night-3); background: var(--night); max-width: 100%;
+}
+.danger { border-color: var(--math); color: var(--math); }
+.report { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 18px; align-items: baseline; font-variant-numeric: tabular-nums; }
+.report span:nth-child(3n+2), .report span:nth-child(3n) { color: var(--muted); text-align: right; }
+.calm *, .calm *::before, .calm *::after { animation: none !important; transition: none !important; }
+.calm .breath { transform: scale(0.9); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .breath { transform: scale(0.9); }
+}
+</style>
+</head>
+<body>
+
+<!-- ============ HOME ============ -->
+<section class="screen" id="s-home">
+  <header class="home-head">
+    <h1>Hallo <span id="hello-name">Sternenkind</span>!</h1>
+    <button class="pill-btn album-btn" id="btn-album" type="button">Sticker <b id="album-count">0</b></button>
+  </header>
+
+  <div class="today" id="today" hidden>
+    <b>Heute</b>
+    <span class="today-stars" id="today-stars" aria-hidden="true"></span>
+    <span class="today-note" id="today-note"></span>
+  </div>
+
+  <div class="group read">
+    <h2>Lesen</h2>
+    <div class="cards" id="cards-read"></div>
+  </div>
+
+  <div class="group math">
+    <h2>Rechnen</h2>
+    <div class="cards" id="cards-math"></div>
+  </div>
+
+  <footer class="home-foot">
+    <button class="pill-btn" id="btn-break" type="button">Pause machen</button>
+    <button class="pill-btn parent-btn" id="btn-parents" type="button"><i class="fill"></i><span>Für Eltern: gedrückt halten</span></button>
+  </footer>
+</section>
+
+<!-- ============ GAME ============ -->
+<section class="screen" id="s-game" hidden>
+  <div class="game-bar">
+    <button class="round-btn" id="btn-home" type="button" aria-label="Zurück zur Übersicht">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>
+    </button>
+    <div class="track" id="track" role="img" aria-label="Fortschritt"></div>
+    <button class="round-btn q-btn" id="btn-explain" type="button" aria-label="Spiel erklären">?</button>
+    <button class="round-btn" id="btn-say" type="button" aria-label="Aufgabe nochmal anhören">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>
+    </button>
+  </div>
+  <div class="task" id="task">
+    <p class="prompt" id="prompt"></p>
+    <div class="stage" id="stage"></div>
+    <div class="options" id="options"></div>
+    <button class="pill-btn primary next-btn" id="btn-next" type="button" hidden>Weiter</button>
+  </div>
+</section>
+
+<!-- ============ HOW THE GAME WORKS ============ -->
+<section class="screen" id="s-intro" hidden>
+  <div class="page-head">
+    <button class="round-btn" data-home type="button" aria-label="Zurück zur Übersicht">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>
+    </button>
+    <h1 id="intro-title">So geht das Spiel</h1>
+  </div>
+  <div class="intro-body">
+    <div class="demo" id="intro-demo" aria-hidden="true"></div>
+    <p class="intro-text" id="intro-text"></p>
+  </div>
+  <div class="row">
+    <button class="pill-btn primary" id="btn-go" type="button">Los geht's</button>
+    <button class="pill-btn" id="btn-intro-again" type="button">Nochmal anhören</button>
+  </div>
+</section>
+
+<!-- ============ ROUND DONE ============ -->
+<section class="screen center" id="s-done" hidden>
+  <h1 id="done-title">Geschafft!</h1>
+  <div class="done-stars" id="done-stars" aria-hidden="true"></div>
+  <div class="sticker-new" id="done-sticker"></div>
+  <p class="done-note" id="done-note"></p>
+  <div class="row">
+    <button class="pill-btn primary" id="btn-again" type="button">Nochmal spielen</button>
+    <button class="pill-btn" id="btn-other" type="button">Anderes Spiel</button>
+    <button class="pill-btn" id="btn-done-break" type="button">Pause machen</button>
+  </div>
+</section>
+
+<!-- ============ ALBUM ============ -->
+<section class="screen" id="s-album" hidden>
+  <div class="page-head">
+    <button class="round-btn" data-home type="button" aria-label="Zurück zur Übersicht">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>
+    </button>
+    <h1>Meine Sticker</h1>
+  </div>
+  <div class="album" id="album"></div>
+</section>
+
+<!-- ============ BREAK ============ -->
+<section class="screen center" id="s-break" hidden>
+  <h1>Pause</h1>
+  <div class="breath" id="breath"></div>
+  <p class="breath-word" id="breath-word">Einatmen</p>
+  <button class="pill-btn" data-home type="button">Fertig</button>
+</section>
+
+<!-- ============ PARENTS ============ -->
+<section class="screen parents" id="s-parents" hidden>
+  <div class="page-head">
+    <button class="round-btn" data-home type="button" aria-label="Zurück zur Übersicht">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg>
+    </button>
+    <h1>Für Eltern</h1>
+  </div>
+
+  <div class="panel">
+    <h2>So ist das Spiel gebaut</h2>
+    <p>Jede Runde ist kurz und läuft immer gleich ab. Beim ersten Mal erklärt die Stimme jedes Spiel mit einem Beispiel; das Fragezeichen oben im Spiel zeigt die Erklärung jederzeit wieder. Es gibt keine Uhr, keine Minuspunkte und keine lauten Effekte. Nach einer falschen Antwort wird die Auswahl kleiner, nach der zweiten leuchtet die richtige Antwort. Die Stufe passt sich von selbst an: Nach zwei guten Runden wird es etwas schwerer, nach einer mühsamen Runde wieder leichter.</p>
+    <p id="voice-note" hidden>Auf diesem Gerät wurde keine deutsche Vorlesestimme gefunden. Das Spiel zeigt deshalb mehr Hinweise als Bild und Text. Eine deutsche Stimme lässt sich in den Geräteeinstellungen unter Sprachausgabe nachladen.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Einstellungen</h2>
+    <label class="field" for="set-name">Name des Kindes <input type="text" id="set-name" maxlength="20" autocomplete="off"></label>
+    <label class="field" for="set-voice">Aufgaben vorlesen <input type="checkbox" id="set-voice"></label>
+    <label class="field" for="set-sound">Leise Töne bei Antworten <input type="checkbox" id="set-sound"></label>
+    <label class="field" for="set-explain">Spiel vor jeder Runde erklären <input type="checkbox" id="set-explain"></label>
+    <label class="field" for="set-auto">Nach richtiger Antwort von selbst weiter <input type="checkbox" id="set-auto"></label>
+    <label class="field" for="set-caps">Nur GROSSBUCHSTABEN <input type="checkbox" id="set-caps"></label>
+    <label class="field" for="set-slow">Langsam sprechen <input type="checkbox" id="set-slow"></label>
+    <label class="field" for="set-calm">Ruhige Darstellung ohne Bewegung <input type="checkbox" id="set-calm"></label>
+    <label class="field" for="set-theme">Lieblingsthema für Zählbilder und die ersten Sticker
+      <select id="set-theme">
+        <option value="mix">Gemischt</option>
+        <option value="animals">Tiere</option>
+        <option value="vehicles">Fahrzeuge</option>
+        <option value="space">Weltraum</option>
+        <option value="food">Essen</option>
+      </select>
+    </label>
+    <label class="field" for="set-len">Aufgaben pro Runde
+      <select id="set-len">
+        <option value="3">3 (sehr kurz)</option>
+        <option value="5">5</option>
+        <option value="8">8</option>
+      </select>
+    </label>
+  </div>
+
+  <div class="panel">
+    <h2>Tagesplan</h2>
+    <p>Die Sterne auf der Startseite zeigen, wie viele Runden heute geplant sind. So ist von Anfang an sichtbar, wann Schluss ist.</p>
+    <label class="field" for="set-plan">Runden pro Tag
+      <select id="set-plan">
+        <option value="0">Kein Tagesplan</option>
+        <option value="3">3 Runden</option>
+        <option value="4">4 Runden</option>
+        <option value="5">5 Runden</option>
+        <option value="6">6 Runden</option>
+      </select>
+    </label>
+    <label class="field" for="set-stop">Nach dem Tagesplan ist Schluss für heute <input type="checkbox" id="set-stop"></label>
+    <p id="plan-status"></p>
+    <div class="row" style="justify-content:flex-start">
+      <button class="pill-btn" id="btn-extra" type="button">Heute eine Runde mehr erlauben</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Fortschritt</h2>
+    <p>Die Prozentzahl zeigt, wie viele Aufgaben beim ersten Antippen richtig waren.</p>
+    <div class="report" id="report"></div>
+  </div>
+
+  <div class="panel" id="app-panel" hidden>
+    <h2>Tablet</h2>
+    <p id="app-voice"></p>
+    <div class="row" style="justify-content:flex-start">
+      <button class="pill-btn" id="btn-voice-install" type="button">Deutsche Stimme installieren</button>
+      <button class="pill-btn" id="btn-pin" type="button">App fixieren</button>
+    </div>
+    <p>Fixiert bleibt das Tablet in dieser App. Android fragt beim Fixieren einmal nach. Zum Lösen hier auf «Fixierung lösen» tippen. Falls das nicht geht: vom Bildschirmrand wischen, bis die Tasten erscheinen, dann «Zurück» und «Übersicht» gleichzeitig gedrückt halten; bei Gestensteuerung vom unteren Rand nach oben wischen und halten.</p>
+    <p id="app-version"></p>
+  </div>
+
+  <div class="panel">
+    <h2>Stufe pro Spiel</h2>
+    <p>Stufe 1 ist der Einstieg mit kurzen Wörtern und Zahlen bis 5. Stufe 3 reicht bis zu längeren Wörtern, Kleinbuchstaben und Zahlen bis 20.</p>
+    <label class="field" for="set-adapt">Stufe von selbst anpassen <input type="checkbox" id="set-adapt"></label>
+    <div id="level-fields"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Neu anfangen</h2>
+    <p>Löscht Sticker, Stufen und Einstellungen auf diesem Gerät.</p>
+    <div class="row" style="justify-content:flex-start">
+      <button class="pill-btn danger" id="btn-reset" type="button">Alles zurücksetzen</button>
+    </div>
+  </div>
+</section>
+
+<script>
+"use strict";
+
+/* =====================================================================
+   Content
+   ===================================================================== */
+
+// [Wort, Bild, Artikel]
+const WORDS = [
+  ["Affe", "🐵", "der"], ["Apfel", "🍎", "der"], ["Auto", "🚗", "das"], ["Ball", "⚽", "der"],
+  ["Banane", "🍌", "die"], ["Bär", "🐻", "der"], ["Baum", "🌳", "der"], ["Biene", "🐝", "die"],
+  ["Brot", "🍞", "das"], ["Buch", "📖", "das"], ["Bus", "🚌", "der"], ["Dino", "🦕", "der"],
+  ["Ei", "🥚", "das"], ["Eis", "🍦", "das"], ["Elefant", "🐘", "der"], ["Ente", "🦆", "die"],
+  ["Eule", "🦉", "die"], ["Feuer", "🔥", "das"], ["Fisch", "🐟", "der"], ["Frosch", "🐸", "der"],
+  ["Giraffe", "🦒", "die"], ["Hase", "🐰", "der"], ["Haus", "🏠", "das"], ["Herz", "❤️", "das"],
+  ["Hose", "👖", "die"], ["Hund", "🐶", "der"], ["Hut", "🎩", "der"], ["Igel", "🦔", "der"],
+  ["Insel", "🏝️", "die"], ["Jacke", "🧥", "die"], ["Käse", "🧀", "der"], ["Katze", "🐱", "die"],
+  ["Kerze", "🕯️", "die"], ["Krone", "👑", "die"], ["Kuh", "🐮", "die"], ["Löwe", "🦁", "der"],
+  ["Maus", "🐭", "die"], ["Mond", "🌙", "der"], ["Nase", "👃", "die"], ["Ohr", "👂", "das"],
+  ["Oma", "👵", "die"], ["Opa", "👴", "der"], ["Pilz", "🍄", "der"], ["Pinguin", "🐧", "der"],
+  ["Pizza", "🍕", "die"], ["Rakete", "🚀", "die"], ["Roboter", "🤖", "der"], ["Rose", "🌹", "die"],
+  ["Schaf", "🐑", "das"], ["Schnecke", "🐌", "die"], ["Schuh", "👟", "der"], ["Sonne", "☀️", "die"],
+  ["Stern", "⭐", "der"], ["Tiger", "🐯", "der"], ["Tomate", "🍅", "die"], ["Tür", "🚪", "die"],
+  ["Lama", "🦙", "das"], ["Sofa", "🛋️", "das"], ["Ufo", "🛸", "das"], ["Uhr", "🕒", "die"], ["Wal", "🐋", "der"],
+  ["Wolke", "☁️", "die"], ["Zahn", "🦷", "der"], ["Zebra", "🦓", "das"], ["Zitrone", "🍋", "die"],
+  ["Zug", "🚂", "der"]
+].map(([word, pic, art]) => ({ word, pic, art, up: word.toLocaleUpperCase("de-CH") }));
+
+// Words whose first sound is the plain sound of their first letter.
+const ANLAUT_WORDS = WORDS.filter(w => !/^(au|ei|eu|sch|st|sp|v|pf|qu|ch)/i.test(w.word));
+const ANLAUT_LETTERS = [...new Set(ANLAUT_WORDS.map(w => w.up[0]))];
+const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+const EASY_LETTERS = "MALOSIENRTU".split("");
+// Short words that are spelled exactly as they sound: the pool for the first level.
+const PLAIN_WORDS = new Set(["Bus", "Hut", "Oma", "Opa", "Ufo", "Wal", "Zug", "Dino", "Nase", "Hase", "Hose", "Rose",
+  "Mond", "Hund", "Igel", "Ente", "Lama", "Sofa", "Brot", "Pilz"]);
+// Letters that can stand for the same sound are never offered against each other.
+const SAME_SOUND = { K: ["C", "Q"], F: ["V"], Z: ["C"], W: ["V"], S: ["C"], J: ["Y"], I: ["J", "Y"] };
+const SOUND_TWINS = { B: "P", P: "B", D: "T", T: "D", G: "K", K: "G", M: "N", N: "M", F: "W", W: "F", S: "Z", Z: "S" };
+const COUNT_THINGS = ["🍎", "🐟", "⭐", "🚗", "🐞", "🌸", "🍓", "⚽", "🦆", "🎈"];
+// Things to count and favourite stickers for each theme parents can choose.
+const THEMES = {
+  mix: { things: COUNT_THINGS, stickers: [] },
+  animals: { things: ["🐟", "🐞", "🦆", "🐝", "🐢", "🦋", "🐠", "🐌", "🐸", "🐭"], stickers: ["🦊", "🐼", "🐬", "🦖", "🐙", "🦋", "🐢", "🦜", "🐳", "🦁", "🐨", "🦉", "🐝", "🐞", "🦀", "🐠", "🦔", "🐘", "🦒"] },
+  vehicles: { things: ["🚗", "🚌", "🚂", "🚀", "🚁", "🚒", "⛵", "🚲", "🚜", "🛸"], stickers: ["🚂", "🚒", "🚁", "⛵", "🚀", "🛸"] },
+  space: { things: ["⭐", "🚀", "🪐", "🌙", "🛸", "☀️", "🌟"], stickers: ["🚀", "🛸", "🪐", "🌟"] },
+  food: { things: ["🍎", "🍓", "🍌", "🍋", "🍅", "🍕", "🥚", "🍦", "🧀", "🍞"], stickers: ["🍓", "🍉"] }
+};
+const countThing = () => pick((THEMES[store.settings.theme] || THEMES.mix).things);
+const STICKERS = ["🦊", "🐼", "🦄", "🐬", "🦖", "🐙", "🦋", "🐢", "🦜", "🐳", "🦁", "🐨", "🦉", "🐝", "🐞", "🦀",
+  "🐠", "🦔", "🐘", "🦒", "🚀", "🛸", "🪐", "🌈", "🌟", "🚂", "🚒", "🚁", "⛵", "🏰", "🎈", "🎸", "⚽", "🍓", "🍉", "🌻"];
+const PRAISE = ["Super!", "Genau!", "Richtig!", "Toll gemacht!", "Prima!", "Ja, stimmt!"];
+
+const GAMES = [
+  { id: "letters", group: "read", name: "Buchstaben finden", glyph: "A B C", intro: "Buchstaben finden." },
+  { id: "anlaut", group: "read", name: "Womit fängt es an?", glyph: "M…", intro: "Womit fängt es an?" },
+  { id: "read", group: "read", name: "Wörter lesen", glyph: "MAUS", intro: "Wörter lesen." },
+  { id: "build", group: "read", name: "Wörter bauen", glyph: "M_US", intro: "Wörter bauen." },
+  { id: "count", group: "math", name: "Zählen", glyph: "1 2 3", intro: "Zählen." },
+  { id: "compare", group: "math", name: "Mehr oder weniger", glyph: "● ●●●", intro: "Mehr oder weniger." },
+  { id: "plus", group: "math", name: "Plus", glyph: "2 + 1", intro: "Plus rechnen." },
+  { id: "minus", group: "math", name: "Minus", glyph: "3 − 1", intro: "Minus rechnen." }
+];
+
+/* =====================================================================
+   Small helpers
+   ===================================================================== */
+
+const $ = id => document.getElementById(id);
+const rand = (min, max) => min + Math.floor(Math.random() * (max - min + 1));
+const pick = list => list[rand(0, list.length - 1)];
+function shuffle(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = rand(0, i);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function sample(list, n, exclude = []) {
+  return shuffle(list.filter(x => !exclude.includes(x))).slice(0, n);
+}
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/* =====================================================================
+   Saved progress (this browser only)
+   ===================================================================== */
+
+const STORE_KEY = "sternenreise-v1";
+
+function freshStore() {
+  const games = {};
+  GAMES.forEach(g => { games[g.id] = { level: 1, good: 0, rounds: 0, hist: [] }; });
+  return {
+    v: 1,
+    name: "Sternenkind",
+    settings: { voice: true, sound: true, auto: true, capsOnly: false, adapt: true, explain: false, slow: false, calm: false, len: 5, plan: 4, planStop: false, theme: "mix" },
+    games,
+    stickers: [],
+    seen: [],          // explanations that have been shown once
+    day: { date: "", rounds: 0, extra: 0 },   // today's plan
+    stars: 0
+  };
+}
+
+function mergeStore(saved) {
+  const base = freshStore();
+  if (!saved || typeof saved !== "object") return base;
+  if (typeof saved.name === "string" && saved.name.trim()) base.name = saved.name.trim().slice(0, 20);
+  if (saved.settings && typeof saved.settings === "object") {
+    for (const key of ["voice", "sound", "auto", "capsOnly", "adapt", "explain", "slow", "calm", "planStop"]) {
+      if (typeof saved.settings[key] === "boolean") base.settings[key] = saved.settings[key];
+    }
+    if ([3, 5, 8].includes(saved.settings.len)) base.settings.len = saved.settings.len;
+    if ([0, 3, 4, 5, 6].includes(saved.settings.plan)) base.settings.plan = saved.settings.plan;
+    if (Object.prototype.hasOwnProperty.call(THEMES, saved.settings.theme)) base.settings.theme = saved.settings.theme;
+  }
+  if (saved.games && typeof saved.games === "object") {
+    GAMES.forEach(g => {
+      const s = saved.games[g.id];
+      if (!s) return;
+      if ([1, 2, 3].includes(s.level)) base.games[g.id].level = s.level;
+      if (Number.isFinite(s.good)) base.games[g.id].good = s.good;
+      if (Number.isFinite(s.rounds)) base.games[g.id].rounds = s.rounds;
+      if (Array.isArray(s.hist)) base.games[g.id].hist = s.hist.filter(x => Number.isFinite(x)).slice(-8);
+    });
+  }
+  if (Array.isArray(saved.stickers)) base.stickers = saved.stickers.filter(s => STICKERS.includes(s));
+  if (Array.isArray(saved.seen)) base.seen = saved.seen.filter(k => typeof k === "string").slice(0, 40);
+  if (Number.isFinite(saved.stars)) base.stars = saved.stars;
+  if (saved.day && typeof saved.day.date === "string") {
+    const count = (x, max) => Number.isInteger(x) && x >= 0 ? Math.min(x, max) : 0;
+    base.day = { date: saved.day.date, rounds: count(saved.day.rounds, 99), extra: count(saved.day.extra, 20) };
+  }
+  return base;
+}
+
+let store = freshStore();
+
+/* ----- today's plan ----- */
+function todayKey() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+// Starts a fresh day when the date has changed. Returns the day record.
+function today() {
+  if (store.day.date !== todayKey()) store.day = { date: todayKey(), rounds: 0, extra: 0 };
+  return store.day;
+}
+const planReached = () => store.settings.plan > 0 && today().rounds >= store.settings.plan + today().extra;
+const planStopped = () => store.settings.planStop && planReached();
+
+// The tablet app offers a few native helpers (voice, storage, pinning) as window.Android.
+const native = window.Android || null;
+
+function loadStore(hotData) {
+  let saved = null;
+  if (native) { try { saved = JSON.parse(native.load() || "null"); } catch (e) { saved = null; } }
+  if (!saved) { try { saved = JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { saved = null; } }
+  if (!saved && hotData && hotData.v) saved = hotData;
+  store = mergeStore(saved);
+}
+function saveStore() {
+  if (window.__noSave) return;          // set by the device self-test
+  if (native) { try { native.save(JSON.stringify(store)); } catch (e) { /* keep playing */ } }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) { /* play on without saving */ }
+}
+
+/* =====================================================================
+   Voice and sounds
+   ===================================================================== */
+
+const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
+let germanVoice = null;
+let voicesKnown = false;
+let speakId = 0;
+let heard = false;        // true once the device has really started to speak
+let unheard = 0;          // attempts that never started
+
+function findVoice() {
+  if (!synth) return;
+  const voices = synth.getVoices() || [];
+  if (!voices.length) return;
+  voicesKnown = true;
+  const german = voices.filter(v => /^de([-_]|$)/i.test(v.lang));
+  germanVoice = german.find(v => /de[-_]DE/i.test(v.lang) && v.localService)
+    || german.find(v => /de[-_]DE/i.test(v.lang))
+    || german[0] || null;
+  $("voice-note").hidden = !!germanVoice;
+}
+if (synth) {
+  findVoice();
+  if (typeof synth.addEventListener === "function") synth.addEventListener("voiceschanged", findVoice);
+}
+
+// True when it is worth trying to speak.
+function canSpeak() {
+  if (native) return store.settings.voice && native.voiceState() === "ready";
+  return !!synth && store.settings.voice && !(voicesKnown && !germanVoice);
+}
+// True when a task may rely on the ear alone: the voice has been heard to start.
+function byEar() {
+  return canSpeak() && (native ? voiceFailures < 2 : heard);
+}
+
+function stopSpeaking() {
+  speakId++;
+  if (native) { try { native.stopSpeaking(); } catch (e) { /* ignore */ } return; }
+  if (synth) { try { synth.cancel(); } catch (e) { /* ignore */ } }
+}
+
+// Speaks German text. Resolves when the voice has finished (or cannot speak).
+const nativeWaiting = {};     // utterance id -> function to call when it has been spoken
+let voiceFailures = 0;        // sentences in a row the tablet could not speak
+window.__voice = (id, what) => {
+  if (what === "start") { heard = true; voiceFailures = 0; return; }
+  if (what === "error") voiceFailures++;
+  const done = nativeWaiting[id];
+  if (done) { delete nativeWaiting[id]; done(); }
+};
+
+function speak(text) {
+  if (!canSpeak() || !text) return Promise.resolve();
+  const mine = ++speakId;
+  if (native) {
+    return new Promise(resolve => {
+      let finished = false;
+      const finish = () => { if (!finished) { finished = true; delete nativeWaiting[mine]; resolve(); } };
+      nativeWaiting[mine] = finish;
+      try { native.speak(text, mine, store.settings.slow ? 0.75 : 0.92); } catch (e) { finish(); }
+      setTimeout(finish, 2500 + text.length * 110);
+    });
+  }
+  return new Promise(resolve => {
+    let finished = false;
+    const finish = () => { if (!finished) { finished = true; resolve(); } };
+    try {
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = germanVoice ? germanVoice.lang : "de-DE";
+      if (germanVoice) u.voice = germanVoice;
+      u.rate = store.settings.slow ? 0.7 : 0.85;
+      u.pitch = 1.05;
+      u.onstart = () => { heard = true; unheard = 0; $("voice-note").hidden = true; };
+      u.onend = finish;
+      u.onerror = finish;
+      if (!heard && ++unheard >= 3) $("voice-note").hidden = false;
+      setTimeout(() => {
+        if (mine !== speakId) { finish(); return; }
+        try { synth.speak(u); } catch (e) { finish(); }
+      }, 60);
+    } catch (e) { finish(); }
+    setTimeout(finish, 1800 + text.length * 95);
+  });
+}
+
+let audio = null;
+function tone(freq, start, length, volume) {
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = "sine";
+  osc.frequency.value = freq;
+  const t0 = audio.currentTime + start;
+  gain.gain.setValueAtTime(0, t0);
+  gain.gain.linearRampToValueAtTime(volume, t0 + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + length);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(t0);
+  osc.stop(t0 + length + 0.05);
+}
+function sfx(kind) {
+  if (!store.settings.sound) return;
+  try {
+    if (!audio) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audio = new Ctx();
+    }
+    if (audio.state === "suspended") audio.resume();
+    if (kind === "right") { tone(523, 0, 0.25, 0.08); tone(784, 0.12, 0.35, 0.08); }
+    else if (kind === "step") { tone(660, 0, 0.15, 0.05); }
+    else if (kind === "again") { tone(330, 0, 0.2, 0.04); }
+    else if (kind === "done") { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.14, 0.4, 0.07)); }
+  } catch (e) { /* sound is optional */ }
+}
+
+/* =====================================================================
+   Drawing helpers for tasks
+   ===================================================================== */
+
+function objsHTML(n, thing, small) {
+  let html = "";
+  for (let from = 0; from < n; from += 10) {
+    const part = Math.min(10, n - from);
+    html += `<span class="objs${small ? " small" : ""}" style="--cols:${Math.min(part, 5)}">` +
+      `<span>${thing}</span>`.repeat(part) + `</span>`;
+  }
+  return `<span class="objs-wrap">${html}</span>`;
+}
+
+// Dots in rows of five. kind: "a", "b"; goneFrom: index from which dots are crossed out.
+function dotsHTML(n, kind, goneFrom = n) {
+  let html = "";
+  for (let from = 0; from < n; from += 10) {
+    const part = Math.min(10, n - from);
+    let dots = "";
+    for (let i = from; i < from + part; i++) {
+      dots += `<span class="dot-obj ${kind}${i >= goneFrom ? " gone" : ""}"></span>`;
+    }
+    html += `<span class="objs small" style="--cols:${Math.min(part, 5)}">${dots}</span>`;
+  }
+  return `<span class="objs-wrap">${html}</span>`;
+}
+
+function numberChoices(correct, howMany, min, max) {
+  const near = [];
+  for (let d = 1; d <= 3; d++) {
+    if (correct - d >= min) near.push(correct - d);
+    if (correct + d <= max) near.push(correct + d);
+  }
+  const close = near.filter(x => Math.abs(x - correct) <= 2);
+  const pool = close.length >= howMany - 1 ? close : near;
+  const values = [correct, ...sample(pool, howMany - 1)].sort((a, b) => a - b);
+  return values.map(v => ({ value: v, html: String(v), label: String(v) }));
+}
+
+const showWord = (w, level) => (level < 3 || store.settings.capsOnly) ? w.up : w.word;
+const wordsByLength = (min, max) => WORDS.filter(w => w.word.length >= min && w.word.length <= max);
+const LISTEN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6"/><path d="M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>';
+const HELP_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>';
+
+/* =====================================================================
+   Task makers. Each returns one task for the given level (1 to 3).
+   A choice task: { key, text, say, stage, options, correct, kind, after }
+   A build task:  { key, text, say, stage, build: word, after }
+   ===================================================================== */
+
+const MAKERS = {
+
+  letters(level) {
+    // (without a voice the letter is shown and the child matches it by sight)
+    const lower = level === 3 && !store.settings.capsOnly;
+    const pool = level === 1 ? EASY_LETTERS : ALPHABET;
+    const target = pick(pool);
+    const example = ANLAUT_WORDS.find(w => w.up[0] === target);
+    const others = sample(pool, level === 1 ? 2 : 3, [target]);
+    const face = L => lower ? L.toLowerCase() : L;
+    const options = shuffle([target, ...others]).map(L => ({ value: L, html: face(L), label: "Buchstabe " + face(L) }));
+    if (lower) {
+      return {
+        key: "l" + target, kind: "letter", options, correct: target,
+        text: "Welcher kleine Buchstabe passt?",
+        say: `Welcher kleine Buchstabe gehört zum großen ${target}?`,
+        stage: `<span class="big-letter">${target}</span>`,
+        after: `Das große ${target} und das kleine ${target}.`
+      };
+    }
+    const listen = byEar();
+    return {
+      key: "L" + target, kind: "letter", options, correct: target,
+      reveal: `<span class="big-letter">${target}</span>`,
+      text: listen ? "Hör zu. Tippe den Buchstaben." : "Tippe den gleichen Buchstaben.",
+      say: `Wo ist das ${target}${example ? ", wie " + example.word : ""}?`,
+      stage: listen
+        ? `<button class="round-btn listen-btn" type="button" data-say aria-label="Nochmal anhören">${LISTEN_ICON}</button>` +
+          (example ? `<span class="big-pic">${example.pic}</span>` : "")
+        : `<span class="big-letter">${target}</span>`,
+      after: example ? `${target}, wie ${example.word}.` : `Das ist das ${target}.`
+    };
+  },
+
+  anlaut(level) {
+    const w = pick(ANLAUT_WORDS);
+    const target = w.up[0];
+    const avoid = [target, ...(SAME_SOUND[target] || [])];
+    if (level < 3 && SOUND_TWINS[target]) avoid.push(SOUND_TWINS[target]);
+    const others = sample(level === 3 ? ALPHABET : ANLAUT_LETTERS, level === 1 ? 2 : 3, avoid);
+    // Without a voice the word is written under the picture, with its first letter left open.
+    const written = byEar() ? "" : `<span class="big-word">_${showWord(w, level).slice(1)}</span>`;
+    const lower = level === 3 && !store.settings.capsOnly;
+    const face = L => lower ? L.toLowerCase() : L;
+    return {
+      key: w.word, kind: "letter", correct: target,
+      options: shuffle([target, ...others]).map(L => ({ value: L, html: face(L), label: "Buchstabe " + face(L) })),
+      text: "Mit welchem Buchstaben fängt es an?",
+      say: `${w.word}. Mit welchem Buchstaben fängt ${w.word} an?`,
+      stage: `<span class="big-pic">${w.pic}</span>` + written,
+      after: `${w.word} fängt mit ${target} an.`
+    };
+  },
+
+  read(level, round) {
+    const pool = level === 1 ? WORDS.filter(x => PLAIN_WORDS.has(x.word))
+      : level === 2 ? WORDS.filter(x => !PLAIN_WORDS.has(x.word) && x.word.length <= 6)
+      : wordsByLength(5, 9);
+    const w = pick(pool);
+    const count = level === 3 ? 3 : 2;
+    // On level 3 the wrong answers start with the same letter where possible.
+    const sameStart = WORDS.filter(x => x !== w && x.up[0] === w.up[0]);
+    const different = WORDS.filter(x => x !== w && x.up[0] !== w.up[0]);
+    const others = level === 3
+      ? [...sample(sameStart, count), ...sample(different, count)].slice(0, count)
+      : sample(different, count);
+    const all = shuffle([w, ...others]);
+    if (level === 3 && round.flip) {
+      return {
+        key: "w" + w.word, kind: "word", correct: w.word,
+        options: all.map(x => ({ value: x.word, html: showWord(x, level), label: showWord(x, level) })),
+        text: "Welches Wort passt zum Bild?",
+        say: "Welches Wort passt zum Bild?",
+        stage: `<span class="big-pic">${w.pic}</span>`,
+        after: `${w.art} ${w.word}.`
+      };
+    }
+    return {
+      key: "p" + w.word, kind: "pic", correct: w.word,
+      options: all.map((x, i) => ({ value: x.word, html: x.pic, label: "Bild " + (i + 1) })),
+      text: "Lies das Wort. Welches Bild passt?",
+      say: "Lies das Wort. Welches Bild passt?",
+      stage: `<span class="big-word">${showWord(w, level)}</span>`,
+      after: `${w.art} ${w.word}.`
+    };
+  },
+
+  build(level) {
+    const pool = level === 1 ? WORDS.filter(x => PLAIN_WORDS.has(x.word) && x.word.length <= 3)
+      : level === 2 ? WORDS.filter(x => PLAIN_WORDS.has(x.word) && x.word.length === 4)
+      : WORDS.filter(x => !PLAIN_WORDS.has(x.word) && x.word.length >= 3 && x.word.length <= 6);
+    const w = pick(pool);
+    return {
+      key: w.word, build: w.up, model: level === 1 || !byEar(),
+      extra: level === 3 ? sample(ALPHABET, 2, w.up.split("")) : [],
+      text: level === 1 ? "Tippe die Buchstaben der Reihe nach." : "Baue das Wort.",
+      say: `Schreibe ${w.word}.`,
+      stage: `<span class="big-pic">${w.pic}</span>`,
+      after: `${w.word}.`
+    };
+  },
+
+  count(level) {
+    const max = level === 1 ? 5 : level === 2 ? 10 : 20;
+    const min = level === 3 ? 6 : 1;
+    const n = rand(min, max);
+    return {
+      key: String(n), kind: "num", correct: n,
+      options: numberChoices(n, level === 1 ? 3 : 4, 1, max),
+      text: "Wie viele sind es?",
+      say: "Wie viele sind es?",
+      stage: objsHTML(n, countThing(), n > 10),
+      after: n === 1 ? "Es ist eins." : `Es sind ${n}.`
+    };
+  },
+
+  compare(level, round) {
+    const max = level === 1 ? 5 : level === 2 ? 10 : 20;
+    const minGap = level === 1 ? 2 : 1;
+    let a, b;
+    do { a = rand(1, max); b = rand(1, max); } while (Math.abs(a - b) < minGap);
+    const less = round.less;      // the same question for the whole round
+    const cue = `<span class="cue" aria-hidden="true"><span class="little${less ? " want" : ""}"></span><span class="big${less ? "" : " want"}"></span></span>`;
+    const correct = less ? Math.min(a, b) : Math.max(a, b);
+    if (level === 3) {
+      return {
+        key: a + "|" + b + less, kind: "num", correct,
+        options: [a, b].map(v => ({ value: v, html: String(v), label: String(v) })),
+        text: less ? "Welche Zahl ist kleiner?" : "Welche Zahl ist grösser?",
+        say: less ? "Welche Zahl ist kleiner?" : "Welche Zahl ist größer?",
+        stage: cue,
+        after: less ? `${correct} ist kleiner als ${Math.max(a, b)}.` : `${correct} ist größer als ${Math.min(a, b)}.`
+      };
+    }
+    const thing = countThing();
+    return {
+      key: a + "|" + b + less, kind: "group", correct,
+      options: [a, b].map(v => ({ value: v, html: objsHTML(v, thing, true), label: v + " Stück" })),
+      text: less ? "Wo sind weniger?" : "Wo sind mehr?",
+      say: less ? "Wo sind weniger?" : "Wo sind mehr?",
+      stage: cue,
+      after: less
+        ? (correct === 1 ? `Eins ist weniger als ${Math.max(a, b)}.` : `${correct} sind weniger als ${Math.max(a, b)}.`)
+        : `${correct} sind mehr als ${Math.min(a, b)}.`
+    };
+  },
+
+  plus(level) {
+    let a, b;
+    if (level === 1) { a = rand(1, 4); b = rand(1, 5 - a); }
+    else if (level === 2) { a = rand(1, 9); b = rand(1, 10 - a); }
+    else { a = rand(2, 10); b = rand(Math.max(1, 6 - a), 10); }
+    const sum = a + b;
+    const dots = dotsHTML(a, "a") + `<span class="op-sign">+</span>` + dotsHTML(b, "b");
+    return {
+      key: a + "+" + b, kind: "num", correct: sum,
+      options: numberChoices(sum, level === 1 ? 3 : 4, 1, level === 1 ? 5 : level === 2 ? 10 : 20),
+      text: "Wie viele sind das zusammen?",
+      say: `${a} und ${b}. Wie viele sind das zusammen?`,
+      stage: `<span class="sum">${a} + ${b} = <span class="q">?</span></span>`,
+      help: dots, helpOpen: true,
+      after: `${a} plus ${b} ist ${sum}.`
+    };
+  },
+
+  minus(level) {
+    let a, b;
+    if (level === 1) { a = rand(2, 5); b = rand(1, a - 1); }
+    else if (level === 2) { a = rand(4, 10); b = rand(1, a); }
+    else { a = rand(11, 20); b = rand(1, 9); }
+    const rest = a - b;
+    return {
+      key: a + "-" + b, kind: "num", correct: rest,
+      options: numberChoices(rest, level === 1 ? 3 : 4, 0, level === 1 ? 5 : level === 2 ? 10 : 20),
+      text: "Wie viele bleiben übrig?",
+      say: `${a} Punkte. Nimm ${b} weg. Wie viele bleiben übrig?`,
+      stage: `<span class="sum">${a} − ${b} = <span class="q">?</span></span>`,
+      help: dotsHTML(a, "a", a - b), helpOpen: true,
+      after: `${a} minus ${b} ist ${rest}.`
+    };
+  }
+};
+
+/* =====================================================================
+   Spoken explanations, one per game and task form.
+   Each returns { key, text, demo }. "text" is shown and read aloud.
+   ===================================================================== */
+
+function demoOptions(faces, right, kind) {
+  return `<div class="options" style="--n:${faces.length}">` +
+    faces.map((f, i) => `<span class="opt ${kind}${i === right ? " hint" : ""}">${f}</span>`).join("") + `</div>`;
+}
+const demoStage = html => `<div class="stage">${html}</div>`;
+const SPEAKER_TIP = " Im Spiel sagt dir der Lautsprecher die Aufgabe nochmal.";
+// Demo words follow the same upper/lower case rule as the tasks.
+const demoWord = (word, level) => (level < 3 || store.settings.capsOnly) ? word.toLocaleUpperCase("de-CH") : word;
+
+const EXPLAIN = {
+  letters(round) {
+    if (round.level === 3 && !store.settings.capsOnly) {
+      return {
+        key: "letters-small",
+        text: "Du siehst einen grossen Buchstaben. Tippe auf den kleinen Buchstaben, der dazugehört. Zum Beispiel: Zum grossen M gehört das kleine m.",
+        demo: demoStage('<span class="big-letter">M</span>') + demoOptions(["a", "m", "s"], 1, "letter")
+      };
+    }
+    if (!canSpeak()) {
+      return {
+        key: "letters-see",
+        text: "Du siehst einen Buchstaben. Tippe unten auf den gleichen Buchstaben.",
+        demo: demoStage('<span class="big-letter">M</span>') + demoOptions(["A", "M", "S"], 1, "letter")
+      };
+    }
+    return {
+      key: "letters",
+      text: "Du hörst einen Buchstaben. Tippe auf diesen Buchstaben. Zum Beispiel: Du hörst M, wie Maus. Dann tippst du auf das M.",
+      demo: demoStage(`<span class="round-btn listen-btn">${LISTEN_ICON}</span><span class="big-pic">🐭</span>`) + demoOptions(["A", "M", "S"], 1, "letter")
+    };
+  },
+  anlaut(round) {
+    const lower = round.level === 3 && !store.settings.capsOnly;
+    return {
+      key: "anlaut",
+      text: "Du siehst ein Bild. Mit welchem Buchstaben fängt das Wort an? Tippe auf diesen Buchstaben. Zum Beispiel: Maus fängt mit M an.",
+      demo: demoStage('<span class="big-pic">🐭</span>') + demoOptions(lower ? ["m", "o", "t"] : ["M", "O", "T"], 0, "letter")
+    };
+  },
+  read(round) {
+    if (round.level === 3 && round.flip) {
+      return {
+        key: "read-words",
+        text: "Du siehst ein Bild. Lies die Wörter. Tippe auf das Wort, das zum Bild passt.",
+        demo: demoStage('<span class="big-pic">🚀</span>') +
+          demoOptions(["Rose", "Rakete", "Banane"].map(w => demoWord(w, round.level)), 1, "word")
+      };
+    }
+    return {
+      key: "read",
+      text: "Du siehst ein Wort. Lies das Wort. Tippe auf das Bild, das zum Wort passt.",
+      demo: demoStage(`<span class="big-word">${demoWord("Bus", round.level)}</span>`) + demoOptions(["🐟", "🚌", "🏠"], 1, "pic")
+    };
+  },
+  build(round) {
+    const model = round.level === 1;
+    return {
+      key: model ? "build-model" : "build",
+      text: model
+        ? "Du siehst ein Bild und das Wort dazu. Tippe die Buchstaben der Reihe nach an. Zum Beispiel Bus: zuerst B, dann U, dann S."
+        : "Du siehst ein Bild. Baue das Wort aus den Buchstaben. Tippe zuerst den ersten Buchstaben an, dann den nächsten.",
+      demo: demoStage('<span class="big-pic">🚌</span>') +
+        `<div class="slots"><span class="slot filled">B</span><span class="slot next">${model ? "U" : ""}</span><span class="slot">${model ? "S" : ""}</span></div>` +
+        '<div class="tiles"><span class="opt tile">S</span><span class="opt tile hint">U</span></div>'
+    };
+  },
+  count() {
+    return {
+      key: "count",
+      text: "Du siehst ein Feld mit Sachen. Zähle die Sachen. Tippe auf die Zahl, die passt.",
+      demo: demoStage(objsHTML(3, "🍎")) + demoOptions(["2", "3", "4"], 1, "num")
+    };
+  },
+  compare(round) {
+    const less = round.less;
+    const cue = `<span class="cue"><span class="little${less ? " want" : ""}"></span><span class="big${less ? "" : " want"}"></span></span>`;
+    const circle = less ? " Der gelbe Kreis ist klein. Das heisst: " : " Der gelbe Kreis ist gross. Das heisst: ";
+    if (round.level === 3) {
+      return {
+        key: "compare-num-" + (less ? "less" : "more"),
+        text: (less ? "Du siehst zwei Zahlen. Tippe auf die Zahl, die kleiner ist." : "Du siehst zwei Zahlen. Tippe auf die Zahl, die grösser ist.") +
+          circle + (less ? "die kleinere Zahl." : "die grössere Zahl."),
+        demo: demoStage(cue) + demoOptions(["4", "9"], less ? 0 : 1, "num")
+      };
+    }
+    return {
+      key: "compare-" + (less ? "less" : "more"),
+      text: (less
+        ? "Du siehst zwei Felder mit Sachen. Tippe auf das Feld, in dem weniger Sachen sind."
+        : "Du siehst zwei Felder mit Sachen. Tippe auf das Feld, in dem mehr Sachen sind.") + circle + (less ? "weniger." : "mehr."),
+      demo: demoStage(cue) + demoOptions([objsHTML(2, "⭐", true), objsHTML(5, "⭐", true)], less ? 0 : 1, "group")
+    };
+  },
+  plus() {
+    return {
+      key: "plus",
+      text: "Du siehst zwei Felder mit Punkten. Zähle alle Punkte zusammen. Tippe auf die Zahl, die passt.",
+      demo: demoStage('<span class="sum">2 + 1 = <span class="q">?</span></span><span class="help">' + dotsHTML(2, "a") + '<span class="op-sign">+</span>' + dotsHTML(1, "b") + '</span>') +
+        demoOptions(["2", "3", "4"], 1, "num")
+    };
+  },
+  minus() {
+    return {
+      key: "minus",
+      text: "Du siehst Punkte. Durchgestrichene Punkte sind weg. Zähle die Punkte, die noch da sind. Tippe auf die Zahl, die passt.",
+      demo: demoStage('<span class="sum">3 − 1 = <span class="q">?</span></span><span class="help">' + dotsHTML(3, "a", 2) + '</span>') +
+        demoOptions(["1", "2", "3"], 1, "num")
+    };
+  }
+};
+
+// The voice gets the German spelling so that long vowels are spoken correctly.
+const forVoice = text => text.replace(/gross/g, "groß").replace(/grösser/g, "größer").replace(/heisst/g, "heißt");
+
+/* =====================================================================
+   Screens
+   ===================================================================== */
+
+const SCREENS = ["home", "game", "intro", "done", "album", "break", "parents"];
+let current = "home";
+let runId = 0;           // changes whenever a pending step must be dropped
+const session = { rounds: 0 };
+
+function show(name) {
+  current = name;
+  SCREENS.forEach(s => { $("s-" + s).hidden = s !== name; });
+  $("s-" + name).scrollTop = 0;
+}
+
+function goHome() {
+  runId++;
+  stopSpeaking();
+  stopBreathing();
+  renderHome();
+  show("home");
+}
+
+function renderHome() {
+  $("hello-name").textContent = store.name;
+  document.title = /[sxzß]$/i.test(store.name) ? store.name + "’ Sternenreise" : store.name + "s Sternenreise";
+  $("album-count").textContent = store.stickers.length;
+  document.documentElement.classList.toggle("calm", store.settings.calm);
+  drawToday();
+  const stopped = planStopped();
+  for (const group of ["read", "math"]) {
+    const box = $("cards-" + group);
+    box.innerHTML = "";
+    GAMES.filter(g => g.group === group).forEach(g => {
+      const level = store.games[g.id].level;
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "card";
+      card.setAttribute("aria-label", `${g.name}, Stufe ${level}`);
+      card.innerHTML = `<span class="glyph" aria-hidden="true">${g.glyph}</span><span class="name">${g.name}</span>` +
+        `<span class="level" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= level ? "on" : ""}"></i>`).join("")}</span>`;
+      card.classList.toggle("off", stopped);
+      card.setAttribute("aria-disabled", String(stopped));
+      card.addEventListener("click", () => {
+        // After the plan the cards explain themselves instead of staying silent.
+        if (planStopped()) { speak(planSentence()); return; }
+        startGame(g.id);
+      });
+      box.appendChild(card);
+    });
+  }
+}
+
+// The plan strip: one star per planned round, filled when the round is done.
+function drawToday() {
+  const plan = store.settings.plan;
+  $("today").hidden = plan === 0;
+  if (plan === 0) return;
+  const day = today();
+  const total = plan + day.extra;
+  let stars = "";
+  const shown = Math.min(Math.max(total, day.rounds), 10);
+  for (let i = 0; i < shown; i++) stars += i < day.rounds ? "<span>★</span>" : '<span class="open">★</span>';
+  if (day.rounds > 10) stars += `<span class="more">+${day.rounds - 10}</span>`;
+  $("today-stars").innerHTML = stars;
+  const left = total - day.rounds;
+  $("today-note").textContent = left > 1 ? `Noch ${left} Runden` : left === 1 ? "Noch 1 Runde"
+    : planStopped() ? "Für heute bist du fertig. Morgen geht es weiter." : "Für heute geschafft!";
+}
+
+// What the voice says about the plan.
+function planSentence() {
+  if (store.settings.plan === 0) return "";
+  const day = today();
+  const left = store.settings.plan + day.extra - day.rounds;
+  if (left > 1) return `Heute sind es noch ${left} Runden.`;
+  if (left === 1) return "Heute ist es noch eine Runde.";
+  return planStopped() ? "Für heute bist du fertig. Morgen geht es weiter." : "Dein Plan für heute ist geschafft.";
+}
+
+/* =====================================================================
+   Playing a round
+   ===================================================================== */
+
+let round = null;
+let task = null;
+
+function startGame(id) {
+  if (planStopped()) { renderHome(); return; }
+  const level = store.games[id].level;
+  round = {
+    id, level, len: store.settings.len, done: 0, first: 0, recent: [], recorded: false,
+    less: level > 1 && Math.random() < 0.4,    // "Mehr oder weniger": one question per round
+    flip: Math.random() < 0.5                  // "Wörter lesen" level 3: one task form per round
+  };
+  const info = EXPLAIN[id](round);
+  if (store.settings.explain || !store.seen.includes(info.key)) openIntro(false);
+  else beginRound();
+}
+
+function beginRound() {
+  show("game");
+  nextTask(GAMES.find(g => g.id === round.id).intro + " ");
+}
+
+// Shows and reads the explanation. resume: true when opened from a running round.
+let introResume = false;
+let introQuietUntil = 0;
+function openIntro(resume) {
+  runId++;
+  introResume = resume;
+  // The second tap of a double tap must not skip the explanation.
+  introQuietUntil = performance.now() + 600;
+  const info = EXPLAIN[round.id](round);
+  $("intro-title").textContent = GAMES.find(g => g.id === round.id).name;
+  $("intro-demo").innerHTML = info.demo;
+  // The loudspeaker tip is only said once, with the very first explanation.
+  const text = info.text + (canSpeak() && store.seen.length === 0 ? SPEAKER_TIP : "");
+  $("intro-text").textContent = text;
+  $("btn-go").textContent = resume ? "Weiterspielen" : "Los geht's";
+  $("btn-intro-again").hidden = !canSpeak();
+  show("intro");
+  speak(forVoice(text));
+}
+
+function leaveIntro() {
+  if (performance.now() < introQuietUntil) return;
+  const info = EXPLAIN[round.id](round);
+  if (!store.seen.includes(info.key)) { store.seen.push(info.key); saveStore(); }
+  if (introResume) {
+    show("game");
+    task.quietUntil = performance.now() + 450;
+    speak(task.say);
+  } else {
+    beginRound();
+  }
+}
+
+function drawTrack() {
+  let html = "";
+  for (let i = 0; i < round.len; i++) {
+    if (i < round.done) html += '<span class="star">★</span>';
+    else if (i === round.done) html += '<span class="rocket">🚀</span>';
+    else html += '<span class="dot"></span>';
+  }
+  html += round.done >= round.len ? '<span class="rocket">🚀</span>' : '<span>🪐</span>';
+  $("track").innerHTML = html;
+  $("track").setAttribute("aria-label", `Fortschritt: ${round.done} von ${round.len}`);
+}
+
+function nextTask(lead = "") {
+  if (round.done >= round.len) { finishRound(); return; }
+  const make = MAKERS[round.id];
+  let t = make(round.level, round);
+  for (let tries = 0; tries < 15 && round.recent.includes(t.key); tries++) t = make(round.level, round);
+  round.recent.push(t.key);
+  if (round.recent.length > 4) round.recent.shift();
+  task = t;
+  task.errors = 0;
+  task.solved = false;
+  // A second tap of a double tap must not answer a task the child has not seen yet.
+  task.quietUntil = performance.now() + 450;
+
+  drawTrack();
+  $("btn-next").hidden = true;
+  $("prompt").textContent = t.text;
+  $("btn-explain").disabled = false;
+  $("btn-say").disabled = false;
+  $("task").classList.remove("locked", "show-next");
+  $("task").classList.toggle("is-build", !!t.build);
+  $("task").classList.toggle("no-stage", !t.stage && !t.help);
+
+  let stage = t.stage || "";
+  if (t.help) {
+    stage += t.helpOpen
+      ? `<span class="help">${t.help}</span>`
+      : `<button class="round-btn help-btn" type="button" data-help aria-label="Hilfe zeigen">${HELP_ICON}</button><span class="help" hidden>${t.help}</span>`;
+  }
+  $("stage").innerHTML = stage;
+
+  if (t.build) drawBuild(t); else drawOptions(t);
+  speak(lead + t.say);
+}
+
+function drawOptions(t) {
+  const box = $("options");
+  box.className = "options" + (t.options.length === 4 ? " four" : "");
+  box.style.setProperty("--n", t.options.length);
+  box.innerHTML = "";
+  t.options.forEach(o => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "opt " + t.kind;
+    b.innerHTML = o.html;
+    b.setAttribute("aria-label", o.label);
+    b.addEventListener("click", () => choose(b, o.value));
+    box.appendChild(b);
+  });
+}
+
+function showHelp() {
+  const help = $("stage").querySelector(".help");
+  const btn = $("stage").querySelector("[data-help]");
+  if (help) help.hidden = false;
+  if (btn) btn.hidden = true;
+}
+
+function choose(button, value) {
+  if (task.solved || button.disabled || performance.now() < task.quietUntil) return;
+  if (value === task.correct) {
+    button.classList.remove("hint");
+    button.classList.add("right");
+    solved();
+    return;
+  }
+  task.errors++;
+  button.disabled = true;
+  button.classList.add("wrong");
+  sfx("again");
+  showHelp();
+  task.quietUntil = performance.now() + 800;     // a short breath before the next try
+  if (task.reveal) { $("stage").innerHTML = task.reveal; $("prompt").textContent = "Tippe den gleichen Buchstaben."; }
+  if (task.errors >= 2 || task.options.length === 2) {
+    const index = task.options.findIndex(o => o.value === task.correct);
+    $("options").children[index].classList.add("hint");
+  }
+  const lit = task.errors >= 2 || task.options.length === 2;
+  speak(lit ? "Schau, die richtige Antwort leuchtet." : "Das war es noch nicht. Versuch es nochmal.");
+}
+
+/* ----- word building ----- */
+
+function drawBuild(t) {
+  t.pos = 0;
+  t.slotErrors = 0;
+  const letters = t.build.split("");
+  const box = $("options");
+  box.className = "options";
+  box.style.setProperty("--n", 1);
+  box.innerHTML =
+    `<div class="slots">${letters.map((L, i) => `<span class="slot${i === 0 ? " next" : ""}">${t.model ? L : ""}</span>`).join("")}</div>` +
+    `<div class="tiles"></div>`;
+  const tiles = box.querySelector(".tiles");
+  shuffle([...letters, ...t.extra]).forEach(L => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "opt tile";
+    b.textContent = L;
+    b.setAttribute("aria-label", "Buchstabe " + L);
+    b.addEventListener("click", () => placeLetter(b, L));
+    tiles.appendChild(b);
+  });
+}
+
+function placeLetter(button, letter) {
+  if (task.solved || button.classList.contains("used") || performance.now() < task.quietUntil) return;
+  const slots = $("options").querySelectorAll(".slot");
+  const tiles = $("options").querySelectorAll(".tile");
+  if (letter === task.build[task.pos]) {
+    tiles.forEach(x => x.classList.remove("hint", "wrong"));
+    const slot = slots[task.pos];
+    slot.textContent = letter;
+    slot.classList.remove("next");
+    slot.classList.add("filled");
+    button.classList.add("used");
+    button.disabled = true;
+    task.pos++;
+    task.slotErrors = 0;
+    if (task.pos >= task.build.length) { solved(); return; }
+    slots[task.pos].classList.add("next");
+    sfx("step");
+    return;
+  }
+  task.errors++;
+  task.slotErrors++;
+  task.quietUntil = performance.now() + 500;
+  button.classList.remove("wrong");
+  void button.offsetWidth;            // restart the nudge
+  button.classList.add("wrong");
+  sfx("again");
+  if (task.slotErrors >= 2) {
+    const want = task.build[task.pos];
+    const hint = [...tiles].find(x => !x.classList.contains("used") && x.textContent === want);
+    if (hint) hint.classList.add("hint");
+  }
+}
+
+/* ----- after a right answer ----- */
+
+async function solved() {
+  const my = ++runId;
+  task.solved = true;
+  if (task.errors === 0) round.first++;
+  round.done++;
+  $("task").classList.add("locked");
+  $("btn-explain").disabled = true;
+  $("btn-say").disabled = true;
+  showHelp();
+  const q = $("stage").querySelector(".q");
+  if (q) q.textContent = task.correct;
+  drawTrack();
+  sfx("right");
+
+  const lastOne = round.done >= round.len;
+  if (lastOne) recordRound();
+  if (!store.settings.auto && !lastOne) {
+    $("btn-next").hidden = false;
+    $("task").classList.add("show-next");
+    speak(pick(PRAISE) + " " + task.after);
+    return;
+  }
+  await Promise.all([speak(pick(PRAISE) + " " + task.after), wait(1500)]);
+  if (my !== runId) return;
+  await wait(350);
+  if (my !== runId) return;
+  nextTask();
+}
+
+// Books the finished round at once, so nothing is lost if the child leaves right away.
+function recordRound() {
+  if (round.recorded) return;
+  round.recorded = true;
+  const g = store.games[round.id];
+  const share = round.first / round.len;
+  round.levelUp = false;
+  g.rounds++;
+  g.hist.push(Math.round(share * 100));
+  if (g.hist.length > 8) g.hist.shift();
+  today().rounds++;
+  if (store.settings.adapt) {
+    if (share >= 0.8) {
+      g.good++;
+      if (g.good >= 2 && g.level < 3) { g.level++; g.good = 0; round.levelUp = true; }
+    } else {
+      g.good = 0;
+      if (share <= 0.4 && g.level > 1) g.level--;
+    }
+  }
+  store.stars += round.len;
+  const missing = STICKERS.filter(s => !store.stickers.includes(s));
+  round.newSticker = missing.length > 0;
+  const favourite = missing.filter(s => (THEMES[store.settings.theme] || THEMES.mix).stickers.includes(s));
+  round.sticker = favourite.length ? pick(favourite) : missing.length ? pick(missing) : pick(STICKERS);
+  if (missing.length) store.stickers.push(round.sticker);
+  saveStore();
+  session.rounds++;
+}
+
+function finishRound() {
+  recordRound();
+  $("done-stars").textContent = "★".repeat(round.len);
+  $("done-sticker").textContent = round.sticker;
+  const stopped = planStopped();
+  const reached = planReached();
+  const takeBreak = !reached && session.rounds % 3 === 0;
+  const stickerNote = round.newSticker ? "Ein neuer Sticker für dein Album." : "Du hast schon alle Sticker.";
+  const levelNote = round.levelUp ? "Du kommst in die nächste Stufe." : "";
+  const plan = planSentence();
+  $("done-note").textContent = [stickerNote, levelNote, plan, takeBreak ? "Möchtest du eine Pause machen?" : ""].filter(Boolean).join(" ");
+  $("btn-again").hidden = stopped;
+  // When the plan is done, the way back to the start page is the main button.
+  $("btn-other").textContent = reached ? "Zur Übersicht" : "Anderes Spiel";
+  $("btn-other").classList.toggle("primary", reached);
+  $("btn-done-break").classList.toggle("primary", takeBreak);
+  $("btn-again").classList.toggle("primary", !takeBreak && !reached);
+  show("done");
+  sfx("done");
+  // Spoken part stays short: praise, one piece of news, the plan.
+  speak([`Geschafft, ${store.name}!`, levelNote || stickerNote, plan].filter(Boolean).join(" "));
+}
+
+/* =====================================================================
+   Album, break, parents
+   ===================================================================== */
+
+function openAlbum() {
+  $("album").innerHTML = STICKERS.map(s =>
+    store.stickers.includes(s) ? `<div class="have">${s}</div>` : `<div aria-label="Noch nicht gesammelt">?</div>`
+  ).join("");
+  show("album");
+  const n = store.stickers.length;
+  speak(n === 0 ? "Hier kommen deine Sticker hin." : n === 1 ? "Du hast einen Sticker." : `Du hast ${n} Sticker.`);
+}
+
+let breathTimer = null;
+function stopBreathing() {
+  clearInterval(breathTimer);
+  breathTimer = null;
+  $("breath").classList.remove("in");
+}
+function openBreak() {
+  runId++;
+  stopSpeaking();
+  show("break");
+  let phaseIn = false;
+  let breaths = 0;
+  const step = () => {
+    if (breaths >= 5 && !phaseIn) {
+      stopBreathing();
+      $("breath-word").textContent = "Gut gemacht.";
+      speak("Gut gemacht.");
+      return;
+    }
+    phaseIn = !phaseIn;
+    if (!phaseIn) breaths++;
+    $("breath").classList.toggle("in", phaseIn);
+    $("breath-word").textContent = phaseIn ? "Einatmen" : "Ausatmen";
+    speak(phaseIn ? "Einatmen." : "Ausatmen.");
+  };
+  $("breath-word").textContent = "Einatmen";
+  setTimeout(() => { if (current === "break" && !breathTimer) { step(); breathTimer = setInterval(step, 4200); } }, 400);
+}
+
+function openParents() {
+  runId++;
+  stopSpeaking();
+  $("set-name").value = store.name;
+  $("set-voice").checked = store.settings.voice;
+  $("set-sound").checked = store.settings.sound;
+  $("set-auto").checked = store.settings.auto;
+  $("set-caps").checked = store.settings.capsOnly;
+  $("set-adapt").checked = store.settings.adapt;
+  $("set-explain").checked = store.settings.explain;
+  $("set-len").value = String(store.settings.len);
+  $("set-slow").checked = store.settings.slow;
+  $("set-calm").checked = store.settings.calm;
+  $("set-theme").value = store.settings.theme;
+  $("set-plan").value = String(store.settings.plan);
+  $("set-stop").checked = store.settings.planStop;
+  drawPlanControls();
+  $("report").innerHTML = GAMES.map(g => {
+    const st = store.games[g.id];
+    const last = st.hist.slice(-5);
+    const avg = last.length ? Math.round(last.reduce((a, b) => a + b, 0) / last.length) : null;
+    const result = avg === null ? (st.rounds ? "noch keine Auswertung" : "noch nicht gespielt")
+      : `letzte ${last.length === 1 ? "Runde" : last.length + " Runden"}: ${avg} % sofort richtig`;
+    return `<span>${g.name}</span><span>Stufe ${st.level}, ${st.rounds} ${st.rounds === 1 ? "Runde" : "Runden"}</span>` +
+      `<span>${result}</span>`;
+  }).join("");
+  drawAppPanel();
+  $("level-fields").innerHTML = GAMES.map(g =>
+    `<label class="field" for="lvl-${g.id}">${g.name}
+      <select id="lvl-${g.id}" data-level="${g.id}">
+        ${[1, 2, 3].map(i => `<option value="${i}"${store.games[g.id].level === i ? " selected" : ""}>Stufe ${i}</option>`).join("")}
+      </select></label>`
+  ).join("");
+  resetArmed = false;
+  $("btn-reset").textContent = "Alles zurücksetzen";
+  show("parents");
+}
+
+// The plan controls only make sense while a plan is set.
+function drawPlanControls() {
+  const plan = store.settings.plan;
+  $("btn-extra").disabled = plan === 0;
+  $("set-stop").disabled = plan === 0;
+  const total = plan + today().extra;
+  const played = today().rounds;
+  $("plan-status").textContent = plan === 0 ? "Heute ohne Tagesplan."
+    : `Heute geplant: ${total} ${total === 1 ? "Runde" : "Runden"}, gespielt: ${played}.`;
+}
+
+// Tablet app only: state of the reading voice, pinning, version.
+let pinShown = false;
+function drawAppPanel() {
+  $("app-panel").hidden = !native;
+  if (!native) return;
+  const state = native.voiceState();
+  pinShown = native.isPinned();
+  $("app-voice").textContent = state === "ready"
+    ? (voiceFailures >= 2 ? "Die Vorlesestimme meldet Fehler. Bitte in den Tablet-Einstellungen unter Sprachausgabe prüfen." : "Deutsche Vorlesestimme: bereit.")
+    : state === "loading" ? "Die Vorlesestimme wird geladen."
+    : "Auf diesem Tablet fehlt die deutsche Vorlesestimme. Mit dem Knopf unten lässt sie sich installieren (braucht einmal Internet)."
+      + (pinShown ? " Zum Installieren zuerst die Fixierung lösen." : "");
+  $("btn-voice-install").hidden = state === "ready" || state === "loading" || pinShown;
+  $("btn-pin").textContent = pinShown ? "Fixierung lösen" : "App fixieren";
+  $("app-version").textContent = "Version " + native.version();
+}
+
+let resetArmed = false;
+let greeted = false;
+
+// Tablet app: a short spoken welcome once the voice is ready.
+function greet() {
+  if (!native || greeted || current !== "home" || !canSpeak()) return;
+  greeted = true;
+  const rest = planStopped() ? planSentence()
+    : planReached() ? "Dein Plan für heute ist geschafft. Du darfst noch spielen, wenn du möchtest."
+    : (planSentence() + " Was möchtest du spielen?").trim();
+  speak(`Hallo ${store.name}! ${rest}`);
+}
+// The voice became ready (or was found missing): catch up on what should have been spoken.
+window.__voiceReady = () => {
+  if (current === "parents") drawAppPanel();
+  else if (current === "intro") {
+    $("btn-intro-again").hidden = !canSpeak();
+    speak(forVoice($("intro-text").textContent));
+  } else if (current === "game" && task && !task.solved) speak(task.say);
+  greet();
+};
+// The app window got the focus back, for example after Android's question about pinning.
+window.__appState = () => { if (current === "parents") drawAppPanel(); };
+
+// Tablet app: the back button leads to the start page and never out of the app.
+window.__back = () => { if (current !== "home") goHome(); };
+// Tablet app: the tablet was put aside or picked up again.
+window.__pause = () => { runId++; stopSpeaking(); if (current === "break") goHome(); };
+window.__resume = () => {
+  if (current === "home") renderHome();
+  else if (current === "game" && task && !task.solved) speak(task.say);
+  else if (current === "game" && task && task.solved && !$("btn-next").hidden) { /* waits for Weiter */ }
+  else if (current === "game") nextTask();
+};
+
+function wireUp() {
+  $("btn-album").addEventListener("click", openAlbum);
+  $("btn-break").addEventListener("click", openBreak);
+  $("btn-done-break").addEventListener("click", openBreak);
+  $("btn-home").addEventListener("click", goHome);
+  $("btn-other").addEventListener("click", goHome);
+  $("btn-again").addEventListener("click", () => startGame(round.id));
+  $("btn-say").addEventListener("click", () => { if (task && !task.solved) speak(task.say); });
+  $("btn-explain").addEventListener("click", () => { if (task && !task.solved) openIntro(true); });
+  $("btn-go").addEventListener("click", leaveIntro);
+  $("btn-intro-again").addEventListener("click", () => {
+    speak(forVoice($("intro-text").textContent));
+  });
+  $("btn-next").addEventListener("click", () => { runId++; nextTask(); });
+  document.querySelectorAll("[data-home]").forEach(b => b.addEventListener("click", goHome));
+
+  $("stage").addEventListener("click", e => {
+    if (e.target.closest("[data-say]")) { if (task && !task.solved) speak(task.say); }
+    else if (e.target.closest("[data-help]")) showHelp();
+  });
+
+  // Parents area: hold the button for a moment (keyboard: Enter opens it directly).
+  const pb = $("btn-parents");
+  let holdTimer = null;
+  const cancelHold = () => { clearTimeout(holdTimer); holdTimer = null; pb.classList.remove("holding"); };
+  pb.addEventListener("pointerdown", () => {
+    cancelHold();
+    pb.classList.add("holding");
+    holdTimer = setTimeout(() => { cancelHold(); openParents(); }, 1200);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(ev => pb.addEventListener(ev, cancelHold));
+  pb.addEventListener("click", e => { if (e.detail === 0) openParents(); });
+  pb.addEventListener("contextmenu", e => e.preventDefault());
+
+  // Settings save as they change.
+  $("set-name").addEventListener("input", e => { store.name = e.target.value.trim().slice(0, 20) || "Sternenkind"; saveStore(); });
+  const flags = { "set-voice": "voice", "set-sound": "sound", "set-auto": "auto", "set-caps": "capsOnly", "set-adapt": "adapt", "set-explain": "explain",
+    "set-slow": "slow", "set-calm": "calm", "set-stop": "planStop" };
+  Object.keys(flags).forEach(id => $(id).addEventListener("change", e => {
+    store.settings[flags[id]] = e.target.checked;
+    if (id === "set-voice" && !e.target.checked) stopSpeaking();
+    saveStore();
+  }));
+  $("set-len").addEventListener("change", e => { store.settings.len = Number(e.target.value); saveStore(); });
+  $("level-fields").addEventListener("change", e => {
+    const id = e.target.dataset.level;
+    if (!id) return;
+    store.games[id].level = Number(e.target.value);
+    store.games[id].good = 0;
+    saveStore();
+  });
+  $("set-theme").addEventListener("change", e => { store.settings.theme = e.target.value; saveStore(); });
+  $("set-plan").addEventListener("change", e => { store.settings.plan = Number(e.target.value); saveStore(); drawPlanControls(); });
+  $("btn-extra").addEventListener("click", () => {
+    if (store.settings.plan === 0 || today().extra >= 20) return;
+    today().extra++;
+    saveStore();
+    drawPlanControls();
+  });
+  $("btn-voice-install").addEventListener("click", () => { if (native) native.installVoice(); });
+  $("btn-pin").addEventListener("click", () => {
+    if (!native) return;
+    // Act on what the button says: Android may have pinned the app after the label was drawn.
+    if (pinShown !== native.isPinned()) { drawAppPanel(); return; }
+    if (pinShown) native.unpin(); else native.pin();
+    setTimeout(drawAppPanel, 1500);
+  });
+  $("btn-reset").addEventListener("click", () => {
+    if (!resetArmed) {
+      resetArmed = true;
+      $("btn-reset").textContent = "Wirklich alles löschen? Nochmal tippen";
+      return;
+    }
+    store = freshStore();
+    saveStore();
+    openParents();
+  });
+
+  window.addEventListener("pagehide", stopSpeaking);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) stopSpeaking();
+    else if (!native && current === "home") renderHome();    // a new day may have started
+  });
+}
+
+/* =====================================================================
+   Start
+   ===================================================================== */
+
+function start(hotData) {
+  loadStore(hotData);
+  wireUp();
+  renderHome();
+  show("home");
+  greet();
+  const hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(() => store);
+}
+
+if (window.claude && window.claude.hot && window.claude.hot.ready) window.claude.hot.ready(start);
+else start((window.claude && window.claude.hot && window.claude.hot.data) || {});
+</script>
+</body>
+</html>

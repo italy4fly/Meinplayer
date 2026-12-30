@@ -67,7 +67,9 @@ class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val vari
         last = text; tts.speak(forEar(text), if (after) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "k")
     }
     private fun late() { waiting?.let { if (answered && awake) say(it) } }
-    fun quiet() { waiting = null; if (german) tts.stop() }
+    fun quiet() { waiting = null; last = ""; if (german) tts.stop() }
+    /** Wie schnell der nächste Satz kommt; 1 ist wie überall. */
+    fun pace(by: Float) { if (german && !closed) tts.pace(by) }
     fun close() { closed = true; tts.shutdown(); pool.release() }
 
     private companion object { val RATES = floatArrayOf(1f, 1.06f, .95f, 1.02f, .98f, 1.09f) }

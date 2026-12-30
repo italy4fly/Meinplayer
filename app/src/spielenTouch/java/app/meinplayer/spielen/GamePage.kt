@@ -63,6 +63,7 @@ import app.meinplayer.ui.LocalBelow
 import app.meinplayer.ui.RoundStage
 import app.meinplayer.ui.SlimSlider
 import app.meinplayer.ui.pressable
+import app.meinplayer.ui.Toggle
 import app.meinplayer.ui.quietAccent
 import app.meinplayer.ui.rememberParentGate
 import app.meinplayer.ui.rememberTouch
@@ -73,12 +74,13 @@ internal fun GamePage(room: GameRoom) {
     val context = LocalContext.current
     val touch = rememberTouch()
     val time = room.allotment(context.graph.user.active.id)
+    val games = room.games.filter { it.id !in time.hidden }
     // Ein einzelnes Spiel steht gross in der Mitte, mehrere teilen sich den Platz.
     LazyVerticalGrid(
-        if (room.games.size == 1) GridCells.Fixed(1) else GridCells.Adaptive(300.dp), Modifier.fillMaxSize(),
+        if (games.size == 1) GridCells.Fixed(1) else GridCells.Adaptive(300.dp), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBelow.current), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        items(room.games, key = { it.id }) { game -> Box(Modifier.fillMaxWidth(), Alignment.TopCenter) { GameCard(game, time.over) { touch(Feel.SNAP); room.open(context, game) } } }
+        items(games, key = { it.id }) { game -> Box(Modifier.fillMaxWidth(), Alignment.TopCenter) { GameCard(game, time.sleeps(game)) { touch(Feel.SNAP); room.open(context, game) } } }
     }
 }
 
@@ -154,6 +156,14 @@ private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Glass
         }
         Text("Jeden Tag", Modifier.padding(24.dp, 8.dp), style = MaterialTheme.typography.labelLarge, color = quietAccent)
         TimeSlider(time.limit) { room.time.limit(kid.id, it) }
+        if (time.limit > 0) room.games.filter { it.choosable }.forEach { game ->
+            HorizontalDivider(Modifier.padding(24.dp, 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            val on = game.id !in time.hidden
+            Column(Modifier.padding(horizontal = 8.dp)) {
+                Toggle(shown(game), null, on) { room.time.show(kid.id, game.id, it) }
+                if (on) Toggle(counted(game), FREE_TEXT, game.id !in time.free) { room.time.count(kid.id, game.id, it) }
+            }
+        }
         Text(RULES, Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
     }
 }
@@ -165,7 +175,7 @@ private fun TimeSlider(limit: Int, onSet: (Int) -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.padding(horizontal = 24.dp)) {
         Text(choice(chosen), style = MaterialTheme.typography.headlineMedium)
-        Text(if (chosen == 0) OFF_TEXT else if (chosen >= Allotment.ALL) FREE_TEXT else "am Tag", style = MaterialTheme.typography.bodyMedium, color = quiet)
+        Text(if (chosen == 0) OFF_TEXT else if (chosen >= Allotment.ALL) LIMITLESS_TEXT else "am Tag", style = MaterialTheme.typography.bodyMedium, color = quiet)
         SlimSlider(
             Allotment.place(chosen) / Allotment.SPAN, { chosen = Allotment.at(it * Allotment.SPAN) }, "Spielzeit am Tag", Modifier.padding(top = 8.dp).semantics { stateDescription = choice(chosen) }, reach = 48.dp,
         ) { if (chosen != limit) onSet(chosen) }

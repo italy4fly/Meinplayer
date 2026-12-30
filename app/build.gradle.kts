@@ -102,6 +102,8 @@ android {
             project.dependencies.add(implementationConfigurationName, project(":klotzhafen:spiel"))
             project.dependencies.add(implementationConfigurationName, project(":spiele:heldenkino"))
             project.dependencies.add(implementationConfigurationName, project(":spiele:inselretter"))
+            // Die Sternenreise bedient man mit dem Finger; in der App für den Fernseher ist sie gar nicht enthalten.
+            if (look == "Touch") project.dependencies.add(implementationConfigurationName, project(":spiele:sternenreise"))
         }
         sourceSets.maybeCreate("test${app.replaceFirstChar(Char::uppercase)}Debug").java.srcDir(if (look == "Tv") "src/testSpielenTv/java" else "src/testSpielen/java")
     }
@@ -139,6 +141,7 @@ android {
 }
 
 if (downloads) androidComponents.onVariants { v -> if (v.flavorName == "handy" || v.flavorName == "fold") v.sources.manifests.addStaticManifestFile("src/downloads/AndroidManifest.xml") }
+androidComponents.onVariants { v -> if ((v.flavorName == "handy" || v.flavorName == "fold") && (games || v.buildType == "debug")) v.sources.manifests.addStaticManifestFile("src/spielenTouch/AndroidManifest.xml") }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 

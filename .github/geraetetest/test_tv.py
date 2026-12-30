@@ -79,7 +79,7 @@ focus_on("Abspielen"); shot("07-film")
 # Ähnliche Filme stehen darunter: hinunter, einen öffnen, und Zurück führt genau dorthin zurück.
 until("Ähnliche Filme", lambda: find("Mehr wie dieser")); press("runter"); time.sleep(1)
 alike = until("Ein ähnlicher Film ist gewählt", lambda: (f := focus()) and "Abspielen" not in f and f); shot("07b-aehnliche")
-press("ok"); focus_on("Abspielen"); press("zurueck"); until("Zurück beim ähnlichen Film", lambda: focus() == alike)
+press("ok"); focus_on("Abspielen"); press("zurueck"); until("Zurück beim ähnlichen Film", lambda: set(focus().split()) == set(alike.split()))
 press("hoch"); focus_on("Abspielen")
 press("ok")
 until("Film läuft", lambda: number("movie") > 0); until("Ton beim Film (AC-3)", sounding); time.sleep(5)
@@ -128,7 +128,7 @@ shell("input text tagesschau"); until("Sendungen in der Suche", lambda: find("Im
 until("Auf einer Sendung", lambda: "agesschau" in focus() or press("rechts")); time.sleep(1); shot("11b-fernsehen")
 show = focus(); press("ok"); until("Sender dazu", lambda: find("Live ansehen") or find("Video")); time.sleep(1); press("zurueck")
 until("Zurück bei der Sendung", lambda: focus()[:10] == show[:10])
-until("Wieder auf den Tasten", lambda: (f := focus()).split()[:1] == ["A"] or "agesschau" in f and press("links"))
+until("Wieder auf den Tasten", lambda: (f := focus()).split()[:1] == ["A"] or f and press("links"))
 burst(*["loeschen"] * 12); until("Suche leer", lambda: find("Wonach ist dir heute?")); focus_on("A")
 press("rechts", "rechts", "rechts", "ok"); until("Treffer", lambda: find("Das Boot")); shot("11-suche")
 

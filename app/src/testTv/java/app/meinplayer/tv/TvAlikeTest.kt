@@ -35,6 +35,8 @@ class TvAlikeTest : TvRobot() {
         val second = aimed(); ok(); until("noch einer") { nav.stack.size == 3 }; focusOn("Abspielen")
         back(); assertEquals(third, name()); focusOn(second)
         back(); assertEquals("Der Schuh des Manitu", name()); focusOn(third)
+        // Von jedem Plakat aus führt hoch zur Hauptsache, auch nach dem Zurück.
+        up(); focusOn("Abspielen"); down(); focusOn(third)
         back(); until("wieder auf der Startseite") { nav.stack.isEmpty() && focus().isNotEmpty() }
         // Neu geöffnet geht es wieder oben los und nicht unten bei der alten Stelle.
         open(Screen.MovieDetail(1)); focusOn("Abspielen")

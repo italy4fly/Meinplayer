@@ -177,7 +177,8 @@ private fun WithAlike(heading: String, alike: Alike, peek: Dp, content: @Composa
 
 @Composable
 private fun Buttons(content: @Composable () -> Unit) {
-    val group = remember { Group() }
+    // Von unten kommend beginnt es bei der Hauptsache und nicht bei dem Knopf, der gerade darüber liegt.
+    val group = remember { Group() }.apply { entry = "abspielen" }
     FocusArea(group) { area -> Row(area.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp).padding(start = Left, end = EdgeX), Arrangement.spacedBy(12.dp)) { content() } }
 }
 
@@ -325,7 +326,7 @@ fun TvGuide(channel: LiveChannel, library: Library, at: Long? = null) {
         val all = graph.repository.guide(channel)
         // Gesucht wurde im eigenen Programm. Nennt der Anbieter um diese Zeit etwas anderes, gilt hier trotzdem, was man eben gewählt hat.
         val own = if (at == null || at <= System.currentTimeMillis() / 1000) null else graph.repository.programGuide.programs(channel).firstOrNull { it.start == at }
-        if (own == null) all else (all.filterNot { (it.start + it.end) / 2 in own.start until own.end } + own).sortedBy { it.start }
+        if (own == null) all else (all.filterNot { it.start == own.start || (it.start + it.end) / 2 in own.start until own.end } + own).sortedBy { it.start }
     }
     val now = rememberNow()
     var aimed by remember { mutableStateOf<Program?>(null) }

@@ -3,9 +3,11 @@ package app.meinplayer.tv
 import android.view.KeyEvent
 import androidx.lifecycle.ViewModelProvider
 import app.meinplayer.core.ProgramGuide
+import app.meinplayer.core.ProgramSearch
 import app.meinplayer.playback.Playable
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Screen
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,6 +53,31 @@ class TvProgramSearchTest : TvRobot() {
         until("wieder auf der Karte") { "Jetzt" in focus() && was in focus() }
         hold(); until("Menü") { ShadowDialog.getLatestDialog()?.isShowing == true }; focusOn("Favoriten"); down(); focusOn("Programm"); ok()
         see("Live ansehen"); until("Fokus im Programm") { focus().isNotEmpty() }
+    }
+
+    /** Beim Anbieter beginnt zur selben Zeit ein viel längerer Block. Zwei Zeilen mit derselben Uhrzeit liessen die Liste abstürzen. */
+    @Test fun aLongerShowAtTheSameTimeGivesWay() {
+        server.epgStep = 3 * 3600L; begin("bergdoktor"); see("Im Fernsehen"); across()
+        val base = graph.repository.library.value!!.channels.first { it.key == "daserste" }
+        val at = runBlocking { val theirs = graph.repository.guide(base).filter { it.serverStart != null }.map { it.start }.toSet(); graph.repository.programGuide.programs(base).first { it.start in theirs && it.start > System.currentTimeMillis() / 1000 } }
+        ui.runOnUiThread { nav.open(Screen.Guide(base.key, at.start)) }
+        until("steht auf der gewählten Sendung") { app.meinplayer.ui.clock(at.start) in focus() && at.title in focus() }
+        down(); until("weiter") { focus().isNotEmpty() && app.meinplayer.ui.clock(at.start) !in focus() }
+    }
+
+    /** Während man schaut, geht die Sendung zu Ende: Danach steht keine Karte mehr da, die ins Leere führt, und man steht auf der nächsten statt wieder bei den Buchstaben. */
+    @Suppress("UNCHECKED_CAST")
+    @Test fun whatEndedMeanwhileIsGone() {
+        server.mute = true; begin("tatort"); see("Tatort: Das Haus am See"); across(); until("läuft") { "Jetzt" in focus() }; ok()
+        until("Player") { graph.player.expanded.value }
+        val shown = nav.found!!.let { it.javaClass.getDeclaredField("tv").apply { isAccessible = true }.get(it) } as MutableList<ProgramSearch.Hit>
+        val now = System.currentTimeMillis() / 1000
+        assertTrue(shown.any { it.program.start <= now } && shown.any { it.program.start > now })
+        ui.runOnUiThread { shown.replaceAll { if (it.program.start <= now) ProgramSearch.Hit(it.channel, it.program.copy(end = now - 1)) else it } }
+        // Die Seite schaut alle 30 Sekunden auf die wirkliche Uhr, und die zählt ganze Sekunden: Ohne diese Pause sähe sie womöglich noch dieselbe.
+        pause(1_100); ui.mainClock.advanceTimeBy(31_000); ui.waitForIdle()
+        until("Player zu") { back(); !graph.player.expanded.value }
+        until("auf der nächsten Sendung") { "Tatort" in focus() && "Jetzt" !in focus() }; assertFalse(sees("Jetzt"))
     }
 
     @Test fun nothingFoundKeepsTheKeys() {

@@ -193,6 +193,8 @@ fun <T> Group.Keep(items: List<T>, scope: Any? = null, id: (T) -> String) {
         if (at != null && (moved || at !in ids)) {
             val next = if (moved) ids.firstOrNull() else ids.getOrNull((old?.indexOf(at) ?: 0).coerceIn(0, ids.lastIndex.coerceAtLeast(0)))
             if (spots.current == at) { spots.heir = next; spots.lost = at }
+            // Unter dem laufenden Bild steht der Fokus gerade nicht hier; danach soll er trotzdem zum Nachbarn und nicht an den Anfang der Seite.
+            else if (spots.current == null && spots.last == at && next != null) spots.last = next
             last = if (moved) null else next
         }
         ids

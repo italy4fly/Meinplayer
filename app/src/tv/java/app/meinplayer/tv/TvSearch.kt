@@ -206,7 +206,8 @@ fun TvSearch(library: Library, nav: NavViewModel) {
             }
         }
         val h = found?.hits
-        val tv = found?.tv
+        // Was zu Ende ging, während man schaute oder überlegte, führt ins Leere.
+        val tv = remember(found, now) { found?.tv?.filter { it.program.end > now } }
         val waiting = guide.loading || !guide.opened
         when {
             h == null -> TvMessage(R.drawable.ic_search, "Wonach ist dir heute?", "Die Suche findet Sendungen, Filme, Serien und Sender. Zwei, drei Buchstaben genügen meist.")

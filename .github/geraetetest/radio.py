@@ -31,5 +31,6 @@ for zeile in open(sys.argv[1], encoding="utf-8"):
                     for tuer in (80, 443, 8000):
                         try: socket.create_connection((ort[0], tuer), 6).close(); print("   offen", ort[0], tuer)
                         except OSError as f: print("   zu   ", ort[0], tuer, f)
-        if not gut: fehler += 1; print("   kein Ton")
+        # Manche Sender lassen Rechenzentren nicht hinein. Das ist kein Fehler der App, aber am Gerät zu prüfen.
+        if not gut: print(f"::warning::{m[2]} hat hier nicht geantwortet")
 sys.exit(1 if fehler else 0)

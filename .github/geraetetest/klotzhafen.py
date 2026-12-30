@@ -6,7 +6,7 @@ PKG = "app.meinplayer.klotzhafen"
 os.makedirs(OUT, exist_ok=True)
 
 def adb(*a, raw=False):
-    r = subprocess.run(["adb", *a], capture_output=True, timeout=120)
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=400)
     return r.stdout if raw else r.stdout.decode(errors="replace") + r.stderr.decode(errors="replace")
 def shell(c): return adb("shell", c)
 def shot(name):
@@ -90,14 +90,15 @@ saved = town(); shell(f"am force-stop {PKG}"); time.sleep(1); start(); shot("6-w
 # Die letzte Zeile ist die Stadt von jetzt, davor stehen die Stände für den Rückgängig-Pfeil.
 assert not rooted or town().split("\n")[-1] == saved.split("\n")[-1], "Die Stadt hat sich verändert"
 
+# Der Simulator zeichnet ohne Grafikchip, jede Taste wartet dort auf ihr Bild; am Fernseher genügen darum 600.
 # Wildes Drücken: nichts stürzt ab, Zurück wirft nie einfach hinaus.
 if KIND == "tablet": tap(0.5, 0.34)
 else: key(OK)
 time.sleep(2); shot("6-weiter")
 again = change("3-gebaut", "6-weiter"); print("WIEDER DA", again); assert again < built / 2, "Die Stadt ist nach dem Neustart nicht dieselbe"
 print("ok   Die Stadt steht noch")
-if KIND == "tablet": print(shell(f"monkey -p {PKG} --pct-touch 80 --pct-motion 20 --throttle 40 -s 7 1500")[-300:])
-else: print(shell(f"monkey -p {PKG} --pct-nav 60 --pct-majornav 40 --throttle 40 -s 7 1500")[-300:])
+if KIND == "tablet": print(shell(f"monkey -p {PKG} --pct-touch 80 --pct-motion 20 --throttle 40 -v -s 7 1500")[-160:])
+else: print(shell(f"monkey -p {PKG} --pct-nav 60 --pct-majornav 40 --throttle 40 -v -s 7 600")[-160:])
 time.sleep(2); shot("7-wild")
 crash = adb("logcat", "-d", "-b", "crash")
 assert PKG not in crash, crash[-4000:]

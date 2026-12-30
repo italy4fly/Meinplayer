@@ -1,0 +1,242 @@
+package app.meinplayer.klotzhafen
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+enum class Phase { HELLO, BUILD, MENU, NIGHT }
+enum class Zone { FIELD, TOP, TRAY, POTS }
+enum class Top { MOON, SOUND, WISH, SKIP, UNDO, IDEA, KIRO }
+enum class Tile { START, GO_ON, DONE, WAVES, NEW, WAKE, CLOSE }
+enum class Key { LEFT, RIGHT, UP, DOWN, OK }
+enum class Tone { TOCK, DEEP, SPLASH, LIFT, CLICK, JOY }
+
+interface Ears { fun play(tone: Tone); fun waves(on: Boolean); fun say(text: String); fun quiet() }
+
+/** Reihenfolge im Regal: Farbtopf, Bausteine, Greifhaken. */
+const val POT = 0
+val TAKE = Kind.entries.size + 1
+
+/** Das ganze Spiel ohne Bild und Ton. Die Fernbedienung lenkt hier hinein, darum kann keine Taste ins Leere gehen. */
+class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resume: Phase? = null, tv: Boolean = false) {
+    private var states: List<Town> = shelf.load() ?: listOf(Town.EMPTY)
+    var town by mutableStateOf(states.last()); private set
+    val life = Life(town, calm) { ears(if (it == Kind.BOAT) Tone.SPLASH else if (it == Kind.LONG || it == Kind.BRIDGE) Tone.DEEP else Tone.TOCK) }
+    private var nextId = (states.flatMap { it.pieces }.maxOfOrNull { it.id } ?: 0) + 1
+
+    var phase by mutableStateOf(resume ?: Phase.HELLO); private set
+    var zone by mutableStateOf(Zone.FIELD); private set
+    /** Der Leuchtrahmen erscheint nur, wenn mit Tasten gespielt wird. */
+    var keys by mutableStateOf(tv); private set
+    var kind by mutableStateOf(Kind.STONE); private set
+    var color by mutableIntStateOf(0); private set
+    var taking by mutableStateOf(false); private set
+    var col by mutableIntStateOf(5); private set
+    var deep by mutableIntStateOf(0); private set
+    var trayAt by mutableIntStateOf(1); private set
+    var topAt by mutableStateOf(Top.KIRO); private set
+    var tileAt by mutableIntStateOf(0); private set
+    var hover by mutableStateOf(false); private set
+    /** Wo der Stein landen würde. */
+    var ghost by mutableStateOf<Piece?>(null); private set
+    var idea by mutableStateOf<Idea?>(null); private set
+    var thanks by mutableStateOf(false); private set
+    var sound by mutableStateOf(shelf.flag("ton", true)); private set
+    var waves by mutableStateOf(shelf.flag("wellen", false)); private set
+    var undoable by mutableStateOf(states.size > 1); private set
+    private var ideaAt = -1
+    private var placed = 0
+    private var offered = false
+    private var greetedKiro = false
+
+    val tops get() = Top.entries.filter { idea != null || it != Top.WISH && it != Top.SKIP }
+    val tiles get() = when (phase) {
+        Phase.HELLO -> listOf(Tile.START)
+        Phase.MENU -> listOf(Tile.GO_ON, Tile.DONE, Tile.WAVES, Tile.NEW)
+        Phase.NIGHT -> listOf(Tile.WAKE, Tile.CLOSE)
+        Phase.BUILD -> emptyList()
+    }
+    /** Der Stein, den der Greifhaken gerade meint. */
+    val target get() = if (taking) town.column(col).getOrNull(deep) else null
+
+    init { if (phase == Phase.MENU) phase = Phase.BUILD; if (phase == Phase.NIGHT) life.sleep(); aim() }
+
+    fun greet() = when (phase) {
+        Phase.HELLO -> say(if (town.pieces.isEmpty()) "Hallo. Schön, dass du da bist." else "Hallo. Schön, dass du da bist. Dein Hafen ist noch da.")
+        else -> waves()
+    }
+
+    fun step() {
+        life.step()
+        if (thanks && life.joy == 0) dropIdea()
+    }
+
+    /** Verschwindet der Wunsch, muss auch der Rahmen auf einen Knopf wechseln, den es noch gibt. */
+    private fun dropIdea() { thanks = false; idea = null; if (topAt == Top.WISH || topAt == Top.SKIP) topAt = Top.IDEA }
+
+    // --- Bauen ---
+
+    private fun aim() {
+        ghost = if (taking) null else town.place(-1, kind, color, col)?.pieces?.first { it.id == -1 }
+        deep = deep.coerceIn(0, (town.column(col).size - 1).coerceAtLeast(0))
+    }
+
+    fun hover(at: Int, row: Int = ROWS) {
+        keys = false; zone = Zone.FIELD; hover = true; col = at
+        deep = if (taking) town.column(at).indexOf(under(at, row)).coerceAtLeast(0) else 0
+        aim()
+    }
+    private fun under(at: Int, row: Int) = if (row < 0) town.boatAt(at) else town.at(at, row) ?: town.column(at).firstOrNull()
+    fun leave() { hover = false }
+
+    /** [row] ist die Etage unter dem Finger, -1 das Wasser davor. */
+    fun touch(at: Int, row: Int) {
+        hover(at, row); hover = false
+        if (taking) take(under(at, row)) else put()
+    }
+
+    private fun put() {
+        val next = town.place(nextId, kind, color, col) ?: return say("Hier ist schon alles voll. Magst du etwas wegnehmen?")
+        nextId++; placed++
+        val people = life.people.size
+        change(next)
+        when {
+            thanks -> Unit
+            life.people.size > people -> say("Schau, da zieht jemand ein.")
+            !offered && idea == null && placed >= 10 && life.people.isNotEmpty() -> suggest()
+        }
+    }
+
+    private fun take(p: Piece?) { if (p == null) return; ears(Tone.LIFT); change(town.remove(p.id)) }
+
+    private fun change(next: Town) {
+        states = (states + next).takeLast(UNDO + 1)
+        show()
+        val i = idea
+        if (i != null && !thanks && i.met(town)) {
+            thanks = true; life.rejoice(col + .5f); ears(Tone.JOY); say("Oh, wie schön. Danke.")
+        }
+    }
+
+    private fun show() { town = states.last(); undoable = states.size > 1; life.show(town); shelf.save(states); aim() }
+
+    fun undo() { if (states.size > 1) { ears(Tone.LIFT); states = states.dropLast(1); show() } }
+
+    fun choose(slot: Int) {
+        trayAt = slot
+        when (slot) {
+            POT -> { zone = if (zone == Zone.POTS) Zone.TRAY else Zone.POTS; ears(Tone.CLICK) }
+            TAKE -> { if (!taking) say("Wegnehmen."); taking = true; closePots() }
+            else -> { val k = Kind.entries[slot - 1]; if (k != kind || taking) say(k.spoken); kind = k; taking = false; closePots() }
+        }
+        deep = 0; aim()
+    }
+    private fun closePots() { if (zone == Zone.POTS) zone = Zone.TRAY }
+
+    fun paint(c: Int) { color = c; ears(Tone.CLICK); say(COLOR_NAMES[c]); zone = Zone.TRAY; if (taking) { taking = false; trayAt = kind.ordinal + 1 }; aim() }
+
+    // --- Knöpfe ---
+
+    fun press(b: Top) {
+        topAt = b
+        when (b) {
+            Top.MOON -> openMenu()
+            Top.SOUND -> { sound = !sound; shelf.flag("ton", true, sound); if (sound) { ears(Tone.CLICK); say("Der Ton ist an.") } else ears.quiet(); waves() }
+            Top.WISH -> idea?.let { say(it.say) }
+            Top.SKIP -> { dropIdea(); ears(Tone.CLICK) }
+            Top.UNDO -> undo()
+            Top.IDEA -> suggest()
+            Top.KIRO -> if (!life.kiro.running) { life.kiro.run(); if (!greetedKiro) say("Kiro läuft los."); greetedKiro = true }
+        }
+    }
+
+    private fun suggest() { offered = true; thanks = false; nextIdea(town, ideaAt)?.let { ideaAt = it; idea = IDEAS[it]; say(IDEAS[it].say) } }
+
+    private fun openMenu() { phase = Phase.MENU; tileAt = 0; hover = false; closePots(); say("Weiterbauen, oder fertig für heute?") }
+
+    fun press(t: Tile) {
+        when (t) {
+            Tile.START -> { phase = Phase.BUILD; zone = Zone.FIELD; ears(Tone.CLICK); say(if (keys && town.pieces.isEmpty()) "Was möchtest du heute bauen? Pfeil nach unten: Da liegen die Steine." else "Was möchtest du heute bauen?"); waves() }
+            Tile.GO_ON -> { phase = Phase.BUILD; zone = Zone.FIELD; ears(Tone.CLICK) }
+            Tile.DONE -> night()
+            Tile.WAVES -> { waves = !waves; shelf.flag("wellen", false, waves); waves() }
+            Tile.NEW -> {
+                phase = Phase.BUILD; zone = Zone.FIELD
+                if (town.pieces.isNotEmpty()) { change(Town.EMPTY); topAt = Top.UNDO; say("Jetzt ist wieder Platz. Der Pfeil holt deine Stadt zurück.") }
+            }
+            Tile.WAKE -> { life.wake(); phase = Phase.BUILD; zone = Zone.FIELD; say("Guten Morgen."); waves() }
+            Tile.CLOSE -> close()
+        }
+    }
+
+    private fun night() { phase = Phase.NIGHT; tileAt = 1; dropIdea(); life.sleep(); say("Fertig für heute. Der Hafen geht schlafen. Gute Nacht.") }
+
+    var closed by mutableStateOf(false); private set
+    private fun close() { ears.waves(false); closed = true }
+
+    /** Zurück führt immer zuerst an einen ruhigen Ort und erst von dort hinaus. */
+    fun back() { when (phase) {
+        Phase.BUILD -> if (zone == Zone.POTS) zone = Zone.TRAY else openMenu()
+        Phase.MENU -> press(Tile.GO_ON)
+        Phase.HELLO -> night()
+        // Wer zweimal schnell drückt, soll die Gutenacht noch sehen.
+        Phase.NIGHT -> if (life.sleepTicks > 90) close()
+    } }
+
+    // --- Fernbedienung ---
+
+    fun key(k: Key) {
+        if (!keys) { keys = true; if (phase == Phase.BUILD && zone == Zone.FIELD && k != Key.OK) { aim(); return } }
+        hover = false
+        if (phase != Phase.BUILD) return when (k) {
+            Key.LEFT -> tileAt = (tileAt - 1).coerceAtLeast(0)
+            Key.RIGHT -> tileAt = (tileAt + 1).coerceAtMost(tiles.lastIndex)
+            Key.OK -> press(tiles[tileAt.coerceIn(tiles.indices)])
+            else -> Unit
+        }
+        when (zone) {
+            Zone.FIELD -> when (k) {
+                Key.LEFT -> aimAt(col - 1)
+                Key.RIGHT -> aimAt(col + 1)
+                Key.UP -> if (taking && deep > 0) deep-- else zone = Zone.TOP
+                Key.DOWN -> if (taking && deep < town.column(col).lastIndex) deep++ else zone = Zone.TRAY
+                Key.OK -> if (taking) take(target) else put()
+            }
+            Zone.TOP -> when (k) {
+                Key.LEFT, Key.RIGHT -> { val all = tops; topAt = all[(all.indexOf(topAt) + if (k == Key.LEFT) -1 else 1).coerceIn(all.indices)] }
+                Key.UP -> Unit
+                Key.DOWN -> zone = Zone.FIELD
+                Key.OK -> press(topAt)
+            }
+            Zone.TRAY -> when (k) {
+                Key.LEFT -> walk(trayAt - 1)
+                Key.RIGHT -> walk(trayAt + 1)
+                Key.UP -> if (trayAt == POT) zone = Zone.POTS else zone = Zone.FIELD
+                Key.DOWN -> Unit
+                Key.OK -> if (trayAt == POT) choose(POT) else zone = Zone.FIELD
+            }
+            Zone.POTS -> when (k) {
+                Key.LEFT -> color = (color - 1).coerceAtLeast(0)
+                Key.RIGHT -> color = (color + 1).coerceAtMost(COLORS - 1)
+                // Nach der Farbe geht es gleich zum Bauen, mit dem Stein von vorher.
+                Key.OK, Key.UP -> { paint(color); trayAt = if (taking) TAKE else kind.ordinal + 1; zone = Zone.FIELD }
+                Key.DOWN -> zone = Zone.TRAY
+            }
+        }
+        if (zone == Zone.POTS || zone == Zone.FIELD) aim()
+    }
+
+    private fun aimAt(c: Int) { col = c.coerceIn(0, COLS - 1); deep = 0; aim() }
+
+    /** Im Regal gilt sofort, was den Rahmen hat: ein Tastendruck weniger. */
+    private fun walk(to: Int) { val t = to.coerceIn(POT, TAKE); if (t == trayAt) return; if (t == POT) trayAt = POT else choose(t) }
+
+    // --- Ton ---
+
+    private fun ears(tone: Tone) { if (sound) ears.play(tone) }
+    private fun say(text: String) { if (sound) ears.say(text) }
+    fun waves() = ears.waves(sound && waves && phase != Phase.HELLO)
+}
+
+val COLOR_NAMES = listOf("Rot.", "Gelb.", "Grün.", "Türkis.", "Blau.", "Lila.", "Rosa.", "Weiss.")

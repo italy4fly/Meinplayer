@@ -1,4 +1,4 @@
-"""Klotzhafen auf einem simulierten Tablet und Fernseher: bauen, weglegen, abschiessen, weiterbauen. Aufruf: klotzhafen.py APK ORDNER tablet|tv"""
+"""Klotzhafen auf einem simulierten Tablet und Fernseher: bauen, weglegen, beenden, weiterbauen. Aufruf: klotzhafen.py APK ORDNER tablet|tv"""
 import os, re, subprocess, sys, time
 
 APK, OUT, KIND = sys.argv[1:4]

@@ -34,13 +34,18 @@ class DownloadRulesTest : DownloadRobot() {
     private fun mkv(title: String) = File(dir, "${id(title)}.mkv")
     private fun uri() = main { graph.player.local.value?.currentMediaItem?.localConfiguration?.uri?.scheme }
 
+    /** Kaum geöffnet, rechnet die Liste schon, während der Rest erst entsteht. Früher blieb sie dabei manchmal für immer leer. */
+    @Test fun listIsThereEveryTime() { begin(); add("Das Boot"); done("Das Boot"); saved("DONE"); val all = List(60) { reopened() }; until("alle da") { all.all { it.list.value.size == 1 } } }
+
     // ---- Netz ----
 
     /** Unter Last braucht die App einen Moment länger. */
     private fun waits(why: Hold) = until(why.name) { entry("Das Boot").why == why.words }
 
     @Test fun onlyOverWifi() {
-        begin(); net.value = Net(true, wifi = false, metered = true); add("Das Boot"); waits(Hold.WIFI); assertEquals(Need.LATER, d.need.value); assertTrue(asked.isEmpty())
+        begin(); net.value = Net(true, wifi = false, metered = true); add("Das Boot"); waits(Hold.WIFI)
+        // Der Grund steht sofort da, die Dringlichkeit folgt erst mit dem nächsten Schritt.
+        until("später") { d.need.value == Need.LATER }; assertTrue(asked.isEmpty())
         // Der Hotspot eines Handys ist WLAN und kostet trotzdem.
         net.value = Net(true, wifi = true, metered = true); waits(Hold.METERED); assertTrue(asked.isEmpty())
         slow = true; net.value = WIFI; flowing("Das Boot")

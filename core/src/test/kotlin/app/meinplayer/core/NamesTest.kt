@@ -2,6 +2,7 @@ package app.meinplayer.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -79,5 +80,10 @@ class NamesTest {
         assertEquals(setOf(1, 2, 3), merged.flatMap { c -> c.variants.map { it.streamId } }.toSet())
         assertEquals(merged.size, merged.map { it.key }.distinct().size)
         assertEquals(listOf("skysport1", "skysport1at", "orf1", "srf1"), borders.map { it.key })
+    }
+
+    @Test fun sameFilmInAnotherQuality() {
+        assertEquals(Quality.UHD, Names.quality("DE - Das Boot 4K (1981)")); assertEquals(Quality.HD, Names.quality("DE: Das Boot HD")); assertNull(Names.quality("DE - Das Boot (1981)")); assertNull(Names.quality("Das Sams"))
+        assertEquals(Names.film("Das Boot"), Names.film("Das Boot 4K")); assertTrue(Names.film("Das Boot") != Names.film("Das Boot 2")); assertTrue(Names.film("4K").isNotBlank())
     }
 }

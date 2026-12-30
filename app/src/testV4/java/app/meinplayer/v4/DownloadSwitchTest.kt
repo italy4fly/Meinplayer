@@ -36,3 +36,25 @@ class DownloadSwitchTest {
 
     @Test fun switchedOnItIsThere() { Graph.withDownloads = true; try { assertNotNull(app.graph.downloads) } finally { Graph.withDownloads = BuildConfig.DOWNLOADS } }
 }
+
+/** Und man sieht auch nichts davon. */
+@Config(qualifiers = OUTSIDE)
+class DownloadHiddenTest : app.meinplayer.AppRobot() {
+    @get:org.junit.Rule(order = -1) val off = object : org.junit.rules.ExternalResource() {
+        override fun before() { Graph.withDownloads = false }
+        override fun after() { Graph.withDownloads = BuildConfig.DOWNLOADS }
+    }
+    private fun nothing(where: String) = ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("Download") { n ->
+        val c = n.config
+        (c.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }.orEmpty().map { it.text } + c.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { null }.orEmpty()).any { "ownload" in it || "herunterladen" in it || "Folgen laden" in it || "WLAN" in it }
+    }, useUnmergedTree = true).fetchSemanticsNodes().let { assertTrue("$where: ${it.map { n -> n.config }}", it.isEmpty()) }
+
+    @Test fun nothingToSeeWithoutTheSwitch() {
+        login(); val nav = androidx.lifecycle.ViewModelProvider(ui.activity)[app.meinplayer.ui.NavViewModel::class.java]
+        fun open(s: app.meinplayer.ui.Screen) { ui.runOnUiThread { nav.open(s) }; ui.waitForIdle() }
+        nothing("Start"); runCatching { scrollTo("Downloads") }.let { assertTrue(it.isFailure) }
+        open(app.meinplayer.ui.Screen.MovieDetail(2)); waitFor("Blutsbrüder"); nothing("Film")
+        open(app.meinplayer.ui.Screen.SeriesDetail(1)); waitFor("Winden"); nothing("Serie")
+        open(app.meinplayer.ui.Screen.Settings); waitFor("Wiedergabe"); nothing("Einstellungen")
+    }
+}

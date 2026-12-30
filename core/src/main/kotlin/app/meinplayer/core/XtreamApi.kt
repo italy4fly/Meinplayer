@@ -104,7 +104,7 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
             Movie(
                 id = id, name = title, poster = o.image("stream_icon"), rating = o.rating(), year = year ?: o.year(),
                 added = o.long("added") ?: 0, categoryIds = cats, extension = o.str("container_extension") ?: "mp4",
-                adult = o.int("is_adult") == 1, genre = o.str("genre"),
+                adult = o.int("is_adult") == 1, genre = o.str("genre"), quality = Names.quality(raw),
             )
         }
 
@@ -130,7 +130,7 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
         return MovieDetails(
             plot = i.str("plot") ?: i.str("description"), genre = i.str("genre"), cast = i.str("cast") ?: i.str("actors"),
             director = i.str("director"), durationSecs = i.int("duration_secs")?.takeIf { it > 0 }, backdrop = i.backdrop(),
-            rating = i.rating(), year = i.year(), extension = root?.obj("movie_data")?.str("container_extension"),
+            rating = i.rating(), year = i.year(), extension = root?.obj("movie_data")?.str("container_extension"), bitrate = i.int("bitrate"),
         )
     }
 
@@ -156,7 +156,7 @@ class XtreamApi(private val client: OkHttpClient, val credentials: Credentials) 
                 Episode(
                     id = eid, season = o.int("season") ?: season ?: 1, number = number,
                     title = episodeTitle(o.str("title"), number), plot = info?.str("plot"), image = info?.image("movie_image"),
-                    durationSecs = info?.int("duration_secs")?.takeIf { it > 0 }, extension = o.str("container_extension") ?: "mp4",
+                    durationSecs = info?.int("duration_secs")?.takeIf { it > 0 }, extension = o.str("container_extension") ?: "mp4", bitrate = info?.int("bitrate"),
                 )
             }
         }.distinctBy { it.id }.sortedWith(compareBy({ it.season }, { it.number }))

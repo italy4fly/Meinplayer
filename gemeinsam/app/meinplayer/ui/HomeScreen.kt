@@ -4,6 +4,7 @@ import app.meinplayer.V4
 import app.meinplayer.TAP
 import app.meinplayer.appGraph
 import app.meinplayer.rememberElsewhere
+import app.meinplayer.rememberDownloads
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -123,6 +124,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
 
     val expiry = rememberExpiry()
     val elsewhere = rememberElsewhere()
+    val downloads = rememberDownloads { nav.open(Screen.Downloads) }
     // Seit 4.0 kommt der Inhalt zuerst, und darunter steht höchstens ein Hinweis auf einmal.
     val hint = if (!V4) null else when {
         expiry != null -> Notice.EXPIRY
@@ -181,6 +183,8 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
                 onLongClick = { resumeOptions(r) },
             ) { nav.open(r.screen) }
         }
+        // Solange nichts da ist, steht der Weg dorthin nur ganz unten.
+        if (downloads?.first == true) item(key = "downloads") { downloads.second() }
         // Auf der Bühne steht das schon.
         if (stage != null) Unit
         else if (mine.isNotEmpty()) row("Jetzt auf deinen Sendern", mine, { it.key }, "Alle", { nav.liveCategory = if (favorites.isEmpty()) null else FAVORITES; nav.browse(Tab.LIVE) }) {
@@ -202,6 +206,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         if (library.series.isNotEmpty()) row("Neue Serien & Folgen", library.series.take(20), { it.id }, "Alle", { nav.seriesCategory = null; nav.browse(Tab.SERIES) }) {
             SeriesCard(it, Modifier.width(posterWidth)) { nav.open(Screen.SeriesDetail(it.id)) }
         }
+        if (downloads?.first == false) item(key = "downloads") { downloads.second() }
         item(key = "marke") { Box(Modifier.fillMaxWidth().padding(top = 32.dp), Alignment.Center) { PoweredBy() } }
     }
     options?.let { (title, action) -> ActionSheet(title, listOf(action)) { options = null } }

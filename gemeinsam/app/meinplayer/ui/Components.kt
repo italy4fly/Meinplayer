@@ -65,6 +65,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -203,8 +204,8 @@ fun Modifier.softEdges(state: ScrollableState): Modifier {
 
 /** Fortschritt ohne Lücke und Endpunkt. */
 @Composable
-fun Bar(fraction: Float, modifier: Modifier = Modifier, track: Color = Color.Black.copy(alpha = 0.55f)) = LinearProgressIndicator(
-    progress = { fraction }, modifier.fillMaxWidth().height(4.dp), trackColor = track, gapSize = 0.dp, drawStopIndicator = {},
+fun Bar(fraction: Float, modifier: Modifier = Modifier, track: Color = Color.Black.copy(alpha = 0.55f), color: Color = ProgressIndicatorDefaults.linearColor) = LinearProgressIndicator(
+    progress = { fraction }, modifier.fillMaxWidth().height(4.dp), color, trackColor = track, gapSize = 0.dp, drawStopIndicator = {},
 )
 
 /** Schmaler Regler mit rundem Griff, für Position und Lautstärke. @param reach so hoch reicht er für den Finger. Über dem Fernsehbild fängt sonst schon knapp daneben die Wischfläche an. */

@@ -148,6 +148,15 @@ class XtreamApiTest {
         assertEquals("mp4", d.extension)
     }
 
+    /** Nur manche Anbieter nennen die Bitrate. Unsinn zählt nicht als Grösse. */
+    @Test fun sizeOnlyWhereTheBitrateMakesSense() = runBlocking {
+        suspend fun film(info: String) = api.also { answers["get_vod_info"] = """{"info":{$info}}""" }.movieDetails(1)?.bytes
+        assertEquals(4_500_000_000L, film(""""duration_secs":7200,"bitrate":"5000""""))
+        assertNull(film(""""duration_secs":7200,"bitrate":0""")); assertNull(film(""""duration_secs":7200""")); assertNull(film(""""bitrate":5000""")); assertNull(film(""""duration_secs":7200,"bitrate":5000000"""))
+        answers["get_series_info"] = """{"episodes":{"1":[{"id":"1","episode_num":1,"season":1,"title":"A","info":{"duration_secs":2400,"bitrate":4000}}]}}"""
+        assertEquals(1_200_000_000L, api.seriesDetails(1).episodes.single().bytes)
+    }
+
     @Test fun epgAndCatchup() = runBlocking {
         fun b(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
         answers["get_short_epg"] = """{"epg_listings":[

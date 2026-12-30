@@ -38,6 +38,8 @@ class DemoServer {
     /** So lang sind Filme und Folgen laut Anbieter, in Sekunden. */
     @Volatile var filmSecs = 5220
     @Volatile var episodeSecs = 3060
+    /** Bitrate in kbit/s, wie sie nur manche Anbieter nennen. Der weitere Klassiker braucht das Dreifache. */
+    @Volatile var rate: Int? = null
     /** Vergibt der Anbieter seine Nummern neu, rücken alle Filme um so viel weiter. */
     @Volatile var renumbered = 0
     /** Diese Filme hat der Anbieter aus dem Angebot genommen. */
@@ -148,9 +150,9 @@ class DemoServer {
             .plus("""{"name":"Le Père Noël","stream_id":99,"category_id":"22"}""").joinToString(",", "[", "]")
         "get_series_categories" -> cats("30" to "DE | SERIEN", "31" to "EN | SERIES")
         "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"cover":"${if (covers) http.url("/cover/${i + 2}") else ""}","rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30","genre":"Drama"}""" }.joinToString(",", "[", "]")
-        "get_vod_info" -> """{"info":{"plot":"$plot","genre":"${if (r.url.queryParameter("vod_id") == "51") "Psychothriller" else "Komödie, Western"}","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":$filmSecs${scene(r.url.queryParameter("vod_id"))}},"movie_data":{"container_extension":"mkv"}}"""
+        "get_vod_info" -> """{"info":{"plot":"$plot","genre":"${if (r.url.queryParameter("vod_id") == "51") "Psychothriller" else "Komödie, Western"}","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":$filmSecs${rate?.let { ",\"bitrate\":${if (r.url.queryParameter("vod_id") == "60") it * 3 else it}" }.orEmpty()}${scene(r.url.queryParameter("vod_id"))}},"movie_data":{"container_extension":"mkv"}}"""
         "get_series_info" -> """{"info":{"plot":"Ein verschwundenes Kind bringt die Geheimnisse von vier Familien ans Licht."${scene(r.url.queryParameter("series_id"))}},"episodes":{${(1..if (r.url.queryParameter("series_id") == "6") 14 else 2).joinToString(",") { s ->
-            "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":$episodeSecs,"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"
+            "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":$episodeSecs${rate?.let { ",\"bitrate\":$it" }.orEmpty()},"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"
         }}}}"""
         "get_short_epg", "get_simple_data_table" -> {
             val short = r.url.queryParameter("limit")?.toInt()

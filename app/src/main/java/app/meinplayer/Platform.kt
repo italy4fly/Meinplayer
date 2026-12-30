@@ -16,6 +16,12 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import app.meinplayer.core.Episode
+import app.meinplayer.core.Movie
+import app.meinplayer.core.MovieDetails
+import app.meinplayer.core.Series
+import app.meinplayer.data.Library
+import app.meinplayer.ui.DownloadSettings
 import app.meinplayer.ui.HomeRoleButton
 import app.meinplayer.ui.RemoteSettings
 import app.meinplayer.ui.ReportSettings
@@ -78,7 +84,7 @@ fun Sideways(@Suppress("UNUSED_PARAMETER") state: LazyListState, content: @Compo
 fun WithScrollbar(@Suppress("UNUSED_PARAMETER") state: LazyGridState, content: @Composable () -> Unit) = content()
 
 @Composable
-fun PlatformSettings() { if (appGraph().remote) RemoteSettings(); appGraph().playroom?.Settings(); ReportSettings() }
+fun PlatformSettings() { DownloadSettings(); if (appGraph().remote) RemoteSettings(); appGraph().playroom?.Settings(); ReportSettings() }
 
 @Composable
 fun LoginExtras() { if (appGraph().remote) HomeRoleButton() }
@@ -86,6 +92,25 @@ fun LoginExtras() { if (appGraph().remote) HomeRoleButton() }
 /** Eine Zeile für die Startseite, falls auf einem anderen eigenen Gerät etwas läuft; sonst null. */
 @Composable
 fun rememberElsewhere(): (@Composable () -> Unit)? = if (V4) app.meinplayer.ui.elsewhereLine() else null
+
+// Downloads: Ist der Schalter dafür aus, zeigt nichts davon etwas an.
+
+@Composable
+fun hasDownloads(): Boolean = appGraph().downloads != null
+
+/** Eine Zeile für die Startseite und ob schon etwas geladen ist; null ohne Downloads. */
+@Composable
+fun rememberDownloads(onOpen: () -> Unit): Pair<Boolean, @Composable () -> Unit>? = app.meinplayer.ui.downloadLine(onOpen)
+
+/** @param wide eine ganze Zeile mit Text statt nur ein Zeichen */
+@Composable
+fun FilmDownload(movie: Movie, library: Library, details: MovieDetails?, wide: Boolean = false, modifier: Modifier = Modifier) = app.meinplayer.ui.FilmMark(movie, library, details, wide, modifier)
+
+@Composable
+fun EpisodeDownload(series: Series, episode: Episode, all: List<Episode>, modifier: Modifier) = app.meinplayer.ui.EpisodeMark(series, episode, all, modifier)
+
+@Composable
+fun NextDownloads(series: Series, all: List<Episode>, loading: Boolean, modifier: Modifier = Modifier) = app.meinplayer.ui.NextMarks(series, all, loading, modifier)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

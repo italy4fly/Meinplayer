@@ -37,8 +37,13 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.res.loadXmlImageVector
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.meinplayer.core.Episode
 import app.meinplayer.core.LiveChannel
+import app.meinplayer.core.Movie
+import app.meinplayer.core.MovieDetails
 import app.meinplayer.core.Program
+import app.meinplayer.core.Series
+import app.meinplayer.data.Library
 import app.meinplayer.ui.ActionIcon
 import coil3.Image
 import coil3.request.ImageRequest
@@ -145,6 +150,13 @@ fun PlatformSettings() = Unit
 
 @Composable
 fun LoginExtras() = Unit
+
+// Herunterladen lässt sich nur auf dem Handy und dem Tablet.
+@Composable fun hasDownloads() = false
+@Composable fun rememberDownloads(@Suppress("UNUSED_PARAMETER") onOpen: () -> Unit): Pair<Boolean, @Composable () -> Unit>? = null
+@Suppress("UNUSED_PARAMETER") @Composable fun FilmDownload(movie: Movie, library: Library, details: MovieDetails?, wide: Boolean = false, modifier: Modifier = Modifier) = Unit
+@Suppress("UNUSED_PARAMETER") @Composable fun EpisodeDownload(series: Series, episode: Episode, all: List<Episode>, modifier: Modifier) = Unit
+@Suppress("UNUSED_PARAMETER") @Composable fun NextDownloads(series: Series, all: List<Episode>, loading: Boolean, modifier: Modifier = Modifier) = Unit
 
 /** Erinnerungen gibt es nur auf dem Handy. */
 @Composable

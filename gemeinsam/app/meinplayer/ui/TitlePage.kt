@@ -1,5 +1,9 @@
 package app.meinplayer.ui
 
+import app.meinplayer.EpisodeDownload
+import app.meinplayer.FilmDownload
+import app.meinplayer.NextDownloads
+import app.meinplayer.hasDownloads
 import app.meinplayer.R
 import app.meinplayer.appGraph
 import app.meinplayer.core.Episode
@@ -44,6 +48,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,14 +113,19 @@ internal fun FilmPage(movie: Movie, library: Library, nav: NavViewModel) {
     val playable = movie.copy(extension = details?.extension ?: movie.extension, genre = details?.genre ?: movie.genre)
     val main = Main(when { resumable -> "Weiterschauen, ${left(progress)}"; progress?.finished == true -> "Nochmal ansehen"; else -> "Abspielen" }) { graph.player.playMovie(playable) }
     val alike = rememberAlike(Title(playable), library, nav, loaded !is Loaded.Loading)
+    // Mit grosser Schrift haben drei Knöpfe nebeneinander keinen Platz. Mit gewöhnlicher rücken sie nur etwas zusammen.
+    val third = hasDownloads() && resumable
+    val tight = if (third) PaddingValues(horizontal = 10.dp) else ButtonDefaults.ContentPadding
     TitleStage(
         movie.name, movie.poster, details?.backdrop, loaded !is Loaded.Loading,
         rating = movie.rating ?: details?.rating, facts = listOf((movie.year ?: details?.year)?.toString(), details?.durationSecs?.let(::minutes), short(playable.genre)),
         ahead = null, main = main, progress = progress?.fraction?.takeIf { resumable },
         actions = {
-            if (resumable) Quiet(R.drawable.ic_replay, "Von vorn") { graph.player.playMovie(playable, fromStart = true) }
-            MyListButton(Keys.movie(movie.id), user.favorites, Modifier.weight(1f).height(48.dp))
+            if (resumable) Quiet(R.drawable.ic_replay, "Von vorn", tight) { graph.player.playMovie(playable, fromStart = true) }
+            MyListButton(Keys.movie(movie.id), user.favorites, Modifier.weight(1f).height(48.dp), tight)
+            if (!(third && bigLetters)) FilmDownload(playable, library, details)
         },
+        below = if (third && bigLetters) ({ FilmDownload(playable, library, details, wide = true) }) else null,
         story = {
             val plot = details?.plot?.trim()
             // Abspielen geht auch ohne Beschreibung. Fehlt sie, steht hier, woran es liegt.
@@ -166,6 +176,7 @@ internal fun SeriesPage(series: Series, library: Library, nav: NavViewModel) {
             else if (resumable && loaded is Loaded.Loading) Spacer(Modifier.weight(1f))
             MyListButton(Keys.series(series.id), user.favorites, Modifier.weight(1f).height(48.dp))
         },
+        below = { NextDownloads(playable, all, loaded is Loaded.Loading) },
         story = {
             if (loaded is Loaded.Failed) Hint("Die Folgen konnten nicht geladen werden. ${loaded.message}")
             else if (all.isEmpty()) Hint("Noch keine Folgen vorhanden.")
@@ -179,7 +190,7 @@ internal fun SeriesPage(series: Series, library: Library, nav: NavViewModel) {
             if (all.isNotEmpty()) item(key = "folgen") {
                 val shown = remember(all, season) { all.filter { it.season == (season ?: it.season) } }
                 // Je Staffel eine eigene Stelle: Die nächste beginnt nicht irgendwo in der Mitte.
-                key(season) { Episodes(shown, upNext, details?.backdrop ?: series.poster, user.progress, fade) { play(it) } }
+                key(season) { Episodes(shown, upNext, details?.backdrop ?: series.poster, user.progress, fade, { e, m -> EpisodeDownload(playable, e, all, m) }) { play(it) } }
             }
         },
     ) { alike("Mehr wie diese", alike) }
@@ -199,7 +210,7 @@ private fun short(genre: String?) = genre?.split(',', '/', '|')?.map { it.trim()
 @Composable
 private fun TitleStage(
     name: String, poster: String?, backdrop: String?, settled: Boolean, rating: Double?, facts: List<String?>, ahead: String?, main: Main?, progress: Float?,
-    actions: @Composable RowScope.() -> Unit, story: @Composable () -> Unit, people: List<Pair<String, String?>>, kids: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit, below: (@Composable () -> Unit)?, story: @Composable () -> Unit, people: List<Pair<String, String?>>, kids: @Composable () -> Unit,
     middle: LazyListScope.(Modifier) -> Unit = {}, end: LazyListScope.() -> Unit,
 ) {
     CountRebuild("Titelseite")
@@ -220,6 +231,7 @@ private fun TitleStage(
             if (progress != null) Bar(progress, Modifier.padding(bottom = 4.dp).clip(CircleShape), Color.White.copy(alpha = 0.16f))
             if (main != null || !settled) MainButton(main)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), content = actions)
+            below?.invoke()
         }
     }
     val text = @Composable { if (settled) Column(fade) { story() } else Waiting() }
@@ -302,7 +314,7 @@ private fun MainButton(main: Main?) {
 }
 
 @Composable
-private fun RowScope.Quiet(icon: Int, label: String, onClick: () -> Unit) = Button(onClick, Modifier.weight(1f).height(48.dp), colors = glassButton()) {
+private fun RowScope.Quiet(icon: Int, label: String, padding: PaddingValues = ButtonDefaults.ContentPadding, onClick: () -> Unit) = Button(onClick, Modifier.weight(1f).height(48.dp), colors = glassButton(), contentPadding = padding) {
     AppIcon(icon, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text(label, maxLines = 1)
 }
 
@@ -364,7 +376,7 @@ private val episodeWidth @Composable get() = if (bigLetters) 264.dp else 224.dp
 
 /** Alle Folgen einer Staffel nebeneinander, und zwar gleich dort, wo es weitergeht. So bleiben Titel und Knopf stehen, auch bei vierundzwanzig Folgen. */
 @Composable
-private fun Episodes(list: List<Episode>, next: Episode?, fallback: String?, progress: Map<String, Progress>, modifier: Modifier, onPlay: (Episode) -> Unit) {
+private fun Episodes(list: List<Episode>, next: Episode?, fallback: String?, progress: Map<String, Progress>, modifier: Modifier, corner: @Composable (Episode, Modifier) -> Unit, onPlay: (Episode) -> Unit) {
     val at = list.indexOfFirst { it.id == next?.id }
     // Die vorige Folge schaut links noch hervor: So sieht man, dass es auch zurück geht, und der weiche Rand liegt auf ihr statt auf der nächsten.
     val before = (at - 1).coerceAtLeast(0)
@@ -373,13 +385,13 @@ private fun Episodes(list: List<Episode>, next: Episode?, fallback: String?, pro
     Follow(state, at) { state.animateScrollToItem(before, peek) }
     val stories = remember(list) { list.any { !it.plot.isNullOrBlank() } }
     LazyRow(modifier.padding(top = 12.dp).softEdges(state), state, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        items(list, key = { it.id }) { e -> EpisodeCard(e, fallback, progress[Keys.episode(e.id)], e.id == next?.id, stories) { onPlay(e) } }
+        items(list, key = { it.id }) { e -> EpisodeCard(e, fallback, progress[Keys.episode(e.id)], e.id == next?.id, stories, { corner(e, it) }) { onPlay(e) } }
     }
 }
 
 /** Jede Karte ist gleich hoch, egal wie lang der Titel ist: Sonst wippte die Seite beim Blättern. */
 @Composable
-private fun EpisodeCard(e: Episode, fallback: String?, progress: Progress?, next: Boolean, stories: Boolean, onClick: () -> Unit) {
+private fun EpisodeCard(e: Episode, fallback: String?, progress: Progress?, next: Boolean, stories: Boolean, corner: @Composable (Modifier) -> Unit, onClick: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val state = if (next) "Als Nächstes" else if (progress?.finished == true) "Gesehen" else null
     Column(Modifier.width(episodeWidth).pressable(cardShape, onClick = onClick)) {
@@ -394,6 +406,7 @@ private fun EpisodeCard(e: Episode, fallback: String?, progress: Progress?, next
                 Text(state, style = MaterialTheme.typography.labelMedium, color = Color.White)
             }
             if (progress != null && !progress.finished && progress.fraction > 0.01f) Bar(progress.fraction, Modifier.align(Alignment.BottomCenter).padding(10.dp).clip(CircleShape))
+            corner(Modifier.align(Alignment.TopEnd))
         }
         val words = @Composable { title: String, length: String, plot: String, full: Boolean ->
             Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp), Arrangement.spacedBy(2.dp)) {

@@ -31,6 +31,8 @@ sealed interface Screen {
     data class Guide(val channelKey: String, val at: Long? = null) : Screen
     /** Woran das Handy erinnern soll. */
     data object Reminders : Screen
+    /** Was auch ohne Internet geht. */
+    data object Downloads : Screen
     data object Settings : Screen
     data class Categories(val type: ContentType) : Screen
     data object Family : Screen

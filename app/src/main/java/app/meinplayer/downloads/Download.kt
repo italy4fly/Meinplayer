@@ -73,7 +73,8 @@ data class Download(
 
     /** Dasselbe Video? Die Nummer allein genügt nicht: Anbieter vergeben sie neu. */
     internal fun matches(item: Playable) = when (item) {
-        is Playable.Film -> movie != null && same(movie.name, item.movie.name) && (movie.id == item.movie.id || movie.year != null && movie.year == item.movie.year)
+        // In 4K oder nicht: Es bleibt derselbe Film, und zweimal braucht ihn niemand.
+        is Playable.Film -> movie != null && (movie.id == item.movie.id || movie.year != null && movie.year == item.movie.year) && Names.film(movie.name) == Names.film(item.movie.name)
         is Playable.Show -> episode != null && same(series!!.name, item.series.name) && (episode.id == item.episode.id || series.id != item.series.id && episode.season == item.episode.season && episode.number == item.episode.number)
         else -> false
     }
@@ -94,6 +95,8 @@ data class Book(
     val wifiOnly: Boolean = true,
     /** Gesehene Folgen von selbst löschen. */
     val tidy: Boolean = false,
+    /** Kinder dürfen hier ohne PIN laden, was sie sehen dürfen. Löschen bleibt Sache der Eltern. */
+    val kids: Boolean = false,
 )
 
 /**
@@ -102,7 +105,7 @@ data class Book(
  */
 internal fun allowed(d: Download, p: Profile, catalog: Catalog?): Boolean {
     if (!p.child) return !(d.adult && p.data.settings.hideAdult)
-    fun genre(now: String?) = if (now == null && !d.known) null else listOfNotNull(now, d.genre).joinToString(", ")
+    fun genre(now: String?) = if (now == null && !d.known && (d.movie?.genre ?: d.series?.genre) == null) null else listOfNotNull(now, d.movie?.genre ?: d.series?.genre, d.genre).distinct().joinToString(", ")
     d.movie?.let { own ->
         val now = catalog?.movies?.firstOrNull { it.id == own.id && Download.same(it.name, own.name) }
         val rules = KidsPolicy(p.access, if (now != null) catalog else Catalog(movieCategories = d.categories))

@@ -41,6 +41,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import app.meinplayer.downloads.DownloadKeeper
 import app.meinplayer.playback.Status
 import app.meinplayer.ui.BehindFoldGlass
 import app.meinplayer.ui.FoldGlass
@@ -48,7 +49,9 @@ import app.meinplayer.ui.IntroFilm
 import app.meinplayer.ui.MeinPlayerTheme
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Root
+import app.meinplayer.ui.Screen
 import app.meinplayer.ui.WithIntro
+import app.meinplayer.ui.firstOrder
 import app.meinplayer.ui.introFor
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -244,6 +247,13 @@ class MainActivity : FragmentActivity() {
     /** Eine Erinnerung wurde angetippt. Wer die App später aus der Übersicht holt, bekommt denselben Auftrag noch einmal, meint aber nur die App. */
     private fun reminded(intent: Intent) {
         if (PLAYS_HERE && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) intent.getStringExtra(Reminders.EXTRA)?.let(graph.reminders::tapped)
+        // Dasselbe bei der Meldung vom Laden: Sie führt zu den Downloads. Wer gerade schaut, soll dabei bleiben.
+        if (graph.downloads != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0 && intent.getBooleanExtra(DownloadKeeper.OPEN, false) && !player.expanded.value && nav.stack.lastOrNull() != Screen.Downloads) nav.open(Screen.Downloads)
+    }
+
+    /** Damit sich das Handy melden darf, wenn etwas fertig geladen ist. */
+    internal fun askToNotify() {
+        if (Build.VERSION.SDK_INT >= 33 && firstOrder(this) && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     // ---- Bild im Bild ----

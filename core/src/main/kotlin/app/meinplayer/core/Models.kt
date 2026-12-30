@@ -85,6 +85,8 @@ data class Movie(
     val adult: Boolean = false,
     /** Liefern nur manche Anbieter schon in der Liste. */
     val genre: String? = null,
+    /** Steht nur bei manchen im Namen. */
+    val quality: Quality? = null,
 )
 
 @Serializable
@@ -133,7 +135,14 @@ data class MovieDetails(
     val rating: Double?,
     val year: Int?,
     val extension: String?,
-)
+    /** Kilobit pro Sekunde, falls der Anbieter sie nennt. */
+    val bitrate: Int? = null,
+) {
+    val bytes get() = bytes(durationSecs, bitrate)
+}
+
+/** So gross ist die Datei ungefähr. Fragen kann man den Anbieter danach nicht, ohne den Zugang zu belegen. */
+private fun bytes(secs: Int?, kbit: Int?): Long? = if (secs == null || kbit == null || secs <= 0 || kbit !in 100..200_000) null else kbit * 125L * secs
 
 @Serializable
 data class Episode(
@@ -145,7 +154,10 @@ data class Episode(
     val image: String?,
     val durationSecs: Int?,
     val extension: String,
-)
+    val bitrate: Int? = null,
+) {
+    val bytes get() = bytes(durationSecs, bitrate)
+}
 
 data class SeriesDetails(
     val plot: String?,

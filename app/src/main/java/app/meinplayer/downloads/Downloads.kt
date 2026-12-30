@@ -65,7 +65,7 @@ import java.util.concurrent.TimeUnit
  */
 class Downloads(
     private val dir: File, private val folder: () -> File?, private val repository: Repository, private val user: UserStore, http: OkHttpClient, private val pictures: OkHttpClient, private val scope: CoroutineScope,
-    private val net: StateFlow<Net>, private val clock: () -> Long = ::sinceBoot, loader: (OkHttpClient) -> Downloader = { Downloader(it) },
+    val net: StateFlow<Net>, private val clock: () -> Long = ::sinceBoot, loader: (OkHttpClient) -> Downloader = { Downloader(it) },
 ) : Offline {
     private val shelf = Shelf(dir)
     private val _book = MutableStateFlow(shelf.read())
@@ -86,24 +86,31 @@ class Downloads(
     /** Ob und wie dringend die App dafür wach bleiben soll. */
     val need: StateFlow<Need> = _need.asStateFlow()
 
+    /** Eben gelöscht und noch zurückzuholen. @param owner nur dieses Profil bekommt es zu sehen */
+    data class Bin(val ids: Set<String>, val title: String, val owner: String)
+    private val _bin = MutableStateFlow<Bin?>(null)
+    val bin: StateFlow<Bin?> = _bin.asStateFlow()
+
     /** Alles, ohne Rücksicht auf das Profil. Nur für das, was die App selbst wissen muss. */
-    internal val all: StateFlow<List<Entry>> = combine(_book, live, ::entries).stateIn(scope, SharingStarted.Eagerly, entries(_book.value, live.value))
+    internal val all: StateFlow<List<Entry>> = combine(_book, live, _bin, ::entries).stateIn(scope, SharingStarted.Eagerly, entries(_book.value, live.value, null))
+
+    /** Das Urteil je Titel gilt, bis sich etwas daran ändert: Der Fortschritt kommt zweimal pro Sekunde, und der Katalog ist gross. */
+    private data class Asked(val item: Download, val access: Any, val catalog: Catalog?)
+    private val verdicts = java.util.concurrent.ConcurrentHashMap<String, Pair<Asked, Boolean>>()
+    // Muss über der Liste stehen: Die rechnet sofort auf einem anderen Faden los. Käme es erst danach, bräche sie manchmal ab und bliebe leer.
 
     /** Was das aktive Profil hat. Ändern Eltern die Freigaben oder jemand das Profil, ist es sofort weg. */
     val list: StateFlow<List<Entry>> = combine(all, user.family.map { it.active }.distinctUntilChanged { a, b -> a.id == b.id && a.child == b.child && a.access == b.access && a.data.settings.hideAdult == b.data.settings.hideAdult }, repository.catalog) { all, p, c ->
         p.id to all.filter { known(it.item, p, c) }
     }.flowOn(Dispatchers.Default).combine(user.family.map { it.active.id }.distinctUntilChanged()) { (of, list), now -> if (of == now) list else emptyList() }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** Das Urteil je Titel gilt, bis sich etwas daran ändert: Der Fortschritt kommt zweimal pro Sekunde, und der Katalog ist gross. */
-    private data class Asked(val item: Download, val access: Any, val catalog: Catalog?)
-    private val verdicts = java.util.concurrent.ConcurrentHashMap<String, Pair<Asked, Boolean>>()
     private fun known(d: Download, p: app.meinplayer.data.Profile, c: Catalog?): Boolean {
         val asked = Asked(d, listOf(p.id, p.child, p.access, p.data.settings.hideAdult), c)
         verdicts[d.id]?.let { (a, v) -> if (a.item == d && a.access == asked.access && a.catalog === c) return v }
         return allowed(d, p, c).also { verdicts[d.id] = asked to it }
     }
 
-    private fun entries(b: Book, l: Live) = b.items.filter { !it.gone }.map { d ->
+    private fun entries(b: Book, l: Live, bin: Bin?) = b.items.filter { !it.gone && bin?.ids?.contains(it.id) != true }.map { d ->
         val have = l.have[d.id] ?: 0
         when (d.stage) {
             Stage.DONE -> Entry(d, State.DONE, d.total ?: 0, d.total, null)
@@ -168,7 +175,9 @@ class Downloads(
 
     enum class Answer { DONE, ALREADY, PARENTS, UNSUPPORTED }
 
-    /** Was auf dem Gerät eines Kindes liegt, bestimmen die Eltern. @param parent die PIN wurde eben eingegeben */
+    /** Was auf dem Gerät eines Kindes liegt, bestimmen die Eltern, ausser sie haben ihm das Laden erlaubt. */
+    val needsParent get() = locked(false) && !_book.value.kids
+    /** @param parent die PIN wurde eben eingegeben */
     private fun locked(parent: Boolean) = user.active.child && !parent
 
     fun add(movie: Movie, parent: Boolean = false): Answer = order(listOf(Download(newId(), movie.extension, movie.copy(poster = null))), parent) { it.movieCategories.filter { c -> c.id in movie.categoryIds } }
@@ -186,18 +195,21 @@ class Downloads(
         val at = all.indexOfLast { seen[Keys.episode(it.id)]?.finished == true }
         // Eine angefangene Folge kommt zuerst dran.
         val from = all.withIndex().filter { (i, e) -> i > at && seen[Keys.episode(e.id)] != null }.minOfOrNull { it.index } ?: (at + 1)
-        return all.drop(from).filter { e -> _book.value.items.none { !it.gone && it.matches(Playable.Show(series, e, all)) } }.take(count)
+        return all.drop(from).filter { e -> _book.value.items.none { !it.gone && _bin.value?.ids?.contains(it.id) != true && it.matches(Playable.Show(series, e, all)) } }.take(count)
     }
 
     private fun order(wanted: List<Download>, parent: Boolean, categories: (Catalog) -> List<app.meinplayer.core.Category>): Answer {
-        if (locked(parent)) return Answer.PARENTS
+        if (needsParent && !parent) return Answer.PARENTS
+        // Wer gleich nach dem Löschen wieder bestellt, will es einfach zurück.
+        val back = _bin.value?.ids.orEmpty().filterTo(HashSet()) { id -> item(id)?.let { d -> wanted.any { d.matches(bare(it)) } } == true }
+        if (back.isNotEmpty()) { _bin.update { b -> b?.copy(ids = b.ids - back)?.takeIf { it.ids.isNotEmpty() } }; poke() }
         val catalog = repository.catalog.value
         val home = home(repository.logins.firstOrNull()?.credentials?.server)
         val new = wanted.filter { w -> _book.value.items.none { !it.gone && it.matches(bare(w)) } }
         // Was es noch gibt, aber nicht klappte, versucht es nochmals.
         val failed = _book.value.items.filter { d -> !d.gone && d.stage == Stage.FAILED && wanted.any { d.matches(bare(it)) } }
         failed.forEach { retry(it.id) }
-        if (new.isEmpty()) return if (failed.isEmpty()) Answer.ALREADY else Answer.DONE
+        if (new.isEmpty()) return if (failed.isEmpty() && back.isEmpty()) Answer.ALREADY else Answer.DONE
         // Eine Abspielliste ist kein Film, sondern besteht aus Tausenden Stücken.
         val good = new.filter { it.extension.lowercase(Locale.ROOT).let { e -> e.length in 1..5 && e.all(Char::isLetterOrDigit) && e !in setOf("m3u8", "m3u", "mpd") } }
         if (good.isEmpty()) return Answer.UNSUPPORTED
@@ -234,6 +246,37 @@ class Downloads(
         return Answer.DONE
     }
 
+    private var emptying: Job? = null
+
+    /** Wie [remove], aber noch eine Weile rückgängig zu machen. Beendet jemand inzwischen die App, bleibt es lieber da. */
+    fun discard(ids: Collection<String>, title: String, parent: Boolean = false, undoMs: Long = 8_000): Answer {
+        if (locked(parent)) return Answer.PARENTS
+        empty()
+        _bin.value = Bin(ids.toSet(), title, user.active.id)
+        if (live.value.running in ids) cut()
+        poke()
+        emptying = scope.launch { delay(undoMs); empty() }
+        return Answer.DONE
+    }
+    fun undo() { emptying?.cancel(); _bin.value = null; poke() }
+    private fun empty() {
+        emptying?.cancel()
+        val ids = _bin.value?.ids ?: return
+        // In dieser Reihenfolge: Sonst stünde es für einen Augenblick wieder da.
+        change { b -> b.copy(items = b.items.map { if (it.id in ids) it.copy(gone = true) else it }) }
+        _bin.value = null
+        poke()
+    }
+
+    /** Was auf dem Gerät frei ist, und wie viel davon ein neuer Download nehmen dürfte. Der Rest gehört Android und dem, was schon wartet. */
+    internal var space: (File) -> Long = { it.usableSpace }
+    data class Room(val free: Long, val usable: Long)
+    fun room(): Room? = folder()?.let { f ->
+        val free = space(f)
+        Room(free, free - RESERVE - all.value.filter { it.state != State.DONE && it.state != State.FAILED }.sumOf { ((it.total ?: 0) - it.have).coerceAtLeast(0) })
+    }
+
+    fun kids(on: Boolean) = change { it.copy(kids = on) }
     fun wifiOnly(on: Boolean) { change { it.copy(wifiOnly = on) }; poke() }
     fun tidy(on: Boolean) { change { it.copy(tidy = on) }; poke() }
 
@@ -267,6 +310,10 @@ class Downloads(
         if (!p.child) return null
         return if (find(item)?.let { known(it, p, repository.catalog.value) } == true) null else "Das ist hier nicht freigegeben. Frag Mama oder Papa."
     }
+
+    /** Die Angaben zu einem Film, der nicht offen ist: nur für die Wahl der Qualität. */
+    fun details(id: Int) = repository.knownMovie(id)
+    suspend fun fetchDetails(id: Int) = repository.movieDetails(id)
 
     /** Zum Abspielen, mit den Bildern vom Gerät. Null, wenn es nicht (mehr) da ist. */
     fun playable(id: String): Playable? {
@@ -317,10 +364,11 @@ class Downloads(
         if (rest?.first == Hold.EXPIRED && repository.logins.any { repository.states.value[it.id]?.dead != true }) rest = null
         val hold = hold()
         val now = live.value.running
-        if (now != null && (hold != null || item(now).let { it == null || it.gone || it.stage != Stage.OPEN })) cut()
+        val bin = _bin.value?.ids.orEmpty()
+        if (now != null && (hold != null || now in bin || item(now).let { it == null || it.gone || it.stage != Stage.OPEN })) cut()
         val t = clock()
         late.values.removeAll { it.second <= t }
-        val open = _book.value.items.filter { it.stage == Stage.OPEN && !it.gone }
+        val open = _book.value.items.filter { it.stage == Stage.OPEN && !it.gone && it.id !in bin }
         // Erst wenn der vorige wirklich aufgehört hat: Zwei Verbindungen gibt es nie.
         if (job?.isCompleted != false && hold == null) open.firstOrNull { it.id !in late }?.let(::start)
         val running = job?.takeIf { it.isActive } != null
@@ -589,6 +637,8 @@ class Downloads(
 
     companion object {
         private const val MINUTE = 60_000L
+        /** So viel lässt auch der [Downloader] frei. */
+        private const val RESERVE = 500L * 1024 * 1024
         /** So lange zählt ein geschlossener Stream beim Anbieter oft noch mit. */
         private const val GHOST = 12_000L
         /** Nach dem Schauen kurz warten: Vielleicht kommt gleich die nächste Folge. */

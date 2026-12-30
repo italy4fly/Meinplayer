@@ -259,6 +259,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                     .windowInsetsPadding(NavigationBarDefaults.windowInsets).padding(start = if (posture.wide) RAIL else 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
                 Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
             ) {
+                Undo()
                 if (dock != null) { if (!posture.wide) Spacer(Modifier.height(dock.height)) }
                 else if (play.item != null && !keys) MiniPlayer(play, backdrop.takeIf { under })
                 if (!posture.wide) TabBar(nav.tab.takeIf { screen == null }, remote, door = remote && !profile.child, backdrop.takeIf { under }, shade, playroom, playing, onPlay = ::play, onDoor = { goingHome = true }) { switchTo(it) }
@@ -270,10 +271,13 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
             // Beim Profilwechsel kommt der Katalog einen Moment später: Nie den des Vorgängers zeigen.
             val lib = library?.takeIf { it.profileId == profile.id }
             if (load.loading && lib != null) LoadingLine(Modifier.fillMaxWidth().height(2.dp))
-            if (load.error != null && lib != null && !lib.isEmpty) {
+            val offer = rememberOffer(load.error)
+            fun downloads() { if (nav.stack.lastOrNull() != Screen.Downloads) nav.open(Screen.Downloads) }
+            // Bei den Downloads selbst wäre der Hinweis darauf überflüssig.
+            if ((load.error != null || offer != null) && lib != null && !lib.isEmpty && !(offer != null && screen == Screen.Downloads)) {
                 // Oben in einer Ecke läge das kleine Bild sonst auf der Meldung, rechts sogar auf ihrem Knopf.
                 val aside = if (dock != null && corner?.top == true) dock.width + 24.dp else 0.dp
-                Box(Modifier.padding(start = if (aside > 0.dp && corner?.left == true) RAIL + aside else 0.dp, end = if (corner?.left == false) aside else 0.dp)) { Banner(load.error!!) { graph.repository.refresh() } }
+                Box(Modifier.padding(start = if (aside > 0.dp && corner?.left == true) RAIL + aside else 0.dp, end = if (corner?.left == false) aside else 0.dp)) { if (offer != null) OfferBar(offer, posture.wide && !(aside > 0.dp && corner?.left == true), ::downloads) { graph.repository.refresh() } else Banner(load.error!!) { graph.repository.refresh() } }
             }
             // Eigener Zustand je Seite: Beim Zurückkehren steht die Liste noch an derselben Stelle.
             val content = @Composable { screen: Screen? -> pages.SaveableStateProvider(page(screen)) {
@@ -287,11 +291,14 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                         screen == Screen.Family -> FamilyScreen(nav)
                         screen == Screen.Devices -> DevicesScreen()
                         screen == Screen.Reminders -> RemindersScreen(nav)
+                        screen == Screen.Downloads -> DownloadsScreen(nav)
                         screen == Screen.Logins -> LoginsScreen(nav)
                         screen == Screen.AddLogin -> AddLoginScreen(nav)
                         screen is Screen.EditProfile -> EditProfileScreen(screen.id, nav)
                         screen is Screen.Access -> AccessScreen(screen.id, nav) { nav.leave(graph) }
                         lib != null && lib.isEmpty && profile.child && catalog?.isEmpty == false -> KidsEmpty(nav)
+                        // Ohne Inhalte bliebe nur eine Fehlerseite. Was auf dem Gerät liegt, geht trotzdem.
+                        (lib == null || lib.isEmpty) && offer != null -> Box(Modifier.fillMaxSize(), Alignment.Center) { OfferPage(offer, ::downloads) { graph.repository.refresh() } }
                         lib == null || lib.isEmpty -> EmptyLibrary(load, ready = lib != null, nav)
                         screen != null -> Detail(screen, lib, nav)
                         else -> when (nav.tab) {
@@ -491,6 +498,7 @@ private fun title(screen: Screen?, tab: Tab) = when (screen) {
     Screen.Family -> "Familie"
     Screen.Devices -> "Geräte abgleichen"
     Screen.Reminders -> "Erinnerungen"
+    Screen.Downloads -> "Downloads"
     Screen.Logins -> "Anbieterzugänge"
     Screen.AddLogin -> "Neuer Zugang"
     is Screen.EditProfile -> if (screen.id == null) "Neues Profil" else "Profil"

@@ -215,10 +215,10 @@ fun MovieDetailScreen(movie: Movie, library: Library? = null, nav: NavViewModel?
 }
 
 @Composable
-internal fun MyListButton(key: String, favorites: List<String>, modifier: Modifier = Modifier) {
+internal fun MyListButton(key: String, favorites: List<String>, modifier: Modifier = Modifier, padding: PaddingValues = ButtonDefaults.ContentPadding) {
     val graph = appGraph()
     val on = key in favorites
-    Button({ graph.user.toggleFavorite(key) }, modifier.semantics { stateDescription = if (on) "Auf deiner Liste" else "Nicht auf deiner Liste" }, colors = glassButton()) {
+    Button({ graph.user.toggleFavorite(key) }, modifier.semantics { stateDescription = if (on) "Auf deiner Liste" else "Nicht auf deiner Liste" }, colors = glassButton(), contentPadding = padding) {
         AppIcon(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, null, Modifier.size(18.dp), if (on) LiveRed else if (V4) Color.White else MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(8.dp))
         Text(if (on) "Gemerkt" else "Merken")

@@ -61,6 +61,13 @@ object Names {
         return tidy(stripQuality(stripTags(normalize(raw)))).ifEmpty { tidy(raw) }
     }
 
+    /** Welche Qualität der Anbieter im Namen eines Films nennt; null, wenn keine. */
+    fun quality(raw: String): Quality? = normalize(raw).let { t -> when { uhd in t -> Quality.UHD; fhd in t -> Quality.FHD; hd in t -> Quality.HD; sd in t -> Quality.SD; else -> null } }
+    private operator fun CharSequence.contains(r: Regex) = r.containsMatchIn(this)
+
+    /** Derselbe Film in 4K heisst bei manchen Anbietern „Titel 4K“. Zum Vergleichen zählt nur der Titel. */
+    fun film(name: String): String = key(listOf(uhd, fhd, hd, sd).fold(name) { s, r -> r.replace(s, " ") }.ifBlank { name })
+
     internal fun stripQuality(text: String): String =
         listOf(uhd, fhd, hd, sd, low, hevc, extras).fold(text) { s, r -> r.replace(s, " ") }.trim()
 

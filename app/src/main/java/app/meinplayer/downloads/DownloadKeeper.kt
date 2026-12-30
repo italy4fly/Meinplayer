@@ -115,7 +115,7 @@ class DownloadKeeper(private val context: Context, private val downloads: Downlo
 
     private fun builder(title: String, text: String?): NotificationCompat.Builder {
         NotificationManagerCompat.from(context).createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))
-        val app = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val app = PendingIntent.getActivity(context, PROGRESS, Intent(context, MainActivity::class.java).putExtra(OPEN, true), PendingIntent.FLAG_IMMUTABLE)
         fun plain(title: String, text: String?) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_down).setContentTitle(title).setContentText(text)
         return plain(title, text).setContentIntent(app).setSilent(true).setOnlyAlertOnce(true).setCategory(NotificationCompat.CATEGORY_PROGRESS).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(plain("Downloads", null).build())
     }
@@ -160,10 +160,12 @@ class DownloadKeeper(private val context: Context, private val downloads: Downlo
         internal const val PROGRESS = 4722
         internal const val REPORT = 4723
         private const val CHANNEL = "downloads"
+        /** Wer die Meldung antippt, will die Downloads sehen. */
+        const val OPEN = "downloads"
         /** So lange nach dem letzten Blick schaut der gewöhnliche Auftrag nach, ob noch jemand lädt. */
         internal const val SPARE_MS = 15 * 60_000L
 
-        fun size(bytes: Long): String = if (bytes < 1_000_000_000) "${bytes / 1_000_000} MB" else String.format(Locale.GERMAN, "%.1f GB", bytes / 1e9)
+        fun size(bytes: Long): String = if (bytes < 1_000_000_000) "${(bytes / 1_000_000).coerceAtLeast(if (bytes > 0) 1 else 0)} MB" else String.format(Locale.GERMAN, "%.1f GB", bytes / 1e9)
     }
 }
 

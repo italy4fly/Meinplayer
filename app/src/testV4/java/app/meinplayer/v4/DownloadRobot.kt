@@ -3,6 +3,7 @@ package app.meinplayer.v4
 import android.app.Application
 import android.os.Looper
 import android.os.SystemClock
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ApplicationProvider
 import app.meinplayer.AppRobot
 import app.meinplayer.BuildConfig
@@ -17,6 +18,7 @@ import app.meinplayer.downloads.Downloads.Answer
 import app.meinplayer.downloads.Downloads.State
 import app.meinplayer.downloads.Net
 import app.meinplayer.downloads.nets
+import app.meinplayer.ui.NavViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.rules.ExternalResource
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.time.Duration
 import java.util.concurrent.TimeUnit
@@ -43,9 +46,10 @@ abstract class DownloadRobot : AppRobot() {
         override fun before() {
             // Bis Android 12 prüft Robolectric eine Berechtigung, die sich die App selbst gibt, und kennt sie nicht.
             shadowOf(app).grantPermissions(app.packageName + ".DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
+            java.security.Security.addProvider(Keys)
             Graph.withDownloads = true; Graph.netFactory = { net }; Graph.loaderFactory = { Downloader(it, { room }, reserve = 1000, overlap = 1000, pauses = listOf(200, 200)) }
         }
-        override fun after() { Graph.withDownloads = BuildConfig.DOWNLOADS; Graph.netFactory = ::nets; Graph.loaderFactory = { Downloader(it) }; DownloadJob.running = null; DownloadService.running = false }
+        override fun after() { java.security.Security.removeProvider(Keys.name); Keys.kept.clear(); Graph.withDownloads = BuildConfig.DOWNLOADS; Graph.netFactory = ::nets; Graph.loaderFactory = { Downloader(it) }; DownloadJob.running = null; DownloadService.running = false }
     }
     protected var room = Long.MAX_VALUE / 2
     protected val d get() = graph.downloads!!
@@ -90,9 +94,53 @@ abstract class DownloadRobot : AppRobot() {
     protected fun live() = main { graph.repository.library.value!!.channels.let { graph.player.playLive(it.first(), it) } }
     protected fun settle() = repeat(25) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20)); Thread.sleep(10) }
 
+    /** Wie nach einem Neustart: eine frische App mit dem, was auf dem Speicher liegt. @param before was sich inzwischen geändert hat */
+    protected fun restart(before: () -> Unit = {}) {
+        until("Inhalte gemerkt") { File(app.filesDir, "catalog.json").exists() }
+        settle(); main { graph.player.stop(); ViewModelProvider(ui.activity)[NavViewModel::class.java].reset(); graph.scope.cancel() }
+        before()
+        val box = graph.box
+        ReflectionHelpers.setField(app, "everything", lazy { Graph(app, box) })
+        ui.activityRule.scenario.recreate(); ui.waitForIdle()
+    }
+
     @After fun rest() { slow = false; main { graph.scope.cancel() } }
 
     protected fun <T> await(block: suspend () -> T): T { val j = graph.scope.async { block() }; until { j.isCompleted }; return runBlocking { j.await() } }
 
     companion object { val WIFI = Net(true, wifi = true, metered = false) }
+}
+
+/** Den Schlüsselspeicher von Android gibt es hier nicht. Ohne ihn wäre der Zugang nach einem Neustart vergessen. */
+internal object Keys : java.security.Provider("AndroidKeyStore", 1.0, "nur für Tests") {
+    val kept = java.util.concurrent.ConcurrentHashMap<String, javax.crypto.SecretKey>()
+    private fun readResolve(): Any = Keys
+    init { put("KeyStore.AndroidKeyStore", Store::class.java.name); put("KeyGenerator.AES", Maker::class.java.name) }
+
+    class Maker : javax.crypto.KeyGeneratorSpi() {
+        private var alias = ""
+        override fun engineInit(random: java.security.SecureRandom?) = Unit
+        override fun engineInit(size: Int, random: java.security.SecureRandom?) = Unit
+        override fun engineInit(p: java.security.spec.AlgorithmParameterSpec, random: java.security.SecureRandom?) { alias = (p as android.security.keystore.KeyGenParameterSpec).keystoreAlias }
+        override fun engineGenerateKey(): javax.crypto.SecretKey = javax.crypto.spec.SecretKeySpec(Random.nextBytes(32), "AES").also { kept[alias] = it }
+    }
+
+    class Store : java.security.KeyStoreSpi() {
+        override fun engineGetKey(alias: String, password: CharArray?) = kept[alias]
+        override fun engineDeleteEntry(alias: String) { kept.remove(alias) }
+        override fun engineContainsAlias(alias: String) = kept.containsKey(alias)
+        override fun engineIsKeyEntry(alias: String) = kept.containsKey(alias)
+        override fun engineAliases(): java.util.Enumeration<String> = kept.keys()
+        override fun engineSize() = kept.size
+        override fun engineLoad(stream: java.io.InputStream?, password: CharArray?) = Unit
+        override fun engineStore(stream: java.io.OutputStream?, password: CharArray?) = Unit
+        override fun engineIsCertificateEntry(alias: String) = false
+        override fun engineGetCertificate(alias: String) = null
+        override fun engineGetCertificateChain(alias: String) = null
+        override fun engineGetCertificateAlias(cert: java.security.cert.Certificate?) = null
+        override fun engineGetCreationDate(alias: String) = null
+        override fun engineSetKeyEntry(alias: String, key: java.security.Key, password: CharArray?, chain: Array<out java.security.cert.Certificate>?) = throw UnsupportedOperationException()
+        override fun engineSetKeyEntry(alias: String, key: ByteArray, chain: Array<out java.security.cert.Certificate>?) = throw UnsupportedOperationException()
+        override fun engineSetCertificateEntry(alias: String, cert: java.security.cert.Certificate?) = throw UnsupportedOperationException()
+    }
 }

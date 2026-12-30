@@ -27,7 +27,6 @@ android {
     productFlavors {
         create("handy") {
             isDefault = true
-            // Dieselbe Nummer wie die Fold-Version: Beide sind dieselbe App und lassen sich so in beide Richtungen übereinander installieren.
             versionCode = defaultConfig.versionCode!! + 8
             versionName = "4.0"
             buildConfigField("boolean", "V4", "true")
@@ -36,8 +35,8 @@ android {
         }
         // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
         create("fold") {
-            versionCode = defaultConfig.versionCode!! + 8
-            versionName = "4.0 Fold"
+            versionCode = defaultConfig.versionCode!! + 9
+            versionName = "4.0.1 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "V4", "true")

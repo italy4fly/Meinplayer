@@ -129,12 +129,14 @@ jobs:
         with:
           path: quelle
       - run: |
-          # Handy und Fold tragen dieselbe Nummer, die Fernbedienung und der Fernseher zählen für sich.
+          # Jede App zählt für sich.
           v=$(sed -n '/create("handy")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = "\K[^"]+')
           f=$(sed -n '/create("fernbedienung")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = "\K[^"]+')
-          mv MeinPlayer.apk MeinPlayer-$v.apk; mv MeinPlayer-Fold.apk MeinPlayer-$v-Fold.apk; mv Fernbedienung.apk MeinPlayer-Fernbedienung-$f.apk
+          # Aus „4.0.1 Fold“ wird „4.0.1-Fold“
+          p=$(sed -n '/create("fold")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = "\K[^"]+' | tr ' ' '-')
+          mv MeinPlayer.apk MeinPlayer-$v.apk; mv MeinPlayer-Fold.apk MeinPlayer-$p.apk; mv Fernbedienung.apk MeinPlayer-Fernbedienung-$f.apk
           tv=$(grep -A3 'applicationId = "app.meinplayer.tv"' quelle/app/build.gradle.kts | grep -oP 'versionName = "\K[^"]+')
           mv MeinPlayer-TV.apk MeinPlayer-TV-$tv.apk
-          gh release create "v$v.${{ github.run_number }}" MeinPlayer-$v.apk MeinPlayer-$v-Fold.apk MeinPlayer-Fernbedienung-$f.apk MeinPlayer-TV-$tv.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+          gh release create "v$v.${{ github.run_number }}" MeinPlayer-$v.apk MeinPlayer-$p.apk MeinPlayer-Fernbedienung-$f.apk MeinPlayer-TV-$tv.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

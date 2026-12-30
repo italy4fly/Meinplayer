@@ -193,7 +193,7 @@ class CalmRemoteTest : AppRobot() {
     }
 
     @Test fun versionAndLimits() {
-        assertEquals("4.0", BuildConfig.VERSION_NAME); assertTrue(BuildConfig.VERSION_CODE > 22)
+        assertEquals("4.5", BuildConfig.VERSION_NAME); assertTrue(BuildConfig.VERSION_CODE > 32)
         assertTrue(BuildConfig.V4 && BuildConfig.REMOTE && !BuildConfig.HINGE && !BuildConfig.TV)
         var posture: Posture? = null
         ui.runOnUiThread { ui.activity.setContentView(androidx.compose.ui.platform.ComposeView(ui.activity).apply { setContent { posture = rememberPosture() } }) }

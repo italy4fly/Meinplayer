@@ -125,11 +125,12 @@ for n in range(4):
 burst("zurueck"); until("Leiste", leftover); move("runter", "Suche"); press("ok"); focus_on("A")
 # Sendungen kommen aus dem echten Programm. Jeder grosse Sender zeigt in den nächsten Tagen eine Tagesschau.
 shell("input text tagesschau"); until("Sendungen in der Suche", lambda: find("Im Fernsehen"), 90)
-until("Auf einer Sendung", lambda: "agesschau" in focus() or press("rechts")); time.sleep(1); shot("11b-fernsehen")
-show = focus(); press("ok"); until("Sender dazu", lambda: find("Live ansehen") or find("Video")); time.sleep(1); press("zurueck")
+until("Auf einer Sendung", lambda: "agesschau" in (f := focus()) or press("runter" if "Filtern" in f else "rechts")); time.sleep(1); shot("11b-fernsehen")
+# Läuft sie gerade, öffnet sich gleich das Bild, sonst das Programm des Senders. Beides ist richtig, je nach Uhrzeit.
+show = focus(); live = number("live"); press("ok"); until("Sender dazu", lambda: number("live") > live or find("Live ansehen")); time.sleep(7); press("zurueck")
 until("Zurück bei der Sendung", lambda: focus()[:10] == show[:10])
 until("Wieder auf den Tasten", lambda: (f := focus()).split()[:1] == ["A"] or f and press("links"))
-burst(*["loeschen"] * 12); until("Suche leer", lambda: find("Wonach ist dir heute?")); focus_on("A")
+burst(*["loeschen"] * 12); until("Suche leer", lambda: find("Wonach ist dir?")); focus_on("A")
 press("rechts", "rechts", "rechts", "ok"); until("Treffer", lambda: find("Das Boot")); shot("11-suche")
 
 # Fernseher aus: kein Stream läuft weiter, und beim Wiederkommen ist alles noch da

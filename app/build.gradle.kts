@@ -7,13 +7,13 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val games = providers.gradleProperty("spiele").orNull.let { it != null && it != "false" }
-// Die neue Suche ist noch in Arbeit. Nur mit „-Psuche“ ist sie dabei; sonst sucht die App wie bisher und sammelt auch nichts.
-val suche = providers.gradleProperty("suche").orNull.let { it != null && it != "false" }
-// Downloads sind noch in Arbeit. Nur mit „-Pdownloads“ sind sie dabei, samt Dienst und Berechtigungen; sonst steht davon nichts in der App.
-val downloads = findProperty("downloads").let { it != null && it != "false" }
-// Eine Probe zum Ausprobieren, „-Pprobe=1“: Sie lässt sich über die 4.0 installieren und heisst auch so.
-val probe = providers.gradleProperty("probe").orNull?.toIntOrNull()
+// Seit 4.5 ist alles dabei. Zum Suchen eines Fehlers lässt sich jeder Teil einzeln weglassen: -Pspiele=false, -Psuche=false, -Pdownloads=false.
+fun with(part: String) = providers.gradleProperty(part).orNull != "false"
+val games = with("spiele")
+// Ohne die neue Suche sucht die App wie in 4.0 und sammelt auch nichts.
+val suche = with("suche")
+// Ohne Downloads fehlen auch ihr Dienst und ihre Berechtigungen.
+val downloads = with("downloads")
 
 android {
     namespace = "app.meinplayer"
@@ -28,7 +28,7 @@ android {
         // V4: die App, wie sie seit 4.0 aussieht und bedient wird. HINGE: was nur ein Gerät mit Scharnier braucht (Milchglas beim Klappen, Aufstellen, Wechsel des Bildschirms).
         buildConfigField("boolean", "V4", "false")
         buildConfigField("boolean", "HINGE", "false")
-        // „Spielen“ in Kinderprofilen, noch nicht freigegeben: Nur mit -Pspiele gebaut ist es in einer App zu sehen.
+        // „Spielen“ in Kinderprofilen.
         buildConfigField("boolean", "GAMES", "$games")
         buildConfigField("boolean", "DOWNLOADS", "false")
         buildConfigField("boolean", "SEARCH", "$suche")
@@ -39,8 +39,9 @@ android {
     productFlavors {
         create("handy") {
             isDefault = true
-            versionCode = defaultConfig.versionCode!! + (probe?.plus(9) ?: 8)
-            versionName = if (probe != null) "4.2 Probe $probe" else "4.0"
+            // Über 32: Diese Nummer trug die Probe zu 4.2, die auf manchen Geräten liegt.
+            versionCode = defaultConfig.versionCode!! + 20
+            versionName = "4.5"
             buildConfigField("boolean", "DOWNLOADS", "$downloads")
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "false")
@@ -48,8 +49,8 @@ android {
         }
         // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
         create("fold") {
-            versionCode = defaultConfig.versionCode!! + 9 + (probe ?: 0)
-            versionName = if (probe != null) "4.2 Probe $probe Fold" else "4.0.1 Fold"
+            versionCode = defaultConfig.versionCode!! + 20
+            versionName = "4.5 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "V4", "true")
@@ -58,17 +59,19 @@ android {
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
-            versionCode = defaultConfig.versionCode!! + 8
-            versionName = "4.0"
+            versionCode = defaultConfig.versionCode!! + 20
+            versionName = "4.5"
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "true")
+            buildConfigField("boolean", "GAMES", "false")
+            buildConfigField("boolean", "SEARCH", "false")
             buildConfigField("boolean", "TV", "false")
         }
         // Für Google TV: eigene Oberfläche fürs Steuerkreuz in src/tv, Wiedergabe und Daten wie auf dem Handy.
         create("tv") {
             applicationId = "app.meinplayer.tv"
-            versionCode = defaultConfig.versionCode!! + 8
-            versionName = "4.0"
+            versionCode = defaultConfig.versionCode!! + 20
+            versionName = "4.5"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "true")
         }
@@ -90,7 +93,7 @@ android {
     for (app in listOf("Handy", "Fold")) sourceSets["test$app"].java.srcDir("src/testV4/java")
     if (downloads) for (app in listOf("handy", "fold")) sourceSets[app].res.srcDir("src/downloads/res")
 
-    // Die Spiele liegen für sich: nie in der Fernbedienung, und ohne -Pspiele auch in keiner App, die ausgeliefert wird. Zum Prüfen sind sie immer dabei.
+    // Die Spiele liegen für sich: nie in der Fernbedienung, und mit -Pspiele=false auch in keiner App, die ausgeliefert wird. Zum Prüfen sind sie immer dabei.
     for ((app, look) in listOf("handy" to "Touch", "fold" to "Touch", "tv" to "Tv")) {
         for (type in listOfNotNull("Debug", "Release".takeIf { games })) sourceSets.maybeCreate(app + type).apply {
             java.srcDirs("src/spielen/java", "src/spielen$look/java")

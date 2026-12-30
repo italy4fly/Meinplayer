@@ -2,6 +2,7 @@ package app.meinplayer.v4
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +21,7 @@ import app.meinplayer.heldenkino.Btn
 import app.meinplayer.heldenkino.Deed
 import app.meinplayer.heldenkino.Id
 import app.meinplayer.heldenkino.Page
+import app.meinplayer.spiel.Takes
 import app.meinplayer.spielen.Allotment
 import app.meinplayer.inselretter.Btn as IsleBtn
 import app.meinplayer.inselretter.Go
@@ -49,7 +51,7 @@ import java.io.File
 
 /** „Spielen“: nur für Kinder, nur wenn eingeschaltet, und nie mit zwei Tönen durcheinander. */
 abstract class GameRobot(private val games: Boolean = true) : AppRobot() {
-    @get:Rule(order = -1) val switch = object : ExternalResource() { override fun before() { Playroom.on = games }; override fun after() { Playroom.on = false } }
+    @get:Rule(order = -1) val switch = object : ExternalResource() { override fun before() { Playroom.on = games; Takes.folder = File("gibt-es-nicht") }; override fun after() { Playroom.on = false; Takes.folder = null } }
     protected val room get() = graph.playroom as GameRoom
     protected val nav get() = ViewModelProvider(ui.activity)[NavViewModel::class.java]
     protected lateinit var kid: String
@@ -291,5 +293,16 @@ class VoiceSettingsTest : GameRobot() {
         cinema { a -> val tts = spoken; shadowOf(tts).onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS); shadowOf(android.os.Looper.getMainLooper()).idle(); assertEquals("de-de-x-nfh-local", tts.voice.name); assertEquals("Willkommen im Heldenkino.", shadowOf(tts).lastSpokenText); assertFalse(a.isFinishing) }
     }
 
+    /** Mit Aufnahmen steht die Erzählerin zuoberst und spricht auch dort, wo das Gerät kein Deutsch kann. */
+    @Test fun theNarratorComesFirst() {
+        val folder = java.nio.file.Files.createTempDirectory("stimme").toFile(); File(folder, "index.txt").writeText((app.meinplayer.spiel.units(app.meinplayer.spiel.SAMPLE) + "Willkommen im Heldenkino.").joinToString("\n") { app.meinplayer.spiel.key(it) + " 500" })
+        Takes.folder = folder; device(); open(); waitFor("Erzählerin"); waitFor("Stimme 2"); sheetShot("spielen-stimme-erzaehlerin")
+        fun chosen(name: String) = ui.onNode(androidx.compose.ui.test.hasText(name) and androidx.compose.ui.test.isSelectable()).assertIsSelected()
+        chosen("Erzählerin"); ui.onNodeWithText("Stimme 1").performClick(); ui.waitForIdle(); chosen("Stimme 1"); assertEquals(app.meinplayer.spiel.SAMPLE, shadowOf(spoken).lastSpokenText)
+        ui.onNodeWithText("Erzählerin").performClick(); ui.waitForIdle(); chosen("Erzählerin"); assertTrue(shadowOf(spoken).isStopped)
+        val before = spoken; ui.runOnUiThread { graph.switchProfile(kid) }
+        cinema { a -> val end = System.currentTimeMillis() + 5000; while (!a.ears.speaking && System.currentTimeMillis() < end) { Thread.sleep(10); shadowOf(android.os.Looper.getMainLooper()).idle() }; assertTrue(a.ears.speaking); assertTrue("Dafür startet keine Stimme des Geräts", before === spoken) }
+        folder.deleteRecursively()
+    }
     @Test fun withoutAGermanVoiceItSaysSo() { device(german = false); open(); waitFor("keine deutsche Stimme"); ui.onAllNodesWithText("Stimme 1").assertCountEquals(0); ui.onAllNodesWithText("Weitere Stimmen laden").assertCountEquals(0) }
 }

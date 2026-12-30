@@ -9,6 +9,7 @@ import app.meinplayer.klotzhafen.Phase
 import app.meinplayer.klotzhafen.Tile
 import app.meinplayer.heldenkino.Btn
 import app.meinplayer.heldenkino.Page
+import app.meinplayer.spiel.Takes
 import app.meinplayer.spielen.Allotment
 import app.meinplayer.spielen.GameRoom
 import app.meinplayer.spielen.HeldenkinoActivity
@@ -29,7 +30,7 @@ import org.robolectric.Shadows.shadowOf
 
 /** „Spielen“ am Fernseher, nur mit Tasten. */
 class TvGamesTest : TvRobot() {
-    @get:Rule(order = -1) val switch = object : ExternalResource() { override fun before() { Playroom.on = true }; override fun after() { Playroom.on = false } }
+    @get:Rule(order = -1) val switch = object : ExternalResource() { override fun before() { Playroom.on = true; Takes.folder = java.io.File("gibt-es-nicht") }; override fun after() { Playroom.on = false; Takes.folder = null } }
     private val room get() = graph.playroom as GameRoom
     private val nav get() = ViewModelProvider(ui.activity)[NavViewModel::class.java]
     private lateinit var kid: String
@@ -79,6 +80,15 @@ class TvGamesTest : TvRobot() {
         val tts = org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance(); ui.runOnUiThread { shadowOf(tts).onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS) }
         focusOn("Stimme 1"); shot("spielen-stimme"); down(); focusOn("Stimme 2"); ok(); until("spricht") { shadowOf(tts).lastSpokenText != null }; assertEquals("zwei", tts.voice.name)
         focusOn("Stimme 2"); up(); focusOn("Stimme 1"); ok(); until("andere") { tts.voice.name == "eins" }; back(); focusOn("Stimme in den Spielen")
+    }
+
+    /** Mit Aufnahmen steht die Erzählerin zuoberst und ist gewählt, auch ohne eine Stimme des Geräts. */
+    @Test fun theNarratorComesFirst() {
+        val folder = java.nio.file.Files.createTempDirectory("stimme").toFile(); java.io.File(folder, "index.txt").writeText("s000000000000 500"); Takes.folder = folder
+        family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(Screen.Settings) }; see("Spielzeit für Mia")
+        until("Stimme") { if ("Stimme in den Spielen" in focus()) true else { down(); false } }; ok(); see("Eltern-PIN"); type("2580"); pause(300)
+        focusOn("Erzählerin"); val tts = org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance(); ui.runOnUiThread { shadowOf(tts).onInitListener.onInit(android.speech.tts.TextToSpeech.ERROR) }; pause(300)
+        focusOn("Erzählerin"); assertFalse(sees("keine deutsche Stimme")); shot("spielen-stimme-erzaehlerin"); ok(); pause(200); focusOn("Erzählerin"); back(); focusOn("Stimme in den Spielen"); folder.deleteRecursively()
     }
 
     @Test fun sleepingTownOnTheTelevision() {

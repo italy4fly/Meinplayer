@@ -33,55 +33,68 @@ fun weather(place: Place, light: Light) = when (light) {
 /** Was in einem Bild erzählt wird: zuerst wo wir sind und wie es dem Gast geht, danach was geschieht. */
 class Told(val opening: String, val action: String)
 
+/**
+ * Wer etwas tut: einer mit Namen oder „die beiden Helden“. [name] und Gast stehen nie im selben Satz.
+ * Jeder Satz ist einzeln aufgenommen, und 48 Namen mal 12 Gäste mal 12 Dinge wären Zehntausende.
+ */
+private fun act(name: String?, one: String, many: String) = if (name != null) "$name $one" else "Die beiden Helden $many"
+
 /** Alle Sätze eines Films, gebaut aus dem, was das Kind ausgesucht hat. */
 fun tell(film: Film): List<Told> {
-    val told = film.told; val hero = film.lead.called; val power = film.lead.power
-    // Ist noch jemand dabei, helfen beide.
-    val team = if (film.cast.size > 1) "$hero und ${film.cast[1].called}" else hero
-    fun both(one: String, many: String) = if (film.cast.size > 1) "$team $many" else "$team $one"
+    val told = film.told; val power = film.lead.power; val name = film.lead.called.takeIf { film.cast.size == 1 }
+    fun both(one: String, many: String) = act(name, one, many)
     return told.mapIndexed { i, p ->
         val g = p.guest.noun; val q = p.prop.noun; val before = told.getOrNull(i - 1)
         val moved = before == null || before.place != p.place || before.light != p.light
-        val link = when { i == 0 -> ""; i == told.lastIndex -> "Zum Schluss: "; !moved -> "Dann: "; else -> "" }
+        val link = when { i == 0 -> ""; i == told.lastIndex -> "Jetzt kommt das letzte Bild."; !moved -> "Und was passiert dann?"; else -> "" }
         val scene = if (moved) weather(p.place, p.light) else ""
         val feels = when (p.deed) {
-            Deed.SEARCH -> "${g.named} sucht ${q.whom}."; Deed.RESCUE -> "${g.named} sitzt ganz oben fest."; Deed.MEND -> "Oh, ${q.who} ist kaputt."; Deed.CARRY -> "Schau, ${q.who} ist riesengross."
+            Deed.SEARCH -> "${g.named} sucht etwas. Wo ist nur ${q.who}?"; Deed.RESCUE -> "${g.named} sitzt ganz oben fest."; Deed.MEND -> "Oh, ${q.who} ist kaputt."; Deed.CARRY -> "Schau, ${q.who} ist riesengross."
             Deed.FLY -> "${g.named} möchte auch einmal fliegen."; Deed.MUDDLE -> if (p.guest == Guest.MUDDLE) "Hui, was wirbelt denn da?" else "${g.named} hat alles schön aufgeräumt. Hui, was wirbelt denn da?"
             Deed.PARTY -> "Heute wird gefeiert."; Deed.SLEEP -> "Alle sind müde."; else -> "${g.named} ${p.mood.says}."
         }
         val act = when (p.deed!!) {
-            Deed.MEET -> "${both("kommt", "kommen")} geflogen. Hallo, ${g.call}!"
+            Deed.MEET -> both("kommt geflogen.", "kommen geflogen.") + " Hallo, ${g.call}!"
             Deed.SEARCH -> when (power) {
-                Power.WIND -> "$hero pustet ganz sanft."; Power.LIGHT -> "$hero macht es hell."; Power.WATER -> "$hero lässt das Wasser suchen."; Power.PLANTS -> "$hero fragt die Blumen."; Power.MUSIC -> "$hero singt, und etwas klingelt zurück."; Power.RAINBOW -> "$hero malt einen Regenbogen. Er zeigt den Weg."
+                Power.WIND -> both("pustet ganz sanft.", "pusten ganz sanft."); Power.LIGHT -> both("macht es hell.", "machen es hell."); Power.WATER -> both("lässt das Wasser suchen.", "lassen das Wasser suchen."); Power.PLANTS -> both("fragt die Blumen.", "fragen die Blumen.")
+                Power.MUSIC -> both("singt ein Lied.", "singen ein Lied.") + " Da klingelt etwas zurück."; Power.RAINBOW -> both("malt einen Regenbogen.", "malen einen Regenbogen.") + " Er zeigt den Weg."
             } + " Da ist ${q.he} ja!"
             Deed.RESCUE -> when (power) {
-                Power.WIND -> "$hero schickt einen weichen Wind. Er trägt ${g.him} hinunter."; Power.LIGHT -> "$hero baut eine Treppe aus Licht. Schritt für Schritt geht es hinunter."; Power.WATER -> "$hero macht ein Kissen aus Wasser. Es trägt ${g.him} hinunter."
-                Power.PLANTS -> "$hero lässt eine Ranke wachsen. Hui, da rutscht ${g.he} hinunter."; Power.MUSIC -> "$hero singt eine Treppe aus Tönen. Pling, pling, geht es hinunter."; Power.RAINBOW -> "$hero macht einen Regenbogen. Hui, da rutscht ${g.he} hinunter."
+                Power.WIND -> both("schickt einen weichen Wind.", "schicken einen weichen Wind.") + " Er trägt ${g.him} hinunter."; Power.LIGHT -> both("baut eine Treppe aus Licht.", "bauen eine Treppe aus Licht.") + " Schritt für Schritt geht es hinunter."
+                Power.WATER -> both("macht ein Kissen aus Wasser.", "machen ein Kissen aus Wasser.") + " Es trägt ${g.him} hinunter."; Power.PLANTS -> both("lässt eine Ranke wachsen.", "lassen eine Ranke wachsen.") + " Hui, da rutscht ${g.he} hinunter."
+                Power.MUSIC -> both("singt ein Lied.", "singen ein Lied.") + " Jeder Ton wird zu einer Stufe. Pling, pling, geht es hinunter."; Power.RAINBOW -> both("malt einen Regenbogen.", "malen einen Regenbogen.") + " Hui, da rutscht ${g.he} hinunter."
             }
             Deed.COMFORT -> when (p.mood) {
-                Mood.HAPPY -> "Alle hüpfen und lachen zusammen."; Mood.SAD -> "$hero nimmt ${g.whom} in den Arm. Das tut gut."; Mood.AFRAID -> "$hero gibt ${g.toWhom} die Hand. Zusammen ist es nicht mehr schlimm."
-                Mood.ANGRY -> "$hero hört gut zu. Dann atmen alle zusammen ein, und wieder aus."; Mood.AMAZED -> "$hero staunt mit. So viele Sterne!"; Mood.TIRED -> "$hero deckt ${g.whom} zu. Ruh dich aus."
+                Mood.HAPPY -> "Alle hüpfen und lachen zusammen."; Mood.SAD -> both("kommt ganz nah.", "kommen ganz nah.") + " Dann gibt es eine lange Umarmung. Das tut gut."
+                Mood.AFRAID -> both("streckt die Hand aus.", "kommen ganz nah.") + " Zusammen ist es nicht mehr schlimm."; Mood.ANGRY -> both("hört gut zu.", "hören gut zu.") + " Dann atmen alle zusammen ein, und wieder aus."
+                Mood.AMAZED -> both("staunt mit.", "staunen mit.") + " So viele Sterne!"; Mood.TIRED -> both("bringt eine warme Decke.", "bringen eine warme Decke.") + " Schön zugedeckt. Ruh dich aus."
             }
-            Deed.MEND -> "${both("flickt", "flicken")} ${q.him}. Schon ist ${q.he} wieder ganz."
-            Deed.CARRY -> "${if (film.cast.size > 1) "$hero, ${film.cast[1].called}" else hero} und ${g.who} tragen ${q.him} zusammen. Hau ruck!"
-            Deed.GIVE -> "${both("schenkt", "schenken")} ${g.toWhom} ${q.some}. Danke, sagt ${g.who}."
-            Deed.POWER -> "$hero zeigt ${power.spoken.removeSuffix(".").replaceFirstChar(Char::lowercase)}. ${reaction(power, p.place).says}"
-            Deed.FLY -> "$hero nimmt ${g.whom} an der Hand. Zusammen fliegen sie eine grosse Runde."
-            Deed.MUDDLE -> "Der Kuddelmuddel bringt alles durcheinander. $hero lacht. Komm, wir räumen zusammen auf. Jetzt ist er ein Freund."
+            Deed.MEND -> both("flickt ganz sorgfältig.", "flicken ganz sorgfältig.") + " Schon ist ${q.he} wieder ganz."
+            Deed.CARRY -> both("packt mit an.", "packen mit an.") + " Zusammen geht es. Hau ruck!"
+            Deed.GIVE -> both("hat ein Geschenk dabei.", "haben ein Geschenk dabei.") + " Schau, ${q.who} ist für dich! Danke, sagt ${g.who}."
+            Deed.POWER -> both("zeigt die Heldenkraft.", "zeigen die Heldenkraft.") + " Das ist ${power.spoken.replaceFirstChar(Char::lowercase)} ${reaction(power, p.place).says}"
+            Deed.FLY -> both("streckt die Hand aus.", "strecken die Hand aus.") + " Zusammen fliegen sie eine grosse Runde."
+            Deed.MUDDLE -> "Der Kuddelmuddel bringt alles durcheinander. " + both("lacht nur.", "lachen nur.") + " Komm, wir räumen zusammen auf. Jetzt ist er ein Freund."
             Deed.PARTY -> "Alle tanzen und freuen sich."
             Deed.SLEEP -> "Sie kuscheln sich zusammen und machen die Augen zu. Gute Nacht."
         }
-        Told(listOf(link + scene, feels).filter { it.isNotBlank() }.joinToString(" ").trim(), act)
+        Told(listOf(link, scene, feels).filter { it.isNotBlank() }.joinToString(" "), act)
     }
 }
 
-/** So viele Schritte braucht die Stimme ungefähr für einen Satz. Eher zu lang als zu kurz: Kein Satz soll abgeschnitten werden. */
+/** Wer mitspielt, angesagt vor dem Film und beim Plakat: jeder Name in seinem eigenen Satz. */
+val Film.intro: String get() {
+    val second = cast.getOrNull(1)?.let { if (it.called == lead.called) " Auch ein zweiter Held ist dabei." else " Auch ${it.called} ist dabei." }.orEmpty()
+    return "Hier spielt ${lead.called} mit.$second ${(told.firstOrNull() ?: panels[0]).guest.noun.named} kommt auch vor."
+}
+
+/** So viele Schritte braucht die Stimme des Geräts ungefähr für einen Satz. Eher zu lang als zu kurz: Kein Satz soll abgeschnitten werden. */
 fun spokenTicks(text: String) = (text.length * 5.2f).toInt() + 40
 
 /** Wie lange die Handlung in einem Bild mindestens zu sehen ist. */
 const val ACTION = 350
-/** Wann im Bild die Handlung beginnt und wann das Bild zu Ende ist. */
-class Beat(val told: Told) { val act = maxOf(130, 24 + spokenTicks(told.opening)); var end = act + maxOf(ACTION, spokenTicks(told.action)) + 50; private set
+/** Wann im Bild die Handlung beginnt und wann das Bild zu Ende ist. [length]: wie viele Schritte ein Text dauert, bei Aufnahmen auf den Punkt genau. */
+class Beat(val told: Told, length: (String) -> Int = ::spokenTicks) { val act = maxOf(130, 24 + length(told.opening)); var end = act + maxOf(ACTION, length(told.action)) + 50; private set
     private val most = end + 60 * 6
     /** Spricht die Stimme auf diesem Gerät langsamer, bleibt das Bild etwas länger stehen. false: Jetzt ist es genug. */
     fun wait(): Boolean { if (end >= most) return false; end += 10; return true }

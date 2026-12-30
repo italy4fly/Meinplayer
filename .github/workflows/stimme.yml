@@ -1,21 +1,96 @@
 name: Stimme
 
-# Spricht Sätze der Spiele mit der Erzählstimme ein. Hier läuft das nebeneinander auf mehreren Rechnern.
+# Spricht die Sätze der Spiele mit der Erzählstimme ein, auf mehreren Rechnern nebeneinander, und legt die Aufnahmen in denselben Zweig.
 on:
   workflow_dispatch:
+    inputs:
+      was:
+        description: "Was soll laufen?"
+        type: choice
+        options: [aufnahme, probe]
+        default: aufnahme
   push:
     branches: ["claude/**"]
-    paths: ["werkzeug/stimme/**", ".github/workflows/stimme.yml"]
+    paths: ["werkzeug/stimme/saetze.txt"]
 
 permissions:
   contents: read
 
+# Eine laufende Aufnahme darf fertig werden: Sie dauert Stunden, und die nächste nimmt nur auf, was dann noch fehlt.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+env:
+  AUFNAHMEN: spiele/gemeinsam/src/main/assets/stimme
 
 jobs:
+  aufnahme:
+    if: github.event_name == 'push' || inputs.was == 'aufnahme'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      # Wartete der Lauf hinter einem anderen, liegen dessen Aufnahmen schon im Zweig.
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg sox > /dev/null
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q qwen-tts faster-whisper soundfile
+      # Nach fünf Stunden beginnt kein neuer Satz mehr, sonst bräche GitHub ab. Was fehlt, holt ein weiterer Lauf nach.
+      - run: python werkzeug/stimme/aufnehmen.py werkzeug/stimme/saetze.txt aus ${{ matrix.teil }} 16
+        env:
+          FERTIG: ${{ env.AUFNAHMEN }}
+          FRIST: "300"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stimme-${{ matrix.teil }}
+          path: |
+            aus/*.ogg
+            aus/liste-*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Auch wenn ein Teil gescheitert ist: Was da ist, wird behalten.
+  einsammeln:
+    needs: aufnahme
+    if: ${{ !cancelled() && needs.aufnahme.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.ref_name }}" }
+      - uses: actions/download-artifact@v4
+        with: { pattern: stimme-*, path: "${{ runner.temp }}/neu" }
+      - name: Einsortieren und in den Zweig legen
+        env:
+          ZWEIG: ${{ github.ref_name }}
+        run: |
+          set -o pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python3 werkzeug/stimme/verzeichnis.py werkzeug/stimme/saetze.txt "$AUFNAHMEN" "$RUNNER_TEMP/neu" | tee -a "$GITHUB_STEP_SUMMARY"
+          git add -A "$AUFNAHMEN" werkzeug/stimme/schwach.txt
+          if git diff --cached --quiet; then echo "Nichts Neues"; exit 0; fi
+          git commit -q -m "Erzählerin: neue Aufnahmen für die Spiele"
+          # Hat inzwischen jemand etwas in den Zweig gelegt, kommen die Aufnahmen obendrauf.
+          for i in 1 2 3 4 5; do
+            if git push origin "HEAD:refs/heads/$ZWEIG"; then exit 0; fi
+            sleep $((i * 10)); git fetch -q origin "$ZWEIG"; git rebase FETCH_HEAD || { git rebase --abort; exit 1; }
+          done
+          exit 1
+
+  # Eine Hörprobe, um zwei Grössen des Modells zu vergleichen. Nur von Hand.
   probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.was == 'probe'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:

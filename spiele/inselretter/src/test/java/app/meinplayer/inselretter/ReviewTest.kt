@@ -84,6 +84,6 @@ class ReviewTest {
         fun i(vararg f: Friend) = Isle(FRESH.cells, f.toList())
         val lamb = Friend(Beast.LAMB, 20)
         assertEquals("Das Lamm möchte Besuch.", i(lamb, lamb.copy(cell = 21)).story()); assertEquals("Alle freuen sich. Danke, Tamo.", i(lamb, lamb.copy(cell = 21)).thanks(listOf(Helper.OTTER)))
-        assertEquals("Das Lamm, die Maus und der kleine Fuchs freuen sich. Danke, Tamo.", i(lamb, Friend(Beast.MOUSE, 21), Friend(Beast.FOX, 22)).thanks(listOf(Helper.OTTER)))
+        assertEquals("Das Lamm freut sich. Auch die Maus freut sich. Auch der kleine Fuchs freut sich. Danke, Tamo.", i(lamb, Friend(Beast.MOUSE, 21), Friend(Beast.FOX, 22)).thanks(listOf(Helper.OTTER)))
     }
 }

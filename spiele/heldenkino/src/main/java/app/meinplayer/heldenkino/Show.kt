@@ -1,13 +1,13 @@
 package app.meinplayer.heldenkino
 
-import app.meinplayer.spiel.up
-
 /** Die Vorstellung: Vorhang auf, der Comic liegt da, ein Bild nach dem anderen kommt näher und wird lebendig, dann verbeugen sich alle, und der Vorhang geht zu. */
 enum class Act { OPEN, NEAR, PLAY, FAR, BOW, CLOSE, DONE }
 
-class Show(val film: Film, private val say: (String) -> Unit, private val tone: (Tone) -> Unit, private val speaking: () -> Boolean = { false }) {
+class Show(val film: Film, private val say: (String) -> Unit, private val tone: (Tone) -> Unit, length: (String) -> Int = ::spokenTicks, private val speaking: () -> Boolean = { false }) {
     val panels = film.told
-    val beats = tell(film).map(::Beat)
+    val beats = tell(film).map { Beat(it, length) }
+    /** Der Vorhang bleibt offen, bis angesagt ist, wer mitspielt. Das Ende davon darf ins erste Bild hineinreichen. */
+    private val open = maxOf(190, 30 + length(film.intro))
     var act = Act.OPEN; private set
     /** Welches Bild gerade dran ist. */
     var at = 0; private set
@@ -21,7 +21,7 @@ class Show(val film: Film, private val say: (String) -> Unit, private val tone: 
     /** Die Kulisse wird noch gemalt: Der Film wartet einen Augenblick, statt zu ruckeln. */
     var hold = false
 
-    private fun span() = when (act) { Act.OPEN -> 190; Act.NEAR -> 75; Act.PLAY -> beat.end; Act.FAR -> 70; Act.BOW -> 430; Act.CLOSE -> 130; Act.DONE -> 1 }
+    private fun span() = when (act) { Act.OPEN -> open; Act.NEAR -> 75; Act.PLAY -> beat.end; Act.FAR -> 70; Act.BOW -> 430; Act.CLOSE -> 130; Act.DONE -> 1 }
     /** Nach einer Pause hört man den letzten Satz noch einmal, sonst fehlte ein Stück der Geschichte. */
     fun again() { if (act == Act.PLAY && words.isNotEmpty()) say(words) }
     private fun speak(text: String) { if (text.isBlank()) return; words = text; say(text) }
@@ -30,7 +30,7 @@ class Show(val film: Film, private val say: (String) -> Unit, private val tone: 
         if (act == Act.DONE || hold && (act == Act.NEAR || act == Act.PLAY)) return
         tick++
         when (act) {
-            Act.OPEN -> { if (tick == 1) { tone(Tone.CURTAIN); speak("Film ab!") }; if (tick == 105) speak(film.title.up() + ".") }
+            Act.OPEN -> { if (tick == 1) { tone(Tone.CURTAIN); speak("Film ab!") }; if (tick == 105) speak(film.intro) }
             Act.PLAY -> {
                 if (tick == 24) speak(beat.told.opening)
                 if (tick == beat.act) speak(beat.told.action)

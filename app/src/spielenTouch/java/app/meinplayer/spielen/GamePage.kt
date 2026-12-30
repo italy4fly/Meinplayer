@@ -52,6 +52,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
 import app.meinplayer.data.Profile
 import app.meinplayer.graph
+import app.meinplayer.spiel.NARRATOR
 import app.meinplayer.spiel.rememberVoiceBox
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.Entry
@@ -122,12 +123,9 @@ private fun VoiceSheet(onClose: () -> Unit) = GlassSheet(onClose, rememberModalB
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Text(VOICE, Modifier.padding(24.dp, 4.dp), style = MaterialTheme.typography.titleLarge)
-        if (count != null) Text(if (count == 0) NO_VOICE else VOICE_TEXT, Modifier.padding(24.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
-        repeat(count ?: 0) { i ->
-            Row(Modifier.fillMaxWidth().selectable(box.chosen == i, role = Role.RadioButton) { box.choose(i) }.heightIn(min = 64.dp).padding(24.dp, 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
-                RadioButton(box.chosen == i, null); Text("Stimme ${i + 1}", style = MaterialTheme.typography.bodyLarge)
-            }
-        }
+        if (count != null || box.narrator) Text(if (count == 0 && !box.narrator) NO_VOICE else VOICE_TEXT, Modifier.padding(24.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
+        if (box.narrator) VoiceRow(STORYTELLER, box.chosen == NARRATOR, box::narrate)
+        repeat(count ?: 0) { i -> VoiceRow("Stimme ${i + 1}", box.chosen == i) { box.choose(i) } }
         box.more?.let { page ->
             HorizontalDivider(Modifier.padding(24.dp, 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             Row(Modifier.fillMaxWidth().clickable { load(context, page) }.heightIn(min = 64.dp).padding(24.dp, 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
@@ -136,6 +134,11 @@ private fun VoiceSheet(onClose: () -> Unit) = GlassSheet(onClose, rememberModalB
             }
         }
     }
+}
+
+@Composable
+private fun VoiceRow(name: String, chosen: Boolean, onChoose: () -> Unit) = Row(Modifier.fillMaxWidth().selectable(chosen, role = Role.RadioButton, onClick = onChoose).heightIn(min = 64.dp).padding(24.dp, 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    RadioButton(chosen, null); Text(name, style = MaterialTheme.typography.bodyLarge)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

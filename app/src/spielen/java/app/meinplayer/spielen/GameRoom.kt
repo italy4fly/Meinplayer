@@ -114,6 +114,7 @@ internal const val NO_PIN = "Ohne Eltern-PIN kann jeder, der MeinPlayer öffnet,
 internal const val VOICE = "Stimme in den Spielen"
 internal const val VOICE_LINE = "Anhören und aussuchen"
 internal const val VOICE_TEXT = "Gilt für alle Spiele auf diesem Gerät. Beim Aussuchen spricht jede Stimme einen Satz."
+internal const val STORYTELLER = "Erzählerin"
 internal const val NO_VOICE = "Auf diesem Gerät ist keine deutsche Stimme eingerichtet. Die Spiele gehen auch ohne."
 internal const val MORE_VOICES = "Weitere Stimmen laden"
 internal const val MORE_VOICES_TEXT = "Öffnet die Seite des Geräts dafür und braucht einmal Internet"

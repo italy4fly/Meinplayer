@@ -19,6 +19,7 @@ open class CinemaActivity : GameActivity<Play, Store, Tone>() {
         override fun loop(which: Int) = ears.loop(which)
         override fun say(text: String) = ears.say(text)
         override fun tell(text: String) = ears.say(text, after = true)
+        override fun millis(text: String) = ears.millis(text)
         override val speaking get() = ears.speaking
         override fun quiet() = ears.quiet()
     }, start.calm, start.resume, start.tv, start.home.allowance, start.home.over())

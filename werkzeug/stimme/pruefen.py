@@ -1,0 +1,29 @@
+"""Prüft ohne Sprachmodell, was sich ohne prüfen lässt: python3 pruefen.py"""
+import json, os, struct, tempfile
+import verzeichnis
+from sprache import aehnlich, aussprache, offen, schluessel, sprich
+
+def ogg(datei, ms):
+    kopf = b"OggS\0\2" + bytes(8) + b"\0" * 13 + b"OpusHead\1\1" + struct.pack("<H", 312)
+    open(datei, "wb").write(kopf + b"OggS\0\4" + struct.pack("<q", ms * 48 + 312) + b"\0" * 13)
+
+worte = aussprache()
+assert schluessel("Hallo.") == "s" + "f9e140bd0247"
+assert sprich("Schau, der Ball ist riesengross. Weiss.", worte) == "Schau, der Ball ist riesengroß. Weiß."
+assert sprich("Das Wasser ist nass.", worte) == "Das Wasser ist nass."
+assert sprich("Kiro läuft.", {"Kiro": ("Kieroh", [])}) == "Kieroh läuft." and sprich("Ja.", {"Ja.": ("Jaa.", [])}) == "Jaa."
+assert aehnlich("Sonnenflitz macht es hell.", "Sonnen Flitz macht es hell.", worte) == 1
+assert aehnlich("Mondenhupf ist wieder da.", "Mondenhopf ist wieder da.", worte) == 1
+assert aehnlich("Danke, Nelja.", "Danke, Nelia!", worte) == 1 and aehnlich("Drei Äpfel, bitte.", "3 Äpfel bitte.", worte) == 1
+assert aehnlich("Danke, Nelja.", "Danke, Peter.", worte) < .9 and aehnlich("Die Ente ist froh.", "Die Tante ist froh.", worte) < 1
+with tempfile.TemporaryDirectory() as t:
+    s = ["Eins.", "Zwei.", "Drei.", "Vier."]; open(f"{t}/s.txt", "w").write("\n".join(s)); os.makedirs(f"{t}/app"); os.makedirs(f"{t}/neu/teil-0")
+    ogg(f"{t}/app/{schluessel('Zwei.')}.ogg", 700); ogg(f"{t}/app/s000000000000.ogg", 700)
+    assert offen(s, f"{t}/app", 0, 2) == ["Eins.", "Vier."] and offen(s, f"{t}/app", 1, 2) == ["Drei."] and offen(s, None, 0, 1) == s
+    ogg(f"{t}/neu/teil-0/{schluessel('Eins.')}.ogg", 1234); open(f"{t}/neu/teil-0/{schluessel('Drei.')}.ogg", "wb").write(b"OggS")
+    json.dump([dict(satz="Eins.", datei=schluessel("Eins.") + ".ogg", note=.7, gehoert="Heins"), dict(satz="Drei.", datei=schluessel("Drei.") + ".ogg", note=1, gehoert="Drei")], open(f"{t}/neu/teil-0/liste-0.json", "w"))
+    for _ in range(2):
+        verzeichnis.main(f"{t}/s.txt", f"{t}/app", [f"{t}/neu"], f"{t}/schwach.txt")
+        assert dict(z.split() for z in open(f"{t}/app/index.txt")) == {schluessel("Eins."): "1234", schluessel("Zwei."): "700"}
+        assert open(f"{t}/schwach.txt").read() == f"0.70\t{schluessel('Eins.')}\tEins.\tHeins\n"
+print("alles gut")

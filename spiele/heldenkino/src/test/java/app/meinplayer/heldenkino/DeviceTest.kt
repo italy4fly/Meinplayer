@@ -42,8 +42,10 @@ import org.robolectric.shadows.ShadowTextToSpeech
 class DeviceTest {
     // Das Spiel hat selbst keine App; für den Test kennt das System seine Seite trotzdem.
     @get:Rule(order = 0) val known = object : ExternalResource() {
-        override fun before() { val c = ApplicationProvider.getApplicationContext<android.app.Application>(); shadowOf(c.packageManager).addActivityIfNotPresent(ComponentName(c, CinemaActivity::class.java)); Baker.direct = true }
-        override fun after() { Baker.direct = false }
+        override fun before() { val c = ApplicationProvider.getApplicationContext<android.app.Application>(); shadowOf(c.packageManager).addActivityIfNotPresent(ComponentName(c, CinemaActivity::class.java)); Baker.direct = true
+            // Hier hören wir der Stimme des Geräts zu; mit Aufnahmen bliebe sie stumm.
+            app.meinplayer.spiel.Takes.folder = java.io.File("gibt-es-nicht") }
+        override fun after() { Baker.direct = false; app.meinplayer.spiel.Takes.folder = null }
     }
     @get:Rule(order = 1) val ui = createAndroidComposeRule<CinemaActivity>()
     private val play get() = ui.activity.play

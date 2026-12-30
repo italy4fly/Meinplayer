@@ -74,7 +74,21 @@ class ReviewTest {
         val said = Guest.entries.map { g -> tell(Film(1, listOf(HEROES[0]), List(3) { Panel(guest = g, deed = Deed.MEET) }))[0].action.substringAfter("Hallo, ") }
         assertTrue("$said", "kleiner Drache!" in said && "kleine Schnecke!" in said && "kleiner Krake!" in said && "Moosriese!" in said && "Huhn!" in said)
     }
-    @Test fun threeCarryTogether() = assertEquals("Sonnenflitz, Wellentanz und das Schaf tragen ihn zusammen. Hau ruck!", tell(Film(1, listOf(HEROES[0], HEROES[2]), List(3) { Panel(guest = Guest.SHEEP, prop = Prop.BALL, deed = Deed.CARRY) }))[0].action)
+    /** Einer hat einen Namen, zwei sind „die beiden Helden“, und wer es ist, wird vorher gesagt. */
+    @Test fun oneHasANameTwoAreTheHeroes() {
+        fun film(vararg cast: Hero, name: Panel) = Film(1, cast.toList(), List(3) { name })
+        val gift = Panel(Place.WOOD, Light.DAY, Guest.SHEEP, Mood.HAPPY, Prop.CAKE, Deed.GIVE)
+        assertEquals("Sonnenflitz hat ein Geschenk dabei. Schau, die Torte ist für dich! Danke, sagt das Schaf.", tell(film(HEROES[0], name = gift))[0].action); assertEquals("Hier spielt Sonnenflitz mit. Das Schaf kommt auch vor.", film(HEROES[0], name = gift).intro)
+        assertEquals("Die beiden Helden haben ein Geschenk dabei. Schau, die Torte ist für dich! Danke, sagt das Schaf.", tell(film(HEROES[0], HEROES[2], name = gift))[0].action); assertEquals("Hier spielt Sonnenflitz mit. Auch Wellentanz ist dabei. Das Schaf kommt auch vor.", film(HEROES[0], HEROES[2], name = gift).intro)
+        assertEquals("Hier spielt Sonnenflitz mit. Auch ein zweiter Held ist dabei. Das Schaf kommt auch vor.", film(HEROES[0], HEROES[2].copy(name = 0), name = gift).intro)
+    }
+    /** Mit Aufnahmen wartet der Film genau so lange, wie sie dauern. */
+    @Test fun theFilmKnowsHowLongTheNarratorNeeds() {
+        val slow = Show(FILMS[0], { }, { }, length = { 900 }); val quick = Show(FILMS[0], { }, { }, length = { 20 }); assertEquals(924, slow.beats[0].act); assertEquals(924 + 900 + 50, slow.beats[0].end); assertEquals(130, quick.beats[0].act); assertEquals("Zu sehen ist die Handlung immer ganz", 130 + ACTION + 50, quick.beats[0].end)
+        val said = ArrayList<Pair<Int, String>>(); var n = 0; lateinit var s: Show; s = Show(FILMS[0], { said += n to it }, { }, length = { 400 }); while (s.act != Act.DONE) { s.step(); n++ }
+        for ((a, b) in said.drop(1).dropLast(2).zipWithNext()) assertTrue("${a.second} | ${b.second}: ${b.first - a.first}", b.first - a.first >= 398)
+    }
+    @Test fun threeCarryTogether() = assertEquals("Die beiden Helden packen mit an. Zusammen geht es. Hau ruck!", tell(Film(1, listOf(HEROES[0], HEROES[2]), List(3) { Panel(guest = Guest.SHEEP, prop = Prop.BALL, deed = Deed.CARRY) }))[0].action)
 
     /** Eine Datei, die mitten im Film steht oder in der Nacht, führt nie auf eine leere Seite. */
     @Test fun everyStoredPageOpensSomethingToDo() { for (page in Page.entries) { val p = play(State(World(HEROES, FILMS), Desk(page, 2, 1))); p.go(Btn.START); assertTrue("$page", p.spots().isNotEmpty()) } }

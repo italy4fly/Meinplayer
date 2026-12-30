@@ -46,6 +46,8 @@ def child():
     """Mia bekommt ein Kinderprofil und steht danach auf ihrer Seite „Spielen“."""
     tab("Start"); tap("Profil wechseln"); tap("Profil hinzufügen")
     tap_node(until("Namensfeld", lambda: next((n for n in screen() if n.get("class") == "android.widget.EditText"), None)))
+    # Ein Mensch tippt erst, wenn der Strich blinkt; der Test war manchmal schneller und verlor den ersten Buchstaben.
+    until("Namensfeld bereit", lambda: any(n.get("class") == "android.widget.EditText" and n.get("focused") == "true" for n in screen())); time.sleep(1)
     shell("input text Mia"); until("Name getippt", lambda: find("Mia")); shell("input keyevent 111"); time.sleep(1)
     # Die Tastatur des Fold geht nicht mit jeder Taste zu, und auf ihr lässt sich nicht wischen.
     if "mInputShown=true" in shell("dumpsys input_method"): shell("input keyevent 4"); time.sleep(1)

@@ -185,8 +185,10 @@ class GamesTest : GameRobot() {
 
     private fun InselretterActivity.plan(steps: Int) { play.tap(IsleId(IsleBtn.START)); play.tap(IsleId(IsleBtn.CHECK)); repeat(steps) { play.tap(IsleId(IsleBtn.ARROW, Go.RIGHT.ordinal)) } }
 
+    /** Auf kleinen Bildschirmen gibt es die unteren Karten erst, wenn man zu ihnen wischt. */
+    private fun wipeTo(text: String) = ui.onNode(androidx.compose.ui.test.hasScrollAction()).performScrollToNode(androidx.compose.ui.test.hasText(text))
     @Test fun theIslesOpenFromTheirCard() {
-        family(); toPlay(); ui.onNodeWithText("Inselretter").performScrollTo().performClick(); ui.waitForIdle()
+        family(); toPlay(); wipeTo("Inselretter"); ui.onNodeWithText("Inselretter").performScrollTo().performClick(); ui.waitForIdle()
         assertEquals(InselretterActivity::class.java.name, shadowOf(ui.activity).nextStartedActivity.component!!.className)
         assertFalse(ui.activity.packageManager.getActivityInfo(android.content.ComponentName(ui.activity, InselretterActivity::class.java), 0).exported)
     }
@@ -204,7 +206,7 @@ class GamesTest : GameRobot() {
     }
     /** Auch auf den Inseln zählt dieselbe Spielzeit. */
     @Test fun theIslesSleepToo() {
-        family(); play(20); ui.runOnUiThread { nav.reset() }; tap("Spielen"); waitFor("Die Inseln schlafen. Morgen geht es weiter.")
+        family(); play(20); ui.runOnUiThread { nav.reset() }; tap("Spielen"); waitFor("Der Hafen schläft"); wipeTo("Die Inseln schlafen. Morgen geht es weiter.")
         ActivityScenario.launch(InselretterActivity::class.java).use { s ->
             s.onActivity { a -> assertEquals(IslePage.NIGHT, a.play.page); assertEquals(listOf(IsleBtn.CLOSE), a.play.spots().map { it.id.key }) }
             s.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); room.time.tenMore(kid); s.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)

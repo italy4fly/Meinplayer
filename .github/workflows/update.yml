@@ -22,6 +22,12 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
+      # Von welchem Rechner kommen die Sender im Kinderradio wirklich? Die App folgt nur Weiterleitungen zu bekannten Namen (Stations.kt).
+      - run: |
+          grep -oP '"https?://[^"]+' app/src/spielen/java/app/meinplayer/spielen/Stations.kt | tr -d '"' | while read u; do
+            curl -sL --max-time 8 -o radio.bin -w "RADIO $u -> %{url_effective} %{http_code} %{content_type} %{size_download} Bytes, %{num_redirects} Weiterleitungen\n" "$u" || true
+            ffprobe -v error -show_entries stream=codec_name,sample_rate,bit_rate -of csv=p=0 radio.bin || true
+          done
       - run: ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease :app:assembleTvRelease
       # So liegt die App heute auf den Geräten: 4.0 und 4.0.1 Fold, dazu die Probe 1 zu 4.2. Die neue Version kommt im Gerätetest darüber, darum baut alle derselbe Rechner mit demselben Schlüssel.
       - run: |

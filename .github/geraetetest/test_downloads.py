@@ -63,11 +63,18 @@ build(); return_to_harbour("sp-4-wieder")
 print("Rot im Hafen, leer, gebaut, nach dem Neustart:", *[f"{bricks(n):.3f}" for n in ("sp-2-offen", "sp-3-gebaut", "sp-4-wieder")])
 assert bricks("sp-4-wieder") > bricks("sp-2-offen") + 0.02, "Die Stadt ist nach dem Neustart weg"
 
+# Sternenreise: eine Seite in der Webansicht des Geräts, ohne jede Verbindung
+shell("am force-stop app.meinplayer"); open_app(); tab("Spielen"); scroll_to("Sternenreise"); before = len(open(LOG).readlines()); tap("Sternenreise")
+until("Die Sternenreise ist offen", lambda: any("SternenreiseActivity" in l for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l) and find("Zählen", False)); time.sleep(2); shot("st-1-start")
+tap("Zählen", False); tap("Los geht's"); until("Die Aufgabe steht da", lambda: find("Aufgabe nochmal anhören") and find("Zurück zur Übersicht")); time.sleep(2); shot("st-2-aufgabe")
+tap("Zurück zur Übersicht"); until("Zurück bei den Übungen", lambda: find("Zählen", False)); tap("Fertig"); until("Zurück in der App", lambda: find("Spielen"))
+print("Anfragen während der Sternenreise:", *open(LOG).readlines()[before:][:5]); assert not crashes(), "\n".join(crashes())
+
 # Kinderradio. Der Emulator nimmt den Testrechner als Proxy: Wolkenradio kommt so ohne Umbau der App von hier, und Mini Flux (https) ist weg.
 shell("am force-stop app.meinplayer"); shell("settings put global http_proxy 10.0.2.2:18080"); time.sleep(2)
 open_app(); tab("Spielen"); radio = len(requests("stream128")); ended = lambda: len(requests("Radio beendet"))
 tap("Wolkenradio"); until("Das Radio spielt", lambda: sounding() and len(requests("stream128")) == radio + 1 and find("Das Radio spielt.")); shot("ra-1-spielt")
-before = ended(); tap("Klotzhafen", False); until("Das Spiel ist offen", lambda: find("Los")); time.sleep(12); shot("ra-2-im-spiel")
+before = ended(); scroll_to("Klotzhafen", False); tap("Klotzhafen", False); until("Das Spiel ist offen", lambda: find("Los")); time.sleep(12); shot("ra-2-im-spiel")
 assert ended() == before and sounding(), "Das Spiel hat das Radio beendet"
 tap("Radio aus"); until("Der Knopf im Spiel schaltet es aus", lambda: ended() == before + 1); tap("Radio an"); until("und wieder ein", lambda: len(requests("stream128")) == radio + 2 and sounding())
 shell("input keyevent 3"); until("Ausserhalb der App ist es still", lambda: ended() == before + 2)

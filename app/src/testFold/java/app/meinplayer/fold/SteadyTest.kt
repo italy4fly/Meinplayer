@@ -68,7 +68,8 @@ class SteadyTest : AppRobot() {
         assertEquals("Dasselbe Netz ist kein Wechsel", 1, lives())
         into(2); pass(3_000); Thread.sleep(300)
         assertEquals("Erst kurz abwarten: Vielleicht kommt das Bild noch", 1, lives())
-        pass(3_000); until { lives() == 2 }
+        pass(3_800); Thread.sleep(600)
+        assertEquals("Neues Netz, neue Verbindung", 2, lives())
         assertEquals("Das Netz war schuld, nicht die Qualität", quality, (state.item as Playable.Live).variant)
         pass(7_000); Thread.sleep(300)
         assertEquals("Je Wechsel nur ein eiliger Versuch", 2, lives())

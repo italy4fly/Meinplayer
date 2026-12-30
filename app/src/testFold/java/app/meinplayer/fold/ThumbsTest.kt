@@ -162,7 +162,11 @@ class ThumbsTest : AppRobot() {
         fun quiet(where: String) {
             ui.mainClock.autoAdvance = false; repeat(3) { ui.mainClock.advanceTimeByFrame() }
             val built = mutableMapOf<String, Int>(); Rebuilds.heard = { built.merge(it, 1, Int::plus) }
-            repeat(6) { ui.runOnUiThread { state.value = state.value.let { it.copy(positionMs = it.positionMs + 500) } }; repeat(2) { ui.mainClock.advanceTimeByFrame() } }
+            repeat(6) { n ->
+                ui.runOnUiThread { state.value = state.value.let { it.copy(positionMs = it.positionMs + 500) } }; repeat(2) { ui.mainClock.advanceTimeByFrame() }
+                // Auf einem vollen Rechner kommt ein Schritt später an und fiele sonst mit dem nächsten zusammen.
+                var more = 0; while ((built["Zeit"] ?: 0) <= n && more++ < 50) { Thread.sleep(20); ui.mainClock.advanceTimeByFrame() }
+            }
             Rebuilds.heard = null; ui.mainClock.autoAdvance = true
             assertEquals(where, mapOf("Zeit" to 6), built)
         }

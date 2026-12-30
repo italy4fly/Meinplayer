@@ -133,7 +133,7 @@ private fun TimeSlider(limit: Int, onSet: (Int) -> Unit, onClose: () -> Unit) {
         val r = size.height / 2; val x = r + (size.width - 2 * r) * Allotment.place(chosen) / Allotment.SPAN; val thick = 5.dp.toPx()
         drawLine(Color.White.copy(alpha = .22f), Offset(r, r), Offset(size.width - r, r), thick, StrokeCap.Round); drawLine(full, Offset(r, r), Offset(x, r), thick, StrokeCap.Round); drawCircle(full, r, Offset(x, r))
     }
-    Row(Modifier.fillMaxWidth().padding(16.dp, 6.dp), Arrangement.SpaceBetween) { listOf("Aus", "240 Minuten und mehr").forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet) } }
+    Row(Modifier.fillMaxWidth().padding(16.dp, 6.dp), Arrangement.SpaceBetween) { listOf("Aus", "Uneingeschränkt").forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet) } }
 }
 
 /** Bleibt nach jeder Wahl offen: So lassen sich die Stimmen nacheinander anhören. */

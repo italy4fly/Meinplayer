@@ -39,7 +39,7 @@ internal fun String.line() = replace(Regex("\\s+"), " ").trim().take(120)
  * @param to Kennung des gemeinten Geräts: Adressen im Heimnetz wechseln, und niemand anderes soll sich angesprochen fühlen
  * @param stop dann soll genau diese Wiedergabe enden, siehe [Now.token]
  * @param child es fragt ein Kinderprofil
- * @param place wo es weitergeht, etwa „dem Fold“
+ * @param place wo es weitergeht, etwa „dem Handy“
  */
 @Serializable
 data class Ask(val to: String, val stop: String? = null, val child: Boolean = false, val place: String = "")

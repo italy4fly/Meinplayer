@@ -83,7 +83,8 @@ class CalmTest : AppRobot() {
         login(); tap("Live-TV"); ui.waitForIdle()
         fun live(n: Int) = PlayState(library.channels[n].let { Playable.Live(it, it.variants[0], library.channels) }, Status.PLAYING)
         ui.runOnUiThread { graph.player.expanded.value = true; state.value = live(0) }
-        ui.waitForIdle()
+        // Wie unten: Die Senderzeilen holen ihr Programm erst nach einer Viertelsekunde.
+        settle()
         tick()
         assertEquals(emptyMap<String, Int>(), built)
         // Ein anderer Sender ist mehr als ein Takt.

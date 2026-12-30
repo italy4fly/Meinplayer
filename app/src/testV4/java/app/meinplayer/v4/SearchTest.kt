@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import android.Manifest
 import android.content.Intent
@@ -57,8 +57,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.TimeZone
 
-private const val INSIDE = "w852dp-h883dp-390dpi"
-private const val OUTSIDE = "w411dp-h892dp-420dpi"
 
 /** Suchen, was im Fernsehen kommt, und sich daran erinnern lassen. */
 @Config(sdk = [35], qualifiers = INSIDE)
@@ -291,7 +289,7 @@ class SearchTest : AppRobot() {
         search("Tatort"); shows("Jetzt, noch"); ui.waitForIdle(); shot("S27-aussen-gross")
         remind("zdf", "Aktenzeichen XY"); ring(); shows("Aktenzeichen XY"); ui.waitForIdle(); shot("S28-aussen-hinweis-gross")
     }
-    @Test fun laptop() { begin(); fold(FoldingFeature.Orientation.HORIZONTAL, FoldingFeature.State.HALF_OPENED); search("Tatort"); shows("Jetzt, noch"); ui.waitForIdle(); shot("S29-aufgestellt") }
+    @Test fun laptop() { needsHinge(); begin(); fold(FoldingFeature.Orientation.HORIZONTAL, FoldingFeature.State.HALF_OPENED); search("Tatort"); shows("Jetzt, noch"); ui.waitForIdle(); shot("S29-aufgestellt") }
 
     @Test fun timesInHumanWords() {
         val zone = java.time.ZoneId.systemDefault(); val today = java.time.LocalDate.now()

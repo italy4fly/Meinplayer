@@ -21,8 +21,21 @@ def sound():
     uid = re.search(r"(?:userId|appId)=(\d+)", shell("dumpsys package app.meinplayer")).group(1)
     return any("state:started" in l and f"/{uid}/" not in l and (f"u/pid:{uid}/" in l) for l in shell("dumpsys audio").splitlines())
 
+def upright():
+    """Steht das Bild hochkant? Das weiss dieselbe Auskunft, aus der auch die Texte kommen."""
+    screen(); return re.search(r'<hierarchy rotation="[02]"', adb("exec-out", "cat", "/sdcard/u.xml")) is not None
+
+def finish(what, film=False):
+    """Zurück macht das Bild klein, erst das X beendet die Wiedergabe."""
+    # Bei einem Film läuft die Zeit mit, und solange sich etwas bewegt, sieht dieser Test nichts: darum zuerst anhalten.
+    if film: shell("input keyevent 127"); until("Film angehalten", lambda: not playing())
+    shell("input keyevent 4"); until("Zurück macht das Bild klein", lambda: find("Kleines Bild", False))
+    if not film: until("Klein läuft der Sender weiter", playing)
+    until("Mit dem kleinen Bild steht das Handy hochkant", upright)
+    shot(f"klein-{what}"); tap("Beenden"); until("Das X beendet die Wiedergabe", lambda: not playing() and not find("Kleines Bild", False))
+
 install()
-if os.path.exists("MeinPlayer-3.1.apk"): update_from_old(open_app)
+if os.path.exists("MeinPlayer-3.2.apk"): update_from_old(open_app)
 open_app()
 intro()
 enter_link()
@@ -38,12 +51,15 @@ assert not find("BBC", False), "Fremdsprachiger Sender sichtbar"
 shot("3-live")
 until("Echtes Programm ohne den Anbieter", lambda: find("noch ", False) and find("Danach", False), 90)
 shot("3a-programm")
+tap("Programm von ZDF"); until("Seite des Senders", lambda: find("Live ansehen")); shot("3c-sender")
+assert not playing(), "Das Programm anzusehen darf nichts einschalten"
+tap("Zurück")
 tap_node(until("Taste 20:15", lambda: find("20:15") or find("Morgen 20:15")))  # abends heißt sie so
 until("Abendprogramm", lambda: len([n for n in screen() if re.match(r"(19|20):\d\d – ", n.get("text"))]) >= 2)
 shot("3b-abend")
 tap("Jetzt")
 until("Wieder das laufende Programm", lambda: find("noch ", False))
-tap("Das Erste")
+tap("Das Erste")  # Ein Tipp auf die Zeile schaltet ein
 until("Sender läuft", playing)
 until("Ton (MP2)", sound)
 time.sleep(12)
@@ -57,12 +73,16 @@ assert playing(), "Bild im Bild spielt nicht weiter"
 shot("5-bild-im-bild")
 open_app()
 time.sleep(3)
-shell("input keyevent 4")
-until("Zurück beendet die Wiedergabe", lambda: not playing())
+until("Aus dem Bild im Bild wieder gross", playing)
+shell("input keyevent 4"); until("Zurück macht das Bild klein", lambda: find("Kleines Bild", False)); time.sleep(3)
+until("Klein läuft der Sender mit Ton weiter", lambda: playing() and sound())
+tap("Filme"); until("Daneben lässt sich stöbern", lambda: find("Das Boot")); shot("5b-klein")
+tap("Kleines Bild", False); until("Wieder gross", lambda: not find("Kleines Bild", False)); until("Auch gross läuft er noch", playing)
+finish("sender"); tap("Live-TV")
 
 scroll_to("RTL"); tap("RTL")
 until("Ausweichen auf andere Qualität", lambda: playing() and requests("/21.ts") and requests("/20.ts"))
-shell("input keyevent 4")
+finish("ausweichen")
 
 tap("Filme")
 tap("Das Boot")
@@ -72,9 +92,21 @@ until("Ton (AC-3)", sound)
 time.sleep(45)
 assert playing(), "Film ist stehen geblieben"
 shot("6-film")
-shell("input keyevent 4")
+finish("film", film=True)
 until("Fortsetzen angeboten", lambda: find("Weiterschauen", False) or find("Fortsetzen", False))
 shot("7-fortsetzen")
+
+# Suchen, was im Fernsehen kommt, und sich daran erinnern lassen: Danach steht ein Wecker im System.
+tap("Suche"); until("Suchseite", lambda: find("Erinnerungen"))
+tap_node(until("Suchfeld", lambda: next((n for n in screen() if n.get("class") == "android.widget.EditText"), None)))
+shell("input text tagesschau"); until("Sendungen in der Suche", lambda: find("Im Fernsehen"), 90)
+shell("input keyevent 66"); time.sleep(2); shot("7b-suche")
+if not find(" erinnern", False) and find("Sendungen zeigen", False): tap("Sendungen zeigen", False)
+scroll_to(" erinnern", False); tap(" erinnern", False); time.sleep(3)
+allow = find("Allow") or find("Zulassen")
+if allow: tap_node(allow); time.sleep(2)
+assert "app.meinplayer.WECKER" in shell("dumpsys alarm"), "Kein Wecker gestellt"
+tap("Suche löschen"); until("Erinnerung vorgemerkt", lambda: find("Eine Sendung vorgemerkt")); shot("7c-erinnerung")
 
 shell("am force-stop app.meinplayer")
 open_app()
@@ -144,11 +176,11 @@ until("Zwei Zugänge", lambda: find("Zugang 2") and len([n for n in screen() if 
 shot("zugaenge-1"); assert not [n for n in screen() if "geheim" in n.get("text", "")]
 busy("anna"); tap("Live-TV"); scroll_to("ZDF"); tap("ZDF")
 until("Läuft über den freien Zugang", lambda: requests("/live/bert/") and playing())
-shell("input keyevent 4"); until("Angehalten", lambda: not playing())
-busy("anna", "bert"); tap("Das Erste")
+finish("zugang")
+busy("anna", "bert"); scroll_to("Das Erste"); tap("Das Erste")
 until("Verständliche Meldung, wenn alle belegt sind", lambda: find("Alle Zugänge sind gerade belegt", False)); shot("zugaenge-2")
 busy(); tap("Nochmal versuchen"); until("Danach geht es weiter", playing)
-shell("input keyevent 4")
+finish("belegt")
 peer.close()
 
 print("\n".join(crashes()))

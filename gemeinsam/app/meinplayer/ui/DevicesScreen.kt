@@ -36,7 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.KeepAwake
-import app.meinplayer.ON_FOLD
+import app.meinplayer.V4
 import app.meinplayer.R
 import app.meinplayer.appGraph
 import app.meinplayer.data.Family
@@ -209,7 +209,7 @@ fun DevicesScreen() {
             }
             if (sync.canHost) Entry("Weiteres Gerät verbinden", "Zeigt einen Code") { gate { hosting = true } }
             else Text("Weitere Geräte verbindest du mit dem Code vom Handy, von der Fernbedienung oder vom Fernseher.", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (ON_FOLD) Toggle(TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
+            if (V4) Toggle(TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
             Entry("Abgleich beenden", "Die Profile bleiben auf diesem Gerät, wie sie sind") { leaving = true }
         }
     }

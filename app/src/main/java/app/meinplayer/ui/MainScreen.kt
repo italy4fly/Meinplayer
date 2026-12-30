@@ -125,7 +125,7 @@ fun Root(inPip: Boolean) {
                     if (showPlayer) BackHandler { graph.player.collapse() }
                     PlayerScreen(play, inPip, small)
                 }
-                if (!inPip && !LocalBehindFilm.current) { StillAsk(); if (BuildConfig.FOLD) { ReminderHost(); if (play.item == null) HandedOver() } }
+                if (!inPip && !LocalBehindFilm.current) { StillAsk(); if (BuildConfig.V4) { ReminderHost(); if (play.item == null) HandedOver() } }
             }
         }
     }
@@ -158,7 +158,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
     val split = beside != null
     SideEffect { nav.beside = split }
     // Bei Live-TV steht rechts immer ein Sender. Einen anderen anzusehen führt nirgendwohin, von wo man zurück müsste: Oben bleibt alles, wie es ist.
-    val browsing = BuildConfig.FOLD && split && nav.tab == Tab.LIVE
+    val browsing = BuildConfig.V4 && split && nav.tab == Tab.LIVE
     val typing = LocalFocusManager.current
     // Sonst blinkte unter dem Player der Strich im Suchfeld weiter.
     LaunchedEffect(covered) { if (covered) typing.clearFocus() }
@@ -193,7 +193,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
     val touch = rememberTouch()
     if (remote && !keys) LaunchedEffect(Unit) { graph.buttons.problems.collect { touch(Feel.NO); Toast.makeText(context, it, Toast.LENGTH_LONG).show() } }
     BackHandler(nav.canGoBack && !covered) { leave() }
-    // Das kleine Bild gibt es nur auf dem Fold. Aufgeklappt macht die Seite ihm Platz, auf der es liegt.
+    // Aufgeklappt und auf dem Tablet macht die Seite ihm Platz, auf der es liegt.
     val activity = LocalActivity.current as? MainActivity
     BackHandler(docked && !nav.canGoBack && !covered) { activity?.leaveWatching() }
     val dock = if (docked) rememberDockRoom(posture) else null
@@ -291,7 +291,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                             Tab.LIVE -> LiveScreen(lib, nav)
                             Tab.MOVIES -> MoviesScreen(lib, nav)
                             Tab.SERIES -> SeriesScreen(lib, nav)
-                            Tab.SEARCH -> if (BuildConfig.FOLD) SearchPage(lib, nav) else SearchScreen(lib, nav)
+                            Tab.SEARCH -> if (BuildConfig.V4) SearchPage(lib, nav) else SearchScreen(lib, nav)
                         }
                     }
                 }
@@ -449,22 +449,22 @@ private fun TabItem(label: String, @DrawableRes icon: Int, selected: Boolean, mo
         modifier.selectable(selected, source, null, role = Role.Tab, onClick = onClick).padding(horizontal = 5.dp).graphicsLayer { scaleX = scale; scaleY = scale },
         Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
-        // Der offene Reiter ist auf dem Fold die eine Stelle in der Leiste, die leuchtet.
-        AppIcon(icon, null, Modifier.size(24.dp), if (BuildConfig.FOLD && selected) MaterialTheme.colorScheme.primary else color)
-        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize * labelScale() / LocalDensity.current.fontScale.coerceAtLeast(1f), lineHeight = if (BuildConfig.FOLD) 1.2.em else it.lineHeight) }) { TabLabel(label) }
+        // Der offene Reiter ist die eine Stelle in der Leiste, die leuchtet.
+        AppIcon(icon, null, Modifier.size(24.dp), if (BuildConfig.V4 && selected) MaterialTheme.colorScheme.primary else color)
+        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize * labelScale() / LocalDensity.current.fontScale.coerceAtLeast(1f), lineHeight = if (BuildConfig.V4) 1.2.em else it.lineHeight) }) { TabLabel(label) }
     }
 }
 
 /** So hoch ist die Leiste mit den Reitern. */
-internal fun tabHeight(fontScale: Float) = 64.dp + 20.dp * (if (BuildConfig.FOLD) fontScale.coerceIn(1f, 1.4f) - 1f else 0f)
+internal fun tabHeight(fontScale: Float) = 64.dp + 20.dp * (if (BuildConfig.V4) fontScale.coerceIn(1f, 1.4f) - 1f else 0f)
 
-/** So weit wächst die Schrift der Leiste mit. Mehr trägt sie nicht, ohne dass ein Wort abgeschnitten wird. Ausser auf dem Fold bleibt sie gleich. */
+/** So weit wächst die Schrift der Leiste mit. Mehr trägt sie nicht, ohne dass ein Wort abgeschnitten wird. Als Fernbedienung bleibt sie gleich. */
 @Composable
-private fun labelScale() = if (BuildConfig.FOLD) LocalDensity.current.fontScale.coerceIn(1f, 1.4f) else 1f
+private fun labelScale() = if (BuildConfig.V4) LocalDensity.current.fontScale.coerceIn(1f, 1.4f) else 1f
 
-/** Ausser auf dem Fold wächst hier die Schrift nicht mit, sonst wäre jeder Reiter anders gross. Auf schmalen Geräten lieber etwas kleiner als abgeschnitten. */
+/** Als Fernbedienung wächst hier die Schrift nicht mit, sonst wäre jeder Reiter anders gross. Auf schmalen Geräten lieber etwas kleiner als abgeschnitten. */
 @Composable
-private fun TabLabel(text: String) = Text(text, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(if (BuildConfig.FOLD) LocalTextStyle.current.fontSize * 0.8f else 7.sp, LocalTextStyle.current.fontSize, 0.5.sp))
+private fun TabLabel(text: String) = Text(text, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(if (BuildConfig.V4) LocalTextStyle.current.fontSize * 0.8f else 7.sp, LocalTextStyle.current.fontSize, 0.5.sp))
 
 private fun title(screen: Screen?, tab: Tab) = when (screen) {
     null -> tab.label

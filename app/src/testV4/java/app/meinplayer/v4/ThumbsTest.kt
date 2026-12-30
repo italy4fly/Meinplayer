@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import android.content.Intent
 import android.media.AudioManager
@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onLast
@@ -46,9 +47,6 @@ import org.junit.Test
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-private const val INSIDE = "w852dp-h883dp-390dpi"
-private const val OUTSIDE = "w411dp-h892dp-420dpi"
-private const val SEAM = 426
 
 /** Der Player für zwei Daumen: links umschalten und springen, rechts abspielen, über dem Scharnier nichts. */
 @Config(sdk = [35], qualifiers = INSIDE)
@@ -63,7 +61,7 @@ class ThumbsTest : AppRobot() {
         hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = state, orientation = way)))); ui.waitForIdle()
     }
     private fun flat() = bend(FoldingFeature.State.FLAT, FoldingFeature.Orientation.VERTICAL)
-    private fun table() = bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL)
+    private fun table() { needsHinge(); bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL) }
 
     private fun show(s: PlayState) { ui.runOnUiThread { graph.player.expanded.value = true; state.value = s }; ui.waitForIdle() }
     private fun live(status: Status = Status.PAUSED, notice: String? = null) = show(library.channels[0].let { PlayState(Playable.Live(it, it.variants[0], library.channels), status, notice = notice) })
@@ -78,13 +76,14 @@ class ThumbsTest : AppRobot() {
     private fun shown(description: String) = ui.onAllNodesWithContentDescription(description).fetchSemanticsNodes().isNotEmpty()
 
     /** Kein Knopf liegt auf dem Scharnier, und alle sind gross genug. */
-    private fun checkBar(left: List<String>, right: List<String>) {
+    private fun checkBar(left: List<String>, right: List<String>, seam: Boolean = true) {
         for ((names, side) in listOf(left to true, right to false)) names.zipWithNext().forEach { (a, b) -> assertTrue("$a vor $b", bounds(a).left < bounds(b).left) }
         for (name in left + right) bounds(name).let {
             assertTrue("$name ist zu klein: $it", it.width >= 48.dp && it.height >= 48.dp)
-            assertTrue("$name liegt auf dem Scharnier: $it", if (name in left) it.right < SEAM.dp else it.left > SEAM.dp)
+            if (seam) assertTrue("$name liegt auf dem Scharnier: $it", if (name in left) it.right < SEAM.dp else it.left > SEAM.dp)
         }
-        assertTrue(bounds(left.first()).left < 40.dp); assertTrue(bounds(right.last()).right > 812.dp)
+        (left + right).map(::bounds).zipWithNext { a, b -> assertTrue("$a überlappt $b", a.right <= b.left) }
+        assertTrue(bounds(left.first()).left < 40.dp); assertTrue(bounds(right.last()).right > (WIDTH - 40).dp)
     }
 
     @Test fun eachThumbHasItsSide() {
@@ -133,10 +132,12 @@ class ThumbsTest : AppRobot() {
         RuntimeEnvironment.setFontScale(1.5f)
         ui.activityRule.scenario.recreate()
         login(); flat(); live(); shot("96-gross-live")
-        ui.onAllNodesWithText("Sperren").assertCountEquals(0)
-        checkBar(listOf("Voriger Sender", "Nächster Sender", "Ganzer Bildschirm"), listOf("Ton und Untertitel", "Qualität", "Bildformat", "Schlummer-Timer", "Bildschirm sperren", "Abspielen"))
+        // Neben dem Scharnier fehlt der Platz für die Wörter, ein Tablet hat ihn auch bei grosser Schrift.
+        onHinge { ui.onAllNodesWithText("Sperren").assertCountEquals(0) }
+        if (!app.meinplayer.BuildConfig.HINGE) for (word in listOf("Ton", "Qualität", "Format", "Timer", "Sperren")) ui.onNodeWithText(word).assertIsDisplayed()
+        checkBar(listOf("Voriger Sender", "Nächster Sender", "Ganzer Bildschirm"), listOf("Ton und Untertitel", "Qualität", "Bildformat", "Schlummer-Timer", "Bildschirm sperren", "Abspielen"), seam = app.meinplayer.BuildConfig.HINGE)
         film(); ui.onNodeWithContentDescription("Mehr darunter zeigen").performClick(); waitFor("Blutsbrüder"); shot("97-gross-film")
-        table(); shot("98-gross-tisch-film"); live(); shot("99-gross-tisch-live")
+        onHinge { table(); shot("98-gross-tisch-film"); live(); shot("99-gross-tisch-live") }
     }
 
     @Test fun filmFillsTheSpaceBelow() {
@@ -173,7 +174,7 @@ class ThumbsTest : AppRobot() {
         film(Status.PLAYING); quiet("Bild")
         if (!shown("Position")) ui.onNodeWithContentDescription("Video").performClick()
         ui.onNodeWithContentDescription("Mehr darunter zeigen").performClick(); waitFor("Blutsbrüder"); quiet("Fläche")
-        table(); quiet("Tisch")
+        onHinge { table(); quiet("Tisch") }
     }
 
     @Test fun everySeasonHasItsHeading() {
@@ -185,13 +186,13 @@ class ThumbsTest : AppRobot() {
         show(PlayState(show, Status.PAUSED, positionMs = 600_000, durationMs = 3_060_000))
         ui.onNodeWithContentDescription("Folgen darunter zeigen").performClick(); ui.waitForIdle(); shot("102-staffeln")
         ui.onNodeWithText("Staffel 9").assertIsDisplayed()
-        ui.onNodeWithText("2. ${show.episode.title}").assertIsDisplayed()
+        ui.onAllNodesWithText("2. ${show.episode.title}").onFirst().assertIsDisplayed()
         // Sie steht gleich darunter, und davor schaut keine halbe Folge hervor.
-        assertTrue(ui.onNodeWithText("2. ${show.episode.title}").getBoundsInRoot().top - ui.onNodeWithText("Staffel 9").getBoundsInRoot().bottom < 40.dp)
+        assertTrue(ui.onAllNodesWithText("2. ${show.episode.title}").onFirst().getBoundsInRoot().top - ui.onNodeWithText("Staffel 9").getBoundsInRoot().bottom < 40.dp)
         // Die erste Folge einer Staffel steht gleich unter ihrer Überschrift.
         show(PlayState(show.copy(episode = show.episodes[52]), Status.PAUSED, durationMs = 3_060_000)); ui.waitForIdle()
         val heading = ui.onNodeWithText("Staffel 14").getBoundsInRoot()
-        assertTrue("$heading", heading.top >= 470.dp)
+        assertTrue("$heading", heading.top >= (WIDTH * 9 / 16 - 9).dp)
         ui.onAllNodesWithText("Staffel 9").assertCountEquals(0)
     }
 
@@ -225,12 +226,12 @@ class ThumbsTest : AppRobot() {
         // Auch ohne Knöpfe bleibt stehen, worauf man wartet.
         ui.onNodeWithContentDescription("Video").performClick(); ui.mainClock.advanceTimeBy(6_000); ui.waitForIdle(); shot("107-warten-ohne-knoepfe")
         assertTrue(!shown("Schließen")); announced(); assertTrue(ui.onAllNodesWithText("Der Schuh des Manitu").let { all -> all.fetchSemanticsNodes().any { it.layoutInfo.isPlaced && it.boundsInRoot.height > 0 } })
-        table(); shot("108-warten-tisch"); announced()
+        onHinge { table(); shot("108-warten-tisch"); announced() }
     }
 
     @Test @Config(qualifiers = OUTSIDE) fun outsideKeepsTheMiddle() {
         login(); live(); waitFor("ZDF"); shot("110-aussen-live")
-        fun middle(name: String, at: Dp = 205.5.dp) = bounds(name).let { assertEquals(at.value, (it.left + it.right).value / 2, 2f) }
+        fun middle(name: String, at: Dp = (NARROW / 2f).dp) = bounds(name).let { assertEquals(at.value, (it.left + it.right).value / 2, 2f) }
         middle("Abspielen"); ui.onNodeWithText("Sperren").assertIsDisplayed(); ui.onNodeWithText("Drehen").assertIsDisplayed()
         // Nichts liegt übereinander: Die Werkzeuge stehen unter dem Bild.
         assertTrue(bounds("Bildformat").top >= bounds("Video").bottom)
@@ -253,7 +254,7 @@ class ThumbsTest : AppRobot() {
         film(); shot("118-aussen-gross-film")
     }
 
-    @Test @Config(qualifiers = "w892dp-h411dp-420dpi") fun outsideAcross() {
+    @Test @Config(qualifiers = ACROSS) fun outsideAcross() {
         login(); live(); shot("119-aussen-quer-live"); ui.onNodeWithText("Sender").assertIsDisplayed()
         film(); shot("120-aussen-quer-film")
         assertTrue(bounds("Position").top >= bounds("Abspielen").bottom)
@@ -261,7 +262,7 @@ class ThumbsTest : AppRobot() {
 
     /** Bilder für das Auge: was selten vorkommt, aber auch stimmen muss. */
     @Test fun rareMoments() {
-        login(); table()
+        login(); onHinge { table() }
         val show = episode(6, 33)
         show(PlayState(show, Status.PAUSED, positionMs = 600_000, durationMs = 3_060_000)); shot("121-tisch-folge")
         show(PlayState(show, Status.ERROR, error = "Dieser Titel lässt sich gerade nicht abspielen. Vielleicht geht es später wieder.")); shot("122-tisch-fehler")

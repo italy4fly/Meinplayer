@@ -79,7 +79,7 @@ class PlaybackController(
 
     /** Großer Player sichtbar? */
     val expanded = MutableStateFlow(false)
-    /** Nur Fold: Das Bild läuft klein weiter, während man in der App stöbert. Zählt nur, solange der grosse Player zu ist und nichts übertragen wird. */
+    /** Nur mit [BuildConfig.V4]: Das Bild läuft klein weiter, während man in der App stöbert. Zählt nur, solange der grosse Player zu ist und nichts übertragen wird. */
     private val _docked = MutableStateFlow(false)
     val docked: StateFlow<Boolean> = _docked.asStateFlow()
     /** Breite durch Höhe des laufenden Bildes. */
@@ -166,7 +166,7 @@ class PlaybackController(
             if (library != null && media != null && _state.value.item is Playable.External) { _state.update { it.copy(item = restore(media)) }; recognise(media) }
         } }.launchIn(scope)
         // Klein läuft es weiter, während man in den Einstellungen den letzten Zugang löscht: Danach gibt es kein Fenster mehr, in dem man es beenden könnte.
-        if (BuildConfig.FOLD) repository.session.onEach { s -> guarded { if (s == SessionState.LoggedOut && _state.value.item != null) stop() } }.launchIn(scope)
+        if (BuildConfig.V4) repository.session.onEach { s -> guarded { if (s == SessionState.LoggedOut && _state.value.item != null) stop() } }.launchIn(scope)
         scope.launch {
             while (true) {
                 delay(500)
@@ -526,11 +526,11 @@ class PlaybackController(
         stopLocal()
     }
 
-    /** Zurück-Taste im großen Player: Auf dem Handy endet die Wiedergabe, auf dem Fernseher läuft sie weiter. Auf dem Fold läuft sie klein weiter, ausser es gibt nichts mehr zu sehen. */
+    /** Zurück-Taste im großen Player: Auf dem Fernseher läuft die Wiedergabe weiter, auf dem Handy klein in der App, ausser es gibt nichts mehr zu sehen. Vor 4.0 endete sie dort. */
     fun collapse() {
         val s = _state.value
         if (s.casting) expanded.value = false
-        else if (BuildConfig.FOLD && s.item != null && s.status != Status.ERROR && s.status != Status.ENDED) {
+        else if (BuildConfig.V4 && s.item != null && s.status != Status.ERROR && s.status != Status.ENDED) {
             // Gleich steht die Startseite wieder da: Was dort zum Weiterschauen steht, soll nicht erst Sekunden später nachrücken.
             saveProgress()
             _docked.value = true; expanded.value = false

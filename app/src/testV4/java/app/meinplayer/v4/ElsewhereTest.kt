@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isSelectable
@@ -52,8 +52,6 @@ import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
-private const val INSIDE = "w852dp-h883dp-390dpi"
-private const val OUTSIDE = "w411dp-h892dp-420dpi"
 
 /** „Wer schaut gerade?“ auf dem Fold. Die anderen Geräte sprechen wirklich über das Netz, nur was dort läuft, bestimmt der Test. */
 @Config(sdk = [35], qualifiers = INSIDE)
@@ -105,7 +103,7 @@ class ElsewhereTest : AppRobot() {
     private fun live(name: String) = channel(name).let { Playable.Live(it, it.variants.first(), library.channels) }
     private fun film(id: Int) = Playable.Film(library.movieById.getValue(id))
     private fun flat() { hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = FoldingFeature.State.FLAT, orientation = FoldingFeature.Orientation.VERTICAL)))); ui.waitForIdle() }
-    private fun table() { hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = FoldingFeature.State.HALF_OPENED, orientation = FoldingFeature.Orientation.HORIZONTAL)))); ui.waitForIdle() }
+    private fun table() { needsHinge(); hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = FoldingFeature.State.HALF_OPENED, orientation = FoldingFeature.Orientation.HORIZONTAL)))); ui.waitForIdle() }
     private fun turn(to: String, font: Float = 1f) {
         if (to == OUTSIDE) hinge.overrideWindowLayoutInfo(WindowLayoutInfo(emptyList()))
         ui.runOnUiThread { RuntimeEnvironment.setFontScale(font); RuntimeEnvironment.setQualifiers(to); ui.activity.onConfigurationChanged(ui.activity.resources.configuration); ui.activity.window.decorView.dispatchConfigurationChanged(ui.activity.resources.configuration) }
@@ -132,12 +130,12 @@ class ElsewhereTest : AppRobot() {
         tv.onStop = { scope.async { kotlinx.coroutines.delay(3_000); server.active["anna"] = 0 } }
         busy(live("ZDF")); assertTrue(state.busy)
         see("Übernehmen"); see("Wohnzimmer"); see("RTL · Tagesschau"); shot("f-belegt-innen")
-        turn(OUTSIDE); shot("f-belegt-aussen"); turn(OUTSIDE, 1.5f); shot("f-belegt-aussen-gross"); turn(INSIDE, 1.5f); shot("f-belegt-innen-gross"); turn(INSIDE); table(); shot("f-belegt-tisch"); flat()
+        turn(OUTSIDE); shot("f-belegt-aussen"); turn(OUTSIDE, 1.5f); shot("f-belegt-aussen-gross"); turn(INSIDE, 1.5f); shot("f-belegt-innen-gross"); turn(INSIDE); onHinge { table(); shot("f-belegt-tisch"); flat() }
         last("Übernehmen"); see("Auf „Wohnzimmer“ beenden?"); sheetShot("f-belegt-frage")
         assertTrue("Ohne Ja geschieht nichts", tv.takes.isEmpty())
         last("Abbrechen"); assertTrue(tv.takes.isEmpty())
         last("Übernehmen"); last("Übernehmen")
-        until { tv.takes.isNotEmpty() }; assertEquals("dem Fold", tv.takes.single().place); assertEquals("t1", tv.takes.single().stop)
+        until { tv.takes.isNotEmpty() }; assertEquals(HERE, tv.takes.single().place); assertEquals("t1", tv.takes.single().stop)
         until { state.status == Status.LOADING }
         assertEquals("ZDF", state.item?.title)
         // Die Geduld überbrückt den Moment: Es kommt kein Fehler mehr, sondern ein Versuch, der durchgeht.

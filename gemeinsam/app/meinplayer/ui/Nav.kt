@@ -64,7 +64,7 @@ class NavViewModel : ViewModel() {
     var movieCategory by mutableStateOf<String?>(null)
     var seriesCategory by mutableStateOf<String?>(null)
     var query by mutableStateOf("")
-    /** Was die Suche auf dem Fold zuletzt gefunden hat, damit sie beim Zurückkehren sofort dasteht. */
+    /** Was die Suche zuletzt gefunden hat, damit sie beim Zurückkehren sofort dasteht. */
     var found: Any? = null
 
     /** Zuletzt berechnete Startseite, damit sie beim Zurückkehren sofort dasteht. */

@@ -86,7 +86,7 @@ class AppTest : AppRobot() {
         tap("Dark")
         waitFor("Geheimnisse")
         // Folge 1 ist gesehen → Folge 2 ist dran
-        ui.onNodeWithText(if (BuildConfig.FOLD) "Folge 2 ansehen" else "S1 F2 abspielen").assertIsDisplayed()
+        ui.onNodeWithText("Folge 2 ansehen").assertIsDisplayed()
         shot("06-serie")
 
         tap("Suche")
@@ -168,9 +168,9 @@ class AppTest : AppRobot() {
         login()
         val library = graph.repository.library.value!!
         ui.runOnUiThread { graph.player.playLive(library.channels[0], library.channels) }
-        waitFor(if (BuildConfig.FOLD) "ZDF" else "Danach")
-        // Auf dem Fold stehen die Sender hochkant schon unter dem Bild.
-        for (name in listOf(if (BuildConfig.FOLD) "Ganzer Bildschirm" else "Senderliste", "Ton und Untertitel", "Qualität", "Bildformat", "Schlummer-Timer", "Bildschirm sperren", "Drehen"))
+        waitFor("ZDF")
+        // Seit 4.0 stehen die Sender hochkant schon unter dem Bild.
+        for (name in listOf("Ganzer Bildschirm", "Ton und Untertitel", "Qualität", "Bildformat", "Schlummer-Timer", "Bildschirm sperren", "Drehen"))
             ui.onNodeWithContentDescription(name).assertIsDisplayed().assertWidthIsAtLeast(40.dp)
         shot("11b-player-hochkant")
     }

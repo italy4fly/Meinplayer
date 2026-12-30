@@ -21,16 +21,18 @@ import app.meinplayer.BuildConfig
 /** Das Scharnier, soweit es durch unser Fenster läuft. @param half das Gerät steht halb offen */
 internal data class Hinge(val at: Rect, val upright: Boolean, val half: Boolean)
 
-/** Wie das faltbare Handy gerade daliegt. Alle anderen Geräte haben immer dieselbe Haltung: [USUAL]. */
+/** Wie viel Platz das Fenster hat und wie ein faltbares Handy gerade daliegt. Fernbedienung und Fernseher haben immer dieselbe Haltung: [USUAL]. */
 data class Posture(
     val size: DpSize = DpSize.Zero,
-    /** Aufgeklappt, mit genug Platz für zwei Spalten. */
+    /** Aufgeklappt oder auf einem Tablet, mit genug Platz für zwei Spalten. */
     val wide: Boolean = false,
     /** Wo das Scharnier von oben nach unten läuft, gemessen vom linken Rand: Dort gehört die Lücke zwischen den Spalten hin. */
     val seam: Dp? = null,
     /** Aufgestellt wie ein kleiner Laptop: bis hier geht die obere Hälfte, ab da die untere. */
     val table: Pair<Dp, Dp>? = null,
 ) {
+    /** Breit genug, dass die Bedienung im Player unter beide Daumen passt. In einem halben Fenster ist es dafür zu eng. */
+    val thumbs get() = wide && size.width >= 720.dp
     companion object { val USUAL = Posture() }
 }
 
@@ -40,7 +42,7 @@ internal val LocalHinge = compositionLocalOf<State<Hinge?>?> { null }
 @Composable
 internal fun WithHinge(content: @Composable () -> Unit) {
     val activity = LocalActivity.current
-    if (!BuildConfig.FOLD || activity == null) return content()
+    if (!BuildConfig.HINGE || activity == null) return content()
     CompositionLocalProvider(LocalHinge provides rememberHinge(activity), content = content)
 }
 
@@ -55,9 +57,10 @@ private fun rememberHinge(activity: Activity): State<Hinge?> = produceState<Hing
 
 @Composable
 fun rememberPosture(): Posture {
-    if (!BuildConfig.FOLD) return Posture.USUAL
+    if (!BuildConfig.V4) return Posture.USUAL
     val activity = LocalActivity.current ?: return Posture.USUAL
-    val hinge by LocalHinge.current ?: rememberHinge(activity)
+    // Ohne Scharnier zählt nur die Grösse: Ein Tablet teilt sich genau in der Mitte.
+    val hinge = if (BuildConfig.HINGE) (LocalHinge.current ?: rememberHinge(activity)).value else null
     val window = LocalWindowInfo.current.containerSize
     return with(LocalDensity.current) {
         val size = DpSize(window.width.toDp(), window.height.toDp())

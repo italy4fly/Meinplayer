@@ -70,12 +70,12 @@ class MainActivity : FragmentActivity() {
     /** Listen und Detailseiten haben quer auf einem Handy keinen Platz. Tablets dürfen sich drehen. */
     private val resting get() = if (resources.configuration.smallestScreenWidthDp < 600) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
-    /** Aufgeklappt (oder Tablet): Da passt jedes Bild auch ohne Drehen. */
+    /** Tablet oder aufgeklappt: Da passt jedes Bild auch ohne Drehen. */
     private val large get() = resources.configuration.smallestScreenWidthDp >= 600
     private var wasLarge = false
     private var folded = false
     /** Videos gehören quer, ausser es ist genug Platz da. Wer mitten im Schauen zuklappt, hält das Handy hochkant und dreht es selbst. */
-    private val cinema get() = if (BuildConfig.FOLD && (large || folded)) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    private val cinema get() = if (BuildConfig.V4 && large || folded) ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
 
     /** Läuft gerade ein Bild auf dem Handy, das Vollbild und Bild-im-Bild rechtfertigt? */
     private var watching = false
@@ -94,7 +94,7 @@ class MainActivity : FragmentActivity() {
         wasLarge = large
         // Nach einem Neuaufbau käme derselbe Tipp ein zweites Mal an.
         if (savedInstanceState == null) reminded(intent)
-        if (BuildConfig.FOLD) { ContextCompat.registerReceiver(this, pipPress, IntentFilter(PIP), ContextCompat.RECEIVER_NOT_EXPORTED); listening = true }
+        if (BuildConfig.V4) { ContextCompat.registerReceiver(this, pipPress, IntentFilter(PIP), ContextCompat.RECEIVER_NOT_EXPORTED); listening = true }
         val intro = introFor(graph, savedInstanceState)
         setContent { MeinPlayerTheme { WithIntro(intro, { IntroFilm(intro, it) }) { BehindFoldGlass(inPip) { Root(inPip) } } } }
 
@@ -102,7 +102,7 @@ class MainActivity : FragmentActivity() {
             inPip = info.isInPictureInPictureMode
             player.inPip = inPip
             // Im kleinen Bild hat der Hinweis keinen Platz: Solange steht er bei den Benachrichtigungen.
-            if (BuildConfig.FOLD) if (inPip) graph.reminders.leave() else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) graph.reminders.back()
+            if (BuildConfig.V4) if (inPip) graph.reminders.leave() else if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) graph.reminders.back()
             // Bild-im-Bild weggewischt: Die Activity ist dann nur noch "erstellt".
             if (!inPip && !watching) requestedOrientation = resting
             if (!inPip && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !player.state.value.casting) player.stop()
@@ -116,7 +116,7 @@ class MainActivity : FragmentActivity() {
                         Triple(here && expanded, here && (expanded || docked), s.status == Status.PLAYING || s.status == Status.LOADING)
                     }.distinctUntilChanged().collect { (watching, picture, active) -> onWatching(watching, picture, active) }
                 }
-                if (BuildConfig.FOLD) launch { player.state.map { s -> s.item?.key to s.canSeek }.distinctUntilChanged().collect { tellPip() } }
+                if (BuildConfig.V4) launch { player.state.map { s -> s.item?.key to s.canSeek }.distinctUntilChanged().collect { tellPip() } }
                 // Den Katalog neu zu laden kostet Kraft: Das wartet, bis niemand mehr schaut.
                 launch { combine(player.state, player.expanded, player.docked) { _, _, _ -> busy() }.distinctUntilChanged().drop(1).collect { if (!it) graph.repository.refreshIfStale() } }
                 launch {
@@ -171,15 +171,16 @@ class MainActivity : FragmentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (BuildConfig.FOLD && !isInPictureInPictureMode) turned()
+        if (BuildConfig.V4 && !isInPictureInPictureMode) turned()
     }
 
-    /** Auf- oder zugeklappt: Auf dem anderen Bildschirm gilt eine andere Ausrichtung, und der Film läuft dort weiter. */
+    /** Auf- oder zugeklappt, oder ein Tablet teilt seinen Bildschirm nicht mehr mit einer zweiten App: Jetzt gilt eine andere Ausrichtung. Beim Klappen läuft der Film dort weiter. */
     private fun turned() {
         if (large == wasLarge) return
         wasLarge = large
-        folded = watching && !large
+        folded = BuildConfig.HINGE && watching && !large
         requestedOrientation = if (watching) cinema else resting
+        if (!BuildConfig.HINGE) return
         // Android hält die App beim Wechsel des Bildschirms manchmal kurz an.
         turnedAt = SystemClock.elapsedRealtime()
         resumeFilm()
@@ -204,11 +205,12 @@ class MainActivity : FragmentActivity() {
             if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 120_000) nav.home(graph)
         }
         player.onForeground()
-        if (BuildConfig.FOLD) { turned(); resumeFilm() }
+        if (BuildConfig.V4) turned()
+        if (BuildConfig.HINGE) resumeFilm()
         if (!busy()) graph.repository.refreshIfStale()
         graph.sync.start()
         // Erst wenn die App als sichtbar gilt: Klingelte es dazwischen, stünde der Hinweis sonst nur bei den Benachrichtigungen.
-        if (BuildConfig.FOLD && !isInPictureInPictureMode) graph.reminders.back()
+        if (BuildConfig.V4 && !isInPictureInPictureMode) graph.reminders.back()
     }
 
     override fun onStop() {
@@ -218,13 +220,13 @@ class MainActivity : FragmentActivity() {
         if (graph.remote && last) { graph.cast.discover(false); graph.buttons.rest() }
         leftAt = SystemClock.elapsedRealtime()
         // Zum Wechseln des Bildschirms hält Android die App manchmal kurz an. Zugeklappt und eingesteckt geht dagegen der Bildschirm aus.
-        val folding = BuildConfig.FOLD && !isFinishing && !isInPictureInPictureMode && getSystemService(PowerManager::class.java).isInteractive &&
+        val folding = BuildConfig.HINGE && !isFinishing && !isInPictureInPictureMode && getSystemService(PowerManager::class.java).isInteractive &&
             (FoldGlass.active || turnedAt > 0 && leftAt - turnedAt < 3_000)
         player.onBackground(folding) // im Bild-im-Bild kommt onStop erst, wenn der Bildschirm ausgeht
         graph.user.flush()
         if (last) graph.sync.stop()
         // Danach: Was jetzt noch fällig wird, geht gleich zu den Benachrichtigungen, statt in einer unsichtbaren App zu stehen.
-        if (last && BuildConfig.FOLD) graph.reminders.leave()
+        if (last && BuildConfig.V4) graph.reminders.leave()
     }
 
     /** Home-Taste, wenn die App der Startbildschirm ist: zurück zu den Tasten. */
@@ -236,14 +238,14 @@ class MainActivity : FragmentActivity() {
 
     /** Eine Erinnerung wurde angetippt. Wer die App später aus der Übersicht holt, bekommt denselben Auftrag noch einmal, meint aber nur die App. */
     private fun reminded(intent: Intent) {
-        if (BuildConfig.FOLD && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) intent.getStringExtra(Reminders.EXTRA)?.let(graph.reminders::tapped)
+        if (BuildConfig.V4 && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) intent.getStringExtra(Reminders.EXTRA)?.let(graph.reminders::tapped)
     }
 
     // ---- Bild im Bild ----
 
     val canPip get() = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
     private fun pipParams() = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9)).apply {
-        if (!BuildConfig.FOLD) return@apply
+        if (!BuildConfig.V4) return@apply
         // Android lehnt sehr breite und sehr hohe Fenster ab.
         setAspectRatio(Rational((shape.coerceIn(0.42f, 2.38f) * 1000).toInt(), 1000))
         // Das Fenster wächst genau aus dem Bild heraus, ob es gross war oder klein in seiner Ecke.

@@ -40,7 +40,7 @@ import app.meinplayer.ui.rememberTouch
  */
 @Composable
 fun ReminderBell(channel: LiveChannel, program: Program, modifier: Modifier = Modifier, wide: Boolean = false) {
-    if (!BuildConfig.FOLD) return
+    if (!BuildConfig.V4) return
     val graph = LocalContext.current.graph
     val reminders = graph.reminders
     // Was ein Kind um diese Zeit nicht schauen darf, daran erinnert auch nichts.

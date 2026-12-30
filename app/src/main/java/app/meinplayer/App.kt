@@ -55,7 +55,7 @@ class App : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         box.install()
         // Liest eine Datei: Bis die Oberfläche danach fragt, ist das erledigt.
-        if (BuildConfig.FOLD) thread(name = "Erinnerungen", isDaemon = true) { reminders }
+        if (BuildConfig.V4) thread(name = "Erinnerungen", isDaemon = true) { reminders }
         // Android braucht für die Antwort manchmal einen Moment; der Start wartet nicht darauf.
         thread(name = "Fehlerbericht", isDaemon = true) { box.review(this) }
     }
@@ -139,15 +139,15 @@ class Graph(context: Context, val box: BlackBox) {
     )
 
     /** Was auf den anderen eigenen Geräten läuft. */
-    val others = app.meinplayer.playback.Others(sync, user, repository, player, scope, if (BuildConfig.TV) "dem Fernseher" else "dem Fold")
+    val others = app.meinplayer.playback.Others(sync, user, repository, player, scope, when { BuildConfig.TV -> "dem Fernseher"; BuildConfig.HINGE -> "dem Fold"; context.resources.configuration.smallestScreenWidthDp >= 600 -> "dem Tablet"; else -> "dem Handy" })
 
-    /** Nur auf dem Fold in Gebrauch. */
+    /** Nur in Gebrauch, wo [BuildConfig.V4] gilt. */
     val reminders = (context.applicationContext as App).reminders
 
     init {
-        if (BuildConfig.FOLD) reminders.follow(this)
-        // Die übrigen Apps sagen weiterhin nichts darüber und werden auch nicht gefragt.
-        if (BuildConfig.FOLD || BuildConfig.TV) sync.watch = others
+        if (BuildConfig.V4) reminders.follow(this)
+        // Fernbedienung und PC sagen weiterhin nichts darüber und werden auch nicht gefragt.
+        if (BuildConfig.V4 || BuildConfig.TV) sync.watch = others
         repository.awake = { sync.seen && player.state.value.item == null }
         DeadLinks.onNetwork(context, deadLinks::clear)
         repository.load.map { it.loading }.distinctUntilChanged().filter { it }.onEach { deadLinks.clear() }.launchIn(scope)

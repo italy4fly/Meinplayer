@@ -46,7 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /**
- * Ein Sender auf dem Fold: oben fest der Knopf zum Einschalten, darunter was läuft und worum es geht, dann alles Weitere.
+ * Ein Sender: oben fest der Knopf zum Einschalten, darunter was läuft und worum es geht, dann alles Weitere.
  * @param evening statt des Laufenden steht die Sendung um diese Zeit gross oben
  * @param picked Beginn einer Sendung aus der Suche oder den Erinnerungen: Dann geht es hier zuerst um sie
  * @param onKeep vor dem Antippen des Herzens: Fällt der Sender dadurch aus der Liste daneben, soll er hier trotzdem stehen bleiben

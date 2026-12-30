@@ -16,7 +16,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
-import app.meinplayer.ON_FOLD
+import app.meinplayer.V4
 import app.meinplayer.core.Names
 
 internal val Colors = darkColorScheme(
@@ -88,15 +88,15 @@ fun Modifier.ambience(a: Ambience, alpha: Float = 1f): Modifier = drawWithCache 
 
 val Hairline = Color.White.copy(alpha = 0.08f)
 
-// ---- Ruhige Bühne: nur auf dem Fold ----
+// ---- Ruhige Bühne: nur mit V4 ----
 
 /** Drei Rundungen genügen: für Bilder, für Karten, für grosse Flächen. Mehr davon wirkt unruhig. */
 val RoundSmall = 12.dp
 val RoundCard = 18.dp
 val RoundStage = 28.dp
 
-/** Was früher Amber war, aber nicht die Hauptsache ist. Auf dem Fold bleibt Amber dem einen Knopf, dem Fortschritt und dem aktiven Reiter vorbehalten. */
-val quietAccent @Composable get() = if (ON_FOLD) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+/** Was früher Amber war, aber nicht die Hauptsache ist. Seit 4.0 bleibt Amber dem einen Knopf, dem Fortschritt und dem aktiven Reiter vorbehalten. */
+val quietAccent @Composable get() = if (V4) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
 /** Dasselbe auf farbigem Grund. Dort wäre Graublau zu schwach. */
 internal val OnStage = Color.White.copy(alpha = 0.82f)
 

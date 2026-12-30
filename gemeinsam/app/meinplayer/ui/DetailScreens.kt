@@ -2,7 +2,7 @@ package app.meinplayer.ui
 
 import app.meinplayer.Sideways
 import androidx.compose.foundation.layout.widthIn
-import app.meinplayer.ON_FOLD
+import app.meinplayer.V4
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.layout.onPlaced
@@ -101,23 +101,23 @@ private fun Header(title: String, poster: String?, backdrop: String?, meta: @Com
     // Wo der Text beginnt, vom oberen Rand des Bildes. Wird erst beim Zeichnen gelesen, darum kostet es keinen neuen Aufbau.
     var box by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var textTop by remember { mutableFloatStateOf(0f) }
-    Box(Modifier.fillMaxWidth().then(if (ON_FOLD) Modifier.onPlaced { box = it } else Modifier)) {
+    Box(Modifier.fillMaxWidth().then(if (V4) Modifier.onPlaced { box = it } else Modifier)) {
         // Nach unten hin löst sich das Bild in die Farbstimmung der Seite auf.
         if (backdrop ?: poster != null) Artwork(
             backdrop ?: poster, title,
             Modifier.fillMaxWidth().height(if (LocalRoom.current == Room.HALF) 240.dp else minOf(with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } * 9 / 16, 340.dp)).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                 drawContent()
-                // Auf dem Fold endet es dort, wo der Titel beginnt: Auch ein langer Name in grosser Schrift steht auf ruhigem Grund, selbst bei einem weissen Bild.
-                val end = if (ON_FOLD) (textTop / size.height).coerceIn(0.2f, 0.78f) else 0f
+                // Seit 4.0 endet es dort, wo der Titel beginnt: Auch ein langer Name in grosser Schrift steht auf ruhigem Grund, selbst bei einem weissen Bild.
+                val end = if (V4) (textTop / size.height).coerceIn(0.2f, 0.78f) else 0f
                 drawRect(
-                    if (ON_FOLD) Brush.verticalGradient(0f to Color.Transparent, end * 0.35f to Color.Black, end * 0.5f to Color.Black, end to Color.Black.copy(alpha = 0.14f), (end + 0.16f) to Color.Transparent)
+                    if (V4) Brush.verticalGradient(0f to Color.Transparent, end * 0.35f to Color.Black, end * 0.5f to Color.Black, end to Color.Black.copy(alpha = 0.14f), (end + 0.16f) to Color.Transparent)
                     else Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, 0.97f to Color.Transparent), blendMode = BlendMode.DstIn,
                 )
             },
         ) else Spacer(Modifier.fillMaxWidth().height(184.dp))
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
             Artwork(poster, title, Modifier.width(if (ON_PC) 168.dp else 112.dp).aspectRatio(2f / 3f).clip(cardShape).border(1.dp, Hairline, cardShape))
-            Column(Modifier.padding(start = 16.dp, bottom = 4.dp).then(if (ON_FOLD) Modifier.onPlaced { text -> box?.takeIf { it.isAttached }?.let { textTop = it.localPositionOf(text, Offset.Zero).y } } else Modifier), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.padding(start = 16.dp, bottom = 4.dp).then(if (V4) Modifier.onPlaced { text -> box?.takeIf { it.isAttached }?.let { textTop = it.localPositionOf(text, Offset.Zero).y } } else Modifier), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 meta()
             }
@@ -163,7 +163,7 @@ internal fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: (
 @Composable
 fun MovieDetailScreen(movie: Movie, library: Library? = null, nav: NavViewModel? = null) {
     val graph = appGraph()
-    if (ON_FOLD && !graph.remote && library != null && nav != null) return key(nav.visit(Screen.MovieDetail(movie.id))) { FilmPage(movie, library, nav) }
+    if (V4 && !graph.remote && library != null && nav != null) return key(nav.visit(Screen.MovieDetail(movie.id))) { FilmPage(movie, library, nav) }
     val user by graph.user.data.whileSeen()
     val details = (load(movie.id, 0) { graph.repository.movieDetails(movie.id) } as? Loaded.Ready<MovieDetails>)?.value
     val progress = user.progress[Keys.movie(movie.id)]
@@ -204,7 +204,7 @@ internal fun MyListButton(key: String, favorites: List<String>, modifier: Modifi
     val graph = appGraph()
     val on = key in favorites
     Button({ graph.user.toggleFavorite(key) }, modifier.semantics { stateDescription = if (on) "Auf deiner Liste" else "Nicht auf deiner Liste" }, colors = glassButton()) {
-        AppIcon(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, null, Modifier.size(18.dp), if (on) LiveRed else if (ON_FOLD) Color.White else MaterialTheme.colorScheme.primary)
+        AppIcon(if (on) R.drawable.ic_favorite else R.drawable.ic_favorite_border, null, Modifier.size(18.dp), if (on) LiveRed else if (V4) Color.White else MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(8.dp))
         Text(if (on) "Gemerkt" else "Merken")
     }
@@ -223,7 +223,7 @@ internal fun nextUp(episodes: List<Episode>, progress: Map<String, Progress>): E
 @Composable
 fun SeriesDetailScreen(series: Series, library: Library? = null, nav: NavViewModel? = null) {
     val graph = appGraph()
-    if (ON_FOLD && !graph.remote && library != null && nav != null) return key(nav.visit(Screen.SeriesDetail(series.id))) { SeriesPage(series, library, nav) }
+    if (V4 && !graph.remote && library != null && nav != null) return key(nav.visit(Screen.SeriesDetail(series.id))) { SeriesPage(series, library, nav) }
     val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(series.id, retry) { graph.repository.seriesDetails(series.id) }
@@ -302,7 +302,7 @@ internal fun EpisodeRow(episode: Episode, fallback: String?, progress: Progress?
 @Composable
 fun GuideScreen(channel: LiveChannel, siblings: List<LiveChannel>, evening: Long? = null, picked: Long? = null, onKeep: () -> Unit = {}) {
     val graph = appGraph()
-    if (ON_FOLD && !graph.remote) return ChannelPage(channel, siblings, evening, picked, onKeep)
+    if (V4 && !graph.remote) return ChannelPage(channel, siblings, evening, picked, onKeep)
     val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(channel.key, retry) { graph.repository.guide(channel) }
@@ -357,7 +357,7 @@ private fun ProgramRow(p: Program, live: Boolean, past: Boolean, replayable: Boo
         Modifier.fillMaxWidth().background(if (live) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f) else Color.Transparent)
             .clickable(onClick = onToggle).padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
     ) {
-        Text(clock(p.start), Modifier.width(60.dp * if (ON_FOLD) LocalDensity.current.fontScale.coerceAtLeast(1f) else 1f).padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(clock(p.start), Modifier.width(60.dp * if (V4) LocalDensity.current.fontScale.coerceAtLeast(1f) else 1f).padding(top = 2.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Column(Modifier.weight(1f)) {
             Text(
                 p.title, style = MaterialTheme.typography.bodyLarge, maxLines = if (open) 4 else 1, overflow = TextOverflow.Ellipsis,

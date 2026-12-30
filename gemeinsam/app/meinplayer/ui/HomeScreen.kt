@@ -1,6 +1,6 @@
 package app.meinplayer.ui
 
-import app.meinplayer.ON_FOLD
+import app.meinplayer.V4
 import app.meinplayer.TAP
 import app.meinplayer.appGraph
 import app.meinplayer.rememberElsewhere
@@ -105,7 +105,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
     val heroes = remember(picks, suggestions, resume) {
         val fresh = resume.firstOrNull()?.takeIf { !it.progress.finished && System.currentTimeMillis() - it.progress.updatedAt < 72 * 3_600_000L }
         if (picks == null && fresh == null) emptyList() else (
-            listOfNotNull(Hero.Welcome.takeIf { newcomer && !ON_FOLD }, fresh?.let(Hero::Continue), picks?.habits?.firstOrNull()?.let(Hero::Habit)) +
+            listOfNotNull(Hero.Welcome.takeIf { newcomer && !V4 }, fresh?.let(Hero::Continue), picks?.habits?.firstOrNull()?.let(Hero::Habit)) +
                 // Vorschläge aus beiden Reihen, damit der zweite Tipp nicht immer aus derselben Ecke kommt.
                 (suggestions.take(3) + similar.take(2)).map(Hero::Pick)
             ).take(5)
@@ -123,8 +123,8 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
 
     val expiry = rememberExpiry()
     val elsewhere = rememberElsewhere()
-    // Auf dem Fold kommt der Inhalt zuerst, und darunter steht höchstens ein Hinweis auf einmal.
-    val hint = if (!ON_FOLD) null else when {
+    // Seit 4.0 kommt der Inhalt zuerst, und darunter steht höchstens ein Hinweis auf einmal.
+    val hint = if (!V4) null else when {
         expiry != null -> Notice.EXPIRY
         // Was anderswo läuft, ist gerade wichtiger als jeder Hinweis, der auch morgen noch gilt.
         elsewhere != null -> null
@@ -170,7 +170,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
             SmallHint(R.drawable.ic_person, "Für die ganze Familie", "Leg für jeden ein eigenes Profil an.", { graph.user.introSeen() }) { graph.user.introSeen(); nav.open(Screen.EditProfile(null)) }
         }
         expiry?.let { (name, at) -> item(key = "ablauf") { ExpiryHint(name, at) { graph.user.expirySeen(at) } } }
-        if (!ON_FOLD && family.profiles.size == 1 && !family.introSeen) item(key = "familie") {
+        if (!V4 && family.profiles.size == 1 && !family.introSeen) item(key = "familie") {
             FamilyHint(onLater = { graph.user.introSeen() }) { graph.user.introSeen(); nav.open(Screen.EditProfile(null)) }
         }
         // Das Einzige, was offen ist, steht schon groß darüber.
@@ -266,7 +266,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
 
     val fade = remember(hero.same) { Animatable(0.25f) }
     LaunchedEffect(fade) { fade.animateTo(1f, tween(280)) }
-    val shape = RoundedCornerShape(if (ON_FOLD) RoundStage else 24.dp)
+    val shape = RoundedCornerShape(if (V4) RoundStage else 24.dp)
     val buttons = @Composable { modifier: Modifier ->
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onAction, Modifier.weight(1f).height(52.dp)) {
@@ -310,7 +310,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
         return
     }
     val outer = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, if (ON_FOLD) SolidColor(Hairline) else Rim, shape).ambience(rememberMood(hero.name, hero.art).softly()).heightIn(min = 248.dp)) {
+    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, if (V4) SolidColor(Hairline) else Rim, shape).ambience(rememberMood(hero.name, hero.art).softly()).heightIn(min = 248.dp)) {
         // Ohne Bild füllt ein großer, fast unsichtbarer Anfangsbuchstabe die Fläche.
         if (poster == null) Text(
             title.take(1), Modifier.align(Alignment.TopEnd).padding(end = 20.dp).graphicsLayer { alpha = 0.06f * fade.value }.clearAndSetSemantics { }, color = Color.White,
@@ -319,7 +319,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
         Column(Modifier.graphicsLayer { alpha = fade.value }.padding(20.dp).heightIn(min = 208.dp), verticalArrangement = Arrangement.SpaceBetween) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(reason, style = MaterialTheme.typography.labelLarge, color = if (ON_FOLD) OnStage else MaterialTheme.colorScheme.primary)
+                    Text(reason, style = MaterialTheme.typography.labelLarge, color = if (V4) OnStage else MaterialTheme.colorScheme.primary)
                     Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     if (!meta.isNullOrEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.8f))
                 }
@@ -340,7 +340,7 @@ private fun NowCard(channel: LiveChannel, onClick: () -> Unit) {
     val now = rememberNow()
     val current = rememberPrograms(channel).firstOrNull { now in it.start until it.end }
     var logo by remember(channel.logo) { mutableStateOf(false) }
-    Column(Modifier.width(if (LocalRoom.current == Room.WIDE) 248.dp else 224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).then(if (ON_FOLD) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier.ambience(rememberMood(channel.name, channel.logo).softly())).padding(14.dp), Arrangement.SpaceBetween) {
+    Column(Modifier.width(if (LocalRoom.current == Room.WIDE) 248.dp else 224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).then(if (V4) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier.ambience(rememberMood(channel.name, channel.logo).softly())).padding(14.dp), Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Immer in voller Größe laden, aber erst Platz beanspruchen, wenn es das Logo wirklich gibt.
             if (channel.logo != null) Box(Modifier.layout { image, _ ->

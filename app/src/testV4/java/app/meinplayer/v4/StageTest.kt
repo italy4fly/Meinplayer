@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -32,6 +32,7 @@ import androidx.window.layout.WindowLayoutInfo
 import androidx.window.testing.layout.FoldingFeature
 import androidx.window.testing.layout.WindowLayoutInfoPublisherRule
 import app.meinplayer.AppRobot
+import app.meinplayer.BuildConfig
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Progress
 import app.meinplayer.playback.Playable
@@ -52,8 +53,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.robolectric.annotation.Config
 
-private const val INSIDE = "w852dp-h883dp-390dpi"
-private const val OUTSIDE = "w411dp-h892dp-420dpi"
 
 /** Ruhige Bühne: Startseite, zwei klare Seiten und Schrift, die jeder lesen kann. */
 @Config(sdk = [35], qualifiers = INSIDE)
@@ -82,8 +81,8 @@ class StageTest : AppRobot() {
     private fun stageStands(bottom: androidx.compose.ui.unit.Dp) {
         val hero = ui.onAllNodesWithText("Mach da weiter, wo du warst").onFirst().getBoundsInRoot()
         val list = ui.onNodeWithText("Jetzt im Fernsehen").getBoundsInRoot()
-        assertTrue("Der Vorschlag bleibt links vom Scharnier", hero.right <= 426.dp)
-        assertTrue("Die Sender stehen rechts davon", list.left >= 426.dp)
+        assertTrue("Der Vorschlag bleibt links vom Scharnier", hero.right <= SEAM.dp)
+        assertTrue("Die Sender stehen rechts davon", list.left >= SEAM.dp)
         for (name in listOf("ZDF", "Das Erste")) {
             val b = ui.onAllNodesWithText(name, substring = true).onFirst().getBoundsInRoot()
             assertTrue("$name ohne Blättern: $b", b.top > list.top && b.bottom < bottom)
@@ -117,6 +116,7 @@ class StageTest : AppRobot() {
     }
 
     @Test fun homeOnTheTable() {
+        needsHinge()
         login(); used()
         bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL); settle()
         shot("92-start-aufgestellt")
@@ -166,12 +166,12 @@ class StageTest : AppRobot() {
         login()
         ui.runOnUiThread { graph.user.introSeen(); graph.user.saveProgress(Keys.movie(library.movies.first { it.name == "Im Westen nichts Neues" }.id), Progress(3_000_000, 8_000_000, System.currentTimeMillis())) }
         waitFor("Mach da weiter")
-        bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL); settle(); shot(name)
+        onHinge { bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL) }; settle(); shot(name)
         val button = ui.onAllNodesWithText("Weiterschauen").onFirst().getBoundsInRoot()
-        assertTrue("Der Knopf bleibt ganz und über dem Knick: $button", button.bottom <= 441.dp && button.bottom - button.top >= 48.dp)
+        assertTrue("Der Knopf bleibt ganz und über dem Knick: $button", button.bottom <= (if (BuildConfig.HINGE) 441 else HEIGHT).dp && button.bottom - button.top >= 48.dp)
         val text = ui.onNodeWithText("Mach da weiter", substring = true, useUnmergedTree = true).getBoundsInRoot()
         val image = android.graphics.BitmapFactory.decodeFile("${System.getProperty("bilder")}/$name.png")
-        val dot = image.width / 852f
+        val dot = image.width / WIDTH.toFloat()
         for (y in listOf(text.top, (text.top + text.bottom) / 2, text.bottom)) readable("Grund auf Höhe $y", OnStage, Color(image.getPixel(((text.left.value - 8) * dot).toInt(), (y.value * dot).toInt())))
     }
     @Test fun brightPosterStaysReadable() = brightPoster("103-hell")
@@ -189,8 +189,8 @@ class StageTest : AppRobot() {
         for (y in listOf(text.top, (text.top + text.bottom) / 2, text.bottom)) readable("Titel auf Höhe $y", Colors.onSurface, Color(image.getPixel((text.left - 4).toInt(), y.toInt())))
         readable("Jahr unter dem Titel", Colors.onSurfaceVariant, Color(image.getPixel((text.left - 4).toInt(), (text.bottom + 14 * ui.density.density).toInt())))
     }
-    @Test fun brightHeaderStaysReadable() = brightHeader("106-hell-film", 426f)
-    @Test @Config(fontScale = 1.5f) fun brightHeaderStaysReadableBig() = brightHeader("106-hell-film-gross", 426f)
+    @Test fun brightHeaderStaysReadable() = brightHeader("106-hell-film", SEAM.toFloat())
+    @Test @Config(fontScale = 1.5f) fun brightHeaderStaysReadableBig() = brightHeader("106-hell-film-gross", SEAM.toFloat())
     @Test @Config(qualifiers = OUTSIDE) fun brightHeaderStaysReadableOutside() = brightHeader("106-hell-film-aussen", 0f)
 
     @Test @Config(fontScale = 2f) fun hugeLettersInside() { login(); flat(); used(); settle(); shot("104-riesig-start"); tabsCarryTheirWords(); stageStands(640.dp) }
@@ -201,7 +201,7 @@ class StageTest : AppRobot() {
         login(); flat(); tap("Filme"); waitFor("Lola rennt")
         assertTrue("Die Überschrift steht über dem Inhalt, nicht über der Leiste", ui.onAllNodes(hasText("Filme") and isHeading()).onFirst().getBoundsInRoot().left >= 96.dp)
         tap("Lola rennt"); waitFor("Abspielen"); settle(); shot("95-film-neben-liste")
-        assertTrue(ui.onNodeWithContentDescription("Zurück").getBoundsInRoot().left >= 426.dp)
+        assertTrue(ui.onNodeWithContentDescription("Zurück").getBoundsInRoot().left >= SEAM.dp)
         ui.onNode(hasText("Film") and isHeading()).assertIsDisplayed()
         ui.onNodeWithContentDescription("Profil wechseln").assertIsDisplayed()
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle()
@@ -215,7 +215,7 @@ class StageTest : AppRobot() {
         login(); flat(); used()
         ui.runOnUiThread { nav.open(Screen.SeriesDetail(1)) }; waitFor("Geheimnisse"); settle()
         shot("97-start-neben-serie")
-        assertTrue(ui.onAllNodesWithText("Mach da weiter, wo du warst").onFirst().getBoundsInRoot().right <= 426.dp)
+        assertTrue(ui.onAllNodesWithText("Mach da weiter, wo du warst").onFirst().getBoundsInRoot().right <= SEAM.dp)
     }
 
     /** „Systemspreng/er“ gab es wirklich. Auf jedem Plakat, das in eine Reihe passt, bleibt jedes Wort ganz. */

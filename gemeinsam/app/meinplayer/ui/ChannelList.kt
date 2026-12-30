@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
-// Die Senderliste auf dem Fold: viele Sender auf einen Blick, das Ausführliche steht daneben.
+// Die Senderliste seit 4.0: viele Sender auf einen Blick, das Ausführliche steht daneben oder dahinter.
 
 /** Merkt sich je Profil, dass der Hinweis zum Antippen gesehen ist. */
 internal const val LIST_HINT = "tipp:senderliste"

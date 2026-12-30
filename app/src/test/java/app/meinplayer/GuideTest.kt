@@ -23,8 +23,8 @@ class GuideTest : AppRobot() {
         open()
         waitFor("Der Bergdoktor")
         waitFor("Quiz am Abend")
-        // Auf dem Fold steht in der Liste nur, was läuft; worum es geht, sagt die Seite des Senders.
-        if (BuildConfig.FOLD) ui.onNodeWithContentDescription("Programm von ZDF").performClick()
+        // Seit 4.0 steht in der Liste nur, was läuft; worum es geht, sagt die Seite des Senders.
+        ui.onNodeWithContentDescription("Programm von ZDF").performClick()
         waitFor("schwere Entscheidung")
         shot("26-eigenes-programm")
         val asked = server.requests.count { "epg" in it }

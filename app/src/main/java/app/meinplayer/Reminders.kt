@@ -200,7 +200,7 @@ class Reminders(
     /** Wem sie gehört, falls das nicht ohnehin klar ist. */
     fun person(r: Reminder) = _notes.value.let { n -> n.people[r.owner]?.name?.takeIf { r.owner != n.active && it != Family.DEFAULT_NAME } }
 
-    // Die Erlaubnis prüft allowed(). Verlangt wird sie nur im Manifest der Fold-Version: In den anderen ist das hier nie in Gebrauch.
+    // Die Erlaubnis prüft allowed(). Verlangt wird sie auf dem Handy: In den anderen Apps ist das hier nie in Gebrauch.
     @SuppressLint("MissingPermission", "NotificationPermission")
     private fun post(r: Reminder, quietly: Boolean = false) {
         if (!allowed()) return

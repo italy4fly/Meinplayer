@@ -85,7 +85,7 @@ private class Found(val query: String, val hits: Library.Hits, val tv: List<Prog
 private val IDEAS = listOf("Tatort", "Tagesschau", "Fussball", "Quiz", "Krimi", "Doku", "Rosenheim-Cops", "Bergdoktor", "Wetter")
 private val KIDS_IDEAS = listOf("Maus", "Sandmännchen", "Löwenzahn", "Wickie", "Biene Maja", "Peppa", "Checker", "Heidi")
 
-/** Die Suche auf dem Fold: findet neben Filmen, Serien und Sendern auch, was im Fernsehen läuft und kommt. */
+/** Die Suche: findet neben Filmen, Serien und Sendern auch, was im Fernsehen läuft und kommt. */
 @Composable
 fun SearchPage(library: Library, nav: NavViewModel) {
     CountRebuild("Suche")

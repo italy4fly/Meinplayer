@@ -36,7 +36,7 @@ import java.util.UUID
 /**
  * „Wer schaut gerade?“ Sagt den eigenen Geräten, was hier läuft, fragt sie danach und lässt eine Wiedergabe von einem zum anderen wandern.
  * Alles hier läuft auf dem Hauptfaden, gesprochen wird daneben. Was jemand schaut, steht nie im Protokoll.
- * @param place wo es weitergeht, wenn hier jemand übernimmt: „dem Fold“
+ * @param place wo es weitergeht, wenn hier jemand übernimmt: „dem Handy“
  */
 class Others(
     private val sync: Sync, private val user: UserStore, private val repository: Repository, private val player: PlaybackController, private val scope: CoroutineScope, private val place: String,

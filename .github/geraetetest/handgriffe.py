@@ -120,14 +120,14 @@ def install():
     print(adb("install", "-r", APK))
 
 def update_from_old(start):
-    """Wie zu Hause: Die Version 3.1 ist angemeldet, dann kommt die neue darüber."""
-    print(adb("install", "-r", "MeinPlayer-3.1.apk")); start()
+    """Wie zu Hause: Die Version 3.2 ist angemeldet, dann kommt die neue darüber."""
+    print(adb("install", "-r", "MeinPlayer-3.2.apk")); start()
     until("Vorspann der alten Version vorbei", lambda: find("Willkommen", False), 60)
     enter_link(); sign_in()
     until("Alte Version angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
     print(adb("install", "-r", APK)); start()
     until("Nach dem Update noch angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
-    vault = adb("shell", "dumpsys package app.meinplayer | grep versionName"); print(vault.strip()); assert "3.2" in vault or "4.0" in vault
+    vault = adb("shell", "dumpsys package app.meinplayer | grep versionName"); print(vault.strip()); assert "4.0" in vault
     shell("pm clear app.meinplayer")
 
 def enter_link():

@@ -47,12 +47,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import app.meinplayer.BuildConfig
 import app.meinplayer.R
 import app.meinplayer.playback.PlayState
 import app.meinplayer.playback.Playable
@@ -85,9 +88,18 @@ internal fun ThumbBar(state: PlayState, controller: PlaybackController, seam: Dp
     BoxWithConstraints(Modifier.padding(start = EDGE, end = EDGE, bottom = EDGE).fillMaxWidth()) {
         val middle = seam?.let { it - before } ?: (maxWidth / 2)
         val near = skips(state, controller, onTouch) + left
-        val nearCell = ((middle - 20.dp) / near.size).coerceAtMost(76.dp)
-        val farCell = ((maxWidth - middle - 20.dp - 72.dp) / right.size).coerceAtMost(76.dp)
-        val words = wordsFit(near, nearCell) && wordsFit(right, farCell)
+        val nearWidth = ((middle - 20.dp) / near.size).coerceAtMost(76.dp)
+        val farWidth = ((maxWidth - middle - 20.dp - 72.dp) / right.size).coerceAtMost(76.dp)
+        val normal = MaterialTheme.typography.labelMedium
+        val fits = wordsFit(near, nearWidth) && wordsFit(right, farWidth)
+        // Ohne Scharnier darf die Leiste über die Mitte hinausreichen: Lieber das, als mit grosser Schrift nur noch Symbole zu zeigen.
+        val even = ((maxWidth - 20.dp - 72.dp) / (near.size + right.size)).coerceAtMost(116.dp)
+        val fine = normal.copy(fontSize = normal.fontSize * 0.9f, letterSpacing = 0.sp)
+        val spread = !BuildConfig.HINGE && !fits
+        val style = if (!spread || wordsFit(near + right, even)) normal else fine
+        val words = fits || spread && wordsFit(near + right, even, style)
+        val nearCell = if (spread && words) even else nearWidth
+        val farCell = if (spread && words) even else farWidth
         Row(
             // Hinter dem Fernsehbild gibt es nichts zum Weichzeichnen: Das Video liegt auf einer eigenen Ebene. Darum ein ruhiges, dunkles Glas.
             Modifier.fillMaxWidth().height(76.dp).clip(shape).background(BarGlass).background(Sheen).border(1.dp, Rim, shape)
@@ -95,9 +107,9 @@ internal fun ThumbBar(state: PlayState, controller: PlaybackController, seam: Dp
                 .pointerInput(Unit) { detectTapGestures { onTouch() } }.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            near.forEach { WordIcon(it, words, Modifier.width(nearCell), 28.dp) }
+            near.forEach { WordIcon(it, words, Modifier.width(nearCell), 28.dp, style) }
             Spacer(Modifier.weight(1f))
-            right.forEach { WordIcon(it, words, Modifier.width(farCell)) }
+            right.forEach { WordIcon(it, words, Modifier.width(farCell), style = style) }
             PlayPause(state, controller, 60.dp, onTouch)
         }
     }
@@ -110,29 +122,36 @@ private val Sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.09f)
 
 /** Entweder steht unter jedem Symbol sein Wort oder unter keinem: Abgeschnittene Wörter helfen niemandem. */
 @Composable
-private fun wordsFit(tools: List<Tool>, cell: Dp): Boolean {
+private fun wordsFit(tools: List<Tool>, cell: Dp, style: TextStyle = MaterialTheme.typography.labelMedium): Boolean {
     val measurer = rememberTextMeasurer()
-    val style = MaterialTheme.typography.labelMedium
     val density = LocalDensity.current
-    return remember(tools.map { it.word }, cell, density) { with(density) { tools.all { measurer.measure(it.word, style, softWrap = false).size.width.toDp() + 4.dp <= cell } } }
+    return remember(tools.map { it.word }, cell, density, style) { with(density) { tools.all { measurer.measure(it.word, style, softWrap = false).size.width.toDp() + 4.dp <= cell } } }
 }
 
 /** Die Werkzeuge als Reihe unter dem Bild oder auf dem Tisch, gleichmässig verteilt. */
 @Composable
 internal fun WordRow(tools: List<Tool>, modifier: Modifier = Modifier) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    val normal = MaterialTheme.typography.labelMedium
     val cell = (maxWidth / tools.size.coerceAtLeast(1)).coerceAtMost(88.dp)
     val words = wordsFit(tools, cell)
-    Row(Modifier.fillMaxWidth(), Arrangement.Center) { tools.forEach { WordIcon(it, words, Modifier.width(cell)) } }
+    if (words || BuildConfig.HINGE || tools.isEmpty()) return@BoxWithConstraints Row(Modifier.fillMaxWidth(), Arrangement.Center) { tools.forEach { WordIcon(it, words, Modifier.width(cell)) } }
+    // Auf schmalen Handys fehlt oft nur ein Hauch: Dann sind die Wörter etwas kleiner. Mit grosser Schrift gibt es lieber zwei Reihen als Symbole, die niemand kennt.
+    val fine = normal.copy(fontSize = normal.fontSize * 0.9f, letterSpacing = 0.sp)
+    val small = wordsFit(tools, cell, fine)
+    val half = (tools.size + 1) / 2
+    val wide = (maxWidth / half).coerceAtMost(110.dp)
+    val two = !small && wordsFit(tools, wide)
+    Column { tools.chunked(if (two) half else tools.size).forEach { row -> Row(Modifier.fillMaxWidth(), Arrangement.Center) { row.forEach { WordIcon(it, small || two, Modifier.width(if (two) wide else cell), style = if (small) fine else normal) } } } }
 }
 
 @Composable
-private fun WordIcon(tool: Tool, words: Boolean, modifier: Modifier, icon: Dp = 24.dp) = Column(
+private fun WordIcon(tool: Tool, words: Boolean, modifier: Modifier, icon: Dp = 24.dp, style: TextStyle = MaterialTheme.typography.labelMedium) = Column(
     modifier.height(60.dp).clip(RoundedCornerShape(18.dp)).clickable(tool.enabled, role = Role.Button, onClick = tool.onClick).semantics { contentDescription = tool.description; if (tool.on) stateDescription = "Eingeschaltet" },
     Arrangement.Center, Alignment.CenterHorizontally,
 ) {
     val fade = if (tool.enabled) 1f else 0.35f
     AppIcon(tool.icon, null, Modifier.size(28.dp).padding((28.dp - icon) / 2), (if (tool.on) MaterialTheme.colorScheme.primary else tool.tint).copy(alpha = fade))
-    if (words) Text(tool.word, Modifier.padding(top = 2.dp), Color.White.copy(alpha = 0.85f * fade), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+    if (words) Text(tool.word, Modifier.padding(top = 2.dp), Color.White.copy(alpha = 0.85f * fade), style = style, maxLines = 1, softWrap = false)
 }
 
 /** Warum gerade kein Bild kommt. TalkBack liest es von selbst vor, ohne etwas zu unterbrechen. */

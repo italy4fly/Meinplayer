@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
@@ -35,7 +35,7 @@ import org.junit.Test
 import java.time.LocalDate
 
 /** Einmal am Tag der ganze Vorspann, sonst nur kurz das Logo. Darunter steht die App schon bereit. */
-class FoldIntroTest : AppRobot() {
+class ShortIntroTest : AppRobot() {
     private var touched = 0; private var back = 0; private var composed = 0; private var focused = false; private var behind = false
 
     /** @param real mit dem echten Film, der hier kein Bild zeigt; sonst bestimmt der Test, wann es da ist */

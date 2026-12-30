@@ -70,7 +70,7 @@ import app.meinplayer.playback.Status
 import app.meinplayer.playback.PlaybackController
 
 /**
- * Die Fläche unter dem Bild auf dem faltbaren Handy. Ein Film ist breit, der aufgeklappte Bildschirm fast quadratisch:
+ * Die Fläche unter dem Bild im Player. Ein Film ist breit, ein Handy hochkant schmal und aufgeklappt fast quadratisch:
  * Statt schwarzer Balken stehen hier Sender, Folgen und Programm.
  * @param table aufgestellt wie ein Laptop: Dann liegen hier auch alle Knöpfe, und das Bild oben bleibt frei
  * @param dim eine Weile nicht berührt; aufgestellt soll die untere Hälfte dann nicht blenden
@@ -94,18 +94,21 @@ internal fun Desk(
         Box(Modifier.weight(1f).fillMaxHeight(), Alignment.Center) { TableControls(state, controller, tools, roomy = !list, onTouch, onDrag) }
         if (list) Box(Modifier.weight(1f).fillMaxHeight()) { Companions(item, controller, Color.Black) }
     }
-    else if (posture.wide) {
+    else if (posture.wide) Column(shell) {
+        // Für die Leiste unter den Daumen ist es hier zu schmal: Dann stehen die Werkzeuge wie auf dem Handy unter dem Bild.
+        if (!posture.thumbs) WordRow(tools.under, Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
         val seam = posture.seam ?: (posture.size.width / 2)
-        if (list) Row(shell) {
+        val rest = Modifier.weight(1f).fillMaxWidth()
+        if (list) Row(rest) {
             Box(Modifier.width(seam)) { Companions(item, controller) }
             Box(Modifier.weight(1f).fillMaxHeight()) { if (item is Playable.Live) AboutChannel(item) else AboutEpisode(item) }
         }
         // Ist nur ein einziger Sender freigegeben, gibt es nichts zum Umschalten: Dann stehen links die Sendung und rechts, was danach kommt.
-        else if (item is Playable.Live) Row(shell) {
+        else if (item is Playable.Live) Row(rest) {
             Box(Modifier.width(seam)) { AboutChannel(item, after = false) }
             Box(Modifier.weight(1f).fillMaxHeight()) { AboutChannel(item, running = false) }
         }
-        else AboutFilm(item, controller, seam, shell)
+        else AboutFilm(item, controller, seam, rest)
     }
     else Column(shell) {
         // Über dem kleinen Bild aussen wäre es für alle Knöpfe zu eng.

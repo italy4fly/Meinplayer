@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import android.app.PictureInPictureParams
 import android.content.Intent
@@ -61,8 +61,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-private const val INSIDE = "w852dp-h883dp-390dpi"
-private const val OUTSIDE = "w411dp-h892dp-420dpi"
 
 /** Zurück beendet nichts mehr: Das Bild wird klein und läuft weiter, während man in der App stöbert. */
 @Config(sdk = [35], qualifiers = INSIDE)
@@ -80,7 +78,7 @@ class DockTest : AppRobot() {
         hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = state, orientation = way)))); ui.waitForIdle()
     }
     private fun flat() = bend(FoldingFeature.State.FLAT, FoldingFeature.Orientation.VERTICAL)
-    private fun table() = bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL)
+    private fun table() { needsHinge(); bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL) }
     private fun turn(to: String) {
         if (to == OUTSIDE) hinge.overrideWindowLayoutInfo(WindowLayoutInfo(emptyList()))
         ui.runOnUiThread { RuntimeEnvironment.setQualifiers(to); ui.activity.onConfigurationChanged(ui.activity.resources.configuration); ui.activity.window.decorView.dispatchConfigurationChanged(ui.activity.resources.configuration) }
@@ -133,7 +131,7 @@ class DockTest : AppRobot() {
         }
         backWhilePlaying(); assertTrue(player.docked.value && !player.expanded.value); same("klein")
         assertEquals("Es bleibt dieselbe Sendung", "daserste", (state.value.item as Playable.Live).channel.key)
-        turn(OUTSIDE); same("zugeklappt"); turn(INSIDE); flat(); same("wieder offen"); table(); same("aufgestellt"); flat()
+        turn(OUTSIDE); same("zugeklappt"); turn(INSIDE); flat(); same("wieder offen"); onHinge { table(); same("aufgestellt"); flat() }
         picture().performClick(); ui.waitForIdle(); assertTrue(player.expanded.value); same("gross")
         backWhilePlaying(); same("nochmals klein")
         // Genau dieser Sender noch einmal gewählt: Er wird gross, ohne neu zu laden.
@@ -150,12 +148,12 @@ class DockTest : AppRobot() {
     @Test fun smallPictureLeavesEverythingReachable() {
         login(); flat(); tap("Live-TV"); waitFor("Live ansehen"); live(2); back(); shot("150-klein-live")
         assertEquals(300f, picturePlace().width.value, 1f); assertEquals(169f, picturePlace().height.value, 1.5f)
-        assertTrue(window().right > 800.dp && window().bottom > 800.dp)
+        assertTrue(window().right > (WIDTH - 52).dp && window().bottom > (HEIGHT - 83).dp)
         for (name in listOf("Pause", "Beenden")) reach(name).let { assertTrue("$name $it", it.width >= 47.5.dp && it.height >= 47.5.dp) }
         for (corner in Corner.entries) {
             ui.runOnUiThread { graph.dockSpot.move(corner) }; ui.waitForIdle(); shot("151-klein-${corner.name.lowercase()}")
             val at = window()
-            assertEquals("$corner", corner.left, at.left < 426.dp); assertEquals("$corner", corner.top, at.top < 400.dp)
+            assertEquals("$corner", corner.left, at.left < SEAM.dp); assertEquals("$corner", corner.top, at.top < (HEIGHT / 2 - 41).dp)
             assertTrue("$corner lässt die Leiste frei: $at", at.left >= 96.dp)
             assertTrue("$corner über dem Knopf", !at.meets(ui.onNodeWithText("Live ansehen").getBoundsInRoot()))
             assertTrue("$corner über dem Umschalter", !at.meets(ui.onNodeWithText("Jetzt").getBoundsInRoot()))
@@ -163,7 +161,7 @@ class DockTest : AppRobot() {
             val list = ui.onAllNodes(hasScrollToNodeAction()).let { all -> all[all.fetchSemanticsNodes().let { n -> n.indices.maxBy { i -> if (n[i].layoutInfo.isPlaced && n[i].boundsInRoot.left < 400) n[i].boundsInRoot.height else 0f } }] }
             repeat(8) { list.performTouchInput { swipe(center, center - Offset(0f, height * 0.4f), 200) }; ui.waitForIdle() }
             val last = ui.onAllNodesWithText(library.channels.last().name).onLast().getBoundsInRoot()
-            assertTrue("$corner über der letzten Zeile: $last", !at.meets(last) && last.bottom < 883.dp)
+            assertTrue("$corner über der letzten Zeile: $last", !at.meets(last) && last.bottom < HEIGHT.dp)
         }
         ui.runOnUiThread { graph.dockSpot.move(Corner.TOP_RIGHT) }
         tap("Filme"); tap("Lola rennt"); waitFor("Abspielen"); shot("152-klein-film-oben")
@@ -182,13 +180,13 @@ class DockTest : AppRobot() {
         assertTrue("Ziehen macht nicht gross", !player.expanded.value)
         drag(with(ui.density) { Offset(40.dp.toPx(), -20.dp.toPx()) }); assertEquals("Ein kleiner Ruck federt zurück", Corner.BOTTOM_LEFT, graph.dockSpot.corner)
         assertEquals(108f, picturePlace().left.value, 1f)
-        drag(with(ui.density) { Offset(0f, -500.dp.toPx()) }); assertEquals(Corner.TOP_LEFT, graph.dockSpot.corner)
+        drag(with(ui.density) { Offset(0f, -(HEIGHT * 0.57f).dp.toPx()) }); assertEquals(Corner.TOP_LEFT, graph.dockSpot.corner)
         assertEquals("Auch nach einem Neustart", Corner.TOP_LEFT, DockSpot(ui.activity).corner)
         // Ohne Ziehen geht es auch.
         val actions = picture().fetchSemanticsNode().config[SemanticsActions.CustomActions]
         assertEquals(listOf("Nach oben rechts schieben", "Nach unten links schieben", "Nach unten rechts schieben"), actions.map { it.label })
         ui.runOnUiThread { actions.last().action() }; ui.waitForIdle()
-        assertEquals(Corner.BOTTOM_RIGHT, graph.dockSpot.corner); assertTrue(picturePlace().left > 500.dp)
+        assertEquals(Corner.BOTTOM_RIGHT, graph.dockSpot.corner); assertTrue(picturePlace().left > (SEAM + 60).dp)
     }
 
     @Test fun backGoesFromBigToSmallToHome() {
@@ -212,7 +210,7 @@ class DockTest : AppRobot() {
     @Test fun leavingTheAppTakesThePictureAlong() {
         login(); flat(); setPip(); live()
         val big = params().sourceRectHint!!
-        assertEquals(2076f, big.width().toFloat(), 2f); assertEquals("Ohne schwarze Balken", 16f / 9, big.width().toFloat() / big.height(), 0.02f)
+        assertEquals("So breit wie der Bildschirm", ui.activity.resources.displayMetrics.widthPixels.toFloat(), big.width().toFloat(), 2f); assertEquals("Ohne schwarze Balken", 16f / 9, big.width().toFloat() / big.height(), 0.02f)
         assertEquals(listOf("Voriger Sender", "Pause", "Nächster Sender"), params().let { p -> actions(p) })
         back()
         val small = params().sourceRectHint!!; val seen = picturePlace()
@@ -235,7 +233,7 @@ class DockTest : AppRobot() {
         login(); flat(); live(); back()
         val view = screens().single()
         fun pip(on: Boolean) { ui.runOnUiThread { ui.activity.onPictureInPictureModeChanged(on, ui.activity.resources.configuration) }; ui.waitForIdle() }
-        pip(true); assertTrue(!shown("Beenden") && !shown("Kleines Bild")); assertSame(view, screens().single()); assertTrue(view.width > 2000)
+        pip(true); assertTrue(!shown("Beenden") && !shown("Kleines Bild")); assertSame(view, screens().single()); assertTrue(view.width > ui.activity.resources.displayMetrics.widthPixels * 0.95f)
         pip(false); assertTrue(shown("Kleines Bild")); assertSame(view, screens().single())
     }
 
@@ -346,7 +344,7 @@ class DockTest : AppRobot() {
         val tabs = ui.onAllNodesWithText("Filme").onLast().getBoundsInRoot()
         assertTrue("${window()} über $tabs", window().bottom < tabs.top && window().bottom > tabs.top - 60.dp)
         assertTrue(picturePlace().left < 30.dp && picturePlace().width in 90.dp..110.dp)
-        for (name in listOf("Pause", "Beenden")) reach(name).let { assertTrue("$name $it", it.width >= 47.5.dp && it.height >= 47.5.dp && it.left > 280.dp) }
+        for (name in listOf("Pause", "Beenden")) reach(name).let { assertTrue("$name $it", it.width >= 47.5.dp && it.height >= 47.5.dp && it.left > (NARROW - 131).dp) }
         ui.onAllNodes(hasScrollToNodeAction()).onLast().let { list -> repeat(8) { list.performTouchInput { swipe(center, center - Offset(0f, height * 0.45f), 200) }; ui.waitForIdle() } }
         assertTrue(ui.onAllNodesWithText(library.channels.last().name).onLast().getBoundsInRoot().bottom < window().top); shot("162-aussen-ende")
         change { it.copy(status = Status.ERROR, error = "Kein Internet. Prüfe die Verbindung und versuche es erneut.") }; shot("163-aussen-fehler"); assertTrue(shown("Nochmal versuchen"))
@@ -390,15 +388,15 @@ class DockTest : AppRobot() {
         login(); flat(); setPip(); live(); back(); tap("Suche"); waitFor("Sendung, Film, Serie, Sender")
         ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("das"); waitFor("Das Erste")
         val before = window(); keyboard(320.dp); shot("172-klein-tastatur")
-        assertTrue("${window()}", window().bottom <= (883 - 320).dp && window().top > 68.dp); assertEquals(before.left.value, window().left.value, 1f)
+        assertTrue("${window()}", window().bottom <= (HEIGHT - 320).dp && window().top > 68.dp); assertEquals(before.left.value, window().left.value, 1f)
         with(ui.density) { assertEquals("Auch das Bild im Bild von Android beginnt dort", picturePlace().top.toPx(), params().sourceRectHint!!.top.toFloat(), 2f) }
         ui.runOnUiThread { graph.dockSpot.move(Corner.TOP_RIGHT) }; ui.waitForIdle(); val top = window(); keyboard(0.dp); assertEquals(top.top.value, window().top.value, 1f)
         ui.runOnUiThread { graph.dockSpot.move(Corner.BOTTOM_RIGHT) }; ui.waitForIdle(); assertEquals(before.top.value, window().top.value, 1f)
-        table(); keyboard(320.dp); assertTrue("Nicht auf dem Knick: ${window()}", window().bottom < 441.dp)
+        onHinge { table(); keyboard(320.dp); assertTrue("Nicht auf dem Knick: ${window()}", window().bottom < 441.dp) }
     }
     @Test @Config(qualifiers = OUTSIDE) fun outsideItStepsAsideToo() {
         login(); live(); back(); tap("Suche"); waitFor("Sendung, Film, Serie, Sender"); ui.onAllNodes(hasSetTextAction()).onLast().performTextInput("das"); waitFor("Das Erste")
-        keyboard(300.dp); shot("173-aussen-tastatur"); assertTrue("${window()}", window().bottom <= (892 - 300).dp && window().top > 300.dp)
+        keyboard(300.dp); shot("173-aussen-tastatur"); assertTrue("${window()}", window().bottom <= (TALL - 300).dp && window().top > 300.dp)
     }
 
     /** Ohne Zugang zeigt die App nur noch die Anmeldung: Dann darf nichts unsichtbar weiterlaufen. */
@@ -422,7 +420,7 @@ class DockTest : AppRobot() {
         val start = picturePlace()
         ui.runOnUiThread {
             val scope = kotlinx.coroutines.CoroutineScope(androidx.compose.ui.platform.AndroidUiDispatcher.Main)
-            val room = app.meinplayer.ui.DockRoom(app.meinplayer.ui.Posture(androidx.compose.ui.unit.DpSize(852.dp, 883.dp), wide = true), 0.dp, 0.dp, 0.dp, 1f)
+            val room = app.meinplayer.ui.DockRoom(app.meinplayer.ui.Posture(androidx.compose.ui.unit.DpSize(852.dp, HEIGHT.dp), wide = true), 0.dp, 0.dp, 0.dp, 1f)
             val hand = app.meinplayer.ui.DockHand(graph.dockSpot, { room }, scope, { ui.density }) { }
             hand.start(); repeat(10) { hand.drag(100L * it, with(ui.density) { Offset(-30.dp.toPx(), 0f) }) }; hand.drop()
         }

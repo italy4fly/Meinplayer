@@ -17,7 +17,9 @@ android {
         targetSdk = 36
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: 22
         versionName = "3.2"
-        buildConfigField("boolean", "FOLD", "false")
+        // V4: die App, wie sie seit 4.0 aussieht und bedient wird. HINGE: was nur ein Gerät mit Scharnier braucht (Milchglas beim Klappen, Aufstellen, Wechsel des Bildschirms).
+        buildConfigField("boolean", "V4", "false")
+        buildConfigField("boolean", "HINGE", "false")
     }
 
     // Vier Apps aus demselben Code: fürs Handy, für faltbare Handys, als Fernbedienung und für die Box am Fernseher.
@@ -25,6 +27,10 @@ android {
     productFlavors {
         create("handy") {
             isDefault = true
+            // Dieselbe Nummer wie die Fold-Version: Beide sind dieselbe App und lassen sich so in beide Richtungen übereinander installieren.
+            versionCode = defaultConfig.versionCode!! + 8
+            versionName = "4.0"
+            buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
         }
@@ -34,7 +40,8 @@ android {
             versionName = "4.0 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
-            buildConfigField("boolean", "FOLD", "true")
+            buildConfigField("boolean", "V4", "true")
+            buildConfigField("boolean", "HINGE", "true")
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
@@ -64,6 +71,8 @@ android {
     // Daten, Regeln und Seiten, die auch die PC-App benutzt.
     sourceSets["main"].java.srcDir("../gemeinsam")
     sourceSets["test"].java.srcDir("../gemeinsam-test")
+    // Was seit 4.0 auf dem Handy und auf dem Fold gleich ist, prüfen dieselben Tests, jede App auf ihren eigenen Bildschirmgrössen (Sizes.kt).
+    for (app in listOf("Handy", "Fold")) sourceSets["test$app"].java.srcDir("src/testV4/java")
 
     buildTypes {
         release {
@@ -85,8 +94,10 @@ android {
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL // ein seltener Fehler soll sich gleich beim ersten Mal erklären
             // Die übrigen Tests bedienen die Handy-Oberfläche, die es auf dem Fernseher nicht gibt.
             if ("Tv" in it.name) it.filter.includeTestsMatching("app.meinplayer.tv.*")
+            // Die Fernbedienung ist auf dem Stand von 3.2 geblieben. Ihr eigener Test läuft darum auch mit ihrer eigenen App.
+            if ("Fernbedienung" in it.name) it.filter.includeTestsMatching("app.meinplayer.RemoteTest")
             // Jede App legt ihre Bilder in einen eigenen Ordner, sonst überschrieben sie sich gegenseitig.
-            it.systemProperty("bilder", if ("Fold" in it.name) "build/outputs/roborazzi/fold" else "build/outputs/roborazzi")
+            it.systemProperty("bilder", "build/outputs/roborazzi" + (listOf("Fold", "Fernbedienung").firstOrNull { f -> f in it.name }?.let { f -> "/" + f.lowercase() } ?: ""))
             it.systemProperty("roborazzi.test.record", "true")
             it.systemProperty("robolectric.dependency.repo.id", "mirror")
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")

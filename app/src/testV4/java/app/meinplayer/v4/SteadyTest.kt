@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import android.net.ConnectivityManager
 import android.os.PowerManager
@@ -17,7 +17,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Das Bild soll durchhalten: beim Klappen, beim Umschalten und wenn das Netz kurz weg ist. */
-@Config(sdk = [35], qualifiers = "w852dp-h883dp-390dpi")
+@Config(sdk = [35], qualifiers = INSIDE)
 class SteadyTest : AppRobot() {
     private val library get() = graph.repository.library.value!!
     private val state get() = graph.player.state.value
@@ -120,6 +120,7 @@ class SteadyTest : AppRobot() {
     }
 
     @Test fun foldingDoesNotReloadTheChannel() {
+        needsHinge()
         login(); server.http.close(); watch()
         fold()
         assertEquals("Noch offen", Status.LOADING, state.status)
@@ -130,6 +131,7 @@ class SteadyTest : AppRobot() {
     }
 
     @Test fun closedForGoodEndsTheStream() {
+        needsHinge()
         login(); watch(); fold()
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(4))
         assertEquals(Status.PAUSED, state.status)

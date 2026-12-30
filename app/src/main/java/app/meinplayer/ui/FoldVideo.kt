@@ -40,7 +40,7 @@ import kotlin.coroutines.resume
 @OptIn(UnstableApi::class)
 @Composable
 internal fun VideoBehindGlass(view: PlayerView?) {
-    if (!BuildConfig.FOLD || view == null || !FoldGlass.active || LocalActivity.current?.isInMultiWindowMode == true) return
+    if (!BuildConfig.HINGE || view == null || !FoldGlass.active || LocalActivity.current?.isInMultiWindowMode == true) return
     var frame by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(view) {
         // Zwei im Wechsel: Das eine ist zu sehen, während das andere gefüllt wird.

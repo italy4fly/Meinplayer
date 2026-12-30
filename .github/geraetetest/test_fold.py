@@ -44,7 +44,7 @@ print("Zustände:", shell("cmd device_state print-states"), "Scharnier:", adb("e
 # Das WLAN des Emulators fällt mitten im Test von selbst aus, und Android trennt dann jede Verbindung. Im Mobilnetz bleibt sie bestehen.
 shell("svc wifi disable"); time.sleep(5)
 install(); bend(180); time.sleep(3)
-if os.path.exists("MeinPlayer-3.1.apk"): update_from_old(open_app)
+if os.path.exists("MeinPlayer-3.2.apk"): update_from_old(open_app)
 # Ohne Animationen lässt die App das Milchglas weg.
 shell("settings put global animator_duration_scale 1")
 open_app(); intro(); enter_link(); sign_in()

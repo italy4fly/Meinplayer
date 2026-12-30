@@ -6,7 +6,7 @@ IPTV-App für Android und Windows: Live-TV, Filme und Serien vom eigenen Xtream-
 
 ## Installieren
 
-1. `MeinPlayer-3.2.apk` auf dem Handy öffnen und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
+1. `MeinPlayer-4.0.apk` auf dem Handy oder Tablet öffnen und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
 2. Die Nachricht des Anbieters mit Benutzername, Passwort und Server kopieren.
 3. In der App auf **Einfügen und anmelden** tippen. Fertig.
 
@@ -77,16 +77,18 @@ Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Pr
 - **Profile für die Familie:** eigener Verlauf, eigene Merkliste und eigene Vorschläge für bis zu sechs Personen (Kreis oben rechts).
 - **Überall dieselben Profile:** Favoriten, Weiterschauen, Avatare, Freigaben und Eltern-PIN gleichen sich im WLAN von selbst zwischen Handy, Fernbedienung, Fernseher und PC ab. Einrichten: auf einem Gerät „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“, auf dem anderen „Code eingeben“. Ohne Cloud, von Gerät zu Gerät verschlüsselt.
 - **Mehrere Anbieterzugänge:** „Einstellungen“ → „Anbieterzugänge“ (nur für Erwachsene, hinter der Eltern-PIN). Ist ein Zugang belegt, nimmt die App von selbst den nächsten freien, auch beim Übertragen; Filme gehen an derselben Stelle weiter. Alle Zugänge müssen beim selben Anbieter sein. Auf Wunsch kennen alle verbundenen Geräte dieselben Zugänge, sobald überall Version 3.2 läuft.
-- **Wer schaut gerade?** Das Fold zeigt, was auf den eigenen Geräten ab Version 4.0 läuft (Fernseher und Fold). Erwachsene holen es nach einer Rückfrage herüber: Dort stoppt es, hier geht es an derselben Stelle weiter. Unter „Geräte abgleichen“ lässt sich ausschalten, dass andere den Titel sehen.
+- **Wer schaut gerade?** Handy, Tablet und Fold zeigen, was auf den eigenen Geräten ab Version 4.0 läuft. Erwachsene holen es nach einer Rückfrage herüber: Dort stoppt es, hier geht es an derselben Stelle weiter. Unter „Geräte abgleichen“ lässt sich ausschalten, dass andere den Titel sehen.
 - **„Schaust du noch?“** gibt nach vier Stunden ohne Tastendruck den Zugang für andere frei; abschaltbar. Zwei Wochen bevor ein Zugang abläuft, steht das auf der Startseite.
 - **Avatare:** Jedes Profil bekommt ein eigenes Gesicht: Mensch oder Tier, mit Frisur, Haar- und Hautfarbe, Ausdruck, Brille, Mütze und mehr.
 - **Farben aus dem Cover:** Seite, Player und Fernbedienung nehmen die Farben des Films oder Senders an, Leisten und Fenster sind durchscheinend.
 - **Flüssiges Glas**: Die Leiste schwebt über den Inhalten und bricht am Rand das Licht (ab Android 13), die Auswahl gleitet als Tropfen
 - **Spürbare Tasten**: Lauter, leiser, Ein/Aus und die 5 fühlen sich verschieden an; in den Einstellungen abschaltbar
 - **Kinderprofile:** Kinder sehen nur, was die Eltern freigegeben haben. Heraus geht es nur mit der Eltern-PIN, Sender laufen auf Wunsch nur von 6 bis 20 Uhr.
-- **Programmübersicht:** Live-TV zeigt zu jedem Sender, was gerade läuft, worum es geht, wie lange noch und was danach kommt. Antippen schaltet ein. Oben lässt sich auf das Abendprogramm um 20:15 umschalten (ab 22 Uhr das von morgen). Die Programmdaten kommen nicht vom Anbieter, sondern aus freien XMLTV-Quellen ([TV7_EPG_Data](https://github.com/mathewmeconry/TV7_EPG_Data), [Zattoo-EPG](https://github.com/Fellfresse/Zattoo-EPG)). Die App lädt sie im Hintergrund und ordnet sie auf dem Gerät den Sendern zu; nur was dort fehlt, fragt sie beim Anbieter nach.
+- **Programmübersicht:** Live-TV zeigt zu jedem Sender, was gerade läuft, worum es geht, wie lange noch und was danach kommt. Auf dem Handy schaltet ein Tipp ein, auf Tablets und aufgeklappt zeigt er rechts das Programm, und das Dreieck schaltet ein. Oben lässt sich auf das Abendprogramm um 20:15 umschalten (ab 22 Uhr das von morgen). Die Programmdaten kommen nicht vom Anbieter, sondern aus freien XMLTV-Quellen ([TV7_EPG_Data](https://github.com/mathewmeconry/TV7_EPG_Data), [Zattoo-EPG](https://github.com/Fellfresse/Zattoo-EPG)). Die App lädt sie im Hintergrund und ordnet sie auf dem Gerät den Sendern zu; nur was dort fehlt, fragt sie beim Anbieter nach.
 - **Weiterschauen,** Favoriten, Suche über alles, nächste Folge automatisch, Schlummer-Timer, Bild im Bild, Ton- und Untertitelwahl.
 - **Gesten im Player:** links wischen = Helligkeit, rechts = Lautstärke, doppelt tippen = 10 s spulen, waagrecht wischen = Sender wechseln.
+- **Kleines Bild:** Zurück macht das Bild klein, statt es zu beenden: So lässt sich beim Schauen weiterstöbern. Das X beendet, ein Tipp macht wieder gross.
+- **Erinnerungen:** Die Suche findet auch Sendungen im Fernsehen. Die Glocke daneben erinnert kurz vor Beginn, auch wenn die App geschlossen ist.
 - **Jugendschutz:** Erwachsenen-Inhalte sind ab Werk ausgeblendet.
 
 ## Übertragen auf Google-Geräte

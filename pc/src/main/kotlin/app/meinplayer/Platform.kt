@@ -55,7 +55,7 @@ import java.util.concurrent.ConcurrentHashMap
 // Was Handy und PC verschieden lösen. Das Gegenstück für Android steht unter app/src/main.
 
 const val ON_PC = true
-const val ON_FOLD = false
+const val V4 = false
 const val TAP = "Klicke"
 const val THIS_DEVICE = "dein PC"
 
@@ -146,7 +146,7 @@ fun PlatformSettings() = Unit
 @Composable
 fun LoginExtras() = Unit
 
-/** Erinnerungen gibt es nur auf dem Fold. */
+/** Erinnerungen gibt es nur auf dem Handy. */
 @Composable
 fun ReminderBell(@Suppress("UNUSED_PARAMETER") channel: LiveChannel, @Suppress("UNUSED_PARAMETER") program: Program, @Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") wide: Boolean = false) = Unit
 

@@ -159,9 +159,9 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val feel = rememberTouch()
     fun touch() { controls = true; touched = System.nanoTime() }
 
-    // Auf dem faltbaren Handy bleibt neben dem breiten Bild viel Platz. Bei Live-TV füllen ihn Sender und Programm von selbst, bei Filmen erst auf Wunsch.
+    // Hochkant und aufgeklappt bleibt neben dem breiten Bild viel Platz. Bei Live-TV füllen ihn Sender und Programm von selbst, bei Filmen erst auf Wunsch.
     val posture = rememberPosture()
-    val tall = BuildConfig.FOLD && (posture.wide || posture.size.width < 600.dp) && posture.size.height - posture.size.width * 9 / 16 >= 340.dp
+    val tall = BuildConfig.V4 && (posture.wide || posture.size.width < 600.dp) && posture.size.height - posture.size.width * 9 / 16 >= 340.dp
     var wanted by rememberSaveable(state.item?.isLive) { mutableStateOf(state.item?.isLive == true) }
     // Klein in einer Ecke: Dasselbe Bild läuft weiter, während man die Seiten benutzt.
     val small = docked && !inPip
@@ -169,7 +169,10 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val desk = !inPip && !locked && !small && (table != null || tall && wanted && state.item !is Playable.External)
     LaunchedEffect(desk) { if (desk) channels = false }
     // Aufgeklappt gehört die Bedienung unter die Daumen. Neben einer anderen App ist es dafür zu eng.
-    val thumbs = BuildConfig.FOLD && posture.wide && posture.size.width >= 720.dp
+    val thumbs = BuildConfig.V4 && posture.thumbs
+
+    // Grosse Handys sind quer breit genug für zwei Spalten, ihr Player ist aber trotzdem ans Querformat gebunden.
+    val turns = !posture.wide || !BuildConfig.HINGE && minOf(posture.size.width, posture.size.height) < 600.dp
 
     // Beim Zappen steht der neue Sender sofort da, das Bild darf einen Moment später kommen.
     var zapped by remember { mutableStateOf(false) }
@@ -189,9 +192,9 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val store = LocalContext.current.graph.user
     val favorites by store.data.rememberPart { it.favorites }
     val liked = (state.item as? Playable.Live)?.let { Keys.live(it.channel.key) in favorites } == true
-    // Nur auf dem faltbaren Handy: dieselben Werkzeuge in der Leiste, unter dem Bild und auf dem Tisch.
+    // Dieselben Werkzeuge in der Leiste, unter dem Bild und auf dem Tisch.
     val timer by controller.sleepAt.collectAsStateWithLifecycle()
-    val tools = remember(state.item, desk, tall, table != null, posture.wide, liked, timer != null) { if (!BuildConfig.FOLD) Tools.NONE else {
+    val tools = remember(state.item, desk, tall, table != null, turns, liked, timer != null) { if (!BuildConfig.V4) Tools.NONE else {
         val item = state.item
         val live = item as? Playable.Live
         Tools(
@@ -214,7 +217,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                 Tool(R.drawable.ic_aspect, "Format", "Bildformat") { touch(); nextAspect() },
                 Tool(R.drawable.ic_timer, "Timer", "Schlummer-Timer", on = timer != null) { sheet = Sheet.SLEEP },
                 Tool(R.drawable.ic_lock, "Sperren", "Bildschirm sperren") { locked = true; touch() }.takeIf { table == null },
-                Tool(R.drawable.ic_rotate, "Drehen", "Drehen") { activity?.toggleOrientation() }.takeIf { !posture.wide && table == null },
+                Tool(R.drawable.ic_rotate, "Drehen", "Drehen") { activity?.toggleOrientation() }.takeIf { turns && table == null },
             ),
         )
     } }
@@ -258,17 +261,20 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     val ratio by controller.shape.collectAsStateWithLifecycle()
     // Wo das Bild gerade hingehört. Daraus rechnet sich der Weg zwischen gross und klein, und Android weiss, woraus sein eigenes kleines Fenster entsteht.
     val cut = WindowInsets.displayCutout.getTop(density).toFloat()
+    // Ohne Bild braucht es keine 16:9: Auf schmalen Handys passen so auch mit grosser Schrift Meldung und Knopf hinein.
+    val roomy = !BuildConfig.HINGE && !posture.wide && state.status == Status.ERROR && (state.busy || density.fontScale > 1.1f)
+    val screenHeight = posture.size.width * 9 / 16 * if (roomy) 1.35f else 1f
     val box = with(density) {
         val w = posture.size.width.toPx()
         if (place != null) place.picture.px(density) else if (table != null) Rect(0f, 0f, w, table.first.toPx())
-        else if (desk) Rect(0f, cut, w, cut + w * 9 / 16) else Rect(0f, 0f, w, posture.size.height.toPx())
+        else if (desk) Rect(0f, cut, w, cut + screenHeight.toPx()) else Rect(0f, 0f, w, posture.size.height.toPx())
     }
     val last = remember { arrayOfNulls<Any>(2) }
-    val flight = remember(docked) { Flight((last[0] as? Rect)?.takeIf { BuildConfig.FOLD && !inPip && last[1] == posture.size }) }
+    val flight = remember(docked) { Flight((last[0] as? Rect)?.takeIf { BuildConfig.V4 && !inPip && last[1] == posture.size }) }
     val seen = box.translate(0f, -lift)
     SideEffect { last[0] = seen; last[1] = posture.size }
     LaunchedEffect(flight) { flight.done.animateTo(1f, tween(280)) }
-    if (BuildConfig.FOLD) LaunchedEffect(seen, ratio, inPip) { if (!inPip) activity?.frame(seen.fitted(ratio), ratio) }
+    if (BuildConfig.V4) LaunchedEffect(seen, ratio, inPip) { if (!inPip) activity?.frame(seen.fitted(ratio), ratio) }
 
     if (place != null && hand != null) DockFrame(place, posture.wide, state, controller, hand, { lifted?.value ?: 0f }) { flight.done.value }
     // Das Dunkel um das grosse Bild löst sich auf, während es klein wird.
@@ -278,9 +284,9 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
         place != null -> Modifier.weight(1f).dockedAt(place.picture)
         table != null -> Modifier.fillMaxWidth().height(table.first)
         // Unter der Kamera beginnen, sonst verdeckt sie das Bild.
-        desk -> Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top)).height(posture.size.width * 9 / 16)
+        desk -> Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top)).height(screenHeight)
         else -> Modifier.fillMaxWidth().weight(1f)
-    }.then(if (!BuildConfig.FOLD) Modifier else Modifier.graphicsLayer {
+    }.then(if (!BuildConfig.V4) Modifier else Modifier.graphicsLayer {
         val (scale, by) = flight.at(box, ratio)
         val held = hand?.offset?.value ?: Offset.Zero
         transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = by.x + held.x; translationY = by.y + held.y - (lifted?.value ?: 0f)
@@ -296,7 +302,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                     setShutterBackgroundColor(android.graphics.Color.BLACK)
                 }
             },
-            update = { it.player = player; it.resizeMode = if (docked || inPip && BuildConfig.FOLD) Aspect.FIT.mode else aspect.mode },
+            update = { it.player = player; it.resizeMode = if (docked || inPip && BuildConfig.V4) Aspect.FIT.mode else aspect.mode },
             onRelease = { it.player = null },
             modifier = Modifier.fillMaxSize(),
         )
@@ -344,13 +350,13 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                 .semantics { contentDescription = "Video"; onClick("Bedienelemente anzeigen") { touch(); true } },
         )
 
-        if (state.status == Status.LOADING) Column(Modifier.align(Alignment.Center).then(if (BuildConfig.FOLD) Modifier.zIndex(1f) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (state.status == Status.LOADING) Column(Modifier.align(Alignment.Center).then(if (BuildConfig.V4) Modifier.zIndex(1f) else Modifier), horizontalAlignment = Alignment.CenterHorizontally) {
             // Mit sichtbaren Bedienelementen sitzt dort der Play-Knopf.
             if ((!controls || locked) && !zapped) CircularProgressIndicator(color = Color.White)
             state.notice?.let {
-                if (!BuildConfig.FOLD) Text(it, Modifier.padding(top = if (controls) 120.dp else 12.dp))
+                if (!BuildConfig.V4) Text(it, Modifier.padding(top = if (controls) 120.dp else 12.dp))
                 // Aussen ist das Bild zu klein für Knöpfe und Hinweis: Dann steht er darunter.
-                else if (!desk || thumbs || table != null) Notice(it, Modifier.padding(start = 12.dp, top = if (controls && !thumbs && table == null) 190.dp else 16.dp, end = 12.dp))
+                else if (!desk || posture.wide || table != null) Notice(it, Modifier.padding(start = 12.dp, top = if (controls && !thumbs && table == null) 190.dp else 16.dp, end = 12.dp))
             }
         }
 
@@ -371,14 +377,14 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
                     state, controller, onTouch = ::touch, onLock = { locked = true; touch() }, onChannels = { if (tall) wanted = true else channels = true }.takeIf { !desk },
                     onDesk = { wanted = !wanted; touch() }.takeIf { tall && (desk || state.item !is Playable.Live) }, deskOpen = desk,
                     onSheet = { sheet = it }, onAspect = ::nextAspect,
-                    onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.takeIf { !posture.wide }?.let { a -> { a.toggleOrientation() } }, onDrag = { dragging = it }, tools = tools,
+                    onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.takeIf { turns }?.let { a -> { a.toggleOrientation() } }, onDrag = { dragging = it }, tools = tools,
                 )
             }
         }
 
         val live = state.item as? Playable.Live
         // Dauert das Laden länger, bleibt stehen, worauf man wartet.
-        val waiting = zapped && live != null || BuildConfig.FOLD && state.status == Status.LOADING
+        val waiting = zapped && live != null || BuildConfig.V4 && state.status == Status.LOADING
         androidx.compose.animation.AnimatedVisibility(waiting && !controls && !desk && state.status != Status.ERROR, Modifier.align(Alignment.BottomStart), fadeIn(), fadeOut()) {
             if (live != null) Column(
                 Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f)))).safeDrawingPadding().padding(24.dp, 40.dp, 24.dp, 16.dp),
@@ -445,7 +451,7 @@ private fun Controls(
             // Unter dem Bild steht das Programm schon ausführlich.
             if (live != null) { if (!deskOpen) NowNext(live) } else SeekBar(state, controller, onDrag, onTouch)
             // Aussen liegen die Werkzeuge unter dem kleinen Bild, sobald dort etwas steht.
-            if (BuildConfig.FOLD) { if (!deskOpen) WordRow(tools.under) } else BoxWithConstraints { val room = maxWidth; Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (BuildConfig.V4) { if (!deskOpen) WordRow(tools.under) } else BoxWithConstraints { val room = maxWidth; Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 // Hochkant reicht der Platz nur für die Symbole; "Drehen" muss erreichbar bleiben.
                 val labels = room >= 440.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
                 if (onDesk != null) ActionIcon(if (deskOpen) R.drawable.ic_fullscreen else R.drawable.ic_list, if (deskOpen) "Ganzer Bildschirm" else if (item is Playable.Show) "Folgen darunter zeigen" else "Mehr darunter zeigen", onClick = onDesk)
@@ -505,7 +511,7 @@ internal fun SoundHint(controller: PlaybackController) {
     val quiet by controller.soundHint.collectAsStateWithLifecycle()
     quiet?.let {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppIcon(R.drawable.ic_mute, null, Modifier.size(20.dp), if (BuildConfig.FOLD) Color.White else MaterialTheme.colorScheme.primary)
+            AppIcon(R.drawable.ic_mute, null, Modifier.size(20.dp), if (BuildConfig.V4) Color.White else MaterialTheme.colorScheme.primary)
             Text(it, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -578,10 +584,10 @@ internal fun SeekBar(state: PlayState, controller: PlaybackController, onDrag: (
             SlimSlider(
                 dragging ?: (position.toFloat() / max).coerceIn(0f, 1f), { if (dragging == null) { onDrag(true); onTouch() }; dragging = it }, "Position",
                 // „12 Prozent“ sagt beim Film niemandem etwas.
-                Modifier.fillMaxWidth().then(if (BuildConfig.FOLD) Modifier.semantics { stateDescription = duration(shown) + if (state.durationMs > 0) " von ${duration(state.durationMs)}" else "" } else Modifier), state.canSeek, reach = if (BuildConfig.FOLD) 48.dp else 20.dp,
+                Modifier.fillMaxWidth().then(if (BuildConfig.V4) Modifier.semantics { stateDescription = duration(shown) + if (state.durationMs > 0) " von ${duration(state.durationMs)}" else "" } else Modifier), state.canSeek, reach = if (BuildConfig.V4) 48.dp else 20.dp,
             ) { dragging?.let { controller.seekTo((it * max).toLong()) }; dragging = null; onDrag(false) }
             // Der Finger verdeckt die Zeit am Rand nicht, aber den Blick dorthin: Darum steht sie beim Ziehen gross darüber.
-            if (BuildConfig.FOLD) dragging?.let { TimeBubble(duration(shown), it, Modifier.matchParentSize()) }
+            if (BuildConfig.V4) dragging?.let { TimeBubble(duration(shown), it, Modifier.matchParentSize()) }
         }
         Text(if (state.durationMs > 0) "−" + duration(state.durationMs - shown) else "--:--", Modifier.widthIn(min = 52.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End)
     }
@@ -618,16 +624,16 @@ internal fun NowNext(item: Playable.Live) {
 private fun ErrorPanel(state: PlayState, controller: PlaybackController, onBack: (() -> Unit)?, onChannels: (() -> Unit)?) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)).safeDrawingPadding()) {
         // Über dem kleinen Bild aussen zählen nur Text und Knopf. Mit grosser Schrift war der Knopf sonst zu einem Strich zerdrückt.
-        val small = BuildConfig.FOLD && maxHeight < 300.dp
+        val small = BuildConfig.V4 && maxHeight < 300.dp
         if (onBack != null) Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             ActionIcon(R.drawable.ic_back, "Schließen", onClick = onBack)
             Text(state.item?.title.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             CastButton()
         }
         Column(Modifier.align(Alignment.Center).then(if (small) Modifier.padding(top = if (onBack != null) 56.dp else 0.dp).verticalScroll(rememberScrollState()).padding(16.dp, 4.dp) else Modifier.widthIn(max = 460.dp).padding(24.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (BuildConfig.FOLD && state.busy && BusyElsewhere(state, small) { controller.retry() }) return@Column
+            if (BuildConfig.V4 && state.busy && BusyElsewhere(state, small) { controller.retry() }) return@Column
             if (!small) AppIcon(R.drawable.ic_error, null, Modifier.size(40.dp))
-            Text(state.error.orEmpty(), if (BuildConfig.FOLD) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier, textAlign = TextAlign.Center)
+            Text(state.error.orEmpty(), if (BuildConfig.V4) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button({ controller.retry() }) { Text("Nochmal versuchen") }
                 if (state.item is Playable.Live && onChannels != null) FilledTonalButton(onChannels) { Text("Senderliste") }
@@ -813,10 +819,10 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
                 Text(item.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 item.subtitle?.let { Text(it, color = Color.White.copy(alpha = 0.75f), textAlign = TextAlign.Center) }
                 if (item is Playable.Live && item.siblings.size > 1) Text("Wische über das Bild, um umzuschalten", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
-                state.notice?.let { if (BuildConfig.FOLD) Notice(it, Modifier.padding(top = 10.dp)) else Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
+                state.notice?.let { if (BuildConfig.V4) Notice(it, Modifier.padding(top = 10.dp)) else Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
             }
             if (state.status == Status.ERROR) Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!(BuildConfig.FOLD && state.busy && BusyElsewhere(state, false) { controller.retry() })) {
+                if (!(BuildConfig.V4 && state.busy && BusyElsewhere(state, false) { controller.retry() })) {
                     Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                     Button({ controller.retry() }) { Text("Nochmal versuchen") }
                 }
@@ -827,7 +833,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             }
             Row(Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                 AppIcon(R.drawable.ic_volume, null)
-                SlimSlider(volume, { volume = it; if (cast.muted) cast.muted = false; cast.volume = it }, "Lautstärke am Fernseher", Modifier.weight(1f).padding(start = 12.dp), color = if (BuildConfig.FOLD) Color.White else MaterialTheme.colorScheme.primary)
+                SlimSlider(volume, { volume = it; if (cast.muted) cast.muted = false; cast.volume = it }, "Lautstärke am Fernseher", Modifier.weight(1f).padding(start = 12.dp), color = if (BuildConfig.V4) Color.White else MaterialTheme.colorScheme.primary)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (item is Playable.Live) {

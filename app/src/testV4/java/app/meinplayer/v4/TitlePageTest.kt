@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -42,8 +42,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 
-private const val INSIDE = "w852dp-h883dp-390dpi"
-private const val OUTSIDE = "w411dp-h892dp-420dpi"
 
 /** Die Seite eines Films oder einer Serie: ein Bild, ein Titel, ein grosser Knopf, und darunter Ähnliches aus der eigenen Bibliothek. */
 @Config(sdk = [35], qualifiers = INSIDE)
@@ -55,7 +53,7 @@ class TitlePageTest : AppRobot() {
         hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = state, orientation = way)))); ui.waitForIdle()
     }
     private fun flat() = bend(FoldingFeature.State.FLAT, FoldingFeature.Orientation.VERTICAL)
-    private fun table() = bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL)
+    private fun table() { needsHinge(); bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL) }
     private fun switchTo(screen: String) {
         if (screen == OUTSIDE) hinge.overrideWindowLayoutInfo(WindowLayoutInfo(emptyList()))
         ui.runOnUiThread {
@@ -95,7 +93,7 @@ class TitlePageTest : AppRobot() {
         staysPut(Screen.MovieDetail(film("Lola rennt")), "Lola rennt", "Blutsbrüder", "1 Std. 27 Min.", "120-film")
         for (text in listOf("Abspielen", "Merken", "Mit", "Regie")) ui.onNodeWithText(text).assertIsDisplayed()
         ui.onNode(hasText("1998  ·  1 Std. 27 Min.  ·  Komödie, Western")).assertIsDisplayed()
-        ui.onNodeWithText("Abspielen").getBoundsInRoot().let { assertTrue("$it", it.left >= 426.dp && it.bottom - it.top >= 48.dp) }
+        ui.onNodeWithText("Abspielen").getBoundsInRoot().let { assertTrue("$it", it.left >= SEAM.dp && it.bottom - it.top >= 48.dp) }
         ui.onAllNodesWithText("Von vorn").assertCountEquals(0)
     }
 
@@ -155,7 +153,7 @@ class TitlePageTest : AppRobot() {
         ui.onAllNodes(hasText(second.name) and hasClickAction()).onLast().performClick(); ui.waitForIdle()
         assertEquals(listOf(Screen.MovieDetail(start), Screen.MovieDetail(second.id)), nav.stack.toList())
         // Er steht im selben Blatt, und die Liste links bleibt.
-        assertTrue(title(second.name).getBoundsInRoot().left >= 426.dp); ui.onNodeWithText("Alle").assertIsDisplayed()
+        assertTrue(title(second.name).getBoundsInRoot().left >= SEAM.dp); ui.onNodeWithText("Alle").assertIsDisplayed()
         // Im Kreis entsteht kein Turm.
         ui.runOnUiThread { nav.follow(Screen.MovieDetail(start)) }; assertEquals(1, nav.stack.size)
         ui.runOnUiThread { nav.follow(Screen.MovieDetail(second.id)) }; ui.waitForIdle()
@@ -180,8 +178,8 @@ class TitlePageTest : AppRobot() {
         back(); title("Der Schuh des Manitu").assertIsDisplayed()
         ui.runOnUiThread { nav.follow(Screen.MovieDetail(3)) }
         switchTo(INSIDE); flat()
-        assertTrue(title("Good Bye, Lenin!").getBoundsInRoot().left >= 426.dp)
-        back(); assertTrue(title("Der Schuh des Manitu").getBoundsInRoot().left >= 426.dp)
+        assertTrue(title("Good Bye, Lenin!").getBoundsInRoot().left >= SEAM.dp)
+        back(); assertTrue(title("Der Schuh des Manitu").getBoundsInRoot().left >= SEAM.dp)
     }
 
     @Test fun kidsSeeOnlyWhatIsAllowed() {
@@ -247,7 +245,7 @@ class TitlePageTest : AppRobot() {
         val name = "Die wunderbare und ganz und gar ungewöhnliche Reise des Kapitäns Blaubär durch dreizehneinhalb Leben"
         server.extraMovie = "$name (1999)"; server.plot = List(9) { "Kapitel ${it + 1} erzählt von Zwergpiraten, Klabautergeistern und einer Insel, die Hunger hat." }.joinToString(" ")
         login(); ui.runOnUiThread { graph.user.saveProgress(Keys.movie(60), Progress(3_000_000, 5_040_000, System.currentTimeMillis())) }
-        table(); open(Screen.MovieDetail(60)); waitFor("Kapitel 1"); settle(); shot(picture)
+        onHinge { table() }; open(Screen.MovieDetail(60)); waitFor("Kapitel 1"); settle(); shot(picture)
         title(name).assertIsDisplayed(); ui.onNodeWithText("Weiterschauen, noch 34 Min.").assertIsDisplayed()
         val before = ui.onNodeWithText("Mehr", useUnmergedTree = true).getBoundsInRoot().top
         ui.onNodeWithText("Mehr", useUnmergedTree = true).performClick(); ui.waitForIdle()
@@ -324,6 +322,6 @@ class TitlePageTest : AppRobot() {
     @Test @Config(qualifiers = OUTSIDE, fontScale = 1.5f) fun veryLongWord() {
         server.extraMovie = "Donaudampfschifffahrtsgesellschaftskapitän (1999)"
         login(); open(Screen.MovieDetail(60)); waitFor("Blutsbrüder"); settle(); shot("135-langes-wort")
-        title("Donaudampfschifffahrtsgesellschaftskapitän").getBoundsInRoot().let { assertTrue("$it", it.right <= 411.dp && it.bottom - it.top > 60.dp) }
+        title("Donaudampfschifffahrtsgesellschaftskapitän").getBoundsInRoot().let { assertTrue("$it", it.right <= NARROW.dp && it.bottom - it.top > 60.dp) }
     }
 }

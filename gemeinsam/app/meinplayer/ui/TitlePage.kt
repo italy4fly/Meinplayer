@@ -75,7 +75,7 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-// Die Seite eines Films oder einer Serie auf dem Fold: oben ein ruhiges Bild, darunter der Titel und ein einziger grosser Knopf.
+// Die Seite eines Films oder einer Serie: oben ein ruhiges Bild, darunter der Titel und ein einziger grosser Knopf.
 // Bild, Titel und Knöpfe stehen vom ersten Augenblick an fest. Was erst geladen wird, kommt darunter dazu und schiebt nichts weg.
 
 /** Wie [load], aber was die App schon weiss, steht sofort da. Sonst spränge die Seite beim Zurückkommen wieder nach oben. */

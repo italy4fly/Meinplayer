@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import android.Manifest
 import android.content.Intent
@@ -73,8 +73,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.ref.WeakReference
 
-private const val INSIDE = "w852dp-h883dp-390dpi"
-private const val OUTSIDE = "w411dp-h892dp-420dpi"
 
 /** Was sich erst zeigt, wenn alles zusammenkommt: kleines Bild, Erinnerungen, Suche, Titel und Klappen. So, wie eine Familie es an einem Abend benutzt. */
 @Config(sdk = [35], qualifiers = INSIDE)
@@ -91,7 +89,7 @@ class TogetherTest : AppRobot() {
 
     private fun bend(s: FoldingFeature.State, way: FoldingFeature.Orientation) { hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = s, orientation = way)))); ui.waitForIdle() }
     private fun flat() = bend(FoldingFeature.State.FLAT, FoldingFeature.Orientation.VERTICAL)
-    private fun table() = bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL)
+    private fun table() { needsHinge(); bend(FoldingFeature.State.HALF_OPENED, FoldingFeature.Orientation.HORIZONTAL) }
     private fun turn(to: String) {
         if (to != INSIDE) hinge.overrideWindowLayoutInfo(WindowLayoutInfo(emptyList()))
         ui.runOnUiThread { RuntimeEnvironment.setQualifiers(to); ui.activity.onConfigurationChanged(ui.activity.resources.configuration); ui.activity.window.decorView.dispatchConfigurationChanged(ui.activity.resources.configuration) }
@@ -142,7 +140,7 @@ class TogetherTest : AppRobot() {
         tap("Filme"); shows("Lola rennt"); tap("Lola rennt"); shows("Abspielen"); ui.waitForIdle(); shot("R2-aufgestellt-film")
         val name = ui.onAllNodesWithText("Lola rennt").fetchSemanticsNodes().map { it.boundsInRoot }.filter { it.left > 426 * ui.density.density }.maxOf { it.top }
         assertTrue("Der Titel steht unter dem Knick: $name", name >= with(ui.density) { fold.toPx() })
-        val play = ui.onNodeWithText("Abspielen").getBoundsInRoot(); assertTrue("$play", play.bottom < 883.dp && play.top > fold)
+        val play = ui.onNodeWithText("Abspielen").getBoundsInRoot(); assertTrue("$play", play.bottom < HEIGHT.dp && play.top > fold)
         to(Corner.TOP_LEFT); shot("R3-aufgestellt-film-links"); assertTrue("Rechts ist nichts im Weg, dort bleibt es oben", ui.onNodeWithText("Abspielen").getBoundsInRoot().bottom < fold)
         to(Corner.BOTTOM_RIGHT); tap("Start"); ui.waitForIdle(); assertTrue(ui.onNodeWithText("Jetzt im Fernsehen").getBoundsInRoot().top < 200.dp)
     }
@@ -166,7 +164,7 @@ class TogetherTest : AppRobot() {
             val pause = ui.onAllNodesWithContentDescription("Pause").onLast().getBoundsInRoot(); assertTrue(where, pause.top > banner.bottom)
         }
         for (c in Corner.entries) { to(c); clear("$c"); if (c.top) shot("R6-hinweis-${c.name.lowercase()}") }
-        to(Corner.TOP_RIGHT); table(); clear("aufgestellt"); flat()
+        to(Corner.TOP_RIGHT); onHinge { table(); clear("aufgestellt"); flat() }
         search("Tatort"); shows("Im Fernsehen"); to(Corner.BOTTOM_RIGHT); keyboard(320.dp); clear("Tastatur"); shot("R7-hinweis-tastatur"); keyboard(0.dp)
         turn(OUTSIDE); clear("aussen"); shot("R8-hinweis-aussen"); keyboard(300.dp); clear("aussen mit Tastatur"); keyboard(0.dp)
         turn(INSIDE); flat(); tap("Einschalten"); until { live == "zdf" }; gone("Aktenzeichen XY"); assertTrue("Was man einschaltet, geht gross auf", player.expanded.value)
@@ -254,7 +252,7 @@ class TogetherTest : AppRobot() {
         val lists = ui.onAllNodes(hasScrollToNodeAction()); val right = lists.fetchSemanticsNodes().indices.maxBy { lists.fetchSemanticsNodes()[it].boundsInRoot.left }
         repeat(12) { lists[right].performTouchInput { swipe(center, center - Offset(0f, height * 0.4f), 200) }; ui.waitForIdle() }; shot("R15-glocken-ende")
         val picture = window()
-        val last = bells().fetchSemanticsNodes().indices.map { bells()[it].getBoundsInRoot() }.filter { it.left > 426.dp }.maxBy { it.top.value }
+        val last = bells().fetchSemanticsNodes().indices.map { bells()[it].getBoundsInRoot() }.filter { it.left > SEAM.dp }.maxBy { it.top.value }
         assertTrue("$last unter $picture", !last.meets(picture)); assertTrue("$last", last.width >= 47.5.dp && last.height >= 47.5.dp)
     }
 

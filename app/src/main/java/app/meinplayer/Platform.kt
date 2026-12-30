@@ -27,7 +27,8 @@ import coil3.toBitmap
 // Was Handy und PC verschieden lösen. Das Gegenstück steht unter pc/src.
 
 const val ON_PC = false
-val ON_FOLD = BuildConfig.FOLD
+/** Die Oberfläche der Version 4.0. Fernbedienung, Fernseher und PC behalten ihre eigene. */
+val V4 = BuildConfig.V4
 /** "Tippe auf …" oder "Klicke auf …" */
 const val TAP = "Tippe"
 val THIS_DEVICE = if (BuildConfig.TV) "deine Box" else "dein Handy"
@@ -82,7 +83,7 @@ fun LoginExtras() { if (appGraph().remote) HomeRoleButton() }
 
 /** Eine Zeile für die Startseite, falls auf einem anderen eigenen Gerät etwas läuft; sonst null. */
 @Composable
-fun rememberElsewhere(): (@Composable () -> Unit)? = if (ON_FOLD) app.meinplayer.ui.elsewhereLine() else null
+fun rememberElsewhere(): (@Composable () -> Unit)? = if (V4) app.meinplayer.ui.elsewhereLine() else null
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

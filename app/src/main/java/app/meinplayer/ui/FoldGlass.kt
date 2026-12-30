@@ -269,7 +269,7 @@ fun BehindFoldGlass(inPip: Boolean, content: @Composable () -> Unit) = WithHinge
 @Composable
 private fun Glazed(inPip: Boolean, content: @Composable () -> Unit) {
     val activity = LocalActivity.current
-    if (!BuildConfig.FOLD || Build.VERSION.SDK_INT < 33 || activity == null) return content()
+    if (!BuildConfig.HINGE || Build.VERSION.SDK_INT < 33 || activity == null) return content()
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val sensors = activity.getSystemService(SensorManager::class.java)

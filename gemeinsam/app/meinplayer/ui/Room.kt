@@ -3,7 +3,7 @@ package app.meinplayer.ui
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Dp
 
-/** Wie viel Platz eine Seite auf einem faltbaren Handy hat. Überall sonst gilt [USUAL]. */
+/** Wie viel Platz eine Seite auf einem faltbaren Handy oder Tablet hat. Überall sonst gilt [USUAL]. */
 enum class Room {
     USUAL,
     /** Eine von zwei Spalten nebeneinander: so breit wie ein schmales Handy. */

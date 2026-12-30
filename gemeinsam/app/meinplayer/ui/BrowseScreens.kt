@@ -5,7 +5,7 @@ import app.meinplayer.playback.KidsGate
 import app.meinplayer.TAP
 import app.meinplayer.WithScrollbar
 import app.meinplayer.Sideways
-import app.meinplayer.ON_FOLD
+import app.meinplayer.V4
 import app.meinplayer.ON_PC
 import app.meinplayer.appGraph
 import app.meinplayer.core.Names
@@ -98,7 +98,7 @@ internal fun Modifier.beside(on: Boolean) = if (!on) this else drawWithContent {
     drawContent()
     // Ringsum etwas Luft, damit er weder das Plakat noch die Schrift darunter berührt.
     val air = 5.dp.toPx()
-    drawRoundRect(Color.White.copy(alpha = 0.8f), Offset(-air, -air), Size(size.width + 2 * air, size.height + 2 * air), CornerRadius((if (ON_FOLD) RoundSmall + 5.dp else 19.dp).toPx()), Stroke(2.dp.toPx()))
+    drawRoundRect(Color.White.copy(alpha = 0.8f), Offset(-air, -air), Size(size.width + 2 * air, size.height + 2 * air), CornerRadius((if (V4) RoundSmall + 5.dp else 19.dp).toPx()), Stroke(2.dp.toPx()))
 }
 
 @Composable
@@ -133,7 +133,7 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
     val category = nav.liveCategory
     val channels = rememberChannels(library, category, user)
     val beside = (LocalBeside.current as? Screen.Guide)?.channelKey
-    val compact = ON_FOLD && !graph.remote
+    val compact = V4 && !graph.remote
     val state = rememberLazyListState()
     ScrollToTopOnChange(category, nav.jumps[Tab.LIVE]) { state.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {

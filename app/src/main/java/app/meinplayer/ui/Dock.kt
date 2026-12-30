@@ -72,7 +72,7 @@ import app.meinplayer.playback.Status
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-// Weiterschauen beim Stöbern, nur auf dem Fold: Zurück macht das Bild klein, statt es zu beenden.
+// Weiterschauen beim Stöbern: Zurück macht das Bild klein, statt es zu beenden.
 //
 // Es ist immer dieselbe PlayerView mit derselben SurfaceView, sie wechselt nur Platz und Grösse. Eine SurfaceView, weil sie am wenigsten Strom braucht und HDR
 // zeigt. Sie liegt hinter der App und scheint durch ein Loch: Runde Ecken entstehen von selbst, wenn man das Loch rundet. Weichzeichnen lässt sie sich nicht,

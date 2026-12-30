@@ -36,13 +36,13 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:testTvDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease :pc:gegenstelle
-      # Version 3.1, wie sie auf den Geräten liegt: Der Gerätetest spielt die neue darüber.
+      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:testTvDebugUnitTest :app:testFernbedienungDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease :pc:gegenstelle
+      # Version 3.2, wie sie auf den Geräten liegt: Der Gerätetest spielt die neue darüber.
       - run: |
-          git fetch -q --depth 1 origin db1fb259110f15f3e92838b3d8382f85a66f9887
-          git worktree add -q ../alt db1fb259110f15f3e92838b3d8382f85a66f9887
+          git fetch -q --depth 1 origin dc008035962c1dbc080d0b049706e7c7bc5351d2
+          git worktree add -q ../alt dc008035962c1dbc080d0b049706e7c7bc5351d2
           (cd ../alt && ./gradlew :app:assembleHandyRelease)
-          mv ../alt/app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer-3.1.apk
+          mv ../alt/app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer-3.2.apk
       - run: |
           mv app/build/outputs/apk/handy/release/app-handy-release.apk MeinPlayer.apk
           mv app/build/outputs/apk/fold/release/app-fold-release.apk MeinPlayer-Fold.apk
@@ -129,12 +129,13 @@ jobs:
         with:
           path: quelle
       - run: |
-          v=$(grep -m1 -oP 'versionName = "\K[^"]+' quelle/app/build.gradle.kts)
-          mv MeinPlayer-Fold.apk MeinPlayer-$v-Fold.apk
-          for a in MeinPlayer Fernbedienung; do mv $a.apk $a-$v.apk; done
-          # Der Fernseher zählt für sich weiter. Haben alle dieselbe Version, darf er unten nicht doppelt stehen
+          # Handy und Fold tragen dieselbe Nummer, die Fernbedienung bleibt bei der allgemeinen.
+          v=$(sed -n '/create("handy")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = "\K[^"]+')
+          f=$(grep -m1 -oP 'versionName = "\K[^"]+' quelle/app/build.gradle.kts)
+          mv MeinPlayer.apk MeinPlayer-$v.apk; mv MeinPlayer-Fold.apk MeinPlayer-$v-Fold.apk; mv Fernbedienung.apk Fernbedienung-$f.apk
+          # Der Fernseher zählt für sich weiter
           tv=$(grep -A3 'applicationId = "app.meinplayer.tv"' quelle/app/build.gradle.kts | grep -oP 'versionName = "\K[^"]+')
           mv MeinPlayer-TV.apk MeinPlayer-TV-$tv.apk
-          gh release create "v$v.${{ github.run_number }}" $(ls *-$v*.apk MeinPlayer-TV-$tv.apk | sort -u) --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+          gh release create "v$v.${{ github.run_number }}" MeinPlayer-$v.apk MeinPlayer-$v-Fold.apk Fernbedienung-$f.apk MeinPlayer-TV-$tv.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

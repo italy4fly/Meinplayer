@@ -60,8 +60,8 @@ class FamilyTest : AppRobot() {
         login()
         val all = graph.repository.library.value!!
         val adult = graph.user.active.id
-        // Auf dem Fold steht immer nur ein Hinweis da: Der zur Familie kommt nach dem zur Startseite.
-        if (BuildConfig.FOLD) { waitFor("Deine Startseite lernt dich kennen"); ui.onNodeWithContentDescription("Hinweis schliessen").performClick(); waitFor("Profil anlegen") }
+        // Seit 4.0 steht immer nur ein Hinweis da: Der zur Familie kommt nach dem zur Startseite.
+        waitFor("Deine Startseite lernt dich kennen"); ui.onNodeWithContentDescription("Hinweis schliessen").performClick(); waitFor("Profil anlegen")
         tap("Profil anlegen")
         waitFor("Neues Profil")
         ui.onNode(hasSetTextAction()).performTextInput("Mia")
@@ -89,7 +89,7 @@ class FamilyTest : AppRobot() {
         waitFor("Noch nicht freigegeben")
         ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
         ui.onAllNodesWithText("Freigeben").onLast().performClick()
-        waitFor(if (BuildConfig.FOLD) "Jetzt im Fernsehen" else "Deine Startseite")
+        waitFor("Jetzt im Fernsehen")
 
         ui.onNodeWithContentDescription("Profil wechseln").performClick()
         waitFor("Wer schaut?")

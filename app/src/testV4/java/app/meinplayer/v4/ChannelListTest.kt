@@ -1,4 +1,4 @@
-package app.meinplayer.fold
+package app.meinplayer.v4
 
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -53,8 +54,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.TimeZone
 
-private const val INSIDE = "w852dp-h883dp-390dpi"
-private const val OUTSIDE = "w411dp-h892dp-420dpi"
 
 /** Live-TV auf dem Fold: viele Sender auf einen Blick, daneben das Programm. */
 @Config(sdk = [35], qualifiers = INSIDE)
@@ -77,7 +76,8 @@ class ChannelListTest : AppRobot() {
     private fun shows(text: String) = until { ui.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     private fun hint() = ui.onAllNodesWithText("Antippen zeigt das Programm. Das Dreieck schaltet ein.").fetchSemanticsNodes().isNotEmpty()
     private fun live(text: String = "Danach") { ui.onAllNodesWithText("Live-TV").onLast().performClick(); waitFor(text) }
-    private fun settled() = until { ui.onAllNodesWithText("noch ", substring = true).fetchSemanticsNodes().size >= 8 }
+    private fun px(dp: Int) = dp * ui.density.density
+    private fun settled(rows: Int = 8) = until { ui.onAllNodesWithText("noch ", substring = true).fetchSemanticsNodes().size >= rows }
     private val zone = TimeZone.getDefault()
     /** Hier ist es immer zwischen 15 und 16 Uhr: Der Abend kommt erst noch. */
     private fun afternoon() { TimeZone.setDefault(TimeZone.getTimeZone("GMT%+03d:00".format(Math.floorMod(15 - (System.currentTimeMillis() / 3_600_000 % 24).toInt() + 11, 24) - 11))) }
@@ -87,11 +87,11 @@ class ChannelListTest : AppRobot() {
         login(); fold()
         ui.runOnUiThread { graph.user.dismiss(LIST_HINT); graph.user.toggleFavorite(Keys.live("rtl")) }
         live(); settled(); shot("L1-innen")
-        val below = library.channels.filter { c -> ui.onAllNodesWithContentDescription("${c.name} einschalten").fetchSemanticsNodes().isNotEmpty() && row(c.name).getBoundsInRoot().let { it.bottom <= 883.dp && it.height >= 76.dp } }
+        val below = library.channels.filter { c -> ui.onAllNodesWithContentDescription("${c.name} einschalten").fetchSemanticsNodes().isNotEmpty() && row(c.name).getBoundsInRoot().let { it.bottom <= HEIGHT.dp && it.height >= 76.dp } }
         assertTrue("$below", below.size >= 8)
         for (c in below) {
             assertTrue(row(c.name).getBoundsInRoot().height in 76.dp..88.dp)
-            ui.onNodeWithContentDescription("${c.name} einschalten").getBoundsInRoot().let { assertTrue(it.width >= 48.dp && it.height >= 48.dp && it.right <= 426.dp) }
+            ui.onNodeWithContentDescription("${c.name} einschalten").getBoundsInRoot().let { assertTrue(it.width >= 48.dp && it.height >= 48.dp && it.right <= SEAM.dp) }
         }
         assertEquals("Programm zeigen", label("ZDF"))
     }
@@ -151,7 +151,7 @@ class ChannelListTest : AppRobot() {
     @Test fun rightSideTellsMoreAndNothingTwice() {
         login(); fold(); live(); settled(); row("ZDF").performClick()
         shows("Von Anfang an ansehen"); shows("Rückblick 3 Tage"); shot("L4-rechts")
-        val right = ui.onAllNodesWithText("Tatort: Borowski und das Meer", useUnmergedTree = true).fetchSemanticsNodes().count { it.boundsInRoot.left > 426 * 390 / 160 && it.boundsInRoot.top < 400 * 390 / 160 }
+        val right = ui.onAllNodesWithText("Tatort: Borowski und das Meer", useUnmergedTree = true).fetchSemanticsNodes().count { it.boundsInRoot.left > px(SEAM) && it.boundsInRoot.top < px(400) }
         assertEquals("Die laufende Sendung steht rechts nur einmal", 1, right)
         ui.onNodeWithContentDescription("Zu Favoriten hinzufügen").performClick(); ui.waitForIdle()
         assertEquals(listOf("live:zdf"), graph.user.data.value.favorites)
@@ -172,8 +172,8 @@ class ChannelListTest : AppRobot() {
         val evening = PrimeTime.evening(System.currentTimeMillis() / 1000) + 300
         until { ui.onAllNodesWithText("Heute, ", substring = true).fetchSemanticsNodes().isNotEmpty() }
         ui.onAllNodesWithText("Heute, ", substring = true).onFirst().assertIsDisplayed()
-        val big = ui.onAllNodesWithText(server.titleAt(evening), useUnmergedTree = true).fetchSemanticsNodes().filter { it.boundsInRoot.left > 426 * 390 / 160 }.minBy { it.boundsInRoot.top }
-        assertTrue("Der Titel ist mehr als eine Zeile der Liste", big.boundsInRoot.top < 260 * 390 / 160); ui.onNodeWithText("Live ansehen").assertIsDisplayed()
+        val big = ui.onAllNodesWithText(server.titleAt(evening), useUnmergedTree = true).fetchSemanticsNodes().filter { it.boundsInRoot.left > px(SEAM) }.minBy { it.boundsInRoot.top }
+        assertTrue("Der Titel ist mehr als eine Zeile der Liste", big.boundsInRoot.top < px(260)); ui.onNodeWithText("Live ansehen").assertIsDisplayed()
         shows("Rückblick 3 Tage"); shot("L6-abend")
         tap("Jetzt"); until { ui.onAllNodesWithText("Von Anfang an ansehen").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("Von Anfang an ansehen").assertIsDisplayed()
@@ -189,7 +189,7 @@ class ChannelListTest : AppRobot() {
     }
 
     @Test @Config(qualifiers = OUTSIDE) fun coverSwitchesOnAtOnce() {
-        login(); live(); settled(); shot("L8-aussen")
+        login(); live(); settled(5); shot("L8-aussen")
         assertTrue("Der Hinweis stimmt nur aufgeklappt", !hint())
         assertEquals("Einschalten", label("ZDF")); assertNull(selected("ZDF"))
         ui.onNodeWithContentDescription("Programm von ZDF").performClick()
@@ -201,7 +201,7 @@ class ChannelListTest : AppRobot() {
     }
 
     @Test @Config(qualifiers = OUTSIDE) fun coverShowsWhatComesInTheEvening() {
-        afternoon(); login(); live(); settled()
+        afternoon(); login(); live(); settled(5)
         ui.onNode(hasText("20:15", substring = true) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
         until { label("ZDF") == "Programm zeigen" }
         row("ZDF").performClick(); shows("Live ansehen"); assertNull(graph.player.state.value.item)
@@ -221,7 +221,7 @@ class ChannelListTest : AppRobot() {
         ui.runOnUiThread { cast.connect(); graph.user.dismiss(LIST_HINT) }; live(); waitFor("noch 115 Min.")
         val bars = ui.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
         until { bars.fetchSemanticsNodes().size >= 5 }; shot("L14-lang-gross")
-        for (b in bars.fetchSemanticsNodes().filter { !it.boundsInRoot.isEmpty }) assertTrue("${b.boundsInRoot}", b.boundsInRoot.width >= 24 * 390 / 160)
+        for (b in bars.fetchSemanticsNodes().filter { !it.boundsInRoot.isEmpty }) assertTrue("${b.boundsInRoot}", b.boundsInRoot.width >= px(24))
         assertEquals(listOf("1 Min.", "119 Min.", "2 Std.", "3 Std."), listOf(5L, 119 * 60L, 120 * 60L, 160 * 60L).map(::short))
     }
 
@@ -259,12 +259,13 @@ class ChannelListTest : AppRobot() {
         waitFor("Live ansehen"); assertEquals(listOf(Screen.Guide("dmax")), nav.stack.toList())
         ui.onNodeWithContentDescription("Zurück").performClick(); waitFor("Danach")
         row("DMAX").assertIsDisplayed(); assertEquals("Einschalten", label("DMAX"))
-        ui.onNodeWithContentDescription("Programm von DMAX").performClick(); ui.waitForIdle()
+        // Auf einem kurzen Handy steht die Zeile noch halb unter der Leiste: Ein Tipp in die Mitte träfe diese.
+        ui.onNodeWithContentDescription("Programm von DMAX").performSemanticsAction(SemanticsActions.OnClick); ui.waitForIdle()
         RuntimeEnvironment.setQualifiers("+$INSIDE"); ui.activityRule.scenario.recreate(); fold()
         assertEquals(true, selected("DMAX")); row("DMAX").assertIsDisplayed()
     }
 
-    @Test fun laptopPosture() { login(); fold(FoldingFeature.Orientation.HORIZONTAL, FoldingFeature.State.HALF_OPENED); live(); settled(); shot("L13-aufgestellt") }
+    @Test fun laptopPosture() { needsHinge(); login(); fold(FoldingFeature.Orientation.HORIZONTAL, FoldingFeature.State.HALF_OPENED); live(); settled(); shot("L13-aufgestellt") }
 
     /** Einen anderen Sender auszuwählen baut nur die beiden Zeilen neu, und geladen wird nur, was zu sehen ist. */
     @Test fun rowsStayQuiet() {
@@ -274,7 +275,7 @@ class ChannelListTest : AppRobot() {
         live(); settled(); row("ZDF").performClick(); until { !hint() }; shows("Rückblick 3 Tage")
         // Verschiedene Sender: Verschwindet eine Zeile, bricht ihre Anfrage ab, und die nächste Ansicht fragt für denselben Sender noch einmal.
         val asked = synchronized(server.guides) { server.guides.toSet() }.size
-        assertTrue("Programm von $asked der ${library.channels.size} Sender geholt", asked <= 10)
+        assertTrue("Programm von $asked der ${library.channels.size} Sender geholt", asked <= HEIGHT / 88)
         var rows = 0
         Rebuilds.heard = { if (it == "Senderzeile") rows++ }
         // Wo der Hinweis war, rückt noch ein Sender nach und holt sein Programm.

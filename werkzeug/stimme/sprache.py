@@ -15,8 +15,8 @@ def ziffern(t):
     return re.sub(r"\d+", lambda m: ZAHLEN.get(m[0], ""), t).replace("ß", "ss")
 def nackt(t): return re.sub(r"[^a-zäöü]", "", ziffern(t))
 def zahlen(t):
-    """Die Zahlen eines Satzes der Reihe nach. „ein“ ist meistens keine und zählt nicht."""
-    return [w for w in re.findall(r"[a-zäöü]+", ziffern(t)) if w != "ein" and w in ZAHLEN.values()]
+    """Die Zahlen eines Satzes der Reihe nach. Eine „1“ steht hier als „ein“, darum heisst „eins“ gleich."""
+    return ["ein" if w == "eins" else w for w in re.findall(r"[a-zäöü]+", ziffern(t)) if w == "eins" or w in ZAHLEN.values()]
 
 def aussprache(datei=f"{HIER}/aussprache.txt"):
     """Je Zeile „geschrieben = gesprochen = auch richtig gehört, …“; die letzten zwei dürfen leer sein."""
@@ -51,7 +51,8 @@ def aehnlich(satz, gehoert, worte):
     gleich = difflib.SequenceMatcher(None, soll, ist).ratio()
     # „Fünfzehn“ und „sechzehn“ klingen für den Vergleich fast gleich, ein Kind lernte aber falsch zu rechnen. Jede Zahl muss darum an ihrer Stelle zu hören sein.
     rest = iter(zahlen(gehoert))
-    return gleich if all(z in rest for z in zahlen(satz)) else min(gleich, .8)
+    # „ein“ ist im Satz meistens keine Zahl und muss nicht so gehört werden.
+    return gleich if all(z in rest for z in zahlen(re.sub(r"(?i)\bein\b", "", satz))) else min(gleich, .8)
 
 def offen(saetze, fertig, teil, teile):
     """Erst weglassen, was es schon gibt, dann verteilen: So haben auch beim zweiten Mal alle Rechner gleich viel zu tun."""

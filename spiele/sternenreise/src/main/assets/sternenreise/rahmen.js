@@ -10,7 +10,13 @@
   // --- Die Stimme ---
   // Eine Übung liest entweder ganz die Erzählerin oder ganz das Gerät. Was zu welcher gehört und ob alles aufgenommen ist, weiss die App; von hier kommt nur, wo das Kind gerade ist.
   const FRAME = "rahmen";
-  const group = () => round && (current === "game" || current === "intro") ? round.id : FRAME;
+  // Die Erklärung entsteht, bevor ihre Seite zu sehen ist. Schon dann zählt die Stimme ihrer Übung und nicht die der Seite davor.
+  let ahead = null;
+  const within = (id, act) => { const before = ahead; ahead = id; try { return act(); } finally { ahead = before; } };
+  for (const id of Object.keys(EXPLAIN)) { const own = EXPLAIN[id]; EXPLAIN[id] = r => within(id, () => own(r)); }
+  const intro0 = openIntro;
+  openIntro = resume => within(round.id, () => intro0(resume));
+  const group = () => ahead || (round && (current === "game" || current === "intro") ? round.id : FRAME);
   const ONES = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn"];
   const TENS = ["", "", "zwanzig", "dreissig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"];
   const words = n => n < 20 ? ONES[n] : n > 99 ? String(n) : (n % 10 ? (n % 10 === 1 ? "ein" : ONES[n % 10]) + "und" : "") + TENS[Math.floor(n / 10)];
@@ -38,10 +44,13 @@
   let silent = 0, byDevice = false;
   canSpeak = () => store.settings.voice && app.voice(group()) === "ready";
   byEar = () => canSpeak() && silent < 2;
+  // Hängt die App ihren eigenen Satz an, zum Beispiel den Feierabend, wartet die Seite auch ihn noch ab. Die nächste Aufgabe schnitte ihn sonst ab.
+  let longer = false;
+  window.__longer = () => { longer = true; };
   speak = text => {
     if (!text) return Promise.resolve();
     if (!canSpeak()) { missed = store.settings.voice && app.voice(group()) === "loading"; return Promise.resolve(); }
-    missed = false;
+    missed = longer = false;
     const mine = ++speakId;
     return new Promise(resolve => {
       const finish = () => { delete nativeWaiting[mine]; resolve(); };
@@ -49,7 +58,7 @@
       // Die App sagt, wie lange die Aufnahmen dauern; beim Gerät weiss es niemand. Dann ist es 0, und wie bisher gilt die Länge des Texts.
       const long = app.read(text, told(text), group(), mine);
       byDevice = long === 0;
-      setTimeout(finish, 2500 + Math.max(text.length * 110, long));
+      setTimeout(() => { if (longer) setTimeout(finish, 9000); else finish(); }, 2500 + Math.max(text.length * 110, long));
     });
   };
   const voice0 = window.__voice;

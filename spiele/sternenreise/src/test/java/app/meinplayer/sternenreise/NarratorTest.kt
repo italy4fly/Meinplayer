@@ -78,6 +78,15 @@ class NarratorTest {
         answer(); bridge.read(SHOWN, TOLD, "plus", 1); until("beide verlangt") { game.ears.field<Any>("narrator").field<Any>("clips").field<Map<Int, Any>>("waiting").size == 2 }; for (u in units(TOLD)) arrive(u, good = false); assertFalse("Niemand bleibt stehen", game.ears.speaking)
         assertEquals(0, bridge.read("Andere Aufgabe.", units(TOLD)[0], "plus", 2)); assertFalse(bridge.voice("plus") == "loading")
     }
+    /** Die Seite wartet den Feierabend ab, statt ihn mit der nächsten Aufgabe abzuschneiden. */
+    @Test fun thePageWaitsForTheAnnouncement() {
+        answer(); loaded(); bridge.at("aufgabe", "{\"id\":\"plus\"}"); bridge.read(SHOWN, TOLD, "plus", 1); tick(); ui.runOnUiThread { game.say(SOON_WORDS, true) }; tick(); assertTrue("__longer" in shadowOf(game.web!!).lastEvaluatedJavascript); assertTrue(game.ears.speaking)
+    }
+    @Test fun puttingItAwayEndsTheSentence() {
+        answer(); loaded(); bridge.read(SHOWN, TOLD, "plus", 3); tick(130); ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED); tick()
+        assertFalse(game.ears.speaking); assertTrue("Die Seite erfährt es", "__voice(3, 'end')" in shadowOf(game.web!!).lastEvaluatedJavascript)
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED); tick(); assertFalse("Der alte Satz kommt nicht wieder", game.ears.speaking); assertEquals(1860, bridge.read(SHOWN, TOLD, "plus", 4)); tick(); assertTrue(game.ears.speaking); assertNull(tts.lastSpokenText)
+    }
     @Test fun thePageHearsStartAndEnd() {
         answer(); loaded(); val told = mutableListOf<String>()
         bridge.read(SHOWN, TOLD, "plus", 7); tick(130); told += shadowOf(game.web!!).lastEvaluatedJavascript; until("beide verlangt") { game.ears.field<Any>("narrator").field<Any>("clips").field<Map<Int, Any>>("waiting").size == 2 }; for (u in units(TOLD)) arrive(u); until("Ende") { tick(200); "end" in shadowOf(game.web!!).lastEvaluatedJavascript }

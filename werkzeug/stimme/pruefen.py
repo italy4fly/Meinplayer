@@ -19,6 +19,8 @@ assert aehnlich("Danke, Nelja.", "Danke, Peter.", worte) < .9 and aehnlich("Die 
 assert aehnlich("Zwei plus drei ist fünf.", "2 + 3 = 5", worte) == 1 and aehnlich("Zwölf minus neun ist drei.", "12 - 9 ist 3.", worte) == 1
 assert aehnlich("Du hast einunddreissig Sticker.", "Du hast 31 Sticker.", worte) == 1 and aehnlich("Drei minus drei ist null.", "3 minus 3 ist 0.", worte) == 1
 assert aehnlich("Sieben plus acht ist fünfzehn.", "7 plus 8 ist 16.", worte) <= .8 and aehnlich("Fünf minus zwei ist drei.", "Fünf minus zwei ist dreizehn.", worte) <= .8
+assert aehnlich("Vierzehn minus eins ist dreizehn.", "Vierzehn minus zwei ist dreizehn.", worte) <= .8 and aehnlich("Vier minus drei ist eins.", "4 - 3 = 1", worte) > .9
+assert aehnlich("Ein neuer Sticker für dein Album.", "Einen neuen Sticker für dein Album.", worte) > .9
 assert aehnlich("Dreimal hüpfen.", "3-mal hüpfen.", worte) == 1 and aehnlich("Nimm eins weg.", "Nimm 1 weg.", worte) > .9
 with tempfile.TemporaryDirectory() as t:
     s = ["Eins.", "Zwei.", "Drei.", "Vier."]; open(f"{t}/s.txt", "w").write("\n".join(s)); os.makedirs(f"{t}/app"); os.makedirs(f"{t}/neu/teil-0")

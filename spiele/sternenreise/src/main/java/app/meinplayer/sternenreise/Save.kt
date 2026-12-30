@@ -22,8 +22,9 @@ class Store(context: Context, file: String, prefs: String) : Cupboard<String>(co
     @Volatile private var now: String? = null
     /** Gelesen wird nur einmal, die Stimme fragt bei jedem Satz danach. */
     @Volatile private var opened = false
-    override fun load() = now ?: if (opened) null else super.load().also { opened = true; if (now == null) now = it }
+    /** Seite und App fragen von zwei Fäden aus. Ohne Schloss könnte der alte Stand einen eben gespeicherten verdecken. */
+    @Synchronized override fun load() = now ?: if (opened) null else super.load().also { opened = true; now = it }
     /** Wünschen die Eltern „Langsam sprechen“, liest das Gerät: Die Erzählerin hat nur ihr eigenes Tempo. */
     val slow get() = try { load()?.let { JSONObject(it).optJSONObject("settings")?.opt("slow") } == true } catch (_: JSONException) { false }
-    override fun save(state: String) { if (state.length > MOST) return; now = state; super.save(state) }
+    @Synchronized override fun save(state: String) { if (state.length > MOST) return; now = state; super.save(state) }
 }

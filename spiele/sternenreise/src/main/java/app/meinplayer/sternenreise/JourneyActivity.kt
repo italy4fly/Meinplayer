@@ -67,7 +67,7 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     // --- Stage ---
 
     override fun run(script: String) { runOnUiThread { if (loaded) web?.evaluateJavascript(script, null) } }
-    override fun say(text: String, after: Boolean) { if (!after) speech.stop(); val group = group(); voice.pace(1f); voice.say(text, after) { text.takeIf { narrates(group) } } }
+    override fun say(text: String, after: Boolean) { if (after) run("window.__longer && window.__longer()") else speech.stop(); val group = group(); voice.pace(1f); voice.say(text, after) { text.takeIf { narrates(group) } } }
     override val speaking get() = voice.speaking
 
     // --- Die Webansicht ---

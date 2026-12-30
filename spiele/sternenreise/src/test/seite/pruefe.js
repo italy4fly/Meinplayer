@@ -94,6 +94,14 @@ const solve = p => p.evaluate(() => {
   { const o = await open(browser, SIZES["handy-hoch"], { narrator: ["rahmen", "count"] }), p = o.page; const took = await p.evaluate(async () => { Android.read = (t, n, g, id) => { __voice(id, "start"); setTimeout(() => __voice(id, "end"), 4000); return 4000; }; const t = performance.now(); await speak("Kurz."); return performance.now() - t; });
     check(took > 3900 && took < 4500, "Stimme: überholt nach " + took); await o.ctx.close(); }
 
+  // Die Erklärung richtet sich schon auf der Startseite nach der Stimme der Übung: Ohne Stimme des Geräts sind die Buchstaben zu sehen, auch wenn die Erzählerin begrüsst.
+  { const o = await open(browser, SIZES["handy-hoch"], { voice: "missing", narrator: ["rahmen"] }), p = o.page; const first = await p.evaluate(() => { startGame("letters"); return [document.getElementById("intro-text").textContent, document.getElementById("btn-intro-again").hidden]; });
+    check(first[0] === "Du siehst einen Buchstaben. Tippe unten auf den gleichen Buchstaben." && first[1], "Erklärung ohne Stimme: " + first); check(await p.evaluate(() => { introQuietUntil = 0; leaveIntro(); goHome(); startGame("letters"); return current; }) === "game", "Erklärung kommt jedes Mal wieder"); await o.ctx.close(); }
+
+  // Sagt die App nach dem Satz der Seite noch den Feierabend an, schneidet die nächste Aufgabe ihn nicht ab. Kommt gar kein Ende, geht es trotzdem weiter.
+  { const o = await open(browser, SIZES["handy-hoch"], { narrator: ["rahmen", "count"] }), p = o.page; const took = await p.evaluate(async () => { const out = []; for (const end of [6000, 60000]) { Android.read = (t, n, g, id) => { __voice(id, "start"); setTimeout(() => window.__longer && __longer(), 500); setTimeout(() => __voice(id, "end"), end); return 900; }; const t = performance.now(); await speak("Kurz."); out.push(performance.now() - t); } return out; });
+    check(took[0] > 5900 && took[0] < 6500 && took[1] > 11000 && took[1] < 13500, "Feierabend: abgeschnitten nach " + took); await o.ctx.close(); }
+
   // Eine sehr alte Anzeige: Die Seite sagt es der App und fängt gar nicht erst an.
   { const o = await open(browser, SIZES["handy-hoch"], { old: true }); check(await o.last() === "alt", "alte Anzeige nicht gemeldet"); await o.ctx.close(); }
 

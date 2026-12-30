@@ -74,6 +74,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.meinplayer.Graph
+import app.meinplayer.Playroom
 import app.meinplayer.R
 import app.meinplayer.core.ContentType
 import app.meinplayer.data.Library
@@ -85,6 +86,7 @@ import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.Avatar
 import app.meinplayer.ui.BrandMark
 import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.Play
 import app.meinplayer.ui.PoweredBy
 import app.meinplayer.ui.Screen
 import app.meinplayer.ui.STILL_TEXT
@@ -179,7 +181,9 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     if (hub.choosing) { TvProfiles(nav, hub); return }
 
     // Hinter der Tür für Eltern hat ein Kind nichts verloren, egal wie es dorthin geriete.
-    val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
+    val playroom = graph.playroom?.takeIf { profile.child && it.shows(profile.id) }
+    val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) && (it != Play || playroom != null) }
+    val playing = screen == Play
     // Ein Titel, den man neu öffnet, beginnt bei „Abspielen“; nur der Weg zurück führt an die alte Stelle.
     // Beim Koppeln bekommt das Profil eine neue Kennung; das Fenster dazu soll dabei stehen bleiben.
     val page = if (screen == Screen.Devices) "geraete" else "${profile.id}/${screen?.let { if (it.title) "$it#${nav.visit(it)}" else "$it" } ?: nav.tab.name}"
@@ -187,7 +191,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     val rail = remember { Spots() }
     /** Links wird gerade gehalten: Wer an den Anfang einer Reihe zurückfährt, will nicht ins Menü. */
     val holding = remember { booleanArrayOf(false) }
-    val here = if (Screen.Settings in nav.stack) "einstellungen" else nav.tab.name
+    val here = if (playing) "spielen" else if (Screen.Settings in nav.stack) "einstellungen" else nav.tab.name
     var inside by remember { mutableStateOf(false) }
     var onRail by remember { mutableStateOf(false) }
     val now by rememberUpdatedState(here)
@@ -212,7 +216,8 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
 
     BackHandler(!covered && !(onRail && nav.stack.isEmpty() && nav.tab == Tab.HOME)) {
         when {
-            nav.stack.isNotEmpty() -> nav.leave(graph)
+            // „Spielen“ ist ein Reiter wie die anderen: Zurück führt zuerst in die Leiste.
+            nav.stack.isNotEmpty() && !playing -> nav.leave(graph)
             !onRail && rail.go(here) -> Unit
             else -> nav.select(Tab.HOME)
         }
@@ -240,8 +245,9 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
             }
         }
         Rail(
-            rail, here, profile.child, covered, holding, onLeave = into, onFocus = { onRail = it }, onProfile = { if (visiting) nav.leave(graph); hub.choosing = true },
+            rail, here, profile.child, playroom, covered, holding, onLeave = into, onFocus = { onRail = it }, onProfile = { if (visiting) nav.leave(graph); hub.choosing = true },
             onSettings = { if (visiting) nav.leave(graph) else if (nav.stack.singleOrNull() == Screen.Settings) into() else { nav.select(nav.tab); nav.open(Screen.Settings) } },
+            onPlay = { if (playing) into() else { nav.select(Tab.HOME); nav.open(Play) } },
         ) { t -> if (visiting) nav.leave(graph); if (nav.stack.isEmpty() && nav.tab == t) into() else nav.select(t) }
         val expiry = rememberExpiry()
         if (expiry != null && !covered && !load.loading && nav.stack.isEmpty() && nav.tab == Tab.HOME) Text(
@@ -260,6 +266,7 @@ private fun Page(screen: Screen?, lib: Library?, load: LoadState, nothingForKids
     val graph = LocalContext.current.graph
     val gone = @Composable { TvMessage(R.drawable.ic_error, "Nicht mehr verfügbar", "Der Anbieter hat diesen Inhalt entfernt.", "Zurück") { nav.back() } }
     when {
+        screen == Play -> graph.playroom?.Page()
         screen == Screen.Settings -> TvSettings(nav)
         screen is Screen.Categories -> TvCategories(screen.type)
         screen == Screen.Family -> TvFamily(nav)
@@ -299,7 +306,7 @@ private fun Empty(load: LoadState, ready: Boolean, nav: NavViewModel) {
 
 /** Die Leiste links: schmal, solange man schaut; mit Namen, sobald man hineingeht. */
 @Composable
-private fun Rail(spots: Spots, here: String, child: Boolean, covered: Boolean, holding: BooleanArray, onLeave: () -> Boolean, onFocus: (Boolean) -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, onSelect: (Tab) -> Unit) {
+private fun Rail(spots: Spots, here: String, child: Boolean, playroom: Playroom?, covered: Boolean, holding: BooleanArray, onLeave: () -> Boolean, onFocus: (Boolean) -> Unit, onProfile: () -> Unit, onSettings: () -> Unit, onPlay: () -> Unit, onSelect: (Tab) -> Unit) {
     val profile = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.active
     var open by remember { mutableStateOf(false) }
     val width by animateDpAsState(if (open) 230.dp else RailWidth, tween(180), label = "Leiste")
@@ -328,6 +335,7 @@ private fun Rail(spots: Spots, here: String, child: Boolean, covered: Boolean, h
             RailItem("profil", profile.name, false, open, onProfile) { Avatar(profile, 32.dp) }
             Spacer(Modifier.weight(1f))
             Tab.entries.forEach { t -> RailItem(t.name, t.label, here == t.name, open, { onSelect(t) }) { AppIcon(t.icon, null, Modifier.size(24.dp)) } }
+            if (playroom != null) RailItem("spielen", Playroom.LABEL, here == "spielen", open, onPlay) { AppIcon(playroom.icon, null, Modifier.size(24.dp)) }
             Spacer(Modifier.weight(1f))
             if (!child) RailItem("einstellungen", "Einstellungen", here == "einstellungen", open, onSettings) { AppIcon(R.drawable.ic_settings, null, Modifier.size(24.dp)) }
             else BrandMark(Modifier.padding(start = 12.dp).size(28.dp))

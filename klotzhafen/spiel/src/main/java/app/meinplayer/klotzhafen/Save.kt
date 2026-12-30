@@ -34,10 +34,10 @@ fun read(text: String): List<Town>? {
 interface Shelf { fun load(): List<Town>?; fun save(states: List<Town>); fun flag(name: String, start: Boolean): Boolean; fun flag(name: String, start: Boolean, now: Boolean) }
 
 /** Die Stadt liegt nur auf diesem Gerät. Geschrieben wird nach jeder Handlung, abseits vom Zeichnen, damit kein Bild stockt. */
-class Store(context: Context) : Shelf {
-    val file = File(context.filesDir, "stadt.txt")
+class Store(context: Context, town: String = "stadt.txt", prefs: String = "klotzhafen") : Shelf {
+    val file = File(context.filesDir, town).also { it.parentFile?.mkdirs() }
     private val atomic = AtomicFile(file)
-    private val prefs = context.getSharedPreferences("klotzhafen", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(prefs, Context.MODE_PRIVATE)
     private val worker = Executors.newSingleThreadExecutor()
 
     private val latest = AtomicReference<List<Town>?>()

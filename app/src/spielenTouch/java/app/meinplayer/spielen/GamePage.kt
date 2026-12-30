@@ -1,0 +1,133 @@
+package app.meinplayer.spielen
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.R
+import app.meinplayer.data.Profile
+import app.meinplayer.graph
+import app.meinplayer.ui.AppIcon
+import app.meinplayer.ui.Entry
+import app.meinplayer.ui.Feel
+import app.meinplayer.ui.GlassSheet
+import app.meinplayer.ui.Group
+import app.meinplayer.ui.Hairline
+import app.meinplayer.ui.LocalBelow
+import app.meinplayer.ui.RoundStage
+import app.meinplayer.ui.pressable
+import app.meinplayer.ui.quietAccent
+import app.meinplayer.ui.rememberParentGate
+import app.meinplayer.ui.rememberTouch
+
+/** Je Spiel eine grosse Karte. Ein Bild und ein Tipp, zu lesen braucht hier niemand etwas. */
+@Composable
+internal fun GamePage(room: GameRoom) {
+    val context = LocalContext.current
+    val touch = rememberTouch()
+    val time = room.allotment(context.graph.user.active.id)
+    // Ein einzelnes Spiel steht gross in der Mitte, mehrere teilen sich den Platz.
+    LazyVerticalGrid(
+        if (room.games.size == 1) GridCells.Fixed(1) else GridCells.Adaptive(300.dp), Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBelow.current), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        items(room.games, key = { it.id }) { game -> Box(Modifier.fillMaxWidth(), Alignment.TopCenter) { GameCard(game, time.over) { touch(Feel.SNAP); room.open(context, game) } } }
+    }
+}
+
+@Composable
+private fun GameCard(game: Game, asleep: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(RoundStage)
+    Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().pressable(shape, onClick = onClick).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, shape).semantics(mergeDescendants = true) { }) {
+        Image(painterResource(if (asleep) game.night else game.day), null, Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(game.title, style = MaterialTheme.typography.headlineSmall)
+                Text(if (asleep) game.asleep else game.line, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            // Schläft die Stadt, darf man noch hineinschauen, aber nichts lockt mehr.
+            if (!asleep) Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { AppIcon(R.drawable.ic_play, null, Modifier.size(36.dp), MaterialTheme.colorScheme.onPrimary) }
+        }
+    }
+}
+
+/** Für Eltern. Ohne Kinderprofil gibt es hier nichts zu regeln, und darum auch nichts zu sehen. */
+@Composable
+internal fun GameSettings(room: GameRoom) {
+    val graph = LocalContext.current.graph
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    if (family.children.isEmpty() || family.active.child) return
+    val gate = rememberParentGate()
+    var open by remember { mutableStateOf<Profile?>(null) }
+    Group("Spielen")
+    family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } } }
+    if (family.pin == null) Text(NO_PIN, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    open?.let { kid -> TimeSheet(room, kid) { open = null } }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = GlassSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val time = room.allotment(kid.id)
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Text("Spielzeit für ${kid.name}", Modifier.padding(24.dp, 4.dp), style = MaterialTheme.typography.titleLarge)
+        if (time.limit > 0) {
+            Row(Modifier.fillMaxWidth().clickable { room.time.tenMore(kid.id); onClose() }.padding(24.dp, 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                AppIcon(R.drawable.ic_timer, null, tint = quiet)
+                Column { Text(TEN, style = MaterialTheme.typography.bodyLarge); Text(TEN_TEXT, style = MaterialTheme.typography.bodyMedium, color = quiet) }
+            }
+            HorizontalDivider(Modifier.padding(24.dp, 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        }
+        Text("Jeden Tag", Modifier.padding(24.dp, 8.dp), style = MaterialTheme.typography.labelLarge, color = quietAccent)
+        Allotment.CHOICES.forEach { m ->
+            Row(
+                Modifier.fillMaxWidth().selectable(time.limit == m, role = Role.RadioButton) { room.time.limit(kid.id, m); onClose() }.heightIn(min = 48.dp).padding(24.dp, 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+            ) {
+                RadioButton(time.limit == m, null)
+                Column { Text(choice(m), style = MaterialTheme.typography.bodyLarge); if (m == 0) Text(OFF_TEXT, style = MaterialTheme.typography.bodyMedium, color = quiet) }
+            }
+        }
+        Text(RULES, Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
+    }
+}

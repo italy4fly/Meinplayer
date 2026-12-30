@@ -97,6 +97,8 @@ import app.meinplayer.data.Profile
 import app.meinplayer.data.SessionState
 import app.meinplayer.graph
 import app.meinplayer.core.PrimeTime
+import app.meinplayer.Playroom
+import app.meinplayer.StayAtPlay
 import app.meinplayer.playback.PlayState
 import app.meinplayer.playback.Playable
 import app.meinplayer.playback.Status
@@ -142,7 +144,12 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
     val family by graph.user.family.whileSeen()
     val profile = family.active
     // Hinter der Tür für Eltern hat ein Kind nichts verloren, egal wie es dorthin geriete.
-    val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) }
+    val playroom = graph.playroom?.takeIf { profile.child && it.shows(profile.id) }
+    val screen = nav.stack.lastOrNull()?.takeIf { !(it.parental && profile.child) && (it != Play || playroom != null) }
+    // „Spielen“ ist für das Kind ein Reiter wie die anderen, auch wenn die Seite obenauf liegt.
+    val playing = screen == Play
+    fun play() { nav.select(Tab.HOME); nav.open(Play) }
+    if (playroom != null) StayAtPlay(playing, ::play)
     val pages = rememberSaveableStateHolder()
     var choosing by remember(nav.homes) { mutableStateOf(false) }
     var goingHome by remember(nav.homes) { mutableStateOf(false) }
@@ -180,7 +187,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
     val shade by animateColorAsState(glow?.bottom?.takeIf { deep || keys }?.copy(alpha = 0.7f) ?: Color.Transparent, tween(600), label = "Schatten")
     val backdrop = rememberBackdrop()
     // Seiten zum Blättern laufen unter der Leiste durch. Wo unten etwas feststeht oder getippt wird, bleibt sie frei.
-    val under = !keys && (screen == null || showsTitle)
+    val under = !keys && (screen == null || showsTitle || playing)
     // Liegt das Handy offen auf der Familienseite herum, fragt sie beim nächsten Öffnen wieder nach der PIN.
     var locked by remember { mutableStateOf(false) }
     LaunchedEffect(screen) { if (screen?.behindPin != true) locked = false }
@@ -224,8 +231,8 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
             if (keys) RemoteTopBar(profile, play, nav) { choosing = true }
             else if (posture.wide) WideBar(
                 if ((screen == null || split) && nav.tab == Tab.HOME) greeting(profile) else title(screen.takeIf { !split }, nav.tab), left.takeIf { split }, beside?.let(::kind).orEmpty(),
-                margin = if (screen != null && !screen.title) ((posture.size.width - RAIL - PAGE) / 2).coerceAtLeast(0.dp) else 0.dp,
-                onBack = if (screen != null && !browsing) ({ leave() }) else null, deeper = nav.stack.size > 1,
+                margin = if (screen != null && !screen.title && !playing) ((posture.size.width - RAIL - PAGE) / 2).coerceAtLeast(0.dp) else 0.dp,
+                onBack = if (screen != null && !browsing && !playing) ({ leave() }) else null, deeper = nav.stack.size > 1,
             ) {
                 CastButton()
                 // Mitten in einer Seite für Eltern wechselt niemand das Profil, und halb Eingetipptes ginge dabei verloren.
@@ -233,12 +240,12 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
             } else TopAppBar(
                 title = { Text(if ((screen == null || split) && nav.tab == Tab.HOME) greeting(profile) else title(screen.takeIf { !split }, nav.tab), Modifier.semantics { heading() }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleLarge) },
                 navigationIcon = {
-                    if (screen != null) ActionIcon(R.drawable.ic_back, "Zurück") { leave() }
+                    if (screen != null && !playing) ActionIcon(R.drawable.ic_back, "Zurück") { leave() }
                     else if (nav.tab == Tab.HOME) BrandMark(Modifier.padding(start = 12.dp, end = 4.dp).size(30.dp))
                 },
                 actions = {
                     CastButton()
-                    if (screen == null) ProfileButton(profile) { choosing = true }
+                    if (screen == null || playing) ProfileButton(profile) { choosing = true }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
@@ -254,7 +261,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
             ) {
                 if (dock != null) { if (!posture.wide) Spacer(Modifier.height(dock.height)) }
                 else if (play.item != null && !keys) MiniPlayer(play, backdrop.takeIf { under })
-                if (!posture.wide) TabBar(nav.tab.takeIf { screen == null }, remote, door = remote && !profile.child, backdrop.takeIf { under }, shade, onDoor = { goingHome = true }) { switchTo(it) }
+                if (!posture.wide) TabBar(nav.tab.takeIf { screen == null }, remote, door = remote && !profile.child, backdrop.takeIf { under }, shade, playroom, playing, onPlay = ::play, onDoor = { goingHome = true }) { switchTo(it) }
             }
         },
     ) { padding ->
@@ -274,6 +281,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                 LaunchedEffect(Unit) { fade.animateTo(1f, tween(160)) }
                 Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (locked) 0f else fade.value }) {
                     when {
+                        playing -> playroom?.Page()
                         screen == Screen.Settings -> SettingsScreen(nav)
                         screen is Screen.Categories -> CategoriesScreen(screen.type)
                         screen == Screen.Family -> FamilyScreen(nav)
@@ -321,7 +329,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                 }
             }
             Row(Modifier.fillMaxSize()) {
-                if (posture.wide) SideRail(nav.tab.takeIf { screen == null || split }, low = posture.size.height < 700.dp) { switchTo(it) }
+                if (posture.wide) SideRail(nav.tab.takeIf { screen == null || split }, low = posture.size.height < 700.dp, playroom, playing, onPlay = ::play) { switchTo(it) }
                 // Liste und Titel haben je ihren festen Platz. So bleiben beide beim Auf- und Zuklappen, wo sie waren.
                 if (screen == null || split) CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalBeside provides beside, LocalStage provides stage(true.takeIf { split }, null)) {
                     Box(if (split) Modifier.width(left).fillMaxHeight() else Modifier.weight(1f).fillMaxHeight()) { beneath(true.takeIf { split }, null) { content(null) } }
@@ -329,7 +337,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                 (if (split) beside else screen)?.let { open ->
                     CompositionLocalProvider(LocalRoom provides if (split) Room.HALF else if (posture.wide) Room.WIDE else Room.USUAL, LocalStage provides stage(false.takeIf { split }, open)) {
                         // Einstellungen quer über den ganzen Bildschirm liest niemand gern.
-                        Box(Modifier.weight(1f).fillMaxHeight().padding(start = if (split) SEAM else 0.dp), Alignment.TopCenter) { Box(if (posture.wide && !open.title) Modifier.widthIn(max = PAGE) else Modifier) { beneath(false.takeIf { split }, open) { content(open) } } }
+                        Box(Modifier.weight(1f).fillMaxHeight().padding(start = if (split) SEAM else 0.dp), Alignment.TopCenter) { Box(if (posture.wide && !open.title && !playing) Modifier.widthIn(max = PAGE) else Modifier) { beneath(false.takeIf { split }, open) { content(open) } } }
                     }
                 }
             }
@@ -378,24 +386,25 @@ private fun WideBar(title: String, left: Dp?, beside: String, margin: Dp, onBack
 
 /** Aufgeklappt liegen die Daumen an den Seiten: Dort stehen dann die Reiter, auf halber Höhe. */
 @Composable
-private fun SideRail(selected: Tab?, low: Boolean, onSelect: (Tab) -> Unit) = Box(
+private fun SideRail(selected: Tab?, low: Boolean, playroom: Playroom?, playing: Boolean, onPlay: () -> Unit, onSelect: (Tab) -> Unit) = Box(
     // In einem niedrigen Fenster reichte sie sonst unter die Leiste mit dem laufenden Titel.
     Modifier.width(RAIL).fillMaxHeight().then(if (low) Modifier.padding(bottom = LocalBelow.current) else Modifier.windowInsetsPadding(NavigationBarDefaults.windowInsets)), Alignment.Center,
 ) {
-    val count = Tab.entries.size
+    val count = Tab.entries.size + if (playroom != null) 1 else 0
     var finger by remember { mutableStateOf<Float?>(null) }
     val touch = rememberTouch()
     val select by rememberUpdatedState(onSelect)
     val drop = rememberDrop(
-        finger?.let { (it - 0.5f / count).coerceIn(0f, (count - 1f) / count).let { a -> a to a + 1f / count } } ?: selected?.let { it.ordinal.toFloat() / count to (it.ordinal + 1f) / count },
+        finger?.let { (it - 0.5f / count).coerceIn(0f, (count - 1f) / count).let { a -> a to a + 1f / count } } ?: (if (playing) count - 1 else selected?.ordinal)?.let { it.toFloat() / count to (it + 1f) / count },
     )
+    val play by rememberUpdatedState(onPlay)
     val shape = RoundedCornerShape(36.dp)
     Column(
-        Modifier.width(76.dp).heightIn(max = 380.dp + 60.dp * (labelScale() - 1f)).fillMaxHeight().clip(shape).background(Glass).border(1.dp, Rim, shape).padding(vertical = 5.dp)
+        Modifier.width(76.dp).heightIn(max = (380.dp + 60.dp * (labelScale() - 1f)) * (count.toFloat() / Tab.entries.size)).fillMaxHeight().clip(shape).background(Glass).border(1.dp, Rim, shape).padding(vertical = 5.dp)
             .pointerInput(count) {
                 detectVerticalDragGestures(
                     onDragStart = { finger = it.y / size.height }, onDragCancel = { finger = null },
-                    onDragEnd = { touch(Feel.SNAP); finger?.let { f -> select(Tab.entries[(f * count).toInt().coerceIn(0, count - 1)]) }; finger = null },
+                    onDragEnd = { touch(Feel.SNAP); finger?.let { f -> Tab.entries.getOrNull((f * count).toInt())?.let(select) ?: if (playroom != null) play() else select(Tab.entries.last()) }; finger = null },
                 ) { change, _ ->
                     change.consume()
                     val to = (change.position.y / size.height).coerceIn(0f, 1f)
@@ -403,19 +412,25 @@ private fun SideRail(selected: Tab?, low: Boolean, onSelect: (Tab) -> Unit) = Bo
                     finger = to
                 }
             }.dropBehindColumn(drop, 5.dp).selectableGroup(),
-    ) { Tab.entries.forEach { t -> TabItem(t.label, t.icon, t == selected, Modifier.weight(1f).fillMaxWidth()) { touch(Feel.SNAP); onSelect(t) } } }
+    ) {
+        Tab.entries.forEach { t -> TabItem(t.label, t.icon, t == selected, Modifier.weight(1f).fillMaxWidth()) { touch(Feel.SNAP); onSelect(t) } }
+        if (playroom != null) TabItem(Playroom.LABEL, playroom.icon, playing, Modifier.weight(1f).fillMaxWidth()) { touch(Feel.SNAP); onPlay() }
+    }
 }
 
 /** Die Reiter in einer Kapsel aus Glas. Der Tropfen gleitet zum gewählten und lässt sich auch mit dem Finger dorthin ziehen. */
 @Composable
-private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Backdrop?, shade: Color, onDoor: () -> Unit, onSelect: (Tab) -> Unit) {
-    val count = Tab.entries.size + if (door) 1 else 0
+private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Backdrop?, shade: Color, playroom: Playroom?, playing: Boolean, onPlay: () -> Unit, onDoor: () -> Unit, onSelect: (Tab) -> Unit) {
+    val tabs = Tab.entries.size + if (playroom != null) 1 else 0
+    // Ein sechster Reiter lässt auf schmalen Handys weniger Platz für grosse Schrift.
+    val tight = playroom != null
+    val count = tabs + if (door) 1 else 0
     var finger by remember { mutableStateOf<Float?>(null) }
     val touch = rememberTouch()
     val select by rememberUpdatedState(onSelect)
-    val leave by rememberUpdatedState(onDoor)
+    val leave by rememberUpdatedState(if (playroom != null) onPlay else onDoor)
     val drop = rememberDrop(
-        finger?.let { ((it - 0.5f / count).coerceIn(0f, (Tab.entries.size - 1f) / count)).let { a -> a to a + 1f / count } } ?: selected?.let { it.ordinal.toFloat() / count to (it.ordinal + 1f) / count },
+        finger?.let { ((it - 0.5f / count).coerceIn(0f, (tabs - 1f) / count)).let { a -> a to a + 1f / count } } ?: (if (playing) tabs - 1 else selected?.ordinal)?.let { it.toFloat() / count to (it + 1f) / count },
     )
     val shape = RoundedCornerShape(32.dp)
     Row(
@@ -433,25 +448,26 @@ private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Bac
                 }
             }.dropBehind(drop, 5.dp).selectableGroup(),
     ) {
-        Tab.entries.forEach { t -> TabItem(if (remote && t == Tab.HOME) "Tasten" else t.label, if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, t == selected, Modifier.weight(1f).fillMaxHeight()) { touch(Feel.SNAP); onSelect(t) } }
+        Tab.entries.forEach { t -> TabItem(if (remote && t == Tab.HOME) "Tasten" else t.label, if (remote && t == Tab.HOME) R.drawable.ic_remote else t.icon, t == selected, Modifier.weight(1f).fillMaxHeight(), tight) { touch(Feel.SNAP); onSelect(t) } }
+        if (playroom != null) TabItem(Playroom.LABEL, playroom.icon, playing, Modifier.weight(1f).fillMaxHeight(), tight) { touch(Feel.SNAP); onPlay() }
         // Kein Reiter, sondern eine Tür nach draußen. Kindern bleibt sie verschlossen: Dahinter liegen Türschlösser und Kameras.
         if (door) TabItem("Zuhause", R.drawable.ic_home, false, Modifier.weight(1f).fillMaxHeight()) { touch(Feel.SNAP); onDoor() }
     }
 }
 
 @Composable
-private fun TabItem(label: String, @DrawableRes icon: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TabItem(label: String, @DrawableRes icon: Int, selected: Boolean, modifier: Modifier, tight: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(0.45f, 700f), label = "Druck")
     val color by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else 0.82f), label = "Farbe")
     Column(
-        modifier.selectable(selected, source, null, role = Role.Tab, onClick = onClick).padding(horizontal = 5.dp).graphicsLayer { scaleX = scale; scaleY = scale },
+        modifier.selectable(selected, source, null, role = Role.Tab, onClick = onClick).padding(horizontal = if (tight) 2.dp else 5.dp).graphicsLayer { scaleX = scale; scaleY = scale },
         Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
         // Der offene Reiter ist die eine Stelle in der Leiste, die leuchtet.
         AppIcon(icon, null, Modifier.size(24.dp), if (BuildConfig.V4 && selected) MaterialTheme.colorScheme.primary else color)
-        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize * labelScale() / LocalDensity.current.fontScale.coerceAtLeast(1f), lineHeight = if (BuildConfig.V4) 1.2.em else it.lineHeight) }) { TabLabel(label) }
+        CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize * (if (tight) labelScale().coerceAtMost(1.2f) else labelScale()) / LocalDensity.current.fontScale.coerceAtLeast(1f), lineHeight = if (BuildConfig.V4) 1.2.em else it.lineHeight) }) { TabLabel(label) }
     }
 }
 
@@ -468,6 +484,7 @@ private fun TabLabel(text: String) = Text(text, maxLines = 1, softWrap = false, 
 
 private fun title(screen: Screen?, tab: Tab) = when (screen) {
     null -> tab.label
+    Play -> Playroom.LABEL
     Screen.Settings -> "Einstellungen"
     is Screen.Categories -> "Kategorien"
     is Screen.Guide -> "Programm"

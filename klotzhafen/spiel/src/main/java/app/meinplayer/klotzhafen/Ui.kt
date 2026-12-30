@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -65,8 +66,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -94,6 +97,7 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     val density = LocalDensity.current
     val edge = if (tv) 36.dp else 10.dp
     val low = maxHeight < 420.dp
+    val narrow = maxWidth < 700.dp
     val slot = ((maxWidth - (if (low) 0.dp else edge * 2) - 2.dp * 12) / 12 - 2.dp).coerceIn(64.dp, 88.dp)
     val tray = (if (low) 72.dp else 92.dp) + if (tv) 12.dp else 0.dp
     val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
@@ -131,7 +135,9 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     }
     val safe = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
     if (play.phase == Phase.BUILD || play.phase == Phase.MENU) {
-        TopBar(play, stage, safe.padding(horizontal = edge, vertical = if (tv) 20.dp else 8.dp), low)
+        TopBar(play, stage, safe.padding(horizontal = edge, vertical = if (tv) 20.dp else 8.dp), low, narrow)
+        // Auf kleinen Handys passt der Satz nicht mehr zwischen die Knöpfe.
+        if (narrow) play.words?.let { Box(safe.align(Alignment.TopCenter).padding(top = 80.dp)) { Words(stage, it, false, true) } }
         Column(safe.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
             if (play.zone == Zone.POTS) Pots(play)
             Tray(play, icons, slot, tray, if (tv) 12.dp else 0.dp, stage)
@@ -140,7 +146,10 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     when (play.phase) {
         Phase.HELLO -> Hello(play, hint, low, buttons)
         Phase.MENU -> Menu(play, low)
-        Phase.NIGHT -> Night(play, edge)
+        Phase.NIGHT -> {
+            Night(play, edge)
+            play.words?.let { Box(safe.align(Alignment.BottomCenter).padding(bottom = edge + 10.dp)) { Words(stage, it, true, low) } }
+        }
         Phase.BUILD -> Unit
     }
 }
@@ -169,7 +178,7 @@ private fun Modifier.tap(name: String, act: () -> Unit) = focusProperties { canF
 // --- Oben ---
 
 @Composable
-private fun BoxScope.TopBar(play: Play, stage: Stage, modifier: Modifier, low: Boolean) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.Top) {
+private fun BoxScope.TopBar(play: Play, stage: Stage, modifier: Modifier, low: Boolean, narrow: Boolean) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.Top) {
     val size = if (low) 64.dp else 70.dp
     fun ringed(b: Top) = play.keys && play.phase == Phase.BUILD && play.zone == Zone.TOP && play.topAt == b
     @Composable fun Round(b: Top, name: String, on: Boolean = true, draw: DrawScope.() -> Unit) = Box(Modifier.size(size).shadow(5.dp, CircleShape).background(if (ringed(b)) Color.White else Cream, CircleShape).ring(ringed(b), CircleShape).tap(name) { play.press(b) }, Alignment.Center) {
@@ -180,7 +189,7 @@ private fun BoxScope.TopBar(play: Play, stage: Stage, modifier: Modifier, low: B
         Round(Top.SOUND, if (play.sound) "Ton aus" else "Ton an") { speaker(play.sound) }
     }
     Box(Modifier.weight(1f), Alignment.TopCenter) {
-        play.idea?.let { idea ->
+        play.words?.takeIf { !narrow }?.let { Words(stage, it, false, low) } ?: play.idea?.let { idea ->
             Row(Modifier.shield(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val shape = RoundedCornerShape(28.dp)
                 Canvas(Modifier.size(if (low) 200.dp else 236.dp, if (low) 88.dp else 112.dp).shadow(5.dp, shape).background(Color.White, shape).ring(ringed(Top.WISH), shape).tap("Wunsch: ${idea.say}") { play.press(Top.WISH) }) { wish(stage, idea, play.thanks) }
@@ -193,6 +202,32 @@ private fun BoxScope.TopBar(play: Play, stage: Stage, modifier: Modifier, low: B
         Round(Top.IDEA, "Idee") { bubble() }
         Round(Top.KIRO, "Kiro läuft") { drawIntoCanvas { c -> c.nativeCanvas.save(); c.nativeCanvas.translate(this.size.width / 2, this.size.height * 1.06f); stage.kiro(c.nativeCanvas, this.size.height * 1.12f, null, 0f, 100f, true, false, true); c.nativeCanvas.restore() } }
     }
+}
+
+/** Ein Satz mit Bild, für alle, die ihn nicht hören: am Abend die Sonne, die ins Wasser sinkt, in der Nacht der Mond. */
+@Composable
+private fun Words(stage: Stage, text: String, night: Boolean, low: Boolean) {
+    val shape = RoundedCornerShape(28.dp)
+    // Sehr grosse Schrift machte aus dem Satz sonst eine Wand vor der Stadt.
+    val size = with(LocalDensity.current) { (if (low) 17.sp else 20.sp) * minOf(1f, 1.3f / fontScale) }
+    Row(Modifier.widthIn(max = 560.dp).shield().shadow(5.dp, shape).background(if (night) Color(0xFF22335C) else Color.White, shape).padding(8.dp).semantics(true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+        Canvas(Modifier.size(if (low) 76.dp else 96.dp).clip(RoundedCornerShape(20.dp))) { if (night) asleep() else sunset(stage) }
+        Text(text, Modifier.weight(1f, false).padding(end = 14.dp), if (night) Cream else Navy, fontSize = size, lineHeight = size * 1.25f, fontWeight = FontWeight.Bold)
+    }
+}
+private fun DrawScope.asleep() {
+    drawRect(Color(0xFF141F3D))
+    for ((x, y, r) in listOf(Triple(.2f, .26f, .025f), Triple(.8f, .7f, .03f), Triple(.24f, .74f, .02f), Triple(.52f, .13f, .02f))) drawCircle(Cream, size.width * r, at(x, y))
+    val full = Path().apply { addOval(androidx.compose.ui.geometry.Rect(at(.5f, .5f), size.width * .27f)) }
+    val cut = Path().apply { addOval(androidx.compose.ui.geometry.Rect(at(.65f, .42f), size.width * .23f)) }
+    drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, full, cut), Color(0xFFFFE7A8))
+}
+private fun DrawScope.sunset(stage: Stage) {
+    drawRect(Brush.verticalGradient(listOf(Color(0xFF8A7CC0), Color(0xFFF6A56B), Color(0xFFFFD58A)), 0f, size.height * .66f))
+    drawCircle(Amber, size.width * .22f, at(.66f, .62f))
+    drawRect(Color(0xFF3E6FA6), at(0f, .66f), Size(size.width, size.height * .34f))
+    for ((y, w) in listOf(.73f to .3f, .81f to .2f, .89f to .1f)) drawLine(Color(0xCCFFD58A), at(.66f - w / 2, y), at(.66f + w / 2, y), size.height * .03f, StrokeCap.Round)
+    drawIntoCanvas { val c = it.nativeCanvas; val f = stage.face; val s = size.height * .62f / f.bitmap.height; c.save(); c.translate(size.width * .24f, size.height * .97f); c.scale(s, s); c.drawBitmap(f.bitmap, -f.x, -f.y, Paint(Paint.FILTER_BITMAP_FLAG)); c.restore() }
 }
 
 /** Der Wunsch als Bild: links, wer ihn hat, rechts, was er sich wünscht. */

@@ -1,0 +1,87 @@
+package app.meinplayer.spielen
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import androidx.annotation.DrawableRes
+import androidx.annotation.Keep
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.Graph
+import app.meinplayer.Playroom
+import app.meinplayer.R
+import app.meinplayer.sinceBoot
+import app.meinplayer.ui.rememberNow
+import java.io.File
+import java.time.ZoneId
+
+/**
+ * Ein Spiel auf der Seite „Spielen“.
+ * @param line sagt mit wenigen Wörtern, was man dort tut
+ * @param asleep steht da, wenn für heute genug gespielt ist; dazu gehört das Bild [night]
+ */
+class Game(val id: String, val title: String, val line: String, val asleep: String, @param:DrawableRes val day: Int, @param:DrawableRes val night: Int, val page: Class<out Activity>)
+
+@Keep // Wird über seinen Namen gefunden, siehe Playroom.
+class GameRoom(context: Context, private val graph: Graph) : Playroom {
+    private val saves = File(context.filesDir, "spielen")
+    val time = GameTime(File(saves, "zeit.json"), System::currentTimeMillis, ::sinceBoot, Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0), ZoneId.systemDefault())
+
+    /** Ein weiteres Spiel ist ein weiterer Eintrag hier. */
+    val games = listOf(Game("klotzhafen", "Klotzhafen", "Bau dir deinen eigenen Hafen.", "Der Hafen schläft. Morgen geht es weiter.", R.drawable.spiel_klotzhafen, R.drawable.spiel_klotzhafen_nacht, KlotzhafenActivity::class.java))
+
+    override val icon get() = R.drawable.ic_spielen
+    override fun shows(kid: String) = time.of(kid).limit > 0
+    @Composable override fun Page() = GamePage(this)
+    @Composable override fun Settings() = GameSettings(this)
+
+    init {
+        // Auch die Erinnerungen gehen beim Koppeln mit; beide müssen davon erfahren.
+        val others = graph.user.renamed
+        graph.user.renamed = { ids -> others(ids); time.rename(ids); move(ids) }
+    }
+
+    /** Jedes Kind hat je Spiel seinen eigenen Stand. */
+    fun save(game: String, kid: String) = "${saves.name}/$game-$kid.txt"
+
+    private fun move(ids: Map<String, String>) = ids.filter { (old, new) -> old != new }.forEach { (old, new) ->
+        saves.listFiles().orEmpty().filter { it.name.endsWith("-$old.txt") }.forEach { f -> File(saves, f.name.removeSuffix("$old.txt") + "$new.txt").let { if (!it.exists()) f.renameTo(it) } }
+    }
+
+    /**
+     * Läuft hier noch etwas, endet es zuerst: Zwei Töne durcheinander verwirren, und ein Zugang erlaubt nur eine Wiedergabe, die sonst jemand anderem fehlte. Die Stelle ist gemerkt.
+     * Was auf einem anderen Fernseher läuft, bleibt: Dort schaut vielleicht jemand zu.
+     */
+    fun open(context: Context, game: Game) {
+        if (graph.player.state.value.let { it.item != null && !it.casting }) graph.player.stop()
+        context.startActivity(Intent(context, game.page))
+    }
+}
+
+/** Die Spielzeit eines Kindes, wie sie gerade steht. Die Minute dabei, weil um 4 Uhr früh ein neuer Tag beginnt, auch wenn niemand etwas tippt. */
+@Composable
+fun GameRoom.allotment(kid: String): Allotment {
+    val book by time.book.collectAsStateWithLifecycle()
+    val now = rememberNow()
+    return remember(book, now / 60, kid) { time.of(kid) }
+}
+
+private fun minutes(ms: Long) = ((ms + Allotment.MINUTE - 1) / Allotment.MINUTE).let { if (it == 1L) "1 Minute" else "$it Minuten" }
+
+/** Für Eltern: was gilt und was heute noch übrig ist. */
+internal fun Allotment.summary() = when {
+    limit == 0 -> "Aus. „Spielen“ ist in diesem Profil nicht zu sehen."
+    over -> "$limit Minuten am Tag, für heute aufgebraucht"
+    cap != null -> "Heute noch ${minutes(left)}, sonst $limit Minuten am Tag"
+    used < Allotment.MINUTE -> "$limit Minuten am Tag"
+    else -> "$limit Minuten am Tag, heute noch ${minutes(left)}"
+}
+internal fun choice(minutes: Int) = if (minutes == 0) "Aus" else "$minutes Minuten"
+internal const val OFF_TEXT = "„Spielen“ ist in diesem Profil nicht zu sehen"
+internal const val TEN = "Heute noch 10 Minuten"
+internal const val TEN_TEXT = "Ab jetzt gerechnet, auch wenn die Zeit schon um ist"
+internal const val RULES = "Gilt für alle Spiele zusammen und nur auf diesem Gerät. Kurz vor Schluss sagt es das Spiel, dann wird es dort Abend. Um 4 Uhr früh beginnt ein neuer Tag."
+internal const val NO_PIN = "Ohne Eltern-PIN kann jeder, der MeinPlayer öffnet, die Spielzeit ändern, auch dein Kind."

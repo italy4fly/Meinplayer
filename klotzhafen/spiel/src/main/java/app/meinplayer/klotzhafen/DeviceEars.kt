@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.speech.tts.TextToSpeech
+import app.meinplayer.klotzhafen.spiel.R
 import java.util.Locale
 
 /** Töne und Stimme des Geräts. [ready] meldet einmal, ob es eine deutsche Stimme gibt. */

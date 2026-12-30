@@ -42,6 +42,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
+    sourceSets["test"].java.srcDir("spiel/src/testFakes/java")
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions.unitTests {
         isIncludeAndroidResources = true
@@ -62,6 +63,7 @@ android {
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 dependencies {
+    implementation(project(":klotzhafen:spiel"))
     implementation(libs.coroutines.android)
     implementation(libs.core.ktx)
     implementation(libs.activity.compose)

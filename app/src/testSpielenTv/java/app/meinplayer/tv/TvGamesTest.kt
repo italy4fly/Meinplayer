@@ -1,0 +1,82 @@
+package app.meinplayer.tv
+
+import android.view.KeyEvent
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import app.meinplayer.Playroom
+import app.meinplayer.data.Keys
+import app.meinplayer.klotzhafen.Phase
+import app.meinplayer.klotzhafen.Tile
+import app.meinplayer.spielen.GameRoom
+import app.meinplayer.spielen.KlotzhafenActivity
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.Play
+import app.meinplayer.ui.Screen
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.robolectric.Shadows.shadowOf
+
+/** „Spielen“ am Fernseher, nur mit Tasten. */
+class TvGamesTest : TvRobot() {
+    @get:Rule(order = -1) val switch = object : ExternalResource() { override fun before() { Playroom.on = true }; override fun after() { Playroom.on = false } }
+    private val room get() = graph.playroom as GameRoom
+    private val nav get() = ViewModelProvider(ui.activity)[NavViewModel::class.java]
+    private lateinit var kid: String
+    private lateinit var parent: String
+
+    private fun family(child: Boolean = true) {
+        login(); parent = graph.user.active.id
+        val film = graph.repository.library.value!!.movies.first { it.id == 52 }.name
+        ui.runOnUiThread { kid = graph.user.addProfile("Mia", 3, child = true); graph.user.editProfile(kid) { it.copy(access = it.access.withItem(Keys.movie(52), film, true).copy(confirmed = true)) } }
+        runBlocking { graph.pin.set("2580") }
+        if (child) switchTo(kid)
+    }
+    private fun switchTo(id: String) { ui.runOnUiThread { nav.reset(); graph.switchProfile(id) }; until("Profil") { graph.repository.library.value?.profileId == id && focus().isNotEmpty() } }
+    private fun toRail(name: String) { until("in der Leiste") { left(); graph.user.active.name in focus() || focus().substringBefore(" ") in setOf("Start", "Live-TV", "Filme", "Serien", "Suche", "Spielen", "Einstellungen") }; repeat(8) { if (name !in focus()) down() }; focusOn(name) }
+    private fun toPlay() { toRail("Spielen"); ok(); focusOn("Klotzhafen") }
+
+    @Test fun theChildFindsItInTheRailAndComesBack() {
+        family(); toRail("Spielen"); shot("spielen-leiste"); ok(); focusOn("Klotzhafen"); pause(400); shot("spielen")
+        repeat(4) { down(); up(); right() }; assertTrue("Der Fokus bleibt auf der Karte", "Klotzhafen" in focus())
+        // Was läuft, endet: Der Zugang erlaubt nur eine Wiedergabe.
+        server.videoCode = 503; ui.runOnUiThread { graph.player.playMovie(graph.repository.library.value!!.movieById.getValue(52)); graph.player.collapse() }
+        until("Spiel offen") { if (shadowOf(ui.activity).peekNextStartedActivity() == null) { if ("Klotzhafen" in focus()) ok(); false } else true }
+        assertEquals(KlotzhafenActivity::class.java.name, shadowOf(ui.activity).nextStartedActivity.component!!.className); assertNull(graph.player.state.value.item)
+        ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); ui.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        focusOn("Klotzhafen"); assertEquals(Play, nav.stack.last())
+        // Zurück wie bei jedem Reiter: erst in die Leiste, dann an den Start.
+        back(); focusOn("Spielen"); back(); until("am Start") { nav.stack.isEmpty() }
+    }
+
+    @Test fun adultsSeeOnlyTheSettings() {
+        family(child = false); until("Fokus") { focus().isNotEmpty() }; toRail("Suche"); assertFalse(sees("Spielen"))
+        ui.runOnUiThread { graph.pin.lock(); nav.open(Screen.Settings) }; see("Spielzeit für Mia")
+        until("Spielzeit") { if ("Spielzeit" in focus()) true else { down(); false } }; pause(300); shot("spielen-einstellungen"); ok(); see("Eltern-PIN"); type("2580"); focusOn("20 Minuten"); shot("spielen-zeit")
+        down(); focusOn("30 Minuten"); ok(); until("gesetzt") { room.time.of(kid).limit == 30 }; focusOn("30 Minuten am Tag")
+        repeat(30 * 60) { room.time.spend(kid, 1000) }; focusOn("aufgebraucht"); ok(); focusOn("30 Minuten"); up(4); focusOn("Heute noch 10 Minuten"); ok(); until("Zugabe") { !room.time.of(kid).over }
+        ok(); focusOn("30 Minuten"); up(3); focusOn("Aus"); ok(); until("aus") { room.time.of(kid).limit == 0 }
+        switchTo(kid); assertFalse(sees("Spielen"))
+    }
+
+    @Test fun sleepingTownOnTheTelevision() {
+        family(); repeat(20 * 60) { room.time.spend(kid, 1000) }; toPlay(); see("Der Hafen schläft"); pause(300); shot("spielen-schlaeft")
+        // Die Tasten der Fernbedienung kommen im Spiel an, und hinaus geht es nur über die Nacht.
+        ActivityScenario.launch(KlotzhafenActivity::class.java).use { s -> s.onActivity { a ->
+            assertEquals(listOf(Tile.CLOSE), a.play.tiles); a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)); assertFalse(a.play.closed)
+            repeat(120) { a.play.step() }; a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)); assertTrue(a.play.closed)
+        } }
+    }
+
+    @Test fun theGameKnowsItIsOnTelevision() {
+        family(); ActivityScenario.launch(KlotzhafenActivity::class.java).use { s -> s.onActivity { a ->
+            assertTrue(a.play.keys); a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)); assertEquals(Phase.BUILD, a.play.phase)
+            a.onBackPressedDispatcher.onBackPressed(); assertEquals("Zuerst die ruhige Seite", Phase.MENU, a.play.phase); assertFalse(a.isFinishing)
+        } }
+    }
+}

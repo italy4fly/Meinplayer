@@ -144,8 +144,12 @@ class Graph(context: Context, val box: BlackBox) {
     /** Nur in Gebrauch, wo [BuildConfig.V4] gilt. Die Fernbedienung merkt sich darin nur, wonach zuletzt gesucht wurde. */
     val reminders = (context.applicationContext as App).reminders
 
+    /** „Spielen“ für Kinder; null, wo es das nicht gibt. */
+    internal val playroom: Playroom?
+
     init {
         if (BuildConfig.V4) reminders.follow(this)
+        playroom = Playroom.of(context, this)
         // Fernbedienung und PC sagen weiterhin nichts darüber und werden auch nicht gefragt.
         if (PLAYS_HERE || BuildConfig.TV) sync.watch = others
         repository.awake = { sync.seen && player.state.value.item == null }

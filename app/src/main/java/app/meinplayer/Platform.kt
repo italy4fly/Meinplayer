@@ -78,7 +78,7 @@ fun Sideways(@Suppress("UNUSED_PARAMETER") state: LazyListState, content: @Compo
 fun WithScrollbar(@Suppress("UNUSED_PARAMETER") state: LazyGridState, content: @Composable () -> Unit) = content()
 
 @Composable
-fun PlatformSettings() { if (appGraph().remote) RemoteSettings(); ReportSettings() }
+fun PlatformSettings() { if (appGraph().remote) RemoteSettings(); appGraph().playroom?.Settings(); ReportSettings() }
 
 @Composable
 fun LoginExtras() { if (appGraph().remote) HomeRoleButton() }

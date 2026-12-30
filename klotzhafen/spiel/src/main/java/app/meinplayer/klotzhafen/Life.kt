@@ -48,6 +48,8 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
     /** 0 Tag, 1 Nacht. */
     var dark = 0f; private set
     var asleep = false; private set
+    /** Der letzte Abend von heute: Es wird langsam dunkel und nicht wieder hell. */
+    private var last = false
     var sleepTicks = 0; private set
     var joy = 0; private set
     var joyX = 7f; private set
@@ -106,7 +108,11 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
 
     fun rejoice(at: Float) { joy = 240; joyX = at; if (!calm) people.forEach { it.hop = 100 } }
     fun sleep() { asleep = true; sleepTicks = 0 }
-    fun wake() { asleep = false; clock = DAY + FADE + EVENING }
+    fun wake() { asleep = false; last = false; clock = DAY + FADE + EVENING }
+    fun evening() { last = true }
+    fun moving() = blocks.any { it.left > 0 }
+    /** Wer später noch einmal hereinschaut, findet alle schon im Bett. */
+    fun rest() { asleep = true; sleepTicks = 1200; dark = 1f; people.forEach { it.out = 0f; it.x = it.home; it.px = it.home } }
     private var touring = false
     fun tour() { kiro.run(); touring = true }
 
@@ -116,13 +122,15 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
         if (asleep) { sleepTicks++; dark = (dark + 1f / 420).coerceAtMost(1f) } else {
             clock = (clock + 1) % (DAY + FADE + EVENING + FADE)
             val want = DUSK * when {
+                last -> 1f
                 clock < DAY -> 0f
                 clock < DAY + FADE -> (clock - DAY).toFloat() / FADE
                 clock < DAY + FADE + EVENING -> 1f
                 else -> 1f - (clock - DAY - FADE - EVENING).toFloat() / FADE
             }
             // Auch beim Aufwecken wird es nur langsam heller, nie auf einen Schlag.
-            dark += (want - dark).coerceIn(-1f / 420, 1f / 420)
+            val pace = if (last) DUSK / FADE else 1f / 420
+            dark += (want - dark).coerceIn(-pace, pace)
         }
         if (joy > 0) joy--
         var i = 0

@@ -59,7 +59,7 @@ import app.meinplayer.ui.rememberGuideInfo
 import app.meinplayer.ui.syncSummary
 
 @Composable
-private fun Part(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
+internal fun Part(text: String) = Text(text, Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
 
 @Composable
 fun TvSettings(nav: NavViewModel) {
@@ -92,6 +92,7 @@ fun TvSettings(nav: NavViewModel) {
                 TvToggle("erwachsene", "Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", user.settings.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
                 Part("Profile")
                 TvEntry("geraete", "Geräte abgleichen", syncSummary(), trailing = { AppIcon(R.drawable.ic_chevron, null) }) { nav.open(Screen.Devices) }
+                graph.playroom?.Settings()
                 Part("Wiedergabe")
                 TvToggle("folge", "Nächste Folge automatisch starten", null, user.settings.autoNext) { on -> graph.user.settings { it.copy(autoNext = on) } }
                 TvToggle("rate", "Ruhige Bewegungen", "Stellt den Fernseher auf den Takt der Sendung ein. Beim Start wird das Bild dafür einmal kurz schwarz.", family.matchRate) { graph.user.bigScreen(matchRate = it) }

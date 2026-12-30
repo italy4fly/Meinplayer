@@ -1,0 +1,172 @@
+package app.meinplayer.v4
+
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.core.app.ActivityScenario
+import app.meinplayer.AppRobot
+import app.meinplayer.Playroom
+import app.meinplayer.klotzhafen.ASLEEP_WORDS
+import app.meinplayer.klotzhafen.Phase
+import app.meinplayer.klotzhafen.Tile
+import app.meinplayer.spielen.GameRoom
+import app.meinplayer.spielen.KlotzhafenActivity
+import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.Play
+import app.meinplayer.ui.Tab
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.ExternalResource
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** „Spielen“: nur für Kinder, nur wenn eingeschaltet, und nie mit zwei Tönen durcheinander. */
+abstract class GameRobot(private val games: Boolean = true) : AppRobot() {
+    @get:Rule(order = -1) val switch = object : ExternalResource() { override fun before() { Playroom.on = games }; override fun after() { Playroom.on = false } }
+    protected val room get() = graph.playroom as GameRoom
+    protected val nav get() = ViewModelProvider(ui.activity)[NavViewModel::class.java]
+    protected lateinit var kid: String
+    protected lateinit var parent: String
+
+    /** Ein Kinderprofil, in dem ein Film freigegeben ist. */
+    protected fun family(child: Boolean = true, allowed: Boolean = true) {
+        login(); parent = graph.user.active.id
+        val library = graph.repository.library.value!!
+        ui.runOnUiThread { kid = graph.user.addProfile("Mia", 3, child = true); if (allowed) graph.user.editProfile(kid) { it.copy(access = it.access.withItem(app.meinplayer.data.Keys.movie(52), library.movies.first { m -> m.id == 52 }.name, true).copy(confirmed = true)) } }
+        runBlocking { graph.pin.set("2580") }
+        if (child) switchTo(kid)
+    }
+    protected fun switchTo(id: String) { ui.runOnUiThread { nav.reset(); graph.switchProfile(id) }; until { graph.user.active.id == id && graph.repository.library.value?.profileId == id } ; ui.waitForIdle() }
+    protected fun play(minutes: Int) = repeat(minutes * 60) { room.time.spend(kid, 1000) }
+    protected fun game(block: (KlotzhafenActivity) -> Unit) = ActivityScenario.launch(KlotzhafenActivity::class.java).use { it.onActivity(block) }
+}
+
+@Config(sdk = [35], qualifiers = OUTSIDE)
+class GamesOffTest : GameRobot(games = false) {
+    /** Ohne den Schalter ist alles wie vorher: kein Reiter, keine Einstellung, keine Datei. */
+    @Test fun nothingIsThere() {
+        family(); assertNull(graph.playroom); ui.onAllNodesWithText("Spielen").assertCountEquals(0)
+        ui.runOnUiThread { nav.open(Play) }; ui.waitForIdle(); waitFor("Mia")
+        switchTo(parent); ui.runOnUiThread { nav.open(app.meinplayer.ui.Screen.Settings) }; waitFor("Wiedergabe"); ui.onAllNodesWithText("Spielzeit", substring = true).assertCountEquals(0)
+        assertFalse(File(ui.activity.filesDir, "spielen").exists())
+        // Wer die Seite trotzdem öffnet, etwa das System nach einem Neustart, sieht nichts davon.
+        ActivityScenario.launch(KlotzhafenActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
+    }
+}
+
+@Config(sdk = [35], qualifiers = OUTSIDE)
+class GamesTest : GameRobot() {
+    private fun toPlay() { tap("Spielen"); ui.waitUntil(5_000) { ui.onAllNodesWithText("Bau dir deinen eigenen Hafen.").fetchSemanticsNodes().isNotEmpty() } }
+
+    @Test fun onlyChildrenSeeIt() {
+        family(child = false); ui.onAllNodesWithText("Spielen").assertCountEquals(0)
+        ui.runOnUiThread { nav.open(Play) }; ui.waitForIdle(); ui.onAllNodesWithText("Klotzhafen").assertCountEquals(0)
+        switchTo(kid); toPlay(); assertEquals(Play, nav.stack.last())
+        back(); assertTrue(nav.stack.isEmpty()); assertEquals(Tab.HOME, nav.tab)
+        toPlay(); tap("Filme"); assertTrue(nav.stack.isEmpty()); assertEquals(Tab.MOVIES, nav.tab)
+        ui.runOnUiThread { room.time.limit(kid, 0) }; switchTo(parent); switchTo(kid); ui.onAllNodesWithText("Spielen").assertCountEquals(0)
+    }
+
+    /** Auch wo noch kein Film freigegeben ist, darf gespielt werden. */
+    @Test fun worksWithoutAnyFilm() { family(allowed = false); waitFor("noch nichts freigegeben"); toPlay(); ui.onNodeWithText("Klotzhafen").assertIsDisplayed() }
+
+    @Test fun theGameStopsWhatIsPlayingHereAndKeepsThePlace() {
+        family(); server.videoCode = 503
+        val library = graph.repository.library.value!!
+        ui.runOnUiThread { graph.player.playMovie(library.movieById.getValue(52)) }; until { graph.player.state.value.item != null }
+        ui.runOnUiThread { graph.player.collapse() }; ui.waitForIdle(); toPlay()
+        ui.onNodeWithText("Klotzhafen").performClick(); ui.waitForIdle()
+        assertEquals(KlotzhafenActivity::class.java.name, shadowOf(ui.activity).nextStartedActivity.component!!.className)
+        assertNull("Keine zwei Töne, kein belegter Zugang", graph.player.state.value.item); assertNull(graph.player.local.value)
+        assertEquals("Danach steht das Kind wieder hier", Play, nav.stack.last())
+    }
+
+    /** Was am Fernseher läuft, schaut vielleicht jemand anderes. */
+    @Test fun aFilmOnTheTelevisionGoesOn() {
+        family(); val library = graph.repository.library.value!!
+        ui.runOnUiThread { cast.connect(); graph.player.playMovie(library.movieById.getValue(52)) }; until { cast.loads.size == 1 }
+        ui.runOnUiThread { room.open(ui.activity, room.games.single()) }; assertTrue(graph.player.state.value.casting); assertNotNull(graph.player.state.value.item)
+    }
+
+    @Test fun everyChildHasItsOwnHarbour() {
+        family()
+        game { a -> a.play.press(Tile.START); a.play.touch(4, 0); assertEquals(1, a.play.town.pieces.size) }
+        lateinit var other: String
+        ui.runOnUiThread { other = graph.user.addProfile("Ben", 4, child = true); graph.switchProfile(other) }
+        game { a -> assertTrue(a.play.town.pieces.isEmpty()) }
+        ui.runOnUiThread { graph.switchProfile(kid) }
+        game { a -> assertEquals(1, a.play.town.pieces.size); assertEquals("Beim ersten Mal wird begrüsst", Phase.HELLO, a.play.phase) }
+        // Beim Koppeln bekommt das Kind eine neue Kennung, sein Hafen geht mit.
+        ui.runOnUiThread { graph.user.renamed(mapOf(kid to "neu", other to other)) }
+        assertTrue(File(ui.activity.filesDir, "spielen/klotzhafen-neu.txt").exists()); assertFalse(File(ui.activity.filesDir, "spielen/klotzhafen-$kid.txt").exists())
+        assertTrue(graph.reminders.notes.value.people.containsKey("neu"))
+    }
+
+    /** Das System beendet die App im Hintergrund, und der Tag geht weiter wie vorher. */
+    @Test fun processDeathGoesOnWhereItWas() {
+        family()
+        ActivityScenario.launch(KlotzhafenActivity::class.java).use { s ->
+            s.onActivity { it.play.press(Tile.START); it.play.touch(4, 0); it.play.touch(6, 0) }; s.recreate()
+            s.onActivity { assertEquals(Phase.BUILD, it.play.phase); assertEquals(2, it.play.town.pieces.size) }
+        }
+        toPlay()
+        // Der Stapel der Seiten überlebt das nicht, was die Seite sich gemerkt hat schon.
+        ui.runOnUiThread { nav.reset(); ui.activity.recreate() }; ui.waitForIdle(); until { nav.stack.lastOrNull() == Play }; ui.onNodeWithText("Klotzhafen").assertIsDisplayed()
+    }
+
+    /** Ein Erwachsenenprofil hat hier nichts verloren, auch wenn die Seite von selbst wieder aufgehen will. */
+    @Test fun adultsNeverLandInTheGame() {
+        family(child = false); ActivityScenario.launch(KlotzhafenActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
+        assertFalse("Und niemand sonst öffnet sie", ui.activity.packageManager.getActivityInfo(android.content.ComponentName(ui.activity, KlotzhafenActivity::class.java), 0).exported)
+    }
+
+    @Test fun enoughForTodayShowsTheSleepingTown() {
+        family(); play(20); toPlaySleeping()
+        ActivityScenario.launch(KlotzhafenActivity::class.java).use { s ->
+            s.onActivity { a -> assertTrue(a.play.over); assertEquals(ASLEEP_WORDS, a.play.words); assertEquals(listOf(Tile.CLOSE), a.play.tiles); a.play.back(); assertFalse("Schnelles Drücken schliesst nicht", a.isFinishing) }
+            // Inzwischen geben die Eltern noch etwas Zeit.
+            s.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); room.time.tenMore(kid); s.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            s.onActivity { a -> assertFalse(a.play.over); a.play.press(Tile.WAKE); assertEquals(Phase.BUILD, a.play.phase) }
+        }
+    }
+    private fun toPlaySleeping() { tap("Spielen"); waitFor("Der Hafen schläft. Morgen geht es weiter.") }
+    private fun back() { ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
+
+    @Test fun parentsSetTheTimeBehindThePin() {
+        family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(app.meinplayer.ui.Screen.Settings) }; waitFor("Wiedergabe")
+        ui.onNodeWithText("Spielzeit für Mia").performScrollTo(); shot("spielen-einstellungen"); tap("Spielzeit für Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("Jeden Tag"); sheetShot("spielen-zeit")
+        ui.onAllNodesWithText("30 Minuten").onLast().performScrollTo().performClick(); until { room.time.of(kid).limit == 30 }; waitFor("30 Minuten am Tag")
+        play(30); tap("Spielzeit für Mia"); waitFor("Jeden Tag"); tap("Heute noch 10 Minuten"); until { !room.time.of(kid).over }; waitFor("Heute noch 10 Minuten, sonst 30")
+        tap("Spielzeit für Mia"); waitFor("Jeden Tag"); ui.onAllNodesWithText("Aus").onLast().performScrollTo().performClick(); until { room.time.of(kid).limit == 0 }; waitFor("ist in diesem Profil nicht zu sehen")
+        ui.onAllNodesWithText("Ohne Eltern-PIN", substring = true).assertCountEquals(0)
+        // Ohne PIN schützt nichts davor, und das steht dann auch da.
+        val f = graph.user; val set = f.javaClass.declaredMethods.first { it.name == "commit" && it.parameterCount == 2 }.apply { isAccessible = true }
+        ui.runOnUiThread { set.invoke(f, true, { x: app.meinplayer.data.Family -> x.copy(pin = null) }) }; waitFor("Ohne Eltern-PIN kann jeder")
+    }
+
+    /** Alle Grössen, zum Hinschauen. */
+    private fun pages(name: String, screen: String, letters: Float = 1f) {
+        family(); RuntimeEnvironment.setFontScale(letters); RuntimeEnvironment.setQualifiers("+$screen"); ui.activityRule.scenario.recreate(); ui.waitForIdle(); waitFor("Filme")
+        tap("Spielen"); waitFor("Bau dir"); shot("spielen-$name"); ui.onNodeWithText("Klotzhafen").assertIsDisplayed()
+        play(20); waitFor("Morgen geht es weiter"); shot("spielen-$name-schlaeft")
+    }
+    @Test fun smallPhone() = pages("handy-klein", "w360dp-h640dp-320dpi")
+    @Test fun smallPhoneBigLetters() = pages("handy-klein-gross", "w360dp-h640dp-320dpi", 1.5f)
+    @Test fun phone() = pages("handy", "w411dp-h892dp-420dpi")
+    @Test fun tablet() = pages("tablet", "w960dp-h600dp-land-213dpi")
+    @Test fun tabletBigLetters() = pages("tablet-gross", "w960dp-h600dp-land-213dpi", 1.5f)
+    @Test fun unfolded() = pages("fold", "w852dp-h883dp-390dpi")
+}

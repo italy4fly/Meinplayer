@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val games = providers.gradleProperty("spiele").isPresent
+
 android {
     namespace = "app.meinplayer"
     compileSdk = 36
@@ -20,6 +22,8 @@ android {
         // V4: die App, wie sie seit 4.0 aussieht und bedient wird. HINGE: was nur ein Gerät mit Scharnier braucht (Milchglas beim Klappen, Aufstellen, Wechsel des Bildschirms).
         buildConfigField("boolean", "V4", "false")
         buildConfigField("boolean", "HINGE", "false")
+        // „Spielen“ in Kinderprofilen, noch nicht freigegeben: Nur mit -Pspiele gebaut ist es in einer App zu sehen.
+        buildConfigField("boolean", "GAMES", "$games")
     }
 
     // Vier Apps aus demselben Code: fürs Handy, für faltbare Handys, als Fernbedienung und für die Box am Fernseher.
@@ -74,6 +78,17 @@ android {
     sourceSets["test"].java.srcDir("../gemeinsam-test")
     // Was seit 4.0 auf dem Handy und auf dem Fold gleich ist, prüfen dieselben Tests, jede App auf ihren eigenen Bildschirmgrössen (Sizes.kt).
     for (app in listOf("Handy", "Fold")) sourceSets["test$app"].java.srcDir("src/testV4/java")
+
+    // Die Spiele liegen für sich: nie in der Fernbedienung, und ohne -Pspiele auch in keiner App, die ausgeliefert wird. Zum Prüfen sind sie immer dabei.
+    for ((app, look) in listOf("handy" to "Touch", "fold" to "Touch", "tv" to "Tv")) {
+        for (type in listOfNotNull("Debug", "Release".takeIf { games })) sourceSets.maybeCreate(app + type).apply {
+            java.srcDirs("src/spielen/java", "src/spielen$look/java")
+            res.srcDir("src/spielen/res")
+            manifest.srcFile("src/spielen/AndroidManifest.xml")
+            project.dependencies.add(implementationConfigurationName, project(":klotzhafen:spiel"))
+        }
+        sourceSets.maybeCreate("test${app.replaceFirstChar(Char::uppercase)}Debug").java.srcDir(if (look == "Tv") "src/testSpielenTv/java" else "src/testSpielen/java")
+    }
 
     buildTypes {
         release {

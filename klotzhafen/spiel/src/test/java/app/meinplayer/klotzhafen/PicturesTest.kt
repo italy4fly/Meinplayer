@@ -1,5 +1,10 @@
 package app.meinplayer.klotzhafen
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.test.junit4.createComposeRule
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.test.isRoot
@@ -59,6 +64,15 @@ class PicturesTest {
     @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") fun banner() {
         ui.mainClock.autoAdvance = false; shelf.states = listOf(VILLAGE)
         play = Play(shelf, FakeEars(), calm = false); run(200); ui.setContent { Harbour(play, tv = false, buttons = false) }; shot("banner")
+    }
+
+    /** Die Karten auf der Seite „Spielen“ in MeinPlayer, ohne Knöpfe und Regal. app/src/spielen/res/drawable-nodpi stammt von hier, oben etwas Himmel abgeschnitten. */
+    @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-hdpi") fun cardByDay() = card("karte-tag") { }
+    @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-hdpi") fun cardByNight() = card("karte-nacht") { play.press(Top.MOON); play.press(Tile.DONE); run(700) }
+    private fun card(name: String, then: () -> Unit) {
+        ui.mainClock.autoAdvance = false; shelf.states = listOf(Town.of(VILLAGE.pieces.filter { it.kind != Kind.CRANE }))
+        play = Play(shelf, FakeEars(), calm = false); run(700); play.press(Tile.START); then()
+        ui.setContent { Canvas(Modifier.fillMaxSize()) { drawIntoCanvas { Stage(Layout(size.width, size.height, size.height * .02f, density, 0f)).draw(it.nativeCanvas, play.life, 0f) } } }; shot(name)
     }
 
     @Test @Config(sdk = [34], qualifiers = "w960dp-h600dp-land-213dpi") fun tablet() = pages("tablet", false)

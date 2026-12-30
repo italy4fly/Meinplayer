@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Nur von innen zu öffnen. Drehen und Umstecken verkraftet die Seite selbst, damit das Spiel nie von vorn beginnt. -->
+        <activity
+            android:name=".spielen.KlotzhafenActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Hafen"
+            tools:ignore="DiscouragedApi" />
+    </application>
+</manifest>

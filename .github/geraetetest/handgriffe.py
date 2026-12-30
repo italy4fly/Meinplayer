@@ -6,7 +6,8 @@ APK, OUT, LOG = sys.argv[1:4]
 os.makedirs(OUT, exist_ok=True)
 
 def adb(*a, check=False, raw=False):
-    r = subprocess.run(["adb", *a], capture_output=True, timeout=120, check=check)
+    try: r = subprocess.run(["adb", *a], capture_output=True, timeout=120, check=check)
+    except subprocess.TimeoutExpired: raise SystemExit("FEHLT: Der Emulator antwortet nicht mehr (" + " ".join(a)[:80] + ")")
     return r.stdout if raw else r.stdout.decode(errors="replace")
 
 def shell(cmd): return adb("shell", cmd)

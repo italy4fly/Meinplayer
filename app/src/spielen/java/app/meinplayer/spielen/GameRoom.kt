@@ -3,6 +3,8 @@ package app.meinplayer.spielen
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.annotation.DrawableRes
 import androidx.annotation.Keep
@@ -28,7 +30,7 @@ class Game(val id: String, val title: String, val line: String, val asleep: Stri
 @Keep // Wird über seinen Namen gefunden, siehe Playroom.
 class GameRoom(context: Context, private val graph: Graph) : Playroom {
     private val saves = File(context.filesDir, "spielen")
-    val time = GameTime(File(saves, "zeit.json"), System::currentTimeMillis, ::sinceBoot, Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0), ZoneId.systemDefault())
+    val time = GameTime(File(saves, "zeit.json"), System::currentTimeMillis, ::sinceBoot, Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0), ZoneId.systemDefault(), ::netTime)
 
     /** Ein weiteres Spiel ist ein weiterer Eintrag hier. */
     val games = listOf(Game("klotzhafen", "Klotzhafen", "Bau dir deinen eigenen Hafen.", "Der Hafen schläft. Morgen geht es weiter.", R.drawable.spiel_klotzhafen, R.drawable.spiel_klotzhafen_nacht, KlotzhafenActivity::class.java))
@@ -59,6 +61,14 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
         if (graph.player.state.value.let { it.item != null && !it.casting }) graph.player.stop()
         context.startActivity(Intent(context, game.page))
     }
+}
+
+/** Wie weit die Netzzeit der Laufzeit des Geräts voraus ist. Einmal gefragt genügt: Danach zählt dieselbe Uhr weiter. */
+private var netAhead: Long? = null
+private fun netTime(): Long? {
+    // Ohne Netz seit dem Einschalten wirft Android hier einen Fehler, je nach Gerät einen anderen.
+    if (netAhead == null && Build.VERSION.SDK_INT >= 33) netAhead = try { SystemClock.currentNetworkTimeClock().millis() - sinceBoot() } catch (_: RuntimeException) { null }
+    return netAhead?.plus(sinceBoot())
 }
 
 /** Die Spielzeit eines Kindes, wie sie gerade steht. Die Minute dabei, weil um 4 Uhr früh ein neuer Tag beginnt, auch wenn niemand etwas tippt. */

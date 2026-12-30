@@ -12,6 +12,7 @@ class KlotzhafenActivity : HarbourActivity() {
         // Auch wenn das System die Seite von sich aus wieder öffnet: Gespielt wird nur in einem Kinderprofil, das es darf.
         val room = room ?: return null
         val kid = graph.user.active.takeIf { it.child && room.shows(it.id) }?.id ?: return null
+        room.time.enter(kid)
         return Home(room.save("klotzhafen", kid), "klotzhafen", { room.time.spend(kid, it) }) { room.time.of(kid).over }
     }
 

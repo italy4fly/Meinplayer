@@ -33,9 +33,11 @@ internal data class Book(val kids: Map<String, Allotment> = emptyMap(), val at: 
 /**
  * Die Spielzeit je Kind, nur für dieses Gerät und für alle Spiele zusammen. Ein neuer Tag beginnt um 4 Uhr früh.
  * Welcher Tag ist, sagt die gestellte Uhr nur einmal nach dem Einschalten. Danach zählt das Gerät selbst weiter: Wer die Uhr vorstellt, bekommt darum keinen neuen Tag.
+ * Kennt das Gerät die Zeit aus dem Netz, gilt immer die: An ihr kann niemand drehen, auch nicht mit einem Neustart, und eine beim Einschalten falsche Uhr am Fernseher heilt von selbst.
+ * @param net die Zeit aus dem Netz, null solange sie niemand weiss
  * @param aside erledigt das regelmässige Speichern neben dem Spiel her
  */
-class GameTime(private val file: File, private val wall: () -> Long, private val elapsed: () -> Long, boot: Int, zone: ZoneId, private val aside: (() -> Unit) -> Unit = { thread(name = "Spielzeit", isDaemon = true, block = it) }) {
+class GameTime(private val file: File, private val wall: () -> Long, private val elapsed: () -> Long, boot: Int, zone: ZoneId, private val net: () -> Long? = { null }, private val aside: (() -> Unit) -> Unit = { thread(name = "Spielzeit", isDaemon = true, block = it) }) {
     private val json = Json { ignoreUnknownKeys = true }
     private val _book = MutableStateFlow(read())
     internal val book: StateFlow<Book> = _book.asStateFlow()
@@ -44,12 +46,16 @@ class GameTime(private val file: File, private val wall: () -> Long, private val
     init {
         val b = _book.value
         // Eine leere Batterie stellt manche Geräte auf ein Datum von früher. Dann gilt die Uhr, sobald sie wieder stimmt.
-        if (b.boot != boot || elapsed() < b.elapsed || b.at < SANE) _book.value = b.copy(at = wall(), elapsed = elapsed(), boot = boot, zone = zone.id)
+        if (b.boot != boot || elapsed() < b.elapsed || b.at < SANE) {
+            _book.value = b.copy(at = wall(), elapsed = elapsed(), boot = boot, zone = zone.id)
+            // Sofort festhalten: Sonst fragte jeder Neustart der App die gestellte Uhr noch einmal, bis wieder jemand spielt.
+            aside(::flush)
+        }
     }
 
     private fun read() = try { json.decodeFromString<Book>(file.readText()) } catch (_: java.io.IOException) { Book() } catch (_: IllegalArgumentException) { Book() }
 
-    private fun now(b: Book) = if (b.at < SANE) wall() else b.at + elapsed() - b.elapsed
+    private fun now(b: Book) = net()?.takeIf { it >= SANE } ?: if (b.at < SANE) wall() else b.at + elapsed() - b.elapsed
     private fun day(b: Book) = Instant.ofEpochMilli(now(b)).atZone(ZoneId.of(b.zone)).minusHours(4).toLocalDate().toEpochDay()
 
     fun of(kid: String): Allotment = today(_book.value, kid)
@@ -66,6 +72,9 @@ class GameTime(private val file: File, private val wall: () -> Long, private val
         _book.value = b.copy(kids = b.kids + (kid to next))
         return next
     }
+
+    /** Das Kind öffnet ein Spiel. Lag der gemerkte Tag wegen einer falschen Uhr in der Zukunft, gilt ab jetzt der heutige: Sonst bliebe der Hafen zu, bis die Zukunft da ist. */
+    fun enter(kid: String) = change(kid) { it }
 
     /** So viel wurde gerade gespielt. Angekündigt wird das Ende genau einmal. */
     fun spend(kid: String, ms: Long): Time {
@@ -91,7 +100,12 @@ class GameTime(private val file: File, private val wall: () -> Long, private val
     fun flush() {
         unsaved = 0
         val part = File(file.path + ".neu")
-        try { file.parentFile?.mkdirs(); part.writeText(json.encodeToString(Book.serializer(), _book.value)); if (!part.renameTo(file)) part.copyTo(file, overwrite = true) } catch (_: java.io.IOException) { }
+        try {
+            file.parentFile?.mkdirs()
+            // Erst wirklich auf dem Speicher, dann umbenannt: Zieht jemand den Stecker, bleibt der alte Stand heil.
+            part.outputStream().use { it.write(json.encodeToString(Book.serializer(), _book.value).toByteArray()); it.fd.sync() }
+            if (!part.renameTo(file)) part.copyTo(file, overwrite = true)
+        } catch (_: java.io.IOException) { }
     }
 
     companion object {

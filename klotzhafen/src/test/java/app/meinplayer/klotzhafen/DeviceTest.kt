@@ -110,6 +110,12 @@ class DeviceTest {
         assertTrue(old !== play); assertEquals(Phase.BUILD, play.phase); assertEquals(before, play.town.pieces); assertTrue(play.undoable)
     }
 
+    /** Ein Hafen aus der ersten Probe-App, Zeichen für Zeichen wie damals gespeichert: Er liegt noch am selben Ort und geht auf. */
+    @Test fun theTownOfAnEarlierVersionIsStillThere() {
+        val file = File(ui.activity.filesDir, "stadt.txt"); ui.activity.store.flush(); file.writeText(OLD); ui.activityRule.scenario.recreate(); tick()
+        assertEquals(listOf(Kind.STONE to 4, Kind.ROOF to 4), play.town.pieces.map { it.kind to it.x }); assertTrue(play.undoable); assertEquals("app.meinplayer.klotzhafen", ui.activity.packageName)
+    }
+
     @Test fun aBrokenFileIsKeptAsideAndTheGameStarts() {
         val store = ui.activity.store; store.flush(); store.file.writeText("Unsinn")
         assertEquals(null, Store(ui.activity).load()); assertEquals("Unsinn", File(store.file.path + ".kaputt").readText())
@@ -134,3 +140,5 @@ class DeviceTest {
         assertTrue(ui.activity.store.flag("stimmeGesagt", false)); tap("Los"); ui.onNodeWithText("Für die Eltern", substring = true).assertDoesNotExist(); tapField(4); assertEquals(1, play.town.pieces.size)
     }
 }
+
+private const val OLD = "klotzhafen 1\n\n1,s,0,4\n1,s,0,4;2,r,2,4"

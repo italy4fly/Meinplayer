@@ -7,7 +7,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-val games = providers.gradleProperty("spiele").isPresent
+val games = providers.gradleProperty("spiele").orNull.let { it != null && it != "false" }
 
 android {
     namespace = "app.meinplayer"

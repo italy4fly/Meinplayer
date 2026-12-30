@@ -73,7 +73,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     private var spent = 0
     private var nightFrom = 0
 
-    val tops get() = Top.entries.filter { idea != null || it != Top.WISH && it != Top.SKIP }
+    /** Solange der Satz vom Feierabend dasteht, ist der Wunsch dahinter nicht zu sehen und darum auch nicht anzuwählen. */
+    val tops get() = Top.entries.filter { idea != null && words == null || it != Top.WISH && it != Top.SKIP }
     val tiles get() = when (phase) {
         Phase.HELLO -> listOf(Tile.START)
         Phase.MENU -> listOf(Tile.GO_ON, Tile.DONE, Tile.WAVES, Tile.NEW)
@@ -111,7 +112,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         if (phase != Phase.BUILD && phase != Phase.MENU) return
         // Liegt das Gerät nur offen da, spielt niemand.
         if (dusk < 0 && idle < IDLE && ++spent >= 60) { spent = 0; when (time.spend(1000)) { Time.ENOUGH -> Unit; Time.SOON -> herald = true; Time.OVER -> { dusk = 0; life.evening() } } }
-        if (herald && phase == Phase.BUILD && dusk < 0) { herald = false; words = SOON_WORDS; wordsLeft = 60 * 16; say(SOON_WORDS) }
+        if (herald && phase == Phase.BUILD && dusk < 0) { herald = false; words = SOON_WORDS; wordsLeft = 60 * 16; if (topAt !in tops) topAt = Top.IDEA; say(SOON_WORDS) }
         if (dusk >= 0 && ++dusk > FADE && settled()) night()
     }
 

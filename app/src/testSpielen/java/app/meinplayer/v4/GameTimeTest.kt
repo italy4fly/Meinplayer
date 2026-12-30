@@ -21,9 +21,11 @@ class GameTimeTest {
     private val file by lazy { File(folder.root, "spielen/zeit.json") }
     /** Was die Uhr zeigt und wie lange das Gerät schon läuft, in Millisekunden. */
     private var clock = 0L; private var up = 1_000_000L; private var boot = 7
+    /** Die Zeit aus dem Netz, falls das Gerät sie kennt. */
+    private var net: Long? = null
     private fun set(day: Int, hour: Int, minute: Int = 0) { clock = LocalDateTime.of(2027, 1, day, hour, minute).atZone(zone).toInstant().toEpochMilli() }
     private fun pass(minutes: Int) { clock += minutes * 60_000L; up += minutes * 60_000L }
-    private fun open(zone: ZoneId = this.zone) = GameTime(file, { clock }, { up }, boot, zone) { it() }
+    private fun open(zone: ZoneId = this.zone) = GameTime(file, { clock }, { up }, boot, zone, { net }) { it() }
     private fun GameTime.play(minutes: Int, kid: String = "a") = (1..minutes * 60).map { spend(kid, 1000).also { clock += 1000; up += 1000 } }
     init { set(4, 15) }
 
@@ -52,6 +54,28 @@ class GameTimeTest {
         clock -= 9 * 24 * 3_600_000L; assertTrue("Zurückgestellt", t.of("a").over); assertTrue(open().of("a").over)
         assertTrue("Andere Zeitzone", open(ZoneId.of("Pacific/Auckland")).of("a").over)
         up += 14 * 3_600_000L; assertFalse("Der echte nächste Morgen kommt trotzdem", open().of("a").over)
+    }
+
+    /** Neu gestartet und die Uhr verstellt: Der erste Blick darauf gilt, danach hilft auch kein Neustart der App mehr. */
+    @Test fun theClockIsReadOncePerBootEvenIfNobodyPlays() {
+        open().play(20); boot++; up = 5_000; assertTrue(open().of("a").over)
+        clock += 24 * 3_600_000L; assertTrue("App geschlossen, Uhr vorgestellt, App geöffnet", open().of("a").over)
+    }
+
+    /** Die Uhr ging einmal ein Jahr vor: Wer den schlafenden Hafen danach öffnet, darf am nächsten Tag wieder spielen und nicht erst in einem Jahr. */
+    @Test fun aDayInTheFutureDoesNotLockForever() {
+        clock += 365 * 24 * 3_600_000L; open().apply { play(20); flush() }; clock -= 365 * 24 * 3_600_000L; boot++; up = 5_000
+        val t = open(); assertTrue(t.enter("a").over); t.flush(); pass(24 * 60); assertFalse(open().of("a").over)
+    }
+
+    @Test fun theTimeFromTheNetBeatsTheClock() {
+        net = clock; val t = open(); t.play(20)
+        boot++; up = 5_000; clock += 24 * 3_600_000L; assertTrue("Neustart und Uhr vorgestellt", open().of("a").over)
+        // Ohne Netz neu gestartet und mit falschem Tag gespielt: Kommt das Netz zurück, gibt es dafür nichts obendrauf, und morgen wieder Zeit.
+        val right = net!!; net = null; boot++; up = 5_000; val u = open(); assertFalse(u.of("a").over); u.play(20); net = right; assertTrue(u.enter("a").over)
+        net = right + 24 * 3_600_000L; assertFalse(u.of("a").over)
+        // Der Fernseher ging mit falscher Uhr an: Sobald er die richtige kennt, stimmt auch der Tag.
+        net = null; set(8, 23); boot++; up = 5_000; val v = open(); v.play(20); set(9, 5); net = clock; assertFalse(v.of("a").over)
     }
 
     /** Die Batterie war leer, die Uhr steht auf einem alten Datum: keine Extrazeit, aber auch keine ewige Sperre. */

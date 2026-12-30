@@ -79,6 +79,15 @@ class EveningTest {
         end = 30_000; val q = play(); q.busy(30); q.run(20); val dark = q.life.dark; played = 0; q.morning(); assertFalse(q.ending); q.busy(20); assertTrue(q.life.dark < dark); assertEquals(Phase.BUILD, q.phase)
     }
 
+    /** Der Satz verdeckt den Wunsch: Mit der Fernbedienung darf der Rahmen nie auf etwas stehen, das niemand sieht. */
+    @Test fun theFrameNeverHidesBehindTheWords() {
+        val p = play(tv = true); p.press(Top.IDEA); assertTrue(p.idea != null)
+        p.key(Key.UP); repeat(9) { p.key(Key.LEFT) }; while (p.topAt != Top.WISH) p.key(Key.RIGHT)
+        p.busy(20); p.run(10); assertEquals(SOON_WORDS, p.words); assertTrue("${p.topAt}", p.topAt in setOf(Top.MOON, Top.SOUND, Top.UNDO, Top.IDEA, Top.KIRO))
+        repeat(9) { p.key(Key.LEFT); assertFalse(p.topAt == Top.WISH || p.topAt == Top.SKIP) }
+        soon = -1; end = 1_000_000; p.run(17); assertNull(p.words); assertTrue("Danach ist der Wunsch wieder da", Top.WISH in p.tops)
+    }
+
     /** Ohne Spielzeit bleibt alles, wie es in der Probe-App ist. */
     @Test fun withoutAllowanceNothingEnds() { val p = Play(shelf, ears, false); p.press(Tile.START); p.busy(600); assertEquals(Phase.BUILD, p.phase); assertNull(p.words); assertFalse(p.ending) }
 
@@ -93,5 +102,6 @@ class EveningTest {
     @Test @Config(qualifiers = "w780dp-h360dp-land-xhdpi") fun phone() = pages("feierabend-handy", false)
     @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi", fontScale = 1.5f) fun smallPhoneBigLetters() = pages("feierabend-klein", false)
     @Test @Config(qualifiers = "w883dp-h852dp-land-390dpi") fun unfolded() = pages("feierabend-fold", false)
+    @Test @Config(qualifiers = "w600dp-h960dp-port-213dpi") fun tabletUpright() = pages("feierabend-hochkant", false)
     @Test fun asleep() { ui.mainClock.autoAdvance = false; val p = Play(shelf, ears, false, allowance = allowance, over = true); ui.setContent { Harbour(p, false) }; shot("feierabend-tablet-4-schon") }
 }

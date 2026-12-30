@@ -7,7 +7,7 @@ const headers = JSON.parse(fs.readFileSync(path.join(dir, "kopf.json"), "utf8"))
 const SIZES = { "handy-hoch": [360, 800], "handy-quer": [800, 360], "tablet-hoch": [800, 1280], "tablet-quer": [960, 600], "fold-zu": [411, 923], "fold-auf": [841, 701], "fold-auf-hoch": [701, 841] };
 let bad = 0; const check = (ok, what) => { if (!ok) { bad++; console.log("FEHLER " + what); } };
 
-async function open(browser, size, { store = "", voice = "ready", old = false } = {}) {
+async function open(browser, size, { store = "", voice = "ready", narrator = [], old = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1.5, hasTouch: true, serviceWorkers: "block" });
   const page = await ctx.newPage(); const outside = [], errors = [];
   await ctx.route("**/*", r => {
@@ -16,17 +16,19 @@ async function open(browser, size, { store = "", voice = "ready", old = false } 
     r.fulfill({ body: fs.readFileSync(f), contentType: MIME[f.split(".").pop()], headers });
   });
   page.on("pageerror", e => errors.push(String(e))); page.on("console", m => { if (m.type() === "error" && !/favicon/.test(m.text() + m.location().url)) errors.push(m.text()); });
-  await page.addInitScript(([saved, state, old]) => {
+  await page.addInitScript(([saved, state, narrator, old]) => {
     if (old) CSS.supports = () => false;
-    window.T = { save: saved, at: [], more: true, parents: 0, left: 0, said: [], report: "" };
+    window.T = { save: saved, at: [], more: true, parents: 0, left: 0, said: [], read: [], state, narrator, report: "" };
     // Wie in der App: Ein Speicher je App gehörte allen Kindern zusammen, darum gibt es ihn nicht.
     Object.defineProperty(window, "localStorage", { get() { throw new Error("aus"); } });
     window.Android = {
-      load: () => T.save, save: s => { T.save = s; }, voiceState: () => state, at: (w, r) => { T.at.push(w); T.round = r; }, more: () => T.more, parents: () => { T.parents++; }, leave: () => { T.left++; }, stopSpeaking() { },
-      speak(text, id) { T.said.push(text); setTimeout(() => { __voice(id, "start"); setTimeout(() => __voice(id, "end"), 30); }, 5); }, report: l => { T.report = l; }
+      load: () => T.save, save: s => { T.save = s; }, voiceState: () => document.readyState === "complete" ? T.state : "loading", voice: g => T.narrator.includes(g) ? "ready" : T.state, at: (w, r) => { T.at.push(w); T.round = r; }, more: () => T.more, parents: () => { T.parents++; }, leave: () => { T.left++; }, stopSpeaking() { },
+      speak() { throw new Error("am Rahmen vorbei gesprochen"); },
+      // Die Erzählerin braucht hier für jeden Satz 40 ms, das Gerät 30; T.mute stellt es stumm.
+      read(text, told, group, id) { const hers = T.narrator.includes(group); T.said.push(text); T.read.push([group, hers, hers ? told : text]); setTimeout(() => { if (!hers && T.mute) return __voice(id, "error"); __voice(id, "start"); setTimeout(() => __voice(id, "end"), 30); }, 5); return hers ? 40 : 0; }, report: l => { T.report = l; }
     };
-  }, [store, voice, old]);
-  await page.goto("https://sternenreise.invalid/index.html"); await page.evaluate(() => document.fonts.ready);
+  }, [store, voice, narrator, old]);
+  await page.goto("https://sternenreise.invalid/index.html"); await page.evaluate(() => { document.fonts.ready; __voiceReady(); });
   return { page, ctx, outside, errors, last: () => page.evaluate(() => T.at[T.at.length - 1]) };
 }
 const solve = p => p.evaluate(() => {
@@ -76,6 +78,21 @@ const solve = p => p.evaluate(() => {
   // Eine Aufgabe, die das Kind offen verlassen hat, steht nach dem Aufwecken nicht unter einer neuen Runde.
   { const o = await open(browser, SIZES["handy-hoch"]), p = o.page; await p.evaluate(() => { startGame("count"); introQuietUntil = 0; leaveIntro(); __back(); startGame("plus"); T.more = false; introQuietUntil = 0; leaveIntro(); }); check(await o.last() === "abend", "Aufwecken: nicht angehalten");
     await p.evaluate(() => { __pause(); T.more = true; __resume(); }); await p.waitForTimeout(100); check(await p.evaluate(() => /\+/.test(task.key + task.text + document.getElementById("stage").textContent) && T.said[T.said.length - 1] === task.say), "Aufwecken: falsche Aufgabe"); check(!o.errors.length, "Aufwecken: " + o.errors); await o.ctx.close(); }
+
+  // Zwei Stimmen: Die Erzählerin begrüsst und liest das Rechnen, das Gerät kommt später dazu und liest die Buchstaben. Kein Satz fängt dabei neu an.
+  { const o = await open(browser, SIZES["handy-hoch"], { voice: "loading", narrator: ["rahmen", "plus"] }), p = o.page; const read = () => p.evaluate(() => T.read.splice(0));
+    let r = await read(); check(r.length === 1 && r[0][1] && r[0][2] === "Hallo Sternenkind! Heute sind es noch vier Runden. Was möchtest du spielen?", "Stimme: Begrüssung " + JSON.stringify(r));
+    await p.evaluate(() => { startGame("plus"); introQuietUntil = 0; leaveIntro(); }); r = await read(); check(r.length === 2 && r.every(x => x[0] === "plus" && x[1]) && !/\d/.test(r[1][2]), "Stimme: Plus " + JSON.stringify(r));
+    await p.evaluate(() => { __voiceReady(); T.state = "ready"; __voiceReady(); }); check(!(await read()).length, "Stimme: Der Satz fing neu an");
+    await p.evaluate(() => { goHome(); T.state = "loading"; startGame("letters"); introQuietUntil = 0; leaveIntro(); }); check(!(await read()).length && await p.evaluate(() => /gleichen/.test(task.text)), "Stimme: sprach, bevor sie bereit war");
+    await p.evaluate(() => { T.state = "ready"; __voiceReady(); }); r = await read(); check(r.length === 1 && !r[0][1] && r[0][0] === "letters", "Stimme: nicht nachgeholt " + JSON.stringify(r));
+    // Bleibt das Gerät zweimal stumm, stehen die Buchstaben zum Sehen da, auch wenn die Erzählerin dazwischen spricht.
+    await p.evaluate(async () => { T.mute = true; for (let i = 0; i < 2; i++) { goHome(); openAlbum(); await wait(60); startGame("letters"); await wait(60); } }); check(await p.evaluate(() => byEar() === false && canSpeak()), "Stimme: stummes Gerät nicht bemerkt");
+    await p.evaluate(async () => { goHome(); openAlbum(); await wait(60); startGame("letters"); }); check(await p.evaluate(() => /gleichen/.test(task.text)), "Stimme: stummes Gerät vergessen"); check(!o.errors.length, "Stimme: " + o.errors); await o.ctx.close(); }
+
+  // Ein langer Satz der Erzählerin wird nie von der Zeitgrenze der Seite überholt.
+  { const o = await open(browser, SIZES["handy-hoch"], { narrator: ["rahmen", "count"] }), p = o.page; const took = await p.evaluate(async () => { Android.read = (t, n, g, id) => { __voice(id, "start"); setTimeout(() => __voice(id, "end"), 4000); return 4000; }; const t = performance.now(); await speak("Kurz."); return performance.now() - t; });
+    check(took > 3900 && took < 4500, "Stimme: überholt nach " + took); await o.ctx.close(); }
 
   // Eine sehr alte Anzeige: Die Seite sagt es der App und fängt gar nicht erst an.
   { const o = await open(browser, SIZES["handy-hoch"], { old: true }); check(await o.last() === "alt", "alte Anzeige nicht gemeldet"); await o.ctx.close(); }

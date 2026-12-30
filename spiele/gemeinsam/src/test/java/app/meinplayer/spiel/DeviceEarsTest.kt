@@ -62,6 +62,16 @@ class DeviceEarsTest {
         e.say("Willkommen im Heldenkino."); e.arrive("Willkommen im Heldenkino."); shadowOf(tts()).clearLastSpokenText(); e.say("Noch ein fremder Satz.", after = true); assertNull(shadowOf(tts()).lastSpokenText)
         idle(600); assertEquals("Erst danach", "Noch ein fremder Satz.", shadowOf(tts()).lastSpokenText); assertTrue(e.speaking); e.quiet(); assertFalse(e.speaking); e.close()
     }
+    /** Ein Spiel mit beiden Stimmen: Das Gerät startet gleich mit, sagt aber nichts, bevor die Erzählerin feststeht. */
+    @Test fun aGameThatNeedsBothVoices() {
+        val e = DeviceEars<Int>(context, emptyMap(), emptySet(), emptyList(), 0f, both = true) { told += it }; e.awake = true
+        assertNull(e.device); e.say("Fremd."); assertNotNull(tts()); ShadowTextToSpeech.addLanguageAvailability(Locale.GERMANY); shadowOf(tts()).onInitListener.onInit(TextToSpeech.SUCCESS)
+        until("beide") { e.settled && e.device == true }; idle(); assertEquals("Jede meldet sich", listOf(true, true), told); assertEquals("Fremd.", shadowOf(tts()).lastSpokenText)
+        assertTrue(e.recorded(listOf(key("Willkommen im Heldenkino."), key("Was spielen wir heute?")))); assertFalse(e.recorded(listOf(key("Willkommen im Heldenkino."), key("Fehlt."))))
+        // Das Spiel bestimmt, wer liest, und wie die Erzählerin es sagt.
+        e.say("Willkommen im Heldenkino.") { null }; assertEquals("Willkommen im Heldenkino.", shadowOf(tts()).lastSpokenText)
+        shadowOf(tts()).clearLastSpokenText(); e.say("Kino!") { "Willkommen im Heldenkino." }; assertTrue(shadowOf(tts()).isStopped); e.arrive("Willkommen im Heldenkino."); assertTrue(shadowOf(e.pool).wasPathPlayed(path("Willkommen im Heldenkino."))); assertNull(shadowOf(tts()).lastSpokenText); e.close()
+    }
     /** Auf einem langsamen Gerät stünden sonst zwanzig Sätze vor dem, den das Kind zuletzt angetippt hat. */
     @Test fun quickFingersDoNotQueueUpOldRecordings() {
         val e = ears(); until("bereit") { told.isNotEmpty() }; fun loading() = e.field<Any>("narrator").field<Any>("clips").field<Map<Int, Any>>("waiting").size

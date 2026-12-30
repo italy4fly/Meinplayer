@@ -8,6 +8,7 @@ import android.os.Handler
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
@@ -18,6 +19,8 @@ internal const val PAUSE = 60
 
 /** Welche Sätze die Erzählerin aufgenommen hat und wie viele Millisekunden jeder dauert. */
 class Takes(private val length: MutableMap<String, Int>) {
+    /** Ob alle diese Aufnahmen da sind. */
+    fun all(keys: Collection<String>) = length.keys.containsAll(keys)
     /** Die Stücke eines Textes, oder null, wenn auch nur eines fehlt: Mitten im Text wechselt nie die Stimme. */
     fun of(text: String): List<Take>? = units(text).map { u -> val k = key(u); Take(k, length[k] ?: return null) }.ifEmpty { null }
     /** Eine Aufnahme liess sich nicht öffnen: Das nächste Mal spricht hier das Gerät. */
@@ -32,7 +35,7 @@ class Takes(private val length: MutableMap<String, Int>) {
         fun exist(context: Context) = try { index(context).use { it.read() >= 0 } } catch (_: IOException) { false }
         fun load(context: Context) = try { index(context).bufferedReader().use { read(it.readLines()) } } catch (_: IOException) { Takes(HashMap()) }
         /** Je Zeile Schlüssel und Millisekunden; was nicht passt, gilt als nicht aufgenommen. */
-        fun read(lines: List<String>) = Takes(lines.mapNotNull { l -> val f = l.trim().split(' '); val ms = f.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null; if (ms > 0) f[0] to ms else null }.toMap(HashMap()))
+        fun read(lines: List<String>) = Takes(lines.mapNotNull { l -> val f = l.trim().split(' '); val ms = f.getOrNull(1)?.toIntOrNull() ?: return@mapNotNull null; if (ms > 0) f[0] to ms else null }.toMap(ConcurrentHashMap()))
         internal fun fd(context: Context, key: String): AssetFileDescriptor = context.assets.openFd("$FOLDER/$key.ogg")
     }
 }

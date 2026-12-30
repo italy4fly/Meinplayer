@@ -76,7 +76,7 @@ class DeviceTest {
         assertTrue("Von aussen schaut niemand hinein", java.io.File("src/main/java").walk().none { it.isFile && "setWebContentsDebugging" in it.readText() })
         val client = shadowOf(web).webViewClient; val request = object : android.webkit.WebResourceRequest { override fun getUrl() = android.net.Uri.parse("https://example.com/"); override fun isForMainFrame() = true; override fun isRedirect() = false; override fun hasGesture() = true; override fun getMethod() = "GET"; override fun getRequestHeaders() = emptyMap<String, String>() }
         assertTrue(client.shouldOverrideUrlLoading(web, request)); assertEquals(404, client.shouldInterceptRequest(web, request)!!.statusCode)
-        assertEquals("Die Seite bekommt genau das und nichts mehr", setOf("load", "save", "voiceState", "more", "speak", "stopSpeaking", "at", "parents", "leave"), JourneyActivity.Bridge::class.java.declaredMethods.filter { it.isAnnotationPresent(android.webkit.JavascriptInterface::class.java) }.map { it.name }.toSet())
+        assertEquals("Die Seite bekommt genau das und nichts mehr", setOf("load", "save", "voiceState", "voice", "more", "read", "stopSpeaking", "at", "parents", "leave"), JourneyActivity.Bridge::class.java.declaredMethods.filter { it.isAnnotationPresent(android.webkit.JavascriptInterface::class.java) }.map { it.name }.toSet())
     }
 
     @Test fun parentsNeedThePin() {
@@ -128,15 +128,15 @@ class DeviceTest {
     }
 
     @Test fun theVoiceIsTheSharedOne() {
-        ShadowTextToSpeech.addLanguageAvailability(java.util.Locale.GERMANY); assertEquals("loading", bridge.voiceState())
-        val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()); ui.runOnUiThread { tts.onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS) }; tick(); assertEquals("ready", bridge.voiceState())
-        loaded(); assertTrue("__voiceReady" in last); bridge.speak("Welches ist grösser?", 7, .92f); tick(); assertEquals("Welches ist größer?", tts.lastSpokenText)
+        ShadowTextToSpeech.addLanguageAvailability(java.util.Locale.GERMANY); assertEquals("loading", bridge.voice("plus"))
+        val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()); ui.runOnUiThread { tts.onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS) }; tick(); assertEquals("ready", bridge.voice("plus")); assertEquals("Ohne den Rahmen soll die Seite nie sprechen", "loading", bridge.voiceState())
+        loaded(); assertTrue("__voiceReady" in last); assertEquals(0, bridge.read("Welches ist grösser?", "Anders gesagt.", "compare", 7)); tick(); assertEquals("Welches ist größer?", tts.lastSpokenText)
     }
 
     @Test fun eveningAndNight() {
         loaded(); bridge.at("aufgabe", ""); TestJourney.over = true; ui.runOnUiThread { repeat(20) { play.second() } }; tick(); assertTrue(play.dark > .3f); shot("daemmerung")
         ui.runOnUiThread { repeat(25) { play.second() } }; assertFalse(bridge.more()); bridge.at("abend", ""); tick(); assertTrue(play.night); assertEquals(android.view.View.INVISIBLE, web.visibility)
-        bridge.speak("Noch etwas", 9, 1f); tick()
+        bridge.read("Noch etwas", "Noch etwas.", FRAME, 9); tick()
         for ((name, size) in mapOf("nacht-tablet" to "w960dp-h600dp-land-213dpi", "nacht-handy-quer" to "w800dp-h360dp-land-320dpi", "nacht-handy-hoch" to "w360dp-h800dp-port-320dpi", "nacht-tablet-hoch" to "w800dp-h1280dp-port-213dpi", "nacht-fold" to "w841dp-h701dp-land-390dpi")) {
             turn(size); shot(name); ui.onNodeWithText(NIGHT_WORDS).assertIsDisplayed(); ui.onNodeWithContentDescription("Fertig").assertHeightIsAtLeast(64.dp).assertWidthIsAtLeast(64.dp)
         }
@@ -146,7 +146,7 @@ class DeviceTest {
     }
 
     @Test fun theAnnouncementAndTheHint() {
-        ui.runOnUiThread { shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(android.speech.tts.TextToSpeech.ERROR) }; tick(); ui.onNodeWithText("Für die Eltern", substring = true).assertIsDisplayed(); assertEquals("missing", bridge.voiceState()); shot("hinweis")
+        ui.runOnUiThread { shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(android.speech.tts.TextToSpeech.ERROR) }; tick(); ui.onNodeWithText("Für die Eltern", substring = true).assertIsDisplayed(); assertEquals("missing", bridge.voice("letters")); shot("hinweis")
     }
     @Test @Config(sdk = [26, 36]) fun oldAndNewAndroid() { loaded(); bridge.at("aufgabe", ""); tick(); assertEquals("aufgabe", play.where) }
 }

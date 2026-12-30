@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, "claude/**"]
-    paths-ignore: ["lernspiel/**", "**.md", "pc/**", ".github/pctest/**", ".github/workflows/pc.yml", "klotzhafen/**", ".github/geraetetest/klotzhafen.py", ".github/workflows/klotzhafen.yml"]
+    paths-ignore: ["lernspiel/**", "**.md", "pc/**", ".github/pctest/**", ".github/workflows/pc.yml", "klotzhafen/src/**", "klotzhafen/build.gradle.kts", ".github/geraetetest/klotzhafen.py", ".github/workflows/klotzhafen.yml"]
 
 permissions:
   contents: read

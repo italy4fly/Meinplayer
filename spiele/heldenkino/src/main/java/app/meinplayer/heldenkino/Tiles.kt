@@ -61,15 +61,26 @@ class Tiles(private val w: Int, private val h: Int) : FaceBrush() {
         // Das Gefühl zeigt der Gast, der gerade mitspielt.
         Tab.MOOD -> done { c.withClip(0, 0, w, h) { critter(p.guest, u * 1.02f / tall(p.guest).coerceAtLeast(1.7f), h * .98f, Mood.entries[i]) } }
         Tab.PROP -> done { val q = PropArt(u * .66f).prop(Prop.entries[i]); c.drawBitmap(q.bitmap, w / 2f - q.x, h * .5f + u * (if (Prop.entries[i] in setOf(Prop.BALLOON, Prop.UMBRELLA, Prop.LANTERN, Prop.FLOWER, Prop.CAKE)) .43f else .33f) - q.y, null) }
-        Tab.DEED -> scene(p.copy(deed = Deed.entries[i], mood = if (p.mood == Mood.TIRED && i == Deed.COMFORT.ordinal) Mood.SAD else p.mood), film)
+        Tab.DEED -> done { moment(film, p.copy(deed = Deed.entries[i], mood = if (p.mood == Mood.TIRED && i == Deed.COMFORT.ordinal) Mood.SAD else p.mood), w.toFloat(), h.toFloat()) }
     }
-    /** Eine Szene, die die ganze Kachel füllt. Auf kleinen Kacheln sieht man nur die Mitte, dafür grösser. */
-    private fun scene(p: Panel, film: Film? = null): Bitmap = done { val wide = maxOf(w.toFloat(), h * 16f / 9 * if (film == null) 1f else 1.0f); val b = if (film == null) PlaceArt(wide / WIDE, p.light).scene(p.place).bitmap else still(film, p, wide.toInt()); c.drawBitmap(b, (w - b.width) * if (film == null) .5f else .55f, h - b.height.toFloat(), null) }
+    /** Ein Ort, der die ganze Kachel füllt. */
+    private fun scene(p: Panel): Bitmap = done { val b = PlaceArt(maxOf(w / WIDE, h / HIGH), p.light).scene(p.place).bitmap; c.drawBitmap(b, (w - b.width) * .5f, h - b.height.toFloat(), null) }
+    /** Ein Augenblick aus der Geschichte, so nah wie möglich und ohne jemandem den Kopf abzuschneiden: Auch auf einer kleinen, flachen Kachel sieht man, was da passiert. */
+    private fun moment(film: Film, p: Panel, w: Float, h: Float, x: Float = 0f, y: Float = 0f) {
+        val (l, r, low, top) = closeUp(p.deed!!); val s = maxOf(minOf(w / (r - l), h / (top - low)), w / WIDE, h / HIGH); val b = still(film, p, kotlin.math.ceil(s * WIDE).toInt())
+        val high = (top - low) * s; val foot = (if (high > h) top * s else h + low * s - (h - high) / 2).coerceIn(h, maxOf(h, s * HIGH))
+        c.drawBitmap(b, x + (w / 2 - s * (l + r) / 2).coerceIn(w - b.width, 0f), y + foot - b.height, null)
+    }
+    /** Welcher Ausschnitt der Bühne dazugehört: links, rechts, unten, oben, von unten links gezählt. */
+    private fun closeUp(d: Deed) = when (d) {
+        Deed.MEET -> floatArrayOf(2.6f, 12f, 1.1f, 6.7f); Deed.SEARCH -> floatArrayOf(3.2f, 14.6f, 1f, 6.1f); Deed.RESCUE -> floatArrayOf(3f, 13f, 1.2f, 8.1f); Deed.CARRY -> floatArrayOf(3f, 12.2f, 1.2f, 7.8f); Deed.FLY -> floatArrayOf(2.8f, 11f, 2.4f, 9f)
+        Deed.POWER -> floatArrayOf(3.2f, 15f, 1f, 6.4f); Deed.MUDDLE -> floatArrayOf(3f, 14.2f, 1f, 6.6f); Deed.PARTY -> floatArrayOf(3f, 11.6f, .9f, 6.7f); Deed.SLEEP -> floatArrayOf(3.4f, 12.6f, 1.2f, 6.4f); else -> floatArrayOf(3f, 12.8f, 1.2f, 7.4f)
+    }
 
     fun gallery(q: Hero): Bitmap = done { val s = minOf(h * .86f, w * .72f); if (q.pet != Pet.NONE) { c.save(); c.translate(w / 2f - s * .42f, h * .95f); Critter(q.pet, s / TALL).draw(c, Actor().apply { reset(0f, true) }, 40f, true); c.restore() }; hero(q, s, h * .95f) { armR = 130f } }
     /** Ein Film im Regal ist ein Streifen mit Löchern am Rand, darin das Bild, mit dem die Geschichte anfängt. */
-    fun reel(f: Film): Bitmap = done { val edge = h * .10f; rect(fill(PLUM), 0f, 0f, w.toFloat(), h.toFloat(), u * .1f); val iw = w - edge * .8f; val ih = h - 2 * edge; val b = still(f, f.told.firstOrNull() ?: f.panels[0], maxOf(iw, ih * 16 / 9).toInt()); c.save(); c.clipPath(Path().apply { addRoundRect(RectF(edge * .4f, edge, edge * .4f + iw, edge + ih), u * .05f, u * .05f, Path.Direction.CW) }); c.drawBitmap(b, (w - b.width) * .5f, edge + ih - b.height, null); c.restore(); val n = (w / (edge * 1.15f)).toInt(); for (i in 0 until n) for (y in floatArrayOf(edge * .5f, h - edge * .5f)) { val x = w * (i + .5f) / n; rect(fill(if (f.shown) AMBER else 0xFF8D86A0.toInt()), x - edge * .26f, y - edge * .2f, x + edge * .26f, y + edge * .2f, edge * .08f) } }
-    fun panel(f: Film, p: Panel): Bitmap = if (p.deed == null) done { paper(p) } else done { val b = still(f, p, maxOf(w, h * 16 / 9)); c.drawBitmap(b, (w - b.width) * .5f, h - b.height.toFloat(), null) }
+    fun reel(f: Film): Bitmap = done { val edge = h * .10f; rect(fill(PLUM), 0f, 0f, w.toFloat(), h.toFloat(), u * .1f); val iw = w - edge * .8f; val ih = h - 2 * edge; c.save(); c.clipPath(Path().apply { addRoundRect(RectF(edge * .4f, edge, edge * .4f + iw, edge + ih), u * .05f, u * .05f, Path.Direction.CW) }); f.told.firstOrNull()?.let { moment(f, it, iw, ih, edge * .4f, edge) } ?: c.drawColor(CREAM); c.restore(); val n = (w / (edge * 1.15f)).toInt(); for (i in 0 until n) for (y in floatArrayOf(edge * .5f, h - edge * .5f)) { val x = w * (i + .5f) / n; rect(fill(if (f.shown) AMBER else 0xFF8D86A0.toInt()), x - edge * .26f, y - edge * .2f, x + edge * .26f, y + edge * .2f, edge * .08f) } }
+    fun panel(f: Film, p: Panel): Bitmap = if (p.deed == null) done { paper(p) } else done { moment(f, p, w.toFloat(), h.toFloat()) }
     /** Ein leeres Blatt: Bleistiftstriche und ein Fragezeichen aus Punkten laden ein, hier etwas passieren zu lassen. */
     private fun paper(p: Panel) { c.drawColor(0xFFFFFBF0.toInt()); val b = PlaceArt(maxOf(w / WIDE, h / HIGH), p.light).scene(p.place).bitmap; c.drawBitmap(b, (w - b.width) / 2f, h - b.height.toFloat(), Paint().apply { alpha = 46 }); mark(.62f) { val q = line(0xFFB9A98F.toInt(), .13f); q.pathEffect = android.graphics.DashPathEffect(floatArrayOf(.01f, .24f), 0f); c.drawArc(-.42f, -.82f, .42f, .02f, 180f, 235f, false, q); c.drawLine(.0f, .12f, .0f, .3f, q); dot(fill(0xFFB9A98F.toInt()), 0f, .66f, .1f) } }
 
@@ -94,9 +105,9 @@ class Tiles(private val w: Int, private val h: Int) : FaceBrush() {
 
     /** Ein Name besteht aus zwei Bildern: vorne Sonne, Mond oder Wolke, hinten was er gern macht. So findet man ihn auch ohne Lesen wieder. */
     private fun name(i: Int) {
-        val text = NAMES[i]; val high = h * .30f; val q = fill(NAVY).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER; textSize = high * .72f }
-        while (q.measureText(text) > w * .92f) q.textSize *= .94f
-        c.drawText(text, w / 2f, h * .92f, q); val s = u * .60f; c.save(); c.translate(w / 2f - s * .16f, h * .36f); c.scale(s / 2, s / 2)
+        val text = NAMES[i]; val high = h * .28f; val q = fill(NAVY).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD); textAlign = Paint.Align.CENTER; textSize = high * .72f }
+        while (q.measureText(text) > w * .84f) q.textSize *= .94f
+        c.drawText(text, w / 2f, h * .90f, q); val s = u * .60f; c.save(); c.translate(w / 2f - s * .16f, h * .36f); c.scale(s / 2, s / 2)
         when (i / NAME_ENDS) { 0 -> power(Power.LIGHT); 1 -> { val full = Path().apply { addCircle(-.08f, 0f, .8f, Path.Direction.CW) }; full.op(Path().apply { addCircle(.36f, -.22f, .66f, Path.Direction.CW) }, Path.Op.DIFFERENCE); c.drawPath(full, fade(-.8f, .8f, 0xFFFFE27A.toInt(), 0xFFF0A93C.toInt())) }; 2 -> { val b = fill(0xFF9CC8EA.toInt()); dot(b, -.42f, .12f, .36f); dot(b, 0f, -.14f, .48f); dot(b, .46f, .14f, .34f); rect(b, -.78f, .05f, .8f, .48f, .21f) }
             3 -> for (k in 0..1) { path.rewind(); path.moveTo(-.85f, -.12f + k * .5f); path.cubicTo(-.4f, -.75f + k * .5f, -.1f, .35f + k * .5f, .85f, -.3f + k * .5f); c.drawPath(path, line(if (k == 0) 0xFF4FA6E2.toInt() else 0xFF37B8B0.toInt(), .24f)) }; 4 -> star(.86f); 5 -> flower(0f, 0f, .85f, PALETTE[6]); 6 -> { spark(0f, 0f, .8f); spark(.62f, -.6f, .32f, 0xFFFFD98A.toInt()); spark(-.6f, .6f, .26f, 0xFFFFD98A.toInt()) }
             else -> { path.rewind(); for (k in 0..44) { val a = k * .33f; val r = .06f + k * .0185f; val x = cos(a) * r; val y = sin(a) * r; if (k == 0) path.moveTo(x, y) else path.lineTo(x, y) }; c.drawPath(path, line(PALETTE[5], .17f)) } }

@@ -78,7 +78,7 @@ fun play(p: Panel, power: Power, friend: Boolean, pet: Boolean, t: Float, act: F
 private fun copy(a: Actor, b: Actor) { b.on = a.on; b.x = a.x; b.y = a.y; b.size = a.size; b.tilt = a.tilt; b.squash = a.squash; b.right = a.right; b.mood = a.mood; b.lids = a.lids; b.alpha = a.alpha }
 
 /** Wo der Held nach dem Hereinfliegen landet. */
-private fun home(p: Panel) = when (p.deed) { Deed.MUDDLE -> 4.4f; Deed.CARRY -> 5.2f; Deed.PARTY -> 5.4f; Deed.SLEEP -> 5.6f; Deed.SEARCH -> 4.8f; Deed.MEND -> 5.4f; null -> 5.6f; else -> 5f }
+private fun home(p: Panel) = when (p.deed) { Deed.MUDDLE -> 4.8f; Deed.CARRY -> 5.2f; Deed.PARTY -> 5.4f; Deed.SLEEP -> 5.6f; Deed.SEARCH -> 4.8f; Deed.MEND -> 5.4f; null -> 5.6f; else -> 5f }
 private fun walk(o: Actor, to: Float, t: Float, a: Float, b: Float) {
     // Die Arme schwingen beim Gehen mit und lösen sich weich aus dem, was sie gerade taten.
     val k = ramp(t, a, b); if (t in a..b) { val w = bump(t, a, b, 14f); o.stride = sin((t - a) * .24f) * w; o.armL = lerp(o.armL, 10 + 26 * abs(o.stride), w); o.armR = lerp(o.armR, 10 + 20 * abs(o.stride), w); o.y += abs(sin((t - a) * .24f)) * .09f * w }
@@ -138,7 +138,7 @@ private fun beside(p: Panel, t: Float, a: Float, o: Actor) {
 }
 
 private fun follow(p: Panel, t: Float, a: Float, calm: Boolean, f: Frame) {
-    val o = f.pet; val h = f.hero; o.reset(home(p) - if (f.friend.on) 3.4f else 1.75f, true)
+    val o = f.pet; val h = f.hero; o.reset(home(p) - if (f.friend.on) 3.3f else 1.75f, true)
     if (!calm && t < 150) { val k = ramp(t, 45f, 145f); o.x = lerp(-1.5f, o.x, k); o.y = abs(sin(t * .16f)) * .42f * (1 - ramp(t, 130f, 150f)) }
     if (p.deed == null || a < 0) return
     if (p.deed == Deed.FLY) { o.right = h.x > o.x; if (a in 80f..300f) o.mood = Mood.AMAZED; hop(o, a, 300f, 360f, .5f); return }
@@ -220,7 +220,7 @@ private fun things(p: Panel, power: Power, t: Float, a: Float, calm: Boolean, f:
             q.put(p.prop, x, 2.35f * up, 2.7f, if (calm) 0f else sin(a * .065f) * 4f * up)
         }
         Deed.GIVE -> { val over = ramp(a, 125f, 175f); val s = if (a < 0) 0f else ramp(a, 5f, 40f); if (s > 0) q.put(p.prop, lerp(h.x + 1.15f, g.x - .85f, over), lerp(h.y + .95f, g.y + .7f, over) + sin(over * PI.toFloat()) * .3f, 1.05f * s); f.glitter = bump(a, 5f, 80f); f.glitterX = q.x; f.glitterY = q.y + .5f }
-        Deed.POWER -> { q.put(p.prop, 14.6f, 0f, .8f); f.flow = bump(a, 10f, 205f); f.toX = 11.6f; f.toY = 1.3f; f.wonder = ramp(a, 65f, 215f); f.glitter = bump(a, 60f, 320f, 50f); f.glitterX = 11.6f; f.glitterY = 1.6f }
+        Deed.POWER -> { q.put(p.prop, 14.4f, 0f, .8f); f.flow = bump(a, 10f, 205f); f.toX = 11.6f; f.toY = 1.3f; f.wonder = ramp(a, 65f, 215f); f.glitter = bump(a, 60f, 320f, 50f); f.glitterX = 11.6f; f.glitterY = 1.6f }
         Deed.FLY -> { q.put(p.prop, 13.1f, 0f, .95f); f.glitter = bump(a, 70f, 310f, 40f); f.glitterX = h.x - .8f; f.glitterY = h.y + .8f }
         Deed.MUDDLE -> for (i in 0..2) {
             // Zuerst steht alles in einer Reihe, dann fliegt es im Kreis, und zum Schluss steht es wieder da.

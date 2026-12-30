@@ -9,8 +9,8 @@ import app.meinplayer.spiel.alpha
 import kotlin.math.sin
 
 /** Die Vorstellung im Bild: Der Comic liegt auf der Bühne, die Kamera fährt in ein Bild hinein, und dort lebt es. */
-class Cine(private val film: Film, private val w: Float, private val h: Float, private val d: Float, private val calm: Boolean, private val baker: Baker) {
-    private val told = film.told; private val beats = tell(film).map(::Beat)
+class Cine(show: Show, private val w: Float, private val h: Float, private val d: Float, private val calm: Boolean, private val baker: Baker) {
+    private val film = show.film; private val told = show.panels; private val beats = show.beats
     private val page = minOf(w * .80f, h * .68f * WIDE / HIGH).let { pw -> val ph = pw * HIGH / WIDE; RectF((w - pw) / 2, h * .50f - ph / 2, (w + pw) / 2, h * .50f + ph / 2) }
     /** So gross ist ein Bild, wenn die Kamera ganz nah ist. */
     private val full = minOf(w, h * WIDE / HIGH)
@@ -27,7 +27,8 @@ class Cine(private val film: Film, private val w: Float, private val h: Float, p
         baker.bake({ Theatre(w, h, d) }) { theatre = it }
         val small = Troupe(page.width() * .47f / WIDE)
         for (i in told.indices) baker.bake({ still(film, told[i], (page.width() * .47f).toInt(), small) }) { stills[i] = it }
-        prepare(0)
+        // Nach dem Aufklappen oder Drehen geht es mit dem Bild weiter, das gerade läuft.
+        prepare(show.at.coerceAtMost(told.lastIndex))
         baker.bake({ Company(film.cast, listOfNotNull<Enum<*>>(film.lead.pet.takeIf { it != Pet.NONE }) + told.flatMap { if (it.deed == Deed.MUDDLE) listOf(it.guest, Guest.MUDDLE) else listOf(it.guest) }.distinct().take(5), minOf(h * .085f, w * .055f)) }) { company = it }
     }
     private fun prepare(i: Int) { if (i <= asked || i > told.lastIndex) return; asked = i; val s = stages[i % 2]; baker.bake({ s.warm(film, told[i], beats[i].act.toFloat()) }) { ready = i } }

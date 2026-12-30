@@ -7,11 +7,18 @@ import app.meinplayer.spiel.Flags
 private const val HEAD = "heldenkino 1"
 /** So viele Helden und Filme passen ins Regal. */
 const val SPACE = 60
+/** So viele Weggelegte werden aufgehoben. */
+const val CRATE = 12
 
-/** Alles, was das Kind gemacht hat. [heroes] und [films] stehen in der Reihenfolge, in der sie entstanden sind. */
-data class World(val heroes: List<Hero> = emptyList(), val films: List<Film> = emptyList()) {
+/** Alles, was das Kind gemacht hat. [heroes] und [films] stehen in der Reihenfolge, in der sie entstanden sind. [away] und [stored] sind die weggelegten, die letzten zuletzt: Auch Tage später kommen sie noch zurück. */
+data class World(val heroes: List<Hero> = emptyList(), val films: List<Film> = emptyList(), val away: List<Hero> = emptyList(), val stored: List<Film> = emptyList()) {
     fun hero(id: Int) = heroes.firstOrNull { it.id == id }
     fun film(id: Int) = films.firstOrNull { it.id == id }
+    fun without(h: Hero) = copy(heroes = heroes.filter { it.id != h.id }, away = (away + h).takeLast(CRATE))
+    fun without(f: Film) = copy(films = films.filter { it.id != f.id }, stored = (stored + f).takeLast(CRATE))
+    /** Der zuletzt Weggelegte kommt zurück an seinen alten Platz. */
+    fun heroBack() = if (away.isEmpty()) this else copy(heroes = (heroes + away.last()).sortedBy { it.id }, away = away.dropLast(1))
+    fun filmBack() = if (stored.isEmpty()) this else copy(films = (films + stored.last()).sortedBy { it.id }, stored = stored.dropLast(1))
     fun with(h: Hero) = copy(heroes = if (hero(h.id) == null) heroes + h else heroes.map { if (it.id == h.id) h else it })
     fun with(f: Film) = copy(films = if (film(f.id) == null) films + f else films.map { if (it.id == f.id) f else it })
 }
@@ -27,6 +34,8 @@ fun write(s: State) = buildString {
     s.desk.run { append("\nseite:$page,$hero,$film,$panel,$area,$tab") }
     for (h in s.world.heroes) append("\nheld:").append(h.write())
     for (f in s.world.films) append("\nfilm:").append(f.write())
+    for (h in s.world.away) append("\nferien:").append(h.write())
+    for (f in s.world.stored) append("\nkiste:").append(f.write())
 }
 
 /** Liest, was lesbar ist: Eine beschädigte Zeile kostet höchstens sich selbst. Eine fremde oder leere Datei ergibt null. */
@@ -34,7 +43,8 @@ fun read(text: String): State? {
     val lines = text.split('\n').map { it.trim() }
     if (lines[0] != HEAD) return null
     fun all(kind: String) = lines.mapNotNull { l -> l.removePrefix("$kind:").takeIf { it != l } }
-    val world = World(all("held").mapNotNull(Hero::read).distinctBy { it.id }.take(SPACE), all("film").mapNotNull(Film::read).distinctBy { it.id }.take(SPACE))
+    val heroes = all("held").mapNotNull(Hero::read).distinctBy { it.id }.take(SPACE); val films = all("film").mapNotNull(Film::read).distinctBy { it.id }.take(SPACE)
+    val world = World(heroes, films, all("ferien").mapNotNull(Hero::read).distinctBy { it.id }.filter { h -> heroes.none { it.id == h.id } }.takeLast(CRATE), all("kiste").mapNotNull(Film::read).distinctBy { it.id }.filter { f -> films.none { it.id == f.id } }.takeLast(CRATE))
     val f = all("seite").firstOrNull().orEmpty().split(',')
     fun n(i: Int) = f.getOrNull(i)?.trim()?.toIntOrNull() ?: 0
     return State(world, Desk(Page.entries.firstOrNull { it.name == f[0] } ?: Page.FOYER, n(1), n(2), n(3), Area.entries.firstOrNull { it.name == f.getOrNull(4) } ?: Area.BODY, Tab.entries.firstOrNull { it.name == f.getOrNull(5) } ?: Tab.PLACE))

@@ -50,20 +50,20 @@ fun tell(film: Film): List<Told> {
             Deed.PARTY -> "Heute wird gefeiert."; Deed.SLEEP -> "Alle sind müde."; else -> "${g.named} ${p.mood.says}."
         }
         val act = when (p.deed!!) {
-            Deed.MEET -> "${both("kommt", "kommen")} geflogen. Hallo, ${g.who.removePrefix("der ").removePrefix("die ").removePrefix("das ").up()}!"
+            Deed.MEET -> "${both("kommt", "kommen")} geflogen. Hallo, ${g.call}!"
             Deed.SEARCH -> when (power) {
                 Power.WIND -> "$hero pustet ganz sanft."; Power.LIGHT -> "$hero macht es hell."; Power.WATER -> "$hero lässt das Wasser suchen."; Power.PLANTS -> "$hero fragt die Blumen."; Power.MUSIC -> "$hero singt, und etwas klingelt zurück."; Power.RAINBOW -> "$hero malt einen Regenbogen. Er zeigt den Weg."
             } + " Da ist ${q.he} ja!"
             Deed.RESCUE -> when (power) {
                 Power.WIND -> "$hero schickt einen weichen Wind. Er trägt ${g.him} hinunter."; Power.LIGHT -> "$hero baut eine Treppe aus Licht. Schritt für Schritt geht es hinunter."; Power.WATER -> "$hero macht ein Kissen aus Wasser. Es trägt ${g.him} hinunter."
-                Power.PLANTS -> "$hero lässt eine Ranke wachsen. Huii, da rutscht ${g.he} hinunter."; Power.MUSIC -> "$hero singt eine Treppe aus Tönen. Pling, pling, geht es hinunter."; Power.RAINBOW -> "$hero macht einen Regenbogen. Huii, da rutscht ${g.he} hinunter."
+                Power.PLANTS -> "$hero lässt eine Ranke wachsen. Hui, da rutscht ${g.he} hinunter."; Power.MUSIC -> "$hero singt eine Treppe aus Tönen. Pling, pling, geht es hinunter."; Power.RAINBOW -> "$hero macht einen Regenbogen. Hui, da rutscht ${g.he} hinunter."
             }
             Deed.COMFORT -> when (p.mood) {
                 Mood.HAPPY -> "Alle hüpfen und lachen zusammen."; Mood.SAD -> "$hero nimmt ${g.whom} in den Arm. Das tut gut."; Mood.AFRAID -> "$hero gibt ${g.toWhom} die Hand. Zusammen ist es nicht mehr schlimm."
                 Mood.ANGRY -> "$hero hört gut zu. Dann atmen alle zusammen ein, und wieder aus."; Mood.AMAZED -> "$hero staunt mit. So viele Sterne!"; Mood.TIRED -> "$hero deckt ${g.whom} zu. Ruh dich aus."
             }
             Deed.MEND -> "${both("flickt", "flicken")} ${q.him}. Schon ist ${q.he} wieder ganz."
-            Deed.CARRY -> "$team und ${g.who} tragen ${q.him} zusammen. Hau ruck!"
+            Deed.CARRY -> "${if (film.cast.size > 1) "$hero, ${film.cast[1].called}" else hero} und ${g.who} tragen ${q.him} zusammen. Hau ruck!"
             Deed.GIVE -> "${both("schenkt", "schenken")} ${g.toWhom} ${q.some}. Danke, sagt ${g.who}."
             Deed.POWER -> "$hero zeigt ${power.spoken.removeSuffix(".").replaceFirstChar(Char::lowercase)}. ${reaction(power, p.place).says}"
             Deed.FLY -> "$hero nimmt ${g.whom} an der Hand. Zusammen fliegen sie eine grosse Runde."
@@ -81,4 +81,8 @@ fun spokenTicks(text: String) = (text.length * 5.2f).toInt() + 40
 /** Wie lange die Handlung in einem Bild mindestens zu sehen ist. */
 const val ACTION = 350
 /** Wann im Bild die Handlung beginnt und wann das Bild zu Ende ist. */
-class Beat(val told: Told) { val act = maxOf(130, 24 + spokenTicks(told.opening)); val end = act + maxOf(ACTION, spokenTicks(told.action)) + 50 }
+class Beat(val told: Told) { val act = maxOf(130, 24 + spokenTicks(told.opening)); var end = act + maxOf(ACTION, spokenTicks(told.action)) + 50; private set
+    private val most = end + 60 * 6
+    /** Spricht die Stimme auf diesem Gerät langsamer, bleibt das Bild etwas länger stehen. false: Jetzt ist es genug. */
+    fun wait(): Boolean { if (end >= most) return false; end += 10; return true }
+}

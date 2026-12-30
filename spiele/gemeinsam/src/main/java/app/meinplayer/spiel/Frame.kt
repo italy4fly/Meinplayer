@@ -32,6 +32,8 @@ interface Playing {
     fun morning()
     /** Das leise Geräusch im Hintergrund, falls es gerade eines geben soll. */
     fun loop()
+    /** Die Seite ist gerade nicht mehr vorn: eine andere App, ein Anruf, der Bildschirm geht aus. */
+    fun hidden() = Unit
 }
 
 /** So lange nach der letzten Berührung gilt noch als gespielt. */
@@ -56,8 +58,12 @@ class Evening(private val allowance: Allowance?, over: Boolean, private val fade
     private var idle = 0
     private var spent = 0
     val ending get() = over || dusk >= 0
+    /** Es ist schon ganz dunkel: Neues fängt heute nicht mehr an. */
+    val late get() = dusk > fade
 
     fun touch() { idle = 0 }
+    /** Der Satz ist angekommen und gibt den Platz wieder frei. Kurz bleibt er immer stehen, sonst sähe ihn niemand. */
+    fun heard() { if (!over && words != null && wordsLeft < 60 * 14) words = null }
 
     /**
      * Ein Schritt von einer Sechzigstelsekunde.

@@ -5,6 +5,8 @@ package app.meinplayer.heldenkino
 /** Ein Wort mit allem, was man für einen richtigen deutschen Satz braucht: wer, wen, wem, „ihn“ und „er“. */
 class Noun(val who: String, val whom: String, val toWhom: String, val he: String, val him: String, val some: String = whom) {
     val named get() = who.up()
+    /** Wie man jemanden ruft: „der kleine Drache“, aber „kleiner Drache“. */
+    val call get() = who.substringAfter(' ').let { if (who.startsWith("der ") && ' ' in it) it.replaceFirst("e ", "er ") else it }
 }
 fun String.up() = replaceFirstChar(Char::uppercase)
 internal fun der(n: String, bent: String = n, some: String = "einen $bent") = Noun("der $n", "den $bent", "dem $bent", "er", "ihn", some)

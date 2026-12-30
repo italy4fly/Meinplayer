@@ -21,7 +21,11 @@ enum class Tone { POP, CLOTH, PAGE, CURTAIN, JOY, WIND, LIGHT, WATER, PLANTS, MU
 /** Was der Held in der Werkstatt gerade vormacht. */
 enum class Mime(val ticks: Int) { IDLE(0), HOP(70), TWIRL(110), POWER(300), CHEER(240) }
 
-interface Ears { fun play(tone: Tone); fun loop(which: Int); fun say(text: String); fun quiet() }
+interface Ears { fun play(tone: Tone); fun loop(which: Int); fun say(text: String); fun quiet()
+    /** Im Film folgt ein Satz auf den anderen, keiner schneidet den vorigen ab. */
+    fun tell(text: String) = say(text)
+    val speaking get() = false
+}
 
 const val SOON_WORDS = "Bald ist Feierabend im Heldenkino. Magst du noch etwas fertig machen?"
 const val NIGHT_WORDS = "Jetzt gehen im Heldenkino die Lichter aus. Deine Helden und Filme sind gut aufgehoben. Gute Nacht."
@@ -35,13 +39,18 @@ const val PER_PAGE = 6
 const val UNDO = 30
 /** So lange braucht der Held in der Vorschau, bis er da ist. */
 const val PREVIEW_ACT = 118f
+/** Hier ist die Vorschau zu Ende; danach geht sie weich in das Standbild über. */
+const val PREVIEW_END = PREVIEW_ACT + ACTION + 40
+const val PREVIEW_FADE = 40f
 
 /** Das ganze Spiel ohne Bild und Ton. */
 class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, resume: String? = null, tv: Boolean = false, allowance: Allowance? = null, over: Boolean = false) : Playing {
     private val start = shelf.load() ?: State(World(), Desk())
     var world by mutableStateOf(start.world); private set
     private var past = ArrayDeque<World>()
-    var undoable by mutableStateOf(false); private set
+    private var steps by mutableStateOf(false)
+    /** Gibt es etwas zurückzuholen? In den Regalen sind das die Weggelegten, sonst die letzten Schritte. */
+    val undoable get() = when (page) { Page.HEROES -> world.away.isNotEmpty(); Page.FILMS -> world.stored.isNotEmpty(); else -> steps }
 
     var page by mutableStateOf(Page.HELLO); private set
     /** Die ruhige Frage „Weiter oder fertig?“ liegt über der Seite. */
@@ -81,6 +90,14 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     var previewTick = 0f; private set
     private var nightFrom = 0
     private var filmEnd = -9999
+    private var pausedAt = 0
+    private var opened = -9999
+    /** Eben erst weggelegt: Dann leuchtet der Pfeil, der es zurückholt. */
+    private var justAway by mutableStateOf(false)
+    /** Nur am allerletzten Abend: Der Film, der noch fertig laufen durfte, ist vorbei. */
+    private var lastFilm = false
+    /** Ein neuer Raum ist erst nach einem Augenblick berührbar: Wer schnell zweimal tippt, meint nicht den Knopf, der gerade erst unter dem Finger erschienen ist. */
+    val settled get() = tick - opened >= 15
     private var tried = setOf<Area>()
     private var turns = 0
     private var painting = false
@@ -95,8 +112,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         focus = entry()
     }
 
-    private fun freshHero() = (world.heroes.maxOfOrNull { it.id } ?: 0) + 1
-    private fun freshFilm() = (world.films.maxOfOrNull { it.id } ?: 0) + 1
+    private fun freshHero() = ((world.heroes + world.away).maxOfOrNull { it.id } ?: 0) + 1
+    private fun freshFilm() = ((world.films + world.stored).maxOfOrNull { it.id } ?: 0) + 1
 
     override fun greet() = when {
         over -> say(words ?: ASLEEP_WORDS)
@@ -107,7 +124,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     fun step() {
         tick++
         if (mime != Mime.IDLE && ++mimeTick >= mime.ticks) mime = Mime.IDLE
-        if (page == Page.COMIC && !menu && previewTick < PREVIEW_ACT + ACTION + 40) previewTick++
+        if (page == Page.COMIC && !menu && previewTick < PREVIEW_END + PREVIEW_FADE) previewTick++
         val want = if (page == Page.NIGHT || ending) 1f else 0f
         // Es wird immer nur langsam dunkel oder hell, nie auf einen Schlag.
         dark = if (page == Page.NIGHT) (dark + 1f / 300).coerceAtMost(1f) else if (want > dark) (dark + .85f / FADE).coerceAtMost(.85f) else (dark - 1f / 240).coerceAtLeast(0f)
@@ -117,7 +134,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
             Turn.NONE, Turn.DUSK -> Unit
             Turn.SOON -> say(SOON_WORDS)
             // Ein Film wird immer zu Ende geschaut, und danach darf man noch einen Augenblick sein Plakat sehen.
-            Turn.NIGHT -> if (page != Page.SHOW && tick - filmEnd > 60 * 5) night()
+            Turn.NIGHT -> if (if (page == Page.SHOW) paused && tick - pausedAt > 60 * 60 else tick - filmEnd > 60 * 5) night()
         }
     }
 
@@ -128,15 +145,17 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     private fun open(to: Page) {
         page = when {
+            // Eine Vorstellung beginnt nur mit „Film ab“; sonst wäre die Leinwand leer.
+            to == Page.SHOW && film != null -> Page.COMIC
             to in setOf(Page.COMIC, Page.POSTER, Page.SHOW) && film == null || to == Page.CARD && world.hero(hero.id) == null -> Page.FOYER
             else -> to
         }
-        sheet = 0; menu = false; swapping = false; painting = false; mime = Mime.IDLE; mimeTick = 0
+        sheet = 0; menu = false; swapping = false; painting = false; mime = Mime.IDLE; mimeTick = 0; opened = tick; justAway = false
         forget()
         if (page == Page.WORKSHOP) sheetTo(area.of(hero)) else if (page == Page.COMIC) { sheetTo(tab.of(shown)); rest() }
         focus = entry(); save()
     }
-    private fun forget() { past.clear(); undoable = false }
+    private fun forget() { past.clear(); steps = false }
     private fun sheetTo(i: Int) { sheet = i.coerceAtLeast(0) / PER_PAGE }
     /** Das Bild auf dem Tisch. */
     val shown get() = film!!.panels[panel.coerceIn(0, film!!.panels.lastIndex)]
@@ -202,7 +221,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     }
 
     override fun key(k: Key) {
-        evening.touch()
+        evening.touch(); evening.heard()
         // Die erste Taste zeigt nur, wo der Rahmen steht, wenn bisher mit dem Finger gespielt wurde.
         if (!keys) { keys = true; settle(); if (k != Key.OK) return }
         if (page == Page.SHOW && !paused && !menu) { if (k == Key.OK) pause(); return }
@@ -218,6 +237,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     /** Worauf das Spiel leise hinweist: der nächste Schritt, ohne ein Wort und ohne Drängen. */
     val hint: Id? get() = when {
         menu || swapping -> null
+        justAway && undoable -> Id(Btn.UNDO)
         page == Page.FOYER -> if (world.heroes.isEmpty()) Id(Btn.WORKSHOP) else if (world.films.isEmpty()) Id(Btn.FILM) else null
         page == Page.WORKSHOP -> if (area !in tried) null else Area.entries.firstOrNull { it !in tried }?.let { Id(Btn.AREA, it.ordinal) } ?: Id(Btn.DONE)
         page == Page.CARD -> Id(Btn.STAR)
@@ -235,7 +255,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
             Btn.HOME -> { tone(Tone.POP); open(Page.FOYER) }
             Btn.SOUND -> { sound = !sound; shelf.flag("ton", true, sound); if (sound) { tone(Tone.POP); say("Der Ton ist an.") } else ears.quiet(); loop() }
             Btn.UNDO -> undo()
-            Btn.GO_ON -> { tone(Tone.POP); if (menu) { menu = false; focus = entry() } else paused = false; loop() }
+            Btn.GO_ON -> { tone(Tone.POP); if (menu) { menu = false; focus = entry() } else { paused = false; show?.again() }; loop() }
             Btn.FINISH -> night()
             Btn.STOP -> { show = null; paused = false; open(if (film?.shown == true) Page.POSTER else Page.COMIC); loop() }
             Btn.WAKE -> { open(Page.FOYER); say("Guten Morgen.") }
@@ -277,26 +297,34 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private fun edit(f: Film) { film = f.copy(cast = f.cast.map { world.hero(it.id) ?: it }); panel = panel.coerceIn(0, f.panels.lastIndex); open(Page.COMIC); tone(Tone.PAGE); say("Hier geht dein Film weiter.") }
 
     private fun away() {
-        val before = world
-        if (page == Page.CARD) { world = world.copy(heroes = world.heroes.filter { it.id != hero.id }); open(Page.HEROES); say("${hero.called} macht Ferien. Der Pfeil macht es rückgängig.") }
-        else { world = world.copy(films = world.films.filter { it.id != film!!.id }); film = null; open(Page.FILMS); say("Der Film ist weggelegt. Der Pfeil bringt ihn zurück.") }
-        past.addLast(before); undoable = true; focus = Id(Btn.NEW); tone(Tone.PAGE)
+        if (page == Page.CARD) { world = world.without(hero); open(Page.HEROES); say("${hero.called} macht Ferien. Der Pfeil macht es rückgängig.") }
+        else { world = world.without(film!!); film = null; open(Page.FILMS); say("Der Film ist weggelegt. Der Pfeil bringt ihn zurück.") }
+        justAway = true; focus = Id(Btn.NEW); tone(Tone.PAGE)
     }
 
-    private fun change(next: World) { if (next == world) return; past.addLast(world); while (past.size > UNDO) past.removeFirst(); undoable = true; world = next; save() }
+    private fun change(next: World) { if (next == world) return; past.addLast(world); while (past.size > UNDO) past.removeFirst(); steps = true; world = next; save() }
     private fun change(h: Hero) { hero = h; change(world.with(h)) }
     private fun change(f: Film) { film = f; change(world.with(f)) }
 
     private fun undo() {
+        if (page == Page.HEROES || page == Page.FILMS) return back(page == Page.HEROES)
         val before = past.removeLastOrNull() ?: return
-        world = before; undoable = past.isNotEmpty(); tone(Tone.POP)
+        world = before; steps = past.isNotEmpty(); tone(Tone.POP)
         when (page) {
             Page.WORKSHOP, Page.PAINT -> { hero = world.hero(hero.id) ?: Hero.blank(hero.id); mime(Mime.HOP) }
             // Vor der ersten Änderung stand der Film noch nicht im Regal; auf dem Tisch bleibt er so, wie er anfing.
             Page.COMIC -> { film = world.film(film!!.id) ?: fresh(film!!.id, film!!.lead); panel = panel.coerceIn(0, film!!.panels.lastIndex); rest() }
-            else -> { if (sheet >= sheets) sheet = 0 }
+            else -> Unit
         }
         save(); settle()
+    }
+
+    /** Holt den zuletzt Weggelegten zurück ins Regal. */
+    private fun back(heroes: Boolean) {
+        val next = if (heroes) world.heroBack() else world.filmBack(); if (next == world) return
+        if (next.heroes.size > SPACE || next.films.size > SPACE) return say("Alle Plätze sind besetzt.")
+        val old = world; world = next; sheet = 0; justAway = false; tone(Tone.JOY)
+        say(if (heroes) "${old.away.last().called} ist wieder da." else "Der Film ist wieder da."); save(); settle()
     }
 
     // --- Werkstatt ---
@@ -322,12 +350,12 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         else -> Unit
     } }
 
-    private fun toPaint() { page = Page.PAINT; focus = entry(); say("Male dein Zeichen. Die andere Seite malt sich von selbst.") }
+    private fun toPaint() { page = Page.PAINT; opened = tick; focus = entry(); say("Male dein Zeichen. Die andere Seite malt sich von selbst.") }
 
     private fun table(id: Id) { when (id.key) {
         Btn.CELL -> { val at = cell(id.n % (2 * HALF), id.n / (2 * HALF)); paint(hero.drawing xor at) }
         Btn.CLEAR -> { paint(0); tone(Tone.PAGE) }
-        Btn.DONE -> { page = Page.WORKSHOP; focus = Id(Btn.OPTION, Emblem.OWN.ordinal); sheetTo(Emblem.OWN.ordinal); mime(Mime.CHEER); tone(Tone.JOY); save() }
+        Btn.DONE -> { page = Page.WORKSHOP; opened = tick; focus = Id(Btn.OPTION, Emblem.OWN.ordinal); sheetTo(Emblem.OWN.ordinal); mime(Mime.CHEER); tone(Tone.JOY); save() }
         else -> Unit
     } }
     private fun paint(to: Long) { if (to != hero.drawing) { change(hero.copy(emblem = Emblem.OWN, drawing = to)); tone(Tone.POP) } }
@@ -347,10 +375,10 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     // --- Comic ---
 
-    private fun rest() { previewTick = PREVIEW_ACT + ACTION + 40 }
+    private fun rest() { previewTick = PREVIEW_END + PREVIEW_FADE }
     private fun replay() { if (!calm) previewTick = 0f }
     /** Welcher Augenblick in der Vorschau zu sehen ist. */
-    val previewing get() = previewTick < PREVIEW_ACT + ACTION + 40
+    val previewing get() = previewTick < PREVIEW_END + PREVIEW_FADE
 
     private fun comic(id: Id) {
         val f = film ?: return
@@ -383,22 +411,29 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     // --- Vorstellung ---
 
-    private fun watch() { val f = film ?: return; if (f.told.isEmpty()) return edit(f); show = Show(f, ::say, ::tone); paused = false; page = Page.SHOW; focus = Id(Btn.GO_ON); loop() }
-    fun pause() { if (page == Page.SHOW && !paused) { evening.touch(); paused = true; focus = Id(Btn.GO_ON); ears.quiet(); loop() } }
+    private fun watch() { val f = film ?: return; if (f.told.isEmpty()) return edit(f)
+        if (lastFilm && evening.late) return night()
+        show = Show(f, ::tell, ::tone) { sound && ears.speaking }; ears.quiet(); opened = tick; paused = false; page = Page.SHOW; focus = Id(Btn.GO_ON); loop() }
+    fun pause() { if (page == Page.SHOW && !paused) { evening.touch(); paused = true; pausedAt = tick; focus = Id(Btn.GO_ON); ears.quiet(); loop() } }
+    /** Wer die App wechselt, verpasst nichts: Der Film wartet. */
+    override fun hidden() = pause()
     private fun finished() {
+        lastFilm = evening.late
         val f = film!!.copy(shown = true); film = f; world = world.with(f); show = null; filmEnd = tick
         open(Page.POSTER); loop(); evening.touch()
     }
 
     // --- Ruhige Seiten ---
 
-    private fun openMenu() { menu = true; focus = entry(); say("Weiterspielen, oder fertig für heute?") }
+    /** Der Hinweis auf den Feierabend ist gelesen und macht Platz. */
+    fun heard() { evening.touch(); evening.heard() }
+    private fun openMenu() { menu = true; opened = tick; focus = entry(); say("Weiterspielen, oder fertig für heute?") }
     private fun night() {
-        evening.night(NIGHT_WORDS); show = null; paused = false
+        evening.night(NIGHT_WORDS); show = null; opened = tick; paused = false
         page = Page.NIGHT; menu = false; painting = false; mime = Mime.IDLE; focus = entry(); nightFrom = tick; loop(); save()
         say(words ?: "Fertig für heute. Der Vorhang geht zu. Gute Nacht.")
     }
-    override fun morning() { evening.morning(); if (page == Page.NIGHT) focus = Id(Btn.WAKE) }
+    override fun morning() { evening.morning(); lastFilm = false; if (page == Page.NIGHT) focus = Id(Btn.WAKE) }
 
     /** Zurück geht genau einen Schritt hinauf, und hinaus führt es immer nur über die Nacht. */
     override fun back() {
@@ -418,6 +453,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     private fun tone(t: Tone) { if (sound) ears.play(t) }
     private fun say(text: String) { if (sound) ears.say(text) }
+    private fun tell(text: String) { if (sound) ears.tell(text) }
     /** Musik gibt es nur im Film: am Tag eine helle, am Abend eine ruhige. */
     override fun loop() { val s = show; ears.loop(if (!sound || s == null || paused || page != Page.SHOW) -1 else if (s.panels[0].light == Light.NIGHT || s.panels[0].light == Light.EVENING) 1 else 0) }
 }

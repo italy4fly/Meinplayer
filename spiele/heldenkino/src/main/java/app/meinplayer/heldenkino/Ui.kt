@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -107,7 +108,8 @@ fun Cinema(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
     if (buttons) for ((id, box) in boxes) if (id.key != Btn.CELL && !(id.key == Btn.PREVIEW && play.page == Page.COMIC)) key(play.page, id) { Item(play, id, box, d, baker, clock) }
     // Es wird langsam dunkel, über allem und ohne je einen Knopf zu verdecken.
     Canvas(Modifier.fillMaxSize().graphicsLayer()) { if (play.page != Page.NIGHT && play.ending) { clock.value; drawRect(Color(0xFF141034).copy(alpha = play.dark * .5f)) } }
-    play.words?.let { Box(Modifier.align(if (play.page == Page.NIGHT) Alignment.BottomCenter else Alignment.TopCenter).padding(if (tv) 32.dp else 12.dp)) { Spoken(it, play.page == Page.NIGHT, plan.low) { if (play.page == Page.NIGHT) asleep() else dusk() } } }
+    // Ein Tipp auf den Satz macht darunter wieder Platz.
+    play.words?.let { Box(Modifier.align(if (play.page == Page.NIGHT) Alignment.BottomCenter else Alignment.TopCenter).padding(if (tv) 32.dp else 12.dp).then(if (play.page == Page.NIGHT) Modifier else Modifier.tap("Verstanden") { play.heard() })) { Spoken(it, play.page == Page.NIGHT, plan.low) { if (play.page == Page.NIGHT) asleep() else dusk() } } }
     if (hint != null) ParentHint(hint)
 }
 
@@ -141,7 +143,7 @@ private fun Podium(play: Play, v: RectF, d: Float, w: Float, h: Float, baker: Ba
 private class Stand {
     private var troupe: Troupe? = null; private var spare: Troupe? = null; private var now: Hero? = null
     private var want: Pair<Hero, Float>? = null; private var busy = false
-    private val o = Actor(); private val f = Frame()
+    private val o = Actor(); private val a = Actor(); private val f = Frame()
     fun want(h: Hero, s: Float, baker: Baker) { want = h to s; next(baker) }
     private fun next(baker: Baker) { val (h, s) = want ?: return; if (busy || h == now && troupe?.u == s / TALL) return; busy = true; val old = spare?.takeIf { it.u == s / TALL }
         baker.bake({ (old ?: Troupe(s / TALL)).also { q -> val c = android.graphics.Canvas(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)); q.puppet(h).draw(c, Actor(), 0f, true); if (h.pet != Pet.NONE) q.critter(h.pet).draw(c, Actor(), 0f, true) } }) { spare = troupe; troupe = it; now = h; busy = false; next(baker) } }
@@ -157,7 +159,7 @@ private class Stand {
             Mime.CHEER -> { val k = ramp(m, 0f, 30f) * (1 - ramp(m, 200f, 240f)); o.armR = 14 + 130 * k; o.armL = 14 + 120 * k; if (!play.calm) o.y = .35f * kotlin.math.abs(sin(m * .08f)) * k }
         }
         c.save(); c.translate(x, foot - high)
-        if (h.pet != Pet.NONE) { c.save(); c.translate(-1.68f * u, high); val a = Actor().also { it.reset(0f, true) }; a.y = 0f; q.critter(h.pet).draw(c, a, t, play.calm); c.restore() }
+        if (h.pet != Pet.NONE) { c.save(); c.translate(-1.68f * u, high); a.reset(0f, true); q.critter(h.pet).draw(c, a, t, play.calm); c.restore() }
         fx.ground(0f, o.y, .75f); c.save(); c.translate(0f, high - o.y * u); c.scale(if (kotlin.math.abs(wide) < .06f) .06f else wide, 1f); q.puppet(h).draw(c, o, t, play.calm); c.restore()
         if (play.mime == Mime.POWER) { // Über dem Kopf ein kleiner Bogen aus der eigenen Kraft, von einer Hand zur anderen.
             f.fromX = 1.35f; f.fromY = o.y + 2.3f; f.toX = -1.35f; f.toY = 2.9f; fx.flow(h.power, f, t); fx.glitter(0f, 3.4f, f.flow * .8f, t) }
@@ -176,7 +178,10 @@ private fun Live(play: Play, v: RectF, baker: Baker, clock: State<Float>) {
     Canvas(with(d) { Modifier.offset(v.left.toDp(), v.top.toDp()).size(v.width().toDp(), v.height().toDp()) }.graphicsLayer { clip = true; this.shape = shape }.ring(play.keys && play.focus.key == Btn.PREVIEW, shape).tap("Bild abspielen") { play.tap(Id(Btn.PREVIEW)) }) {
         val now = clock.value
         if (p.deed == null) paper?.let { b -> native { it.drawBitmap(b, 0f, 0f, sheet) } }
-        else preview.shown?.let { (f, q) -> if (q.deed != null) native { c -> val t = play.tick + now; if (play.previewing && q == p) preview.stage.draw(c, f, q, play.previewTick + now, PREVIEW_ACT, play.calm) else preview.stage.draw(c, f, q, PREVIEW_ACT + still(q.deed, q.mood), PREVIEW_ACT, play.calm, t) } }
+        else preview.shown?.let { (f, q) -> if (q.deed != null) native { c -> val t = play.tick + now; val at = play.previewTick + now
+            fun rest() = preview.stage.draw(c, f, q, PREVIEW_ACT + still(q.deed, q.mood), PREVIEW_ACT, play.calm, t)
+            if (!play.previewing || q != p) rest() else if (at < PREVIEW_END) preview.stage.draw(c, f, q, at, PREVIEW_ACT, play.calm)
+            else { rest(); val layer = c.saveLayerAlpha(0f, 0f, size.width, size.height, (255 * (1 - ramp(at, PREVIEW_END, PREVIEW_END + PREVIEW_FADE))).toInt()); preview.stage.draw(c, f, q, at, PREVIEW_ACT, play.calm); c.restoreToCount(layer) } } }
     }
 }
 
@@ -189,7 +194,9 @@ private fun Poster(play: Play, v: RectF, d: Float, baker: Baker) {
 
 @Composable
 private fun Showing(play: Play, w: Float, h: Float, d: Float, baker: Baker, clock: State<Float>) {
-    val show = play.show ?: return; val cine = remember(show, w, h) { Cine(show.film, w, h, d, play.calm, baker) }
+    val show = play.show ?: return; val cine = remember(show, w, h) { Cine(show, w, h, d, play.calm, baker) }
+    // Beim Zuschauen berührt niemand das Bild; der Bildschirm darf trotzdem nicht ausgehen.
+    val screen = LocalView.current; DisposableEffect(play.paused) { screen.keepScreenOn = !play.paused; onDispose { screen.keepScreenOn = false } }
     Canvas(Modifier.fillMaxSize().graphicsLayer().tap("Pause") { play.pause() }) { val now = clock.value; native { cine.draw(it, show, if (play.paused) 0f else now) } }
 }
 
@@ -233,7 +240,7 @@ private val WORDED = setOf(Btn.FINISH, Btn.WAKE, Btn.CLOSE, Btn.STOP, Btn.EDIT, 
 
 @Composable
 private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: State<Float>) {
-    val ringed = play.keys && play.focus == id; val name = name(play, id); val act = { play.tap(id) }; val place = Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp)
+    val ringed = play.keys && play.focus == id; val name = name(play, id); val act = { if (play.settled) play.tap(id) }; val place = Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp)
     val hinted = play.hint == id; val radius = minOf(r.w, r.h, 100f) * .24f
     if (hinted) Glow(r, if (id.key == Btn.DONE) r.w / 2 + 8 else radius + 8, play, clock)
     if (id.key in ROUND || id.key == Btn.DICE && play.page == Page.WORKSHOP) return Box(place) { val on = id.key != Btn.UNDO || play.undoable; RoundButton(name, r.w.dp, ringed, on, act) { if (id.key == Btn.SWAP && play.swapping) drawCircle(Amber, size.width * .78f); icon(play, id) } }

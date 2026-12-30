@@ -3,7 +3,7 @@ package app.meinplayer.heldenkino
 /** Die Vorstellung: Vorhang auf, der Comic liegt da, ein Bild nach dem anderen kommt näher und wird lebendig, dann verbeugen sich alle, und der Vorhang geht zu. */
 enum class Act { OPEN, NEAR, PLAY, FAR, BOW, CLOSE, DONE }
 
-class Show(val film: Film, private val say: (String) -> Unit, private val tone: (Tone) -> Unit) {
+class Show(val film: Film, private val say: (String) -> Unit, private val tone: (Tone) -> Unit, private val speaking: () -> Boolean = { false }) {
     val panels = film.told
     val beats = tell(film).map(::Beat)
     var act = Act.OPEN; private set
@@ -20,10 +20,12 @@ class Show(val film: Film, private val say: (String) -> Unit, private val tone: 
     var hold = false
 
     private fun span() = when (act) { Act.OPEN -> 190; Act.NEAR -> 75; Act.PLAY -> beat.end; Act.FAR -> 70; Act.BOW -> 430; Act.CLOSE -> 130; Act.DONE -> 1 }
+    /** Nach einer Pause hört man den letzten Satz noch einmal, sonst fehlte ein Stück der Geschichte. */
+    fun again() { if (act == Act.PLAY && words.isNotEmpty()) say(words) }
     private fun speak(text: String) { if (text.isBlank()) return; words = text; say(text) }
 
     fun step() {
-        if (act == Act.DONE || hold && act == Act.NEAR) return
+        if (act == Act.DONE || hold && (act == Act.NEAR || act == Act.PLAY)) return
         tick++
         when (act) {
             Act.OPEN -> { if (tick == 1) { tone(Tone.CURTAIN); speak("Film ab!") }; if (tick == 105) speak(film.title.up() + ".") }
@@ -37,6 +39,8 @@ class Show(val film: Film, private val say: (String) -> Unit, private val tone: 
             else -> Unit
         }
         if (tick < span()) return
+        // Kein Satz wird abgeschnitten, nur weil die Kamera schon weiterwill.
+        if ((act == Act.PLAY) && speaking() && beat.wait()) return
         tick = 0
         when (act) {
             Act.OPEN -> { act = Act.NEAR; tone(Tone.PAGE) }

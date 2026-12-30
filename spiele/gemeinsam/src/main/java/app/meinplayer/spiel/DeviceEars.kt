@@ -60,12 +60,16 @@ class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val vari
     fun loop(which: Int) { if (which == wanted) return; pool.stop(stream); stream = 0; wanted = which; if (which >= 0) startLoop() }
     private fun startLoop() { if (stream == 0) stream = pool.play(loopIds[wanted], loud, loud, 0, -1, 1f) }
 
-    fun say(text: String) {
+    /** Ob gerade gesprochen wird. Das fragt ein anderes Programm und ist nichts für jedes einzelne Bild. */
+    val speaking get() = german && !closed && tts.isSpeaking
+
+    /** @param after wartet, bis der letzte Satz fertig ist, statt ihn abzuschneiden */
+    fun say(text: String, after: Boolean = false) {
         if (!answered || !awake) { waiting = text; return }
         waiting = null
         // Wer schnell weitertippt, soll den Satz zu Ende hören und nicht immer wieder nur seinen Anfang.
         if (!german || text == last && tts.isSpeaking) return
-        last = text; tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "k")
+        last = text; tts.speak(text, if (after) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "k")
     }
     private fun late() { waiting?.let { if (answered && awake) say(it) } }
     fun quiet() { waiting = null; if (german) tts.stop() }

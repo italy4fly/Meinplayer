@@ -90,7 +90,7 @@ abstract class GameActivity<P : Playing, S : Cupboard<*>, T : Any> : ComponentAc
         if (play.ending && !home.over()) play.morning()
         ears.awake = true; play.loop()
     }
-    override fun onPause() { super.onPause(); if (home == null) return; ears.awake = false; ears.quiet(); ears.loop(-1) }
+    override fun onPause() { super.onPause(); if (home == null) return; play.hidden(); ears.awake = false; ears.quiet(); ears.loop(-1) }
     override fun onStop() { super.onStop(); if (home != null) store.flush() }
     override fun onDestroy() { super.onDestroy(); if (home == null) return; ears.close(); store.close() }
 }

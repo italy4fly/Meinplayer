@@ -12,12 +12,16 @@ class Troupe(val u: Float) {
     private val critters = object : LinkedHashMap<Enum<*>, Critter>(8, .75f, true) { override fun removeEldestEntry(e: Map.Entry<Enum<*>, Critter>) = size > 8 }
     private val props = HashMap<Int, Sprite>()
     private val propArt = PropArt(u)
+    /** Riesige Dinge werden auch gross gemalt, sonst wären ihre Ränder verschwommen. */
+    private val bigArt by lazy(LazyThreadSafetyMode.NONE) { PropArt(u * BIG) }
     val fx = FxArt(u)
     // Name, Zeichen auf dem Blatt und Kraft ändern nichts am Aussehen der Puppe, darum wird sie dafür nicht neu gemalt.
     fun puppet(h: Hero): Puppet { val key = h.copy(name = 0, power = Power.WIND, pet = Pet.NONE); return puppets.getOrPut(key) { Puppet(key, TALL * u) } }
     fun critter(who: Enum<*>) = critters.getOrPut(who) { Critter(who, u) }
-    fun prop(q: Prop, wear: Wear) = props.getOrPut(q.ordinal * 3 + wear.ordinal) { propArt.prop(q, wear) }
+    fun prop(q: Prop, wear: Wear, big: Boolean = false) = props.getOrPut((q.ordinal * 3 + wear.ordinal) * 2 + if (big) 1 else 0) { (if (big) bigArt else propArt).prop(q, wear) }
 }
+
+private const val BIG = 2.4f
 
 /** Die Kulisse eines Bildes. */
 class Backdrop(val place: Place, val light: Light, u: Float) {
@@ -45,7 +49,7 @@ class Stage(private val troupe: Troupe) {
     private fun draw(c: Canvas, film: Film, p: Panel, f: Frame, at: Float, time: Float, calm: Boolean) {
         val b = backdrop(p); val t = if (calm) 60f else time; val power = film.lead.power; fx.on(c)
         // Die Kamera kommt langsam näher, damit man die Gesichter sieht; wer hoch hinaus will, braucht den ganzen Himmel.
-        val near = 1 + (near(p.deed) - 1) * if (calm) 1f else ramp(at, 60f, 260f); c.save(); c.scale(near, near, 8.2f * u, HIGH * u)
+        val near = zoom(p.deed, at, calm); c.save(); c.scale(near, near, 8.2f * u, HIGH * u)
         c.drawBitmap(b.scene.bitmap, 0f, 0f, soft)
         if (p.place == Place.MEADOW) fx.put(b.sails, 3.15f, 3.55f, turn = t * .25f)
         if (p.deed == null) { fx.weather(p.place, p.light, t); c.restore(); return }
@@ -78,14 +82,16 @@ class Stage(private val troupe: Troupe) {
 
     private fun things(f: Frame, p: Panel) { for (q in f.things) if (q.on) {
         if (q.y < .6f && q.size > .3f) fx.ground(q.x, q.y, .42f * q.size)
-        fx.put(troupe.prop(q.prop, if (p.deed == Deed.MEND) Wear.MENDED else Wear.WHOLE), q.x, q.y, q.size, q.tilt, q.alpha)
-        if (q.broken > 0) fx.put(troupe.prop(q.prop, Wear.TORN), q.x, q.y, q.size, q.tilt, q.broken)
+        val big = p.deed == Deed.CARRY || p.deed == Deed.MEND; val size = if (big) q.size / BIG else q.size
+        fx.put(troupe.prop(q.prop, if (p.deed == Deed.MEND) Wear.MENDED else Wear.WHOLE, big), q.x, q.y, size, q.tilt, q.alpha)
+        if (q.broken > 0) fx.put(troupe.prop(q.prop, Wear.TORN, big), q.x, q.y, size, q.tilt, q.broken)
     } }
     private fun hero(c: Canvas, h: Hero, o: Actor, t: Float, calm: Boolean) { fx.ground(o.x, o.y, .8f); c.save(); c.translate(o.x * u, (HIGH - GROUND - o.y) * u); troupe.puppet(h).draw(c, o, t, calm); c.restore() }
     private fun critter(c: Canvas, who: Enum<*>, o: Actor, t: Float, calm: Boolean, wide: Float) { fx.ground(o.x, o.y, wide); c.save(); c.translate(o.x * u, (HIGH - GROUND - o.y) * u); troupe.critter(who).draw(c, o, t, calm); c.restore() }
 }
 
-private fun near(d: Deed?) = when (d) { null, Deed.FLY, Deed.PARTY -> 1f; Deed.RESCUE, Deed.CARRY -> 1.12f; Deed.POWER, Deed.MUDDLE, Deed.SEARCH -> 1.18f; else -> 1.32f }
+fun zoom(d: Deed?, at: Float, calm: Boolean) = 1 + (near(d) - 1) * if (calm) 1f else ramp(at, 60f, 260f)
+private fun near(d: Deed?) = when (d) { null, Deed.FLY, Deed.PARTY -> 1f; Deed.MUDDLE, Deed.SEARCH, Deed.POWER -> 1.08f; Deed.RESCUE, Deed.CARRY -> 1.12f; Deed.MEET -> 1.2f; else -> 1.32f }
 
 /** So hoch reicht ein Gast. Darüber schweben Herzen, Wünsche und Träume. */
 fun tall(g: Guest) = when (g) { Guest.SNAIL, Guest.CLOUD, Guest.HEDGEHOG -> 1.5f; Guest.ROBOT, Guest.DRAGON -> 2.6f; Guest.TROLL -> 3.4f; Guest.MUDDLE -> 2.7f; else -> 1.9f }

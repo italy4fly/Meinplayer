@@ -46,7 +46,7 @@ class DeviceTest {
     }
     @get:Rule(order = 1) val ui = createAndroidComposeRule<CinemaActivity>()
     private val play get() = ui.activity.play
-    private fun tick(ms: Long = 100) { ui.mainClock.advanceTimeBy(ms); shadowOf(android.os.Looper.getMainLooper()).idle() }
+    private fun tick(ms: Long = 300) { ui.mainClock.advanceTimeBy(ms); shadowOf(android.os.Looper.getMainLooper()).idle() }
     private fun press(code: Int, times: Int = 1) = repeat(times) { ui.runOnUiThread { ui.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); ui.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }; tick(32) }
     private fun back() { ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; tick() }
     private fun tap(name: String) { ui.onNodeWithContentDescription(name).performClick(); tick() }
@@ -64,6 +64,16 @@ class DeviceTest {
     }
 
     @Test @Config(sdk = [26, 36]) fun oldAndNewAndroid() { tap("Los"); play.tap(Id(Btn.OPTION, 1)); tick(500); shot("android-${android.os.Build.VERSION.SDK_INT}"); assertEquals(1, play.world.heroes.size) }
+
+    /** Beim Zuschauen berührt niemand das Bild. Der Bildschirm bleibt trotzdem an, aber nur solange der Film läuft, und wer weggeht, verpasst nichts. */
+    @Test fun theScreenStaysOnDuringTheFilmOnly() {
+        fun on(v: android.view.View): Boolean = v.keepScreenOn || v is android.view.ViewGroup && (0 until v.childCount).any { on(v.getChildAt(it)) }
+        fun lit() = on(ui.activity.window.decorView)
+        tap("Los"); assertFalse(lit()); tap("Fertig"); tap("Film machen"); play.tap(Id(Btn.TAB, Tab.DEED.ordinal)); tick(); play.tap(Id(Btn.OPTION, 0)); tick(); tap("Film ab"); assertEquals(Page.SHOW, play.page); tick(1000); assertTrue(lit())
+        tap("Pause"); assertFalse(lit()); tap("Weiter"); assertTrue(lit())
+        ui.activityRule.scenario.moveToState(Lifecycle.State.STARTED); ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); tick(); assertTrue(play.paused); assertFalse(lit())
+        tap("Aufhören"); assertFalse(lit())
+    }
 
     private fun bigEnough(least: Int) {
         tick(); val nodes = ui.onAllNodes(hasClickAction()); val all = nodes.fetchSemanticsNodes(); assertTrue(all.size >= least)

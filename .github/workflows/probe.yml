@@ -15,6 +15,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Dieselben Tests wie immer, nur mit beidem eingeschaltet. Ohne -Pprobe, denn sie prüfen auch den Namen der Version.
+  pruefung:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew -Pdownloads -Pspiele :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug
+
   bau:
     runs-on: ubuntu-latest
     steps:
@@ -22,7 +32,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew -Pdownloads -Pspiele -Pprobe=1 :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug :app:assembleHandyRelease :app:assembleFoldRelease
+      - run: ./gradlew -Pdownloads -Pspiele -Pprobe=1 :app:assembleHandyRelease :app:assembleFoldRelease
       # So liegt die App heute auf den Geräten: 4.0 und 4.0.1 Fold. Die Probe kommt im Gerätetest darüber, darum baut sie derselbe Rechner mit demselben Schlüssel.
       - run: |
           mkdir apk; for a in handy fold; do mv app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a.apk; done

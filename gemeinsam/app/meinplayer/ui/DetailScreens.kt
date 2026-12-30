@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -162,7 +163,7 @@ internal fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: (
 @Composable
 fun MovieDetailScreen(movie: Movie, library: Library? = null, nav: NavViewModel? = null) {
     val graph = appGraph()
-    if (ON_FOLD && !graph.remote && library != null && nav != null) return FilmPage(movie, library, nav)
+    if (ON_FOLD && !graph.remote && library != null && nav != null) return key(nav.visit(Screen.MovieDetail(movie.id))) { FilmPage(movie, library, nav) }
     val user by graph.user.data.whileSeen()
     val details = (load(movie.id, 0) { graph.repository.movieDetails(movie.id) } as? Loaded.Ready<MovieDetails>)?.value
     val progress = user.progress[Keys.movie(movie.id)]
@@ -222,7 +223,7 @@ internal fun nextUp(episodes: List<Episode>, progress: Map<String, Progress>): E
 @Composable
 fun SeriesDetailScreen(series: Series, library: Library? = null, nav: NavViewModel? = null) {
     val graph = appGraph()
-    if (ON_FOLD && !graph.remote && library != null && nav != null) return SeriesPage(series, library, nav)
+    if (ON_FOLD && !graph.remote && library != null && nav != null) return key(nav.visit(Screen.SeriesDetail(series.id))) { SeriesPage(series, library, nav) }
     val user by graph.user.data.whileSeen()
     var retry by remember { mutableIntStateOf(0) }
     val loaded = load(series.id, retry) { graph.repository.seriesDetails(series.id) }

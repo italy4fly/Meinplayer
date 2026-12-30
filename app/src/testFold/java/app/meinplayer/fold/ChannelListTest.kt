@@ -269,8 +269,9 @@ class ChannelListTest : AppRobot() {
     /** Einen anderen Sender auszuwählen baut nur die beiden Zeilen neu, und geladen wird nur, was zu sehen ist. */
     @Test fun rowsStayQuiet() {
         login(); fold(); live(); settled(); row("ZDF").performClick(); until { !hint() }; shows("Rückblick 3 Tage")
-        val asked = server.requests.count { it.endsWith("get_short_epg") }
-        assertTrue("$asked Anfragen für ${library.channels.size} Sender", asked <= 11)
+        // Verschiedene Sender: Verschwindet eine Zeile, bricht ihre Anfrage ab, und die nächste Ansicht fragt für denselben Sender noch einmal.
+        val asked = synchronized(server.guides) { server.guides.toSet() }.size
+        assertTrue("Programm von $asked der ${library.channels.size} Sender geholt", asked <= 10)
         var rows = 0
         Rebuilds.heard = { if (it == "Senderzeile") rows++ }
         // Wo der Hinweis war, rückt noch ein Sender nach und holt sein Programm.

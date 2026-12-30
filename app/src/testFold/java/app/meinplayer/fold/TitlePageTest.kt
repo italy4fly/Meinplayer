@@ -17,6 +17,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.window.layout.FoldingFeature
@@ -71,7 +73,8 @@ class TitlePageTest : AppRobot() {
     /** Die Überschrift der Titelseite; derselbe Name steht oft auch in der Liste daneben. */
     private fun title(name: String) = ui.onAllNodes(hasText(name) and isHeading()).onLast()
     private fun page() = ui.onAllNodes(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange)).onLast()
-    private fun down(text: String) { page().performScrollToNode(hasText(text)); ui.waitForIdle() }
+    /** „Mehr wie dieser“ wird im Hintergrund gesucht und kommt einen Augenblick nach der Beschreibung. */
+    private fun down(text: String) { until { runCatching { page().performScrollToNode(hasText(text)) }.isSuccess }; ui.waitForIdle() }
     private fun count(text: String) = ui.onAllNodesWithText(text).fetchSemanticsNodes().size
     private fun back() { ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle() }
 
@@ -265,5 +268,62 @@ class TitlePageTest : AppRobot() {
         server.showCovers(ui.activity); login(); flat()
         ui.runOnUiThread { nav.stack.addAll(listOf(Screen.Settings, Screen.SeriesDetail(1))) }; waitFor("Folge 1 ansehen"); settle(); shot("131-ganze-breite")
         assertTrue(title("Dark").getBoundsInRoot().left > 380.dp); ui.onNodeWithText("Folge 1 ansehen").assertIsDisplayed(); ui.onNodeWithText("Als Nächstes", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /** Zurück führt an die alte Stelle. Wer einen Titel neu antippt, sieht ihn von oben, auch wenn er schon einmal offen war. */
+    @Test @Config(qualifiers = OUTSIDE) fun openedAgainStartsAtTheTop() {
+        fun end() { page().performTouchInput { swipeUp(startY = height * 0.6f, endY = height * 0.35f) }; settle(800) }
+        fun top() = title("Der Schuh des Manitu").getBoundsInRoot().top
+        login(); open(Screen.MovieDetail(1)); waitFor("Blutsbrüder"); settle(400); val first = top()
+        end(); val scrolled = top(); assertTrue("Wirklich geblättert: $first $scrolled", scrolled < first - 40.dp)
+        ui.runOnUiThread { nav.follow(Screen.MovieDetail(3)) }; ui.waitForIdle(); settle(400)
+        back(); settle(400); assertEquals("Zurück an die alte Stelle", scrolled, top())
+        ui.runOnUiThread { nav.follow(Screen.MovieDetail(3)) }; ui.waitForIdle()
+        ui.runOnUiThread { nav.follow(Screen.MovieDetail(1)) }; ui.waitForIdle(); settle(400)
+        assertEquals("Im Kreis angetippt beginnt er oben", first, top())
+        end(); back(); open(Screen.MovieDetail(1)); settle(400)
+        assertEquals("Aus der Liste ebenso", first, top())
+    }
+
+    private fun episodes() = ui.onNode(hasScrollToNodeAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and androidx.compose.ui.test.hasAnyDescendant(hasText("51 Min.")))
+
+    /** Wer in den Folgen zurückblättert und weiter unten etwas ansieht, findet die Folgen wieder so vor. */
+    @Test @Config(qualifiers = OUTSIDE) fun episodesStayWhereYouLeftThem() {
+        login()
+        ui.runOnUiThread { graph.user.saveProgress(Keys.episode(103), Progress(3_050_000, 3_060_000, 5, 1, 1, 3, "Gestern und heute", "mkv")) }
+        open(Screen.SeriesDetail(1)); waitFor("Folge 4 ansehen"); down("4. Doppelleben"); settle(400)
+        ui.onNodeWithText("4. Doppelleben").assertIsDisplayed()
+        episodes().performScrollToNode(hasText("1. Geheimnisse")); ui.waitForIdle()
+        // Zu einem ähnlichen Titel und zurück: Dabei wird die Reihe neu aufgebaut.
+        ui.runOnUiThread { nav.follow(Screen.SeriesDetail(2)) }; ui.waitForIdle(); settle(400); back(); settle(1_000)
+        ui.onNodeWithText("1. Geheimnisse").assertIsDisplayed()
+    }
+
+    /** Ein langer Gerätename verdrängt nicht, was der Knopf tut. */
+    private fun casting(picture: String) {
+        server.showCovers(ui.activity); login()
+        ui.runOnUiThread { graph.user.saveProgress(Keys.movie(2), Progress(3_000_000, 5_040_000, System.currentTimeMillis())); cast.device.value = "Fernseher im grossen Wohnzimmer" }
+        open(Screen.MovieDetail(2)); waitFor("Blutsbrüder"); settle(); shot(picture)
+        val whole = ui.onNodeWithText("Weiterschauen, noch 34 Min.", useUnmergedTree = true).getBoundsInRoot(); val name = ui.onNodeWithText("auf Fernseher im grossen Wohnzimmer", useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("$whole $name", whole.bottom <= name.top + 1.dp && name.bottom <= bounds("Von vorn").top)
+        ui.runOnUiThread { cast.device.value = null }; ui.waitForIdle(); ui.onAllNodesWithText("auf Fernseher", substring = true, useUnmergedTree = true).assertCountEquals(0)
+    }
+    @Test @Config(qualifiers = OUTSIDE) fun castingOutside() = casting("133-uebertragen")
+    @Test @Config(qualifiers = OUTSIDE, fontScale = 1.5f) fun castingOutsideBig() = casting("133-uebertragen-gross")
+
+    /** Mitten in einer Folge und der Anbieter antwortet nicht: Neben „Merken“ bleibt kein Loch. */
+    @Test fun failedSeriesLeavesNoGap() {
+        login(); server.detailsDown = true
+        ui.runOnUiThread { graph.user.saveProgress(Keys.episode(102), Progress(1_020_000, 3_060_000, 5, 1, 1, 2, "Lügen", "mkv")) }
+        flat(); open(Screen.SeriesDetail(1)); waitFor("Nochmal laden"); settle(); shot("134-serie-ohne-antwort")
+        assertEquals(bounds("Nochmal laden").left, bounds("Merken").left)
+        ui.onNodeWithText("Staffel 1, Folge 2  ·  Lügen").assertIsDisplayed()
+    }
+
+    /** Ein einziges Wort, länger als die Zeile, wird getrennt statt abgeschnitten. */
+    @Test @Config(qualifiers = OUTSIDE, fontScale = 1.5f) fun veryLongWord() {
+        server.extraMovie = "Donaudampfschifffahrtsgesellschaftskapitän (1999)"
+        login(); open(Screen.MovieDetail(60)); waitFor("Blutsbrüder"); settle(); shot("135-langes-wort")
+        title("Donaudampfschifffahrtsgesellschaftskapitän").getBoundsInRoot().let { assertTrue("$it", it.right <= 411.dp && it.bottom - it.top > 60.dp) }
     }
 }

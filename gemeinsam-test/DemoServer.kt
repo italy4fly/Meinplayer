@@ -26,6 +26,8 @@ class DemoServer {
     val streams = java.util.Collections.synchronizedList(mutableListOf<String>())
     @Volatile var epgDown = false
     /** So viele weitere Filme im Drama, für lange Listen. */
+    /** Zu welchen Sendern das Programm geholt wurde. */
+    val guides = java.util.Collections.synchronizedList(mutableListOf<String>())
     @Volatile var moreMovies = 0
     /** Ein Anbieter nur mit Filmen und Serien. */
     @Volatile var noChannels = false
@@ -75,6 +77,7 @@ class DemoServer {
     init {
         http.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.url.queryParameter("action") == "get_short_epg") guides += request.url.queryParameter("stream_id").orEmpty()
                 requests += request.url.encodedPath + "?" + (request.url.queryParameter("action") ?: "")
                 if (request.url.encodedPath == "/programm.xml") return MockResponse(body = xmltv())
                 Regex("/cover/(\\d+)").find(request.url.encodedPath)?.let { return MockResponse.Builder().addHeader("Content-Type", "image/png").body(cover(it.groupValues[1].toInt())).build() }

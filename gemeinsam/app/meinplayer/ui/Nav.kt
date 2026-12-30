@@ -101,13 +101,19 @@ class NavViewModel : ViewModel() {
 
     fun open(screen: Screen) {
         typed = ""
+        if (stack.lastOrNull() != screen) visits[screen] = visit(screen) + 1
         if (beside && screen.title && stack.isNotEmpty() && stack.all { it.title }) { stack.removeRange(1, stack.size); stack[0] = screen }
         else if (stack.lastOrNull() != screen) stack.add(screen)
     }
 
+    private val visits = HashMap<Screen, Int>()
+    /** Zum wievielten Mal jemand diese Seite neu öffnet. Neu geöffnet beginnt sie oben, nur der Weg zurück führt an die alte Stelle. */
+    fun visit(screen: Screen) = visits[screen] ?: 0
+
     /** Von einem Titel zu einem ähnlichen. Zurück führt denselben Weg wieder zurück; wer im Kreis geht, landet auf der schon offenen Seite, und sehr lange Wege vergessen ihren Anfang. */
     fun follow(screen: Screen) {
         typed = ""
+        if (stack.lastOrNull() != screen) visits[screen] = visit(screen) + 1
         val at = stack.indexOf(screen)
         if (at >= 0) { if (at < stack.lastIndex) stack.removeRange(at + 1, stack.size) }
         else { stack.add(screen); if (stack.size > TRAIL) stack.removeAt(0) }

@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -66,7 +67,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -158,10 +159,11 @@ internal fun SeriesPage(series: Series, library: Library, nav: NavViewModel) {
     TitleStage(
         series.name, series.poster, details?.backdrop, loaded !is Loaded.Loading,
         rating = series.rating, facts = listOf(series.year?.toString(), details?.seasons?.count { it > 0 }?.takeIf { it > 0 }?.let { if (it == 1) "1 Staffel" else "$it Staffeln" }, short(playable.genre)),
-        ahead = upNext?.let { "${if (it.season == 0) "Extras" else "Staffel ${it.season}, Folge ${it.number}"}  ·  ${it.title}" }.orEmpty(), main = main, progress = current?.fraction?.takeIf { resumable },
+        // Wo man mitten drin steckt, weiss die App schon, bevor der Anbieter antwortet.
+        ahead = (upNext?.let { ahead(it.season, it.number, it.title) } ?: current?.takeIf { resumable }?.let { ahead(it.season, it.episode, it.title) }).orEmpty(), main = main, progress = current?.fraction?.takeIf { resumable },
         actions = {
             if (resumable && upNext != null) Quiet(R.drawable.ic_replay, "Von vorn") { play(upNext, fromStart = true) }
-            else if (resumable) Spacer(Modifier.weight(1f))
+            else if (resumable && loaded is Loaded.Loading) Spacer(Modifier.weight(1f))
             MyListButton(Keys.series(series.id), user.favorites, Modifier.weight(1f).height(48.dp))
         },
         story = {
@@ -184,6 +186,7 @@ internal fun SeriesPage(series: Series, library: Library, nav: NavViewModel) {
 }
 
 private fun left(p: Progress) = "noch ${minutes(((p.durationMs - p.positionMs) / 1000).toInt().coerceAtLeast(60))}"
+private fun ahead(season: Int?, number: Int?, title: String?) = listOfNotNull(if (season == 0) "Extras" else if (season != null && number != null) "Staffel $season, Folge $number" else null, title).joinToString("  ·  ")
 /** Zwei Genres sagen genug. */
 private fun short(genre: String?) = genre?.split(',', '/', '|')?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(2)?.joinToString(", ")
 
@@ -208,7 +211,7 @@ private fun TitleStage(
 
     val lead = @Composable {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Text(name, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium.copy(hyphens = Hyphens.Auto), maxLines = 4, overflow = TextOverflow.Ellipsis)
             Facts(rating, facts)
         }
         Column(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
@@ -284,12 +287,16 @@ private fun Facts(rating: Double?, facts: List<String?>) = Row(horizontalArrange
 @Composable
 private fun MainButton(main: Main?) {
     val device by appGraph().cast.device.collectAsStateWithLifecycle()
-    Button({ main?.onClick?.invoke() }, Modifier.fillMaxWidth().height(56.dp), enabled = main != null, contentPadding = PaddingValues(horizontal = 16.dp)) {
+    Button({ main?.onClick?.invoke() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = main != null, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
         if (main == null) return@Button Spinner(Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant, 2.dp)
         AppIcon(if (device != null && main.icon == R.drawable.ic_play) R.drawable.ic_cast_connected else main.icon, null, Modifier.size(24.dp))
         Spacer(Modifier.width(8.dp))
         val style = LocalTextStyle.current.merge(MaterialTheme.typography.titleMedium)
-        Text(if (device != null && main.icon == R.drawable.ic_play) "${main.label} auf $device" else main.label, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = fitting(style))
+        Column {
+            Text(main.label, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = fitting(style))
+            // Der Name eines Fernsehers kann lang sein. In einer eigenen Zeile verdrängt er nicht, was der Knopf tut.
+            if (device != null && main.icon == R.drawable.ic_play) Text("auf $device", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -332,18 +339,37 @@ private fun Person(label: String, value: String?) {
 
 @Composable
 private fun Seasons(seasons: List<Int>, selected: Int?, modifier: Modifier, onSelect: (Int) -> Unit) {
-    val state = rememberLazyListState((seasons.indexOf(selected) - 1).coerceAtLeast(0))
+    val at = seasons.indexOf(selected)
+    val state = rememberLazyListState((at - 1).coerceAtLeast(0))
+    Follow(state, at) { state.animateScrollToItem((at - 1).coerceAtLeast(0)) }
     LazyRow(modifier.padding(top = 12.dp).softEdges(state), state, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(seasons, key = { it }) { s -> FilterChip(s == selected, { onSelect(s) }, { Text(if (s == 0) "Extras" else "Staffel $s") }, shape = CircleShape, colors = glassChip()) }
     }
 }
 
+/** Rückt die Reihe nach, wenn inzwischen etwas anderes an der Reihe ist. Wer selbst geblättert hat, findet sie sonst beim Zurückkommen so vor, wie er sie verliess. */
+@Composable
+private fun Follow(state: LazyListState, at: Int, move: suspend () -> Unit) {
+    var seen by rememberSaveable { mutableIntStateOf(at) }
+    LaunchedEffect(at) {
+        if (at == seen) return@LaunchedEffect
+        seen = at
+        val room = state.layoutInfo
+        if (at >= 0 && room.visibleItemsInfo.none { it.index == at && it.offset >= 0 && it.offset + it.size <= room.viewportEndOffset }) move()
+    }
+}
+
+private val episodeWidth @Composable get() = if (bigLetters) 264.dp else 224.dp
+
 /** Alle Folgen einer Staffel nebeneinander, und zwar gleich dort, wo es weitergeht. So bleiben Titel und Knopf stehen, auch bei vierundzwanzig Folgen. */
 @Composable
 private fun Episodes(list: List<Episode>, next: Episode?, fallback: String?, progress: Map<String, Progress>, modifier: Modifier, onPlay: (Episode) -> Unit) {
     val at = list.indexOfFirst { it.id == next?.id }
-    val state = rememberLazyListState(at.coerceAtLeast(0))
-    LaunchedEffect(at) { if (at >= 0 && state.layoutInfo.visibleItemsInfo.let { v -> v.isNotEmpty() && v.none { it.index == at && it.offset >= 0 && it.offset + it.size <= state.layoutInfo.viewportEndOffset } }) state.animateScrollToItem(at) }
+    // Die vorige Folge schaut links noch hervor: So sieht man, dass es auch zurück geht, und der weiche Rand liegt auf ihr statt auf der nächsten.
+    val before = (at - 1).coerceAtLeast(0)
+    val peek = if (at > 0) with(LocalDensity.current) { (episodeWidth - 14.dp).roundToPx() } else 0
+    val state = rememberLazyListState(before, peek)
+    Follow(state, at) { state.animateScrollToItem(before, peek) }
     val stories = remember(list) { list.any { !it.plot.isNullOrBlank() } }
     LazyRow(modifier.padding(top = 12.dp).softEdges(state), state, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         items(list, key = { it.id }) { e -> EpisodeCard(e, fallback, progress[Keys.episode(e.id)], e.id == next?.id, stories) { onPlay(e) } }
@@ -355,9 +381,10 @@ private fun Episodes(list: List<Episode>, next: Episode?, fallback: String?, pro
 private fun EpisodeCard(e: Episode, fallback: String?, progress: Progress?, next: Boolean, stories: Boolean, onClick: () -> Unit) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val state = if (next) "Als Nächstes" else if (progress?.finished == true) "Gesehen" else null
-    Column(Modifier.width(if (bigLetters) 264.dp else 224.dp).pressable(cardShape, onClick = onClick).semantics(mergeDescendants = true) { state?.let { stateDescription = it } }) {
+    Column(Modifier.width(episodeWidth).pressable(cardShape, onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(cardShape).border(if (next) 2.dp else 1.dp, if (next) OnStage else Hairline, cardShape)) {
-            Artwork(e.image ?: fallback, "Folge ${e.number}", Modifier.fillMaxSize(), label = Label.CENTER)
+            // Nummer und Titel stehen darunter: Vorlesen soll sie nur einmal.
+            Artwork(e.image ?: fallback, "Folge ${e.number}", Modifier.fillMaxSize().clearAndSetSemantics { }, label = Label.CENTER)
             if (progress?.finished == true) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
             if (state != null) Row(
                 Modifier.align(Alignment.TopStart).padding(8.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 10.dp, vertical = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically,
@@ -371,7 +398,7 @@ private fun EpisodeCard(e: Episode, fallback: String?, progress: Progress?, next
             Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp), Arrangement.spacedBy(2.dp)) {
                 Text(title, style = MaterialTheme.typography.titleSmall, minLines = if (full) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (full || length.isNotEmpty()) Text(length, style = MaterialTheme.typography.bodySmall, color = quiet, maxLines = 1)
-                if (stories) Text(plot, style = MaterialTheme.typography.bodySmall, color = quiet, minLines = if (full) 3 else 1, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                if (stories) Text(plot, style = MaterialTheme.typography.bodySmall, color = quiet, minLines = if (full) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         Box {

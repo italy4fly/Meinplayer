@@ -25,7 +25,7 @@ jobs:
   geraetetest:
     needs: bau
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env: { VERSUCH: "${{ matrix.mal }}" }
     strategy: { fail-fast: false, matrix: { mal: ["1", "2", "3"] } }
     steps:

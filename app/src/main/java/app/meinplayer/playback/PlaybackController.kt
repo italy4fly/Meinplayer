@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -70,6 +71,7 @@ class PlaybackController(
     private val scope: CoroutineScope,
     private val remote: Boolean = false,
     private val online: StateFlow<Boolean> = online(context),
+    private val moves: StateFlow<Int> = moves(context),
 ) : CastTarget.Listener {
 
     private val _state = MutableStateFlow(PlayState())
@@ -121,6 +123,9 @@ class PlaybackController(
     private var retryJob: Job? = null
     private var playingSince = 0L
     private var waitingSince = 0L
+
+    /** Wann das Gerät das Netz gewechselt hat; 0, sobald deshalb neu verbunden wurde. */
+    private var movedAt = 0L
     private var lastSaved = 0L
     private var backgrounded = false
     private var startJob: Job? = null
@@ -137,6 +142,7 @@ class PlaybackController(
 
     init {
         cast.listener = this
+        moves.drop(1).onEach { movedAt = SystemClock.elapsedRealtime() }.launchIn(scope)
         cast.state.onEach { s -> guarded {
             if (_state.value.casting) {
                 if (s.status == Status.PLAYING && castSince == 0L) castSince = SystemClock.elapsedRealtime()
@@ -805,7 +811,7 @@ class PlaybackController(
     }
 
     /** Verbindungsabriss, kaputter Stream, unbekanntes Format: erst still reparieren, dann verständlich melden. */
-    private fun failure(error: PlaybackException?) {
+    private fun failure(error: PlaybackException?, moved: Boolean = false) {
         val item = _state.value.item ?: return
         if (_state.value.casting || retryJob?.isActive == true) return
         val player = _local.value ?: return
@@ -827,7 +833,7 @@ class PlaybackController(
         if (http == null && !format && !online.value) return awaitNet(position)
         if (refuses(http) && lines.several && !lines.exhausted && (!sourceWorked || retries > 0)) return changeLine(position)
 
-        val sameSource = !format && retries < 3 && (sourceWorked || !item.isLive && http == null)
+        val sameSource = !format && retries < 3 && (sourceWorked || moved || !item.isLive && http == null)
         // Ein toter Sender mit vielen Varianten soll nicht minutenlang laden.
         val givenUp = item.isLive && !everWorked && now - startedAt > 40_000
         if (!givenUp && (sameSource || sourceIndex + 1 < sources.size)) {
@@ -961,10 +967,15 @@ class PlaybackController(
                 if (position != s.positionMs) _state.update { it.copy(positionMs = position) }
             }
             // Manche Server nehmen die Verbindung an und schicken dann nichts.
-            val patience = if (s.item.isLive && !sourceWorked) 12_000 else 18_000
-            if (s.status == Status.LOADING && waitingSince > 0 && SystemClock.elapsedRealtime() - waitingSince > patience) {
-                waitingSince = SystemClock.elapsedRealtime()
-                failure(null)
+            val time = SystemClock.elapsedRealtime()
+            // Beim Wechsel vom WLAN ins Mobilnetz bleibt die alte Verbindung oft einfach stumm: Dann gleich eine neue, aber nur einmal je Wechsel.
+            val moved = movedAt > 0 && time - movedAt < 60_000
+            val since = if (moved) maxOf(waitingSince, movedAt) else waitingSince
+            val patience = if (moved) 5_000 else if (s.item.isLive && !sourceWorked) 12_000 else 18_000
+            if (s.status == Status.LOADING && waitingSince > 0 && time - since > patience) {
+                movedAt = 0
+                waitingSince = time
+                failure(null, moved)
             }
         }
         val now = SystemClock.elapsedRealtime()

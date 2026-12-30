@@ -57,6 +57,23 @@ class SteadyTest : AppRobot() {
         until { lives() > before }
     }
 
+    /** Vor der Haustür: Das WLAN ist weg, das Mobilnetz da, und die alte Verbindung bleibt stumm. Dann nicht 12 oder 18 Sekunden warten. */
+    @Test fun aNewNetworkGetsANewConnection() {
+        fun pass(ms: Long) = shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+        fun into(id: Int) { val to = org.robolectric.shadows.ShadowNetwork.newInstance(id); ui.runOnUiThread { shadowOf(net).networkCallbacks.toList().forEach { it.onAvailable(to) } } }
+        login(); into(1); server.mute = true
+        watch(); until { lives() == 1 }
+        val quality = (state.item as Playable.Live).variant
+        into(1); pass(3_000); Thread.sleep(300)
+        assertEquals("Dasselbe Netz ist kein Wechsel", 1, lives())
+        into(2); pass(3_000); Thread.sleep(300)
+        assertEquals("Erst kurz abwarten: Vielleicht kommt das Bild noch", 1, lives())
+        pass(3_000); until { lives() == 2 }
+        assertEquals("Das Netz war schuld, nicht die Qualität", quality, (state.item as Playable.Live).variant)
+        pass(7_000); Thread.sleep(300)
+        assertEquals("Je Wechsel nur ein eiliger Versuch", 2, lives())
+    }
+
     /** Im Hintergrund darf nichts von selbst loslegen, auch wenn das Netz dort wiederkommt. */
     @Test fun staysQuietInTheBackground() {
         login(); network(false); watch()

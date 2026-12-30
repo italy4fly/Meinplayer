@@ -37,6 +37,8 @@ def wake():
 def pid(): return shell("pidof app.meinplayer").strip()
 
 print("Zustände:", shell("cmd device_state print-states"), "Scharnier:", adb("emu", "sensor", "get", "hinge-angle0"), shell("wm size"), shell("wm density"))
+# Das WLAN des Emulators fällt mitten im Test von selbst aus, und Android trennt dann jede Verbindung. Im Mobilnetz bleibt sie bestehen.
+shell("svc wifi disable"); time.sleep(5)
 install(); bend(180); time.sleep(3)
 if os.path.exists("MeinPlayer-3.1.apk"): update_from_old(open_app)
 # Ohne Animationen lässt die App das Milchglas weg.
@@ -78,9 +80,9 @@ until("Sender unter dem Bild", lambda: find("ZDF"))
 # Zurück macht das Bild klein. Es bleibt derselbe Stream, auch beim Stöbern und beim Grossmachen.
 loads = len(requests("/live/"))
 shell("input keyevent 4"); until("Das Bild ist klein", lambda: find("Kleines Bild", False)); time.sleep(3); shot("fold-6b-klein")
-assert playing() and sounding(), "Zurück hat den Sender beendet"
+until("Klein spielt der Sender mit Ton weiter", lambda: playing() and sounding(), 15)
 rail("Filme"); until("Daneben lässt sich stöbern", lambda: find("Lola rennt")); shot("fold-6c-stoebern")
-tap("Kleines Bild", False); until("Wieder gross", lambda: not find("Kleines Bild", False) and find("ZDF")); assert playing(), "Beim Grossmachen steht der Sender"
+tap("Kleines Bild", False); until("Wieder gross", lambda: not find("Kleines Bild", False) and find("ZDF")); until("Auch gross läuft er noch", playing, 15)
 assert len(requests("/live/")) == loads, "Klein und gross darf den Sender nicht neu laden"
 # Der Emulator rechnet Grafik ohne Grafikchip. Die App lässt das Milchglas dann bald weg, damit der Sender nicht stockt.
 # Der Emulator hat manchmal mehrere Sekunden lang kein Netz. Das ist kein Fehler beim Klappen: Dann zählt der zweite Versuch.
@@ -99,7 +101,7 @@ print("ZAPPEN", *[l.split("MeinPlayer: ")[-1] for l in adb("logcat", "-d", "-s",
 
 # Internet weg und wieder da: Ohne einen Tipp geht es weiter.
 shell("svc wifi disable; svc data disable"); until("Die App sagt, dass sie wartet", lambda: find("Es geht von selbst weiter", False), 90); shot("fold-7-ohne-netz")
-shell("svc wifi enable; svc data enable"); back = time.time(); until("Mit dem Netz kommt das Bild zurück", playing, 60); print(f"NETZ nach {time.time() - back:.0f} s")
+shell("svc data enable"); back = time.time(); until("Mit dem Netz kommt das Bild zurück", playing, 60); print(f"NETZ nach {time.time() - back:.0f} s")
 time.sleep(5)
 
 loads = len(requests("/live/"))

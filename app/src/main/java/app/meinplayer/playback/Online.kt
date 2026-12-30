@@ -20,3 +20,15 @@ fun online(context: Context): StateFlow<Boolean> {
     }.onFailure { state.value = true }
     return state
 }
+
+/** Zählt, wie oft das Gerät in ein anderes Netz gewechselt ist, zum Beispiel vom WLAN ins Mobilnetz vor der Haustür. */
+fun moves(context: Context): StateFlow<Int> {
+    val state = MutableStateFlow(0)
+    runCatching {
+        context.applicationContext.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            private var last: Network? = null
+            override fun onAvailable(network: Network) { if (last != null && last != network) state.value++; last = network }
+        })
+    }
+    return state
+}

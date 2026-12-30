@@ -35,6 +35,8 @@ class DemoServer {
     @Volatile var videoCode = 404
     /** Die Leitung ist tot: Statt einer Antwort bricht die Verbindung ab. */
     @Volatile var cut = false
+    /** Sender nehmen die Verbindung an und schicken dann nichts, wie nach einem Wechsel des Netzes. */
+    @Volatile var mute = false
     /** Mit Covern: je Film und Serie ein Bild in eigenen Farben. */
     @Volatile var covers = false
     /** Breite Szenenbilder in den Details; gemalt von [widePainter]. */
@@ -86,6 +88,7 @@ class DemoServer {
                     val who = request.url.pathSegments.getOrNull(1).orEmpty()
                     streams += who
                     if (cut) return MockResponse.Builder().onResponseStart(mockwebserver3.SocketEffect.CloseSocket()).build()
+                    if (mute && request.url.encodedPath.startsWith("/live/")) return MockResponse.Builder().onResponseStart(mockwebserver3.SocketEffect.Stall).build()
                     return MockResponse(code = if ((active[who] ?: 0) >= maxConnections) 403 else videoCode)
                 }
                 if (request.url.queryParameter("password") != (others[request.url.queryParameter("username")] ?: "geheim")) return MockResponse(body = """{"user_info":{"auth":0}}""")

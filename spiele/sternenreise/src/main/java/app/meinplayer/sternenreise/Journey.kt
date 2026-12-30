@@ -15,14 +15,19 @@ const val ASLEEP_WORDS = "Die Rakete schläft schon. Morgen geht es weiter. Gute
 /** So lange dauert es, bis es dunkel ist: Zeit genug, um die Aufgabe in Ruhe fertig zu machen. */
 const val FADE = 60 * 40
 
-/** Warum statt der Seite ein Hinweis dasteht: Das Gerät hat keine Anzeige für Seiten, oder sie ist gerade ausgefallen. */
-enum class Trouble { MISSING, FAILED }
+/** Warum statt der Seite ein Hinweis dasteht: Das Gerät hat keine Anzeige für Seiten, oder sie ist zu alt oder gerade ausgefallen. */
+enum class Trouble { MISSING, OLD, FAILED }
 
 /** Was die Sternenreise vom Gerät braucht. [run] führt eine Zeile in der Seite aus. */
 interface Stage { fun run(script: String); fun say(text: String, after: Boolean = false); val speaking: Boolean }
 
-/** Der Rahmen um die Seite, ohne Bild und Ton: wo das Kind gerade ist, Spielzeit, Abend und der Weg hinaus. */
-class Journey(private val stage: Stage, allowance: Allowance?, over: Boolean, private val clock: () -> Long) : Playing {
+/**
+ * Der Rahmen um die Seite, ohne Bild und Ton: wo das Kind gerade ist, Spielzeit, Abend und der Weg hinaus.
+ * @param round die Runde, die vor einem Neustart durch das System lief, so wie die Seite sie gemeldet hat; sonst leer
+ */
+class Journey(private val stage: Stage, allowance: Allowance?, over: Boolean, round: String = "", private val clock: () -> Long) : Playing {
+    /** Die laufende Runde. Was darin steht, versteht nur die Seite. */
+    var round = round; private set
     /** Wo in der Seite das Kind ist, mit ihren eigenen Namen; „aufgabe“ heisst, dass eine offen ist. */
     var where by mutableStateOf("home"); private set
     var trouble by mutableStateOf<Trouble?>(null); private set
@@ -30,7 +35,7 @@ class Journey(private val stage: Stage, allowance: Allowance?, over: Boolean, pr
     var asking by mutableStateOf(false); private set
     var night by mutableStateOf(over); private set
     override var closed by mutableStateOf(false); private set
-    override var greeting by mutableStateOf(true); private set
+    override var greeting by mutableStateOf(round.isEmpty()); private set
     /** 0 hell, 1 Abend. */
     var dark by mutableStateOf(0f); private set
     private val evening = Evening(allowance, over, FADE).also { if (over) it.asleep(ASLEEP_WORDS) }
@@ -38,7 +43,7 @@ class Journey(private val stage: Stage, allowance: Allowance?, over: Boolean, pr
     val over get() = evening.over
     val words get() = evening.words
     override val ending get() = evening.ending
-    override val place get() = where
+    override val place get() = round
 
     /** Darf noch eine Aufgabe oder Runde anfangen? Danach fragt die Seite von einem anderen Faden aus. */
     @Volatile var more = !over; private set
@@ -59,7 +64,10 @@ class Journey(private val stage: Stage, allowance: Allowance?, over: Boolean, pr
     }
 
     /** Die Seite meldet, wo das Kind ist. „abend“ heisst: Die Aufgabe ist fertig, und eine neue gibt es heute nicht mehr. */
-    fun at(place: String) { if (place == "abend") { if (ending) sleep() } else { where = place; if (place != "home") greeting = false } }
+    fun at(place: String, round: String = "") {
+        unanswered = null; this.round = round.takeIf { it.length < 2000 }.orEmpty()
+        if (place == "abend") { if (ending) sleep() } else { where = place; if (place != "home") greeting = false }
+    }
     fun touch() { evening.touch(); greeting = false }
     fun heard() = evening.heard()
 
@@ -76,13 +84,22 @@ class Journey(private val stage: Stage, allowance: Allowance?, over: Boolean, pr
     fun parents(right: Boolean) { asking = false; if (right) stage.run("window.__parents && window.__parents()") }
 
     /** Ohne Anzeige gibt es nichts zu spielen. Das Spiel geht trotzdem auf und sagt freundlich, woran es liegt. */
-    fun fails(why: Trouble) { trouble = why; asking = false; where = "home" }
+    fun fails(why: Trouble) { trouble = why; restarts() }
+    /** Die Seite ist weg. Ihre Runde bleibt gemerkt, sie bekommt sie beim nächsten Öffnen zurück. */
+    fun restarts() { asking = false; where = "home"; unanswered = null }
     fun again() { trouble = null }
 
     /** Wer mehrmals schnell drückt, soll die Gutenacht noch sehen. */
     fun leave() { if (!night || clock() - nightFrom > 1500) closed = true }
+    /** Seit wann die Seite auf „Zurück“ nichts gesagt hat. Hängt sie, muss man trotzdem hinauskommen. */
+    private var unanswered: Long? = null
     /** Zurück führt zuerst auf die Startseite und erst von dort hinaus. */
-    override fun back() { evening.touch(); if (asking) asking = false else if (night || trouble != null || where == "home") leave() else stage.run("window.__back && window.__back()") }
+    override fun back() {
+        evening.touch()
+        if (asking) asking = false
+        else if (night || trouble != null || where == "home" || unanswered.let { it != null && clock() - it > 1500 }) leave()
+        else { if (unanswered == null) unanswered = clock(); stage.run("window.__back && window.__back()") }
+    }
 
     override fun greet() { if (night) stage.say(words ?: ASLEEP_WORDS) }
     override fun key(k: Key) = Unit

@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import app.meinplayer.spiel.DeviceEars
 import app.meinplayer.spiel.GameActivity
 import app.meinplayer.spiel.Start
+import org.json.JSONObject
 
 /** Die Sternenreise als eigene Seite. Die Webansicht entsteht erst hier, die App selbst merkt davon nichts. */
 abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
@@ -40,7 +41,7 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     override fun ears(ready: (Boolean) -> Unit) = DeviceEars<Unit>(this, emptyMap(), emptySet(), emptyList(), 0f) { german ->
         voiceState = if (german) "ready" else "missing"; ready(german); run("window.__voiceReady && window.__voiceReady()")
     }.also { voice = it }
-    override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), SystemClock::uptimeMillis)
+    override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), start.resume.orEmpty(), SystemClock::uptimeMillis)
     override fun store(home: app.meinplayer.spiel.Home) = Store(this, home.file, home.prefs)
 
     @Composable override fun Page(play: Journey, tv: Boolean, hint: String?) {
@@ -78,18 +79,23 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = answer(assets, request.url)
         /** Die Seite verlässt sich nie selbst. */
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
-        override fun onPageFinished(view: WebView, url: String) { if (view !== web || loaded) return; loaded = true; if (voiceState != "loading") run("window.__voiceReady && window.__voiceReady()") }
+        override fun onPageFinished(view: WebView, url: String) {
+            if (view !== web || loaded) return
+            loaded = true
+            if (voiceState != "loading") run("window.__voiceReady && window.__voiceReady()")
+            if (play.round.isNotEmpty()) run("window.__again && window.__again(JSON.parse(${JSONObject.quote(play.round)}))")
+        }
         /** Ohne diese Antwort beendete Android die ganze App. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             if (view !== web) return true
             drop()
             // Holt sich das Gerät nur den Speicher zurück, geht die Seite still wieder auf. Geschieht es gleich noch einmal, fragt sie lieber.
-            val now = SystemClock.uptimeMillis(); if (detail.didCrash() || now - failedAt < 60_000) play.fails(Trouble.FAILED) else { play.at("home"); if (front) open() }
+            val now = SystemClock.uptimeMillis(); if (detail.didCrash() || now - failedAt < 60_000) play.fails(Trouble.FAILED) else { play.restarts(); if (front) open() }
             failedAt = now
             return true
         }
     }
-    private fun drop() { speech.stop(); loaded = false; val w = web ?: return; web = null; (w.parent as? ViewGroup)?.removeView(w); w.removeJavascriptInterface("Android"); w.destroy() }
+    private fun drop() { loaded = false; speech.stop(); val w = web ?: return; web = null; (w.parent as? ViewGroup)?.removeView(w); w.removeJavascriptInterface("Android"); w.destroy() }
 
     /** Alles, was die Seite von der App bekommt. Sie ruft von einem anderen Faden aus. */
     internal inner class Bridge {
@@ -98,8 +104,10 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
         @JavascriptInterface fun voiceState() = voiceState
         @JavascriptInterface fun more() = play.more
         @JavascriptInterface fun speak(text: String, id: Int, rate: Float) = main { if (!play.night) { voice.pace(if (rate < .9f) .8f else 1f); speech.stop(); voice.say(text.take(1000)); speech.started(id) } }
-        @JavascriptInterface fun stopSpeaking() = main { voice.quiet(); speech.stop() }
-        @JavascriptInterface fun at(place: String) = main { play.at(place) }
+        /** Kommt die Seite damit erst nach dem Einschlafen, schnitte sie sonst die Gutenacht ab. */
+        @JavascriptInterface fun stopSpeaking() = main { if (!play.night) voice.quiet(); speech.stop() }
+        /** Bis die Seite fertig geladen ist, weiss sie noch nichts von der Runde, die sie gleich zurückbekommt. */
+        @JavascriptInterface fun at(place: String, round: String) = main { if (place == "alt") { drop(); play.fails(Trouble.OLD) } else play.at(place, if (loaded) round else play.round) }
         @JavascriptInterface fun parents() = main { play.askParents() }
         @JavascriptInterface fun leave() = main { play.leave() }
     }

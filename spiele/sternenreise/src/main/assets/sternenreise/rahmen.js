@@ -4,7 +4,11 @@
   "use strict";
   const app = window.Android;
   if (!app) return;
-  const tell = () => app.at(current === "game" && task && !task.solved ? "aufgabe" : current);
+  // Eine sehr alte Anzeige versteht das Blatt nicht: Bilder und Buchstaben wären winzig und lägen aneinander. Dann sagt es lieber die App.
+  if (!(window.CSS && CSS.supports("aspect-ratio", "1"))) { app.at("alt", ""); return; }
+  // Die laufende Runde geht mit: Beendet das Gerät die Seite im Hintergrund, macht das Kind dort weiter.
+  const tell = () => app.at(current === "game" && task && !task.solved ? "aufgabe" : current, round && (current === "game" || current === "intro") ? JSON.stringify(round) : "");
+  const evening = () => app.at("abend", round && current === "game" ? JSON.stringify(round) : "");
 
   // Die App weiss immer, wo das Kind gerade ist: Der Abend wartet, bis eine Aufgabe fertig ist.
   const show0 = show;
@@ -14,9 +18,24 @@
 
   // Ist es für heute genug, fängt keine neue Aufgabe und keine neue Runde mehr an. Eine fertige Runde bekommt ihren Sticker noch.
   const next0 = nextTask;
-  nextTask = lead => { if (round.done < round.len && !app.more()) { app.at("abend"); return; } next0(lead); tell(); };
+  nextTask = lead => {
+    if (round.done < round.len && !app.more()) {
+      // Eine offen gelassene Aufgabe aus einer früheren Runde darf nach dem Aufwecken nicht unter der neuen stehen.
+      if (task && !task.solved) task = null;
+      evening(); return;
+    }
+    next0(lead); tell();
+  };
   const start0 = startGame;
-  startGame = id => { if (app.more()) start0(id); else app.at("abend"); };
+  startGame = id => { if (app.more()) start0(id); else evening(); };
+
+  // Nach einem Neustart: Die Sterne dieser Runde sind noch da, die Aufgabe ist eine neue.
+  window.__again = kept => {
+    if (current !== "home" || !GAMES.some(g => g.id === kept.id) || !(kept.done <= kept.len)) return;
+    round = kept;
+    if (round.done === 0 && !store.seen.includes(EXPLAIN[round.id](round).key)) openIntro(false);
+    else { show("game"); nextTask(); }
+  };
 
   // Der Elternbereich öffnet sich erst, wenn die App nach der PIN gefragt hat.
   const parents0 = openParents;
@@ -25,6 +44,9 @@
     parents0();
   };
   window.__parents = () => { parents0(); $("voice-note").hidden = app.voiceState() !== "missing"; };
+  // Legen die Eltern das Gerät weg, ist der Bereich danach wieder zu: Sonst fände ihn das Kind offen.
+  const pause0 = window.__pause;
+  window.__pause = () => { pause0(); if (current === "parents") goHome(); };
   // Stimme laden und Fixieren führen aus dem Spiel hinaus. Die Stimme steht bei den Einstellungen von MeinPlayer.
   drawAppPanel = () => { $("app-panel").hidden = true; };
   // Namen gibt es hier keine: Das Spiel sagt zu jedem Kind dasselbe, und nirgends steht einer geschrieben.

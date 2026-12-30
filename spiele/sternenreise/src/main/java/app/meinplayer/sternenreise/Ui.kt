@@ -76,17 +76,18 @@ internal fun JourneyPage(play: Journey, web: WebView?, hint: String?, open: () -
         play.words?.let { Box(Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.displayCutout).padding(12.dp).tap("Verstanden") { play.heard() }) { Spoken(it, night = true, low = true) { dusk() } } }
         if (hint != null) ParentHint(hint)
     } else if (play.night) Quiet(if (play.over) play.words ?: NIGHT_WORDS else MORE_WORDS, if (play.over) null else "Weiterspielen", play::wake, play::leave)
-    else Quiet(if (play.trouble == Trouble.MISSING) MISSING_WORDS else FAILED_WORDS, "Noch einmal versuchen", play::again, play::leave)
+    else Quiet(when (play.trouble) { Trouble.MISSING -> MISSING_WORDS; Trouble.OLD -> OLD_WORDS; else -> FAILED_WORDS }, "Noch einmal versuchen", play::again, play::leave)
 }
 
 internal const val MORE_WORDS = "Es gibt wieder etwas Zeit. Magst du weiterspielen?"
 internal const val MISSING_WORDS = "Die Sternenreise startet hier gerade nicht.\nFür die Eltern: Auf dem Gerät fehlt „Android System WebView“, oder es ist ausgeschaltet."
+internal const val OLD_WORDS = "Die Sternenreise startet hier gerade nicht.\nFür die Eltern: „Android System WebView“ ist auf dem Gerät zu alt. Im Play Store lässt es sich aktualisieren."
 internal const val FAILED_WORDS = "Die Rakete macht eine kleine Pause. Deine Sterne sind gut aufgehoben."
 
 /** Eine ruhige Seite mit der schlafenden Rakete: für den Feierabend und wenn etwas klemmt. Der Text steht neben oder unter ihr und nie über dem Gesicht. */
 @Composable
 private fun BoxScope.Quiet(text: String, go: String?, onGo: () -> Unit, onOut: () -> Unit) = BoxWithConstraints(Modifier.matchParentSize().shield()) {
-    val low = maxHeight < 480.dp; val wide = maxWidth > maxHeight
+    val low = maxHeight < 480.dp; val wide = maxWidth > maxHeight; val high = maxHeight; val tall = maxHeight > 900.dp
     val picture: @Composable (Modifier, Brush) -> Unit = { m, fade -> Box(m) { Image(painterResource(R.drawable.reise_schlaf), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop); Box(Modifier.fillMaxSize().background(fade)) } }
     val words: @Composable (Modifier) -> Unit = { m ->
         Column(m.verticalScroll(rememberScrollState()).padding(24.dp, 16.dp), Arrangement.spacedBy(if (low) 18.dp else 26.dp), Alignment.CenterHorizontally) {
@@ -97,7 +98,7 @@ private fun BoxScope.Quiet(text: String, go: String?, onGo: () -> Unit, onOut: (
     }
     val edge = Modifier.windowInsetsPadding(WindowInsets.displayCutout)
     if (wide) Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) { picture(Modifier.weight(1.1f).fillMaxHeight(), Brush.horizontalGradient(.7f to Color.Transparent, 1f to Night)); words(edge.weight(1f)) }
-    else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) { picture(Modifier.weight(1.2f).fillMaxWidth(), Brush.verticalGradient(.88f to Color.Transparent, 1f to Night)); words(edge.weight(1f)) }
+    else Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) { picture(Modifier.weight(1f).fillMaxWidth(), Brush.verticalGradient(.88f to Color.Transparent, 1f to Night)); words(edge.heightIn(max = high * .62f).padding(bottom = if (tall) 72.dp else 12.dp)) }
 }
 
 @Composable

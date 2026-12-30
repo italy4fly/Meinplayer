@@ -81,7 +81,7 @@ class DeviceTest {
     }
 
     @Test fun backLeadsHomeAndThenOut() {
-        loaded(); bridge.at("aufgabe"); tick(); ui.runOnUiThread { game.onBackPressedDispatcher.onBackPressed() }; tick(); assertTrue("__back" in last); assertFalse(game.isFinishing); bridge.at("home"); tick(); ui.runOnUiThread { game.onBackPressedDispatcher.onBackPressed() }; tick(); assertTrue(game.isFinishing)
+        loaded(); bridge.at("aufgabe", ""); tick(); ui.runOnUiThread { game.onBackPressedDispatcher.onBackPressed() }; tick(); assertTrue("__back" in last); assertFalse(game.isFinishing); bridge.at("home", ""); tick(); ui.runOnUiThread { game.onBackPressedDispatcher.onBackPressed() }; tick(); assertTrue(game.isFinishing)
     }
 
     @Test fun theSaveIsTheApps() { bridge.save("{\"a\":1}"); assertEquals("{\"a\":1}", bridge.load()); assertTrue(game.store.file.path.endsWith("spielen/sternenreise-test.txt")); ui.runOnUiThread { game.store.flush() }; assertTrue("{\"a\":1}" in game.store.file.readText()) }
@@ -93,11 +93,28 @@ class DeviceTest {
     }
 
     @Test fun aCrashIsNoCatastrophe() {
-        loaded(); bridge.at("aufgabe"); tick(); gone(crashed = true); tick(); assertNull(game.web); assertEquals(Trouble.FAILED, play.trouble); ui.onNodeWithText(FAILED_WORDS).assertIsDisplayed(); shot("ausgefallen")
+        loaded(); bridge.at("aufgabe", ""); tick(); gone(crashed = true); tick(); assertNull(game.web); assertEquals(Trouble.FAILED, play.trouble); ui.onNodeWithText(FAILED_WORDS).assertIsDisplayed(); shot("ausgefallen")
         ui.onNodeWithContentDescription("Noch einmal versuchen").performClick(); tick(); assertNotNull(game.web); assertNull(play.trouble)
         // Holt das Gerät nur den Speicher, geht es still weiter; geschieht es gleich noch einmal, fragt die Seite.
         shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(61)); gone(crashed = false); tick(); assertNull(play.trouble); assertNotNull(game.web); gone(crashed = false); tick(); assertEquals(Trouble.FAILED, play.trouble)
         ui.onNodeWithContentDescription("Fertig").performClick(); tick(); assertTrue(game.isFinishing)
+    }
+
+    /** Das Gerät beendet die Seite oder die ganze App mitten in der Runde. */
+    @Test fun theRoundGoesOnAfterARestart() {
+        val round = "{\"id\":\"plus\",\"done\":3,\"len\":5,\"recent\":[\"3 + 1\"]}"
+        loaded(); bridge.at("aufgabe", round); tick(); gone(crashed = false); tick(); bridge.at("home", ""); tick(); loaded(); tick(); assertTrue(last, "__again" in last && "plus" in last)
+        bridge.at("aufgabe", round); tick(); ui.activityRule.scenario.recreate(); tick(); bridge.at("home", ""); tick(); loaded(); tick(); assertTrue(last, "__again" in last && "plus" in last)
+        bridge.at("home", ""); tick(); ui.activityRule.scenario.recreate(); tick(); loaded(); tick(); assertFalse("__again" in last.orEmpty())
+    }
+
+    @Test fun aVeryOldWebViewSaysSo() { bridge.at("alt", ""); tick(); assertNull(game.web); ui.onNodeWithText(OLD_WORDS).assertIsDisplayed(); turn("w360dp-h800dp-port-320dpi"); shot("zu-alt-hoch"); ui.onNodeWithContentDescription("Fertig").assertIsDisplayed().assertHeightIsAtLeast(64.dp) }
+
+    /** Die Seite räumt beim Einschlafen selbst noch auf, und das kommt erst nach dem Satz der App an. */
+    @Test fun theGoodNightIsNotCutOff() {
+        ShadowTextToSpeech.addLanguageAvailability(java.util.Locale.GERMANY); val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()); ui.runOnUiThread { tts.onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS) }; tick()
+        loaded(); bridge.at("aufgabe", ""); TestJourney.over = true; ui.runOnUiThread { repeat(45) { play.second() } }; bridge.at("abend", ""); tick(); assertEquals(NIGHT_WORDS, tts.lastSpokenText); val before = tts.isStopped
+        bridge.stopSpeaking(); tick(); assertFalse(before); assertFalse("Die Gutenacht wird zu Ende gesprochen", tts.isStopped)
     }
 
     @Test fun withoutAWebViewItSaysSo() {
@@ -114,8 +131,8 @@ class DeviceTest {
     }
 
     @Test fun eveningAndNight() {
-        loaded(); bridge.at("aufgabe"); TestJourney.over = true; ui.runOnUiThread { repeat(20) { play.second() } }; tick(); assertTrue(play.dark > .3f); shot("daemmerung")
-        ui.runOnUiThread { repeat(25) { play.second() } }; assertFalse(bridge.more()); bridge.at("abend"); tick(); assertTrue(play.night); assertEquals(android.view.View.INVISIBLE, web.visibility)
+        loaded(); bridge.at("aufgabe", ""); TestJourney.over = true; ui.runOnUiThread { repeat(20) { play.second() } }; tick(); assertTrue(play.dark > .3f); shot("daemmerung")
+        ui.runOnUiThread { repeat(25) { play.second() } }; assertFalse(bridge.more()); bridge.at("abend", ""); tick(); assertTrue(play.night); assertEquals(android.view.View.INVISIBLE, web.visibility)
         bridge.speak("Noch etwas", 9, 1f); tick()
         for ((name, size) in mapOf("nacht-tablet" to "w960dp-h600dp-land-213dpi", "nacht-handy-quer" to "w800dp-h360dp-land-320dpi", "nacht-handy-hoch" to "w360dp-h800dp-port-320dpi", "nacht-tablet-hoch" to "w800dp-h1280dp-port-213dpi", "nacht-fold" to "w841dp-h701dp-land-390dpi")) {
             turn(size); shot(name); ui.onNodeWithText(NIGHT_WORDS).assertIsDisplayed(); ui.onNodeWithContentDescription("Fertig").assertHeightIsAtLeast(64.dp).assertWidthIsAtLeast(64.dp)
@@ -128,5 +145,5 @@ class DeviceTest {
     @Test fun theAnnouncementAndTheHint() {
         ui.runOnUiThread { shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(android.speech.tts.TextToSpeech.ERROR) }; tick(); ui.onNodeWithText("Für die Eltern", substring = true).assertIsDisplayed(); assertEquals("missing", bridge.voiceState()); shot("hinweis")
     }
-    @Test @Config(sdk = [26, 36]) fun oldAndNewAndroid() { loaded(); bridge.at("aufgabe"); tick(); assertEquals("aufgabe", play.where) }
+    @Test @Config(sdk = [26, 36]) fun oldAndNewAndroid() { loaded(); bridge.at("aufgabe", ""); tick(); assertEquals("aufgabe", play.where) }
 }

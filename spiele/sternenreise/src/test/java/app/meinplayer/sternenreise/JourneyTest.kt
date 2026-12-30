@@ -12,7 +12,7 @@ import org.junit.Test
 class JourneyTest {
     private var time = Time.ENOUGH; private var spent = 0L; private var now = 0L
     private val stage = object : Stage { val ran = mutableListOf<String>(); val said = mutableListOf<String>(); override var speaking = false; override fun run(script: String) { ran += script }; override fun say(text: String, after: Boolean) { said += text } }
-    private fun journey(over: Boolean = false, counts: Boolean = true) = Journey(stage, if (counts) Allowance { spent += it; time } else null, over) { now }
+    private fun journey(over: Boolean = false, counts: Boolean = true, round: String = "") = Journey(stage, if (counts) Allowance { spent += it; time } else null, over, round) { now }
     private fun Journey.wait(seconds: Int) = repeat(seconds) { now += 1000; second() }
 
     @Test fun timeCountsOnlyWhilePlaying() {
@@ -42,6 +42,15 @@ class JourneyTest {
 
     @Test fun backGoesHomeFirst() {
         val j = journey(); j.at("aufgabe"); assertFalse(j.greeting); j.back(); assertFalse(j.closed); assertTrue(stage.ran.last().contains("__back")); j.at("home"); j.askParents(); j.back(); assertFalse(j.closed); assertFalse(j.asking); j.back(); assertTrue(j.closed)
+    }
+    /** Hängt die Seite, darf „Zurück“ nicht ins Leere gehen. */
+    @Test fun aPageThatHangsLetsTheChildOut() {
+        val j = journey(); j.at("aufgabe"); j.back(); now += 500; j.back(); assertFalse("Schnell hintereinander zählt nicht", j.closed); now += 1500; j.back(); assertTrue(j.closed)
+        val k = journey(); k.at("aufgabe"); k.back(); k.at("home"); k.at("intro"); now += 60_000; k.back(); assertFalse("Sie hatte geantwortet", k.closed)
+    }
+    @Test fun theRoundIsRemembered() {
+        val j = journey(); assertEquals("", j.place); j.at("aufgabe", "{r}"); assertEquals("{r}", j.place); j.restarts(); assertEquals("home", j.where); assertEquals("{r}", j.round); j.at("home"); assertEquals("", j.place)
+        journey(round = "{r}").let { assertEquals("{r}", it.round); assertFalse("Wer weiterspielt, wird nicht noch einmal begrüsst", it.greeting) }
     }
     @Test fun parentsOnlyWithTheRightPin() { val j = journey(); j.askParents(); assertTrue(j.asking); j.parents(false); assertTrue(stage.ran.isEmpty()); j.askParents(); j.parents(true); assertTrue(stage.ran.last().contains("__parents")) }
     @Test fun troubleNeverLocksAnyoneIn() { val j = journey(); j.at("aufgabe"); j.fails(Trouble.FAILED); j.wait(5); assertEquals(0, spent); j.back(); assertTrue(j.closed) }

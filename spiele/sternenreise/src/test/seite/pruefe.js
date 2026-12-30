@@ -7,7 +7,7 @@ const headers = JSON.parse(fs.readFileSync(path.join(dir, "kopf.json"), "utf8"))
 const SIZES = { "handy-hoch": [360, 800], "handy-quer": [800, 360], "tablet-hoch": [800, 1280], "tablet-quer": [960, 600], "fold-zu": [411, 923], "fold-auf": [841, 701], "fold-auf-hoch": [701, 841] };
 let bad = 0; const check = (ok, what) => { if (!ok) { bad++; console.log("FEHLER " + what); } };
 
-async function open(browser, size, { store = "", voice = "ready" } = {}) {
+async function open(browser, size, { store = "", voice = "ready", old = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1.5, hasTouch: true, serviceWorkers: "block" });
   const page = await ctx.newPage(); const outside = [], errors = [];
   await ctx.route("**/*", r => {
@@ -16,15 +16,16 @@ async function open(browser, size, { store = "", voice = "ready" } = {}) {
     r.fulfill({ body: fs.readFileSync(f), contentType: MIME[f.split(".").pop()], headers });
   });
   page.on("pageerror", e => errors.push(String(e))); page.on("console", m => { if (m.type() === "error" && !/favicon/.test(m.text() + m.location().url)) errors.push(m.text()); });
-  await page.addInitScript(([saved, state]) => {
+  await page.addInitScript(([saved, state, old]) => {
+    if (old) CSS.supports = () => false;
     window.T = { save: saved, at: [], more: true, parents: 0, left: 0, said: [], report: "" };
     // Wie in der App: Ein Speicher je App gehörte allen Kindern zusammen, darum gibt es ihn nicht.
     Object.defineProperty(window, "localStorage", { get() { throw new Error("aus"); } });
     window.Android = {
-      load: () => T.save, save: s => { T.save = s; }, voiceState: () => state, at: w => { T.at.push(w); }, more: () => T.more, parents: () => { T.parents++; }, leave: () => { T.left++; }, stopSpeaking() { },
+      load: () => T.save, save: s => { T.save = s; }, voiceState: () => state, at: (w, r) => { T.at.push(w); T.round = r; }, more: () => T.more, parents: () => { T.parents++; }, leave: () => { T.left++; }, stopSpeaking() { },
       speak(text, id) { T.said.push(text); setTimeout(() => { __voice(id, "start"); setTimeout(() => __voice(id, "end"), 30); }, 5); }, report: l => { T.report = l; }
     };
-  }, [store, voice]);
+  }, [store, voice, old]);
   await page.goto("https://sternenreise.invalid/index.html"); await page.evaluate(() => document.fonts.ready);
   return { page, ctx, outside, errors, last: () => page.evaluate(() => T.at[T.at.length - 1]) };
 }
@@ -66,10 +67,23 @@ const solve = p => p.evaluate(() => {
     // Eine fertige Runde bekommt auch am Abend noch ihren Sticker.
     await p.evaluate(() => { T.more = true; startGame("count"); if (current === "intro") { introQuietUntil = 0; leaveIntro(); } round.done = round.len - 1; task.quietUntil = 0; T.more = false; }); await solve(p); await p.waitForTimeout(2800); check(await o.last() === "done", "Abend: kein Sticker"); await o.ctx.close(); }
 
+  // Neustart mitten in der Runde: Die Sterne sind noch da, und zu Ende bekommt sie ihren Sticker.
+  { let o = await open(browser, SIZES["handy-hoch"]), p = o.page; await p.evaluate(() => startGame("compare")); await p.waitForTimeout(700); await p.click("#btn-go"); await p.waitForTimeout(500); await solve(p); await p.waitForTimeout(2600);
+    const kept = await p.evaluate(() => T.round), saved = await p.evaluate(() => T.save); check(JSON.parse(kept || "{}").done === 1, "Neustart: Runde nicht gemeldet"); await o.ctx.close();
+    o = await open(browser, SIZES["handy-hoch"], { store: saved }); p = o.page; await p.evaluate(k => __again(JSON.parse(k)), kept); await p.waitForTimeout(600); check(await p.evaluate(() => current === "game" && round.id === "compare" && round.done === 1 && !task.solved), "Neustart: geht nicht weiter");
+    for (let i = 1; i < 5; i++) { await solve(p); await p.waitForTimeout(2600); } check(await p.evaluate(() => current === "done" && store.stickers.length === 1 && T.round === ""), "Neustart: kein Sticker"); await p.evaluate(() => { __back(); __again({ id: "gibt es nicht", done: 1, len: 5 }); }); check(await o.last() === "home" && !o.errors.length, "Neustart: Unsinn schadet " + o.errors); await o.ctx.close(); }
+
+  // Eine Aufgabe, die das Kind offen verlassen hat, steht nach dem Aufwecken nicht unter einer neuen Runde.
+  { const o = await open(browser, SIZES["handy-hoch"]), p = o.page; await p.evaluate(() => { startGame("count"); introQuietUntil = 0; leaveIntro(); __back(); startGame("plus"); T.more = false; introQuietUntil = 0; leaveIntro(); }); check(await o.last() === "abend", "Aufwecken: nicht angehalten");
+    await p.evaluate(() => { __pause(); T.more = true; __resume(); }); await p.waitForTimeout(100); check(await p.evaluate(() => /\+/.test(task.key + task.text + document.getElementById("stage").textContent) && T.said[T.said.length - 1] === task.say), "Aufwecken: falsche Aufgabe"); check(!o.errors.length, "Aufwecken: " + o.errors); await o.ctx.close(); }
+
+  // Eine sehr alte Anzeige: Die Seite sagt es der App und fängt gar nicht erst an.
+  { const o = await open(browser, SIZES["handy-hoch"], { old: true }); check(await o.last() === "alt", "alte Anzeige nicht gemeldet"); await o.ctx.close(); }
+
   // Eltern: Nur die App öffnet den Bereich, auch nach dem Halten, mit der Tastatur und nach dem Zurücksetzen. Kein Weg hinaus, kein Name.
   { const o = await open(browser, SIZES["tablet-quer"]), p = o.page; const b = await p.locator("#btn-parents").boundingBox(); await p.mouse.move(b.x + 20, b.y + 20); await p.mouse.down(); await p.waitForTimeout(1400); await p.mouse.up();
     check(await p.evaluate(() => T.parents === 1 && current === "home"), "Eltern: ohne PIN offen"); await p.focus("#btn-parents"); await p.keyboard.press("Enter"); check(await p.evaluate(() => T.parents === 2 && current === "home"), "Eltern: Tastatur");
-    await p.evaluate(() => __parents()); check(await o.last() === "parents", "Eltern: nicht gemeldet"); for (const id of ["#set-name", "#btn-pin", "#btn-voice-install", "#app-version"]) check(!await p.isVisible(id), "Eltern: " + id + " sichtbar");
+    await p.evaluate(() => { __parents(); __pause(); }); check(await o.last() === "home", "Eltern: nach dem Weglegen noch offen"); await p.evaluate(() => __parents()); check(await o.last() === "parents", "Eltern: nicht gemeldet"); for (const id of ["#set-name", "#btn-pin", "#btn-voice-install", "#app-version"]) check(!await p.isVisible(id), "Eltern: " + id + " sichtbar");
     await p.click("#btn-reset"); await p.click("#btn-reset"); check(await p.evaluate(() => current === "parents" && T.parents === 2), "Eltern: Zurücksetzen fragt noch einmal"); await p.evaluate(() => __back()); await p.click("#btn-out"); check(await p.evaluate(() => T.left === 1), "Fertig geht nicht hinaus"); await o.ctx.close(); }
 
   // Spielstand: kommt wieder, beschädigter schadet nicht, und nichts bleibt für ein anderes Kind liegen.

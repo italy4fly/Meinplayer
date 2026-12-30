@@ -1,0 +1,44 @@
+name: Stimme
+
+# Spricht Sätze der Spiele mit der Erzählstimme ein. Hier läuft das nebeneinander auf mehreren Rechnern.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["werkzeug/stimme/**", ".github/workflows/stimme.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        modell: ["1.7B", "0.6B"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg sox > /dev/null
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q qwen-tts faster-whisper soundfile
+          free -m; nproc; lscpu | grep -E "Model name"
+      - run: python werkzeug/stimme/aufnehmen.py werkzeug/stimme/probe.txt aus 0 1 Qwen/Qwen3-TTS-12Hz-${{ matrix.modell }}-Base
+      - name: Hörprobe ins Protokoll
+        run: |
+          python - <<'P'
+          import json
+          with open("l.txt","w") as f:
+              for x in json.load(open("aus/liste-0.json")): f.write(f"file 'aus/{x['datei']}'\nfile 'still.ogg'\n")
+          P
+          ffmpeg -v error -f lavfi -i anullsrc=r=48000:cl=mono -t 0.6 -c:a libopus still.ogg
+          du -sh aus; ffmpeg -v error -f concat -i l.txt -c:a libopus -b:a 40k ganz.ogg
+          echo "TON ${{ matrix.modell }} $(base64 -w0 ganz.ogg)"

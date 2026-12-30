@@ -22,6 +22,8 @@ android {
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all {
+            // Damit prüft Gradle auch dann neu, wenn sich nur texte.js ändert.
+            it.inputs.dir("src/test/seite")
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             it.systemProperty("bilder", "build/outputs/roborazzi")
             it.systemProperty("roborazzi.test.record", "true")

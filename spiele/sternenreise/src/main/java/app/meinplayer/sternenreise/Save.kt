@@ -20,6 +20,11 @@ internal fun read(text: String): String? {
 class Store(context: Context, file: String, prefs: String) : Cupboard<String>(context, file, prefs, ::read, ::write) {
     /** Der neueste Stand, auch wenn er noch nicht geschrieben ist: Die Seite kann jederzeit neu geladen werden. */
     @Volatile private var now: String? = null
-    override fun load() = now ?: super.load()?.also { now = it }
-    override fun save(state: String) { if (state.length > MOST) return; now = state; super.save(state) }
+    /** Gelesen wird nur einmal, die Stimme fragt bei jedem Satz danach. */
+    @Volatile private var opened = false
+    /** Seite und App fragen von zwei Fäden aus. Ohne Schloss könnte der alte Stand einen eben gespeicherten verdecken. */
+    @Synchronized override fun load() = now ?: if (opened) null else super.load().also { opened = true; now = it }
+    /** Wünschen die Eltern „Langsam sprechen“, liest das Gerät: Die Erzählerin hat nur ihr eigenes Tempo. */
+    val slow get() = try { load()?.let { JSONObject(it).optJSONObject("settings")?.opt("slow") } == true } catch (_: JSONException) { false }
+    @Synchronized override fun save(state: String) { if (state.length > MOST) return; now = state; super.save(state) }
 }

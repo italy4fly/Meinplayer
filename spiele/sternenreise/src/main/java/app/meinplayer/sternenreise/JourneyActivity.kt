@@ -19,13 +19,17 @@ import androidx.lifecycle.lifecycleScope
 import app.meinplayer.spiel.DeviceEars
 import app.meinplayer.spiel.GameActivity
 import app.meinplayer.spiel.Start
+import org.json.JSONException
 import org.json.JSONObject
+import kotlin.concurrent.thread
 
 /** Die Sternenreise als eigene Seite. Die Webansicht entsteht erst hier, die App selbst merkt davon nichts. */
 abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     private lateinit var voice: DeviceEars<Unit>
-    /** Was die Seite von der Stimme weiss: „loading“, „ready“ oder „missing“. */
-    @Volatile private var voiceState = "loading"
+    /** Welche Aufnahmen jede Übung braucht. Wer sie liest, entscheidet sich nur hier. */
+    private val keys by lazy { assets.open(SCRIPT).bufferedReader().use { journeyKeys(it.readLines()) } }
+    private var greeted = false
+    private var hinted = false
     /** null, solange die Seite schläft, fehlt oder ausgefallen ist. */
     internal var web by mutableStateOf<WebView?>(null); private set
     private var loaded = false
@@ -38,9 +42,19 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     /** Nur Tests tauschen das aus. */
     internal var makeWeb: () -> WebView = { WebView(this) }
 
-    override fun ears(ready: (Boolean) -> Unit) = DeviceEars<Unit>(this, emptyMap(), emptySet(), emptyList(), 0f, narrated = false) { german ->
-        voiceState = if (german) "ready" else "missing"; ready(german); run("window.__voiceReady && window.__voiceReady()")
-    }.also { voice = it }
+    override fun ears(ready: (Boolean) -> Unit) = DeviceEars<Unit>(this, emptyMap(), emptySet(), emptyList(), 0f, both = true) {
+        // Buchstaben liest immer das Gerät, darum braucht es hier beide Stimmen. Jede meldet sich, sobald sie bereit ist.
+        if (!greeted && state(FRAME) == "ready") { greeted = true; ready(true) }
+        if (!hinted && voice.settled && voice.device == false) { hinted = true; ready(false) }
+        run("window.__voiceReady && window.__voiceReady()")
+    }.also { voice = it; thread(name = "sätze") { keys } }
+
+    /** Ob die Erzählerin diese Übung liest: nur, wenn sie alles davon aufgenommen hat. */
+    private fun narrates(group: String) = keys[group]?.let { voice.recorded(it) } == true && !store.slow
+    /** Ob in dieser Übung gesprochen werden kann: „loading“, „ready“ oder „missing“. */
+    private fun state(group: String) = if (!voice.settled) "loading" else if (narrates(group)) "ready" else when (voice.device) { null -> "loading"; true -> "ready"; false -> "missing" }
+    /** Der Abend kündigt sich mit der Stimme der laufenden Übung an. Die Runde kommt von der Seite; ohne Runde ist man nicht in einer Übung. */
+    private fun group() = if (play.night || play.round.isEmpty()) FRAME else try { JSONObject(play.round).optString("id") } catch (_: JSONException) { FRAME }
     private var radio = false
     override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), start.resume.orEmpty(), SystemClock::uptimeMillis).also { radio = start.home.radio != null }
     override fun store(home: app.meinplayer.spiel.Home) = Store(this, home.file, home.prefs)
@@ -53,7 +67,7 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     // --- Stage ---
 
     override fun run(script: String) { runOnUiThread { if (loaded) web?.evaluateJavascript(script, null) } }
-    override fun say(text: String, after: Boolean) { if (!after) speech.stop(); voice.pace(1f); voice.say(text, after) }
+    override fun say(text: String, after: Boolean) { if (after) run("window.__longer && window.__longer()") else speech.stop(); val group = group(); voice.pace(1f); voice.say(text, after) { text.takeIf { narrates(group) } } }
     override val speaking get() = voice.speaking
 
     // --- Die Webansicht ---
@@ -87,7 +101,7 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
             loaded = true
             // Unten links liegt dann der Knopf fürs Radio; die Seite lässt ihm Platz.
             if (radio) run("document.body.classList.add('radio')")
-            if (voiceState != "loading") run("window.__voiceReady && window.__voiceReady()")
+            run("window.__voiceReady && window.__voiceReady()")
             if (play.round.isNotEmpty()) run("window.__again && window.__again(JSON.parse(${JSONObject.quote(play.round)}))")
         }
         /** Ohne diese Antwort beendete Android die ganze App. */
@@ -106,9 +120,20 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     internal inner class Bridge {
         @JavascriptInterface fun load() = store.load().orEmpty()
         @JavascriptInterface fun save(json: String) = store.save(json)
-        @JavascriptInterface fun voiceState() = voiceState
+        /** Fragt nur die Seite allein, bevor der Rahmen da ist. Dann soll sie noch schweigen, sonst spräche sie ohne ihn. */
+        @JavascriptInterface fun voiceState() = "loading"
+        @JavascriptInterface fun voice(group: String) = state(group)
         @JavascriptInterface fun more() = play.more
-        @JavascriptInterface fun speak(text: String, id: Int, rate: Float) = main { if (!play.night) { voice.pace(if (rate < .9f) .8f else 1f); speech.stop(); voice.say(text.take(1000)); speech.started(id) } }
+        /**
+         * @param told wie die Erzählerin diesen Text sagt
+         * @return wie viele Millisekunden sie braucht, 0, wenn ihn das Gerät liest
+         */
+        @JavascriptInterface fun read(text: String, told: String, group: String, id: Int): Int {
+            val ms = if (narrates(group)) voice.millis(told) else null
+            // Alles ist aufgenommen, und doch fehlt ein Satz: Das wäre ein Fehler in stimme.txt. Dann spricht einmal das Gerät, und das Kind bleibt nicht stehen.
+            main { if (!play.night) { voice.pace(if (store.slow) .8f else 1f); speech.stop(); voice.say(text.take(1000)) { told.takeIf { ms != null } }; speech.started(id) } }
+            return ms ?: 0
+        }
         /** Kommt die Seite damit erst nach dem Einschlafen, schnitte sie sonst die Gutenacht ab. */
         @JavascriptInterface fun stopSpeaking() = main { if (!play.night) voice.quiet(); speech.stop() }
         /** Bis die Seite fertig geladen ist, weiss sie noch nichts von der Runde, die sie gleich zurückbekommt. */

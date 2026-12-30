@@ -1,0 +1,673 @@
+# Was die Erzählerin in der Sternenreise vorliest, je Übung. Entsteht aus der Seite, nie von Hand ändern: node spiele/sternenreise/src/test/seite/texte.js neu
+# Seite f9c43d0e467ba004fbe2c001da7616470dec75c3
+[rahmen]
+Atme langsam aus.
+Atme langsam ein.
+Du hast acht Sticker.
+Du hast achtundzwanzig Sticker.
+Du hast achtzehn Sticker.
+Du hast drei Sticker.
+Du hast dreissig Sticker.
+Du hast dreiunddreissig Sticker.
+Du hast dreiundzwanzig Sticker.
+Du hast dreizehn Sticker.
+Du hast einen Sticker.
+Du hast einunddreissig Sticker.
+Du hast einundzwanzig Sticker.
+Du hast elf Sticker.
+Du hast es geschafft! Du hast schon alle Sticker.
+Du hast es geschafft! Du hast schon alle Sticker. Dein Plan für heute ist geschafft.
+Du hast es geschafft! Du kommst in die nächste Stufe.
+Du hast es geschafft! Ein neuer Sticker für dein Album.
+Du hast fünf Sticker.
+Du hast fünfunddreissig Sticker.
+Du hast fünfundzwanzig Sticker.
+Du hast fünfzehn Sticker.
+Du hast neun Sticker.
+Du hast neunundzwanzig Sticker.
+Du hast neunzehn Sticker.
+Du hast sechs Sticker.
+Du hast sechsunddreissig Sticker.
+Du hast sechsundzwanzig Sticker.
+Du hast sechzehn Sticker.
+Du hast sieben Sticker.
+Du hast siebenundzwanzig Sticker.
+Du hast siebzehn Sticker.
+Du hast vier Sticker.
+Du hast vierunddreissig Sticker.
+Du hast vierundzwanzig Sticker.
+Du hast vierzehn Sticker.
+Du hast zehn Sticker.
+Du hast zwanzig Sticker.
+Du hast zwei Sticker.
+Du hast zweiunddreissig Sticker.
+Du hast zweiundzwanzig Sticker.
+Du hast zwölf Sticker.
+Für heute bist du fertig. Morgen geht es weiter.
+Geschafft, Sternenkind! Du hast schon alle Sticker.
+Gut gemacht.
+Hallo Sternenkind! Dein Plan für heute ist geschafft. Du darfst noch spielen, wenn du möchtest.
+Hallo Sternenkind! Heute ist es noch eine Runde. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch acht Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch achtzehn Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch drei Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch dreiundzwanzig Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch dreizehn Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch einundzwanzig Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch elf Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch fünf Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch fünfundzwanzig Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch fünfzehn Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch neun Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch neunzehn Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch sechs Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch sechsundzwanzig Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch sechzehn Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch sieben Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch siebzehn Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch vier Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch vierundzwanzig Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch vierzehn Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch zehn Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch zwanzig Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch zwei Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch zweiundzwanzig Runden. Was möchtest du spielen?
+Hallo Sternenkind! Heute sind es noch zwölf Runden. Was möchtest du spielen?
+Hallo Sternenkind! Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Dein Plan für heute ist geschafft. Du darfst noch spielen, wenn du möchtest.
+Hallo. Schön, dass du da bist. Für heute bist du fertig. Morgen geht es weiter.
+Hallo. Schön, dass du da bist. Heute ist es noch eine Runde. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch acht Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch achtzehn Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch drei Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch dreiundzwanzig Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch dreizehn Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch einundzwanzig Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch elf Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch fünf Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch fünfundzwanzig Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch fünfzehn Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch neun Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch neunzehn Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch sechs Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch sechsundzwanzig Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch sechzehn Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch sieben Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch siebzehn Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch vier Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch vierundzwanzig Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch vierzehn Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch zehn Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch zwanzig Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch zwei Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch zweiundzwanzig Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Heute sind es noch zwölf Runden. Was möchtest du spielen?
+Hallo. Schön, dass du da bist. Was möchtest du spielen?
+Hier kommen deine Sticker hin.
+[read]
+Das war es noch nicht. Versuch es nochmal.
+Du siehst ein Bild. Lies die Wörter. Tippe auf das Wort, das zum Bild passt.
+Du siehst ein Wort. Lies das Wort. Tippe auf das Bild, das zum Wort passt.
+Du siehst ein Wort. Lies das Wort. Tippe auf das Bild, das zum Wort passt. Im Spiel sagt dir der Lautsprecher die Aufgabe nochmal.
+Genau richtig! Das ist das Ei.
+Ja, das stimmt! Das ist das Ei.
+Lies das Wort. Welches Bild passt?
+Prima gemacht! Das ist das Ei.
+Schau, die richtige Antwort leuchtet.
+Stimmt genau! Das ist das Auto.
+Stimmt genau! Das ist das Brot.
+Stimmt genau! Das ist das Buch.
+Stimmt genau! Das ist das Ei.
+Stimmt genau! Das ist das Eis.
+Stimmt genau! Das ist das Feuer.
+Stimmt genau! Das ist das Haus.
+Stimmt genau! Das ist das Herz.
+Stimmt genau! Das ist das Lama.
+Stimmt genau! Das ist das Ohr.
+Stimmt genau! Das ist das Schaf.
+Stimmt genau! Das ist das Sofa.
+Stimmt genau! Das ist das Ufo.
+Stimmt genau! Das ist das Zebra.
+Stimmt genau! Das ist der Affe.
+Stimmt genau! Das ist der Apfel.
+Stimmt genau! Das ist der Ball.
+Stimmt genau! Das ist der Baum.
+Stimmt genau! Das ist der Bus.
+Stimmt genau! Das ist der Bär.
+Stimmt genau! Das ist der Dino.
+Stimmt genau! Das ist der Elefant.
+Stimmt genau! Das ist der Fisch.
+Stimmt genau! Das ist der Frosch.
+Stimmt genau! Das ist der Hase.
+Stimmt genau! Das ist der Hund.
+Stimmt genau! Das ist der Hut.
+Stimmt genau! Das ist der Igel.
+Stimmt genau! Das ist der Käse.
+Stimmt genau! Das ist der Löwe.
+Stimmt genau! Das ist der Mond.
+Stimmt genau! Das ist der Opa.
+Stimmt genau! Das ist der Pilz.
+Stimmt genau! Das ist der Pinguin.
+Stimmt genau! Das ist der Roboter.
+Stimmt genau! Das ist der Schuh.
+Stimmt genau! Das ist der Stern.
+Stimmt genau! Das ist der Tiger.
+Stimmt genau! Das ist der Wal.
+Stimmt genau! Das ist der Zahn.
+Stimmt genau! Das ist der Zug.
+Stimmt genau! Das ist die Banane.
+Stimmt genau! Das ist die Biene.
+Stimmt genau! Das ist die Ente.
+Stimmt genau! Das ist die Eule.
+Stimmt genau! Das ist die Giraffe.
+Stimmt genau! Das ist die Hose.
+Stimmt genau! Das ist die Insel.
+Stimmt genau! Das ist die Jacke.
+Stimmt genau! Das ist die Katze.
+Stimmt genau! Das ist die Kerze.
+Stimmt genau! Das ist die Krone.
+Stimmt genau! Das ist die Kuh.
+Stimmt genau! Das ist die Maus.
+Stimmt genau! Das ist die Nase.
+Stimmt genau! Das ist die Oma.
+Stimmt genau! Das ist die Pizza.
+Stimmt genau! Das ist die Rakete.
+Stimmt genau! Das ist die Rose.
+Stimmt genau! Das ist die Schnecke.
+Stimmt genau! Das ist die Sonne.
+Stimmt genau! Das ist die Tomate.
+Stimmt genau! Das ist die Tür.
+Stimmt genau! Das ist die Uhr.
+Stimmt genau! Das ist die Wolke.
+Stimmt genau! Das ist die Zitrone.
+Super gemacht! Das ist das Ei.
+Toll gemacht! Das ist das Ei.
+Wörter lesen. Welches Wort passt zum Bild?
+[count]
+Das war es noch nicht. Versuch es nochmal.
+Du siehst ein Feld mit Sachen. Zähle die Sachen. Tippe auf die Zahl, die passt.
+Du siehst ein Feld mit Sachen. Zähle die Sachen. Tippe auf die Zahl, die passt. Im Spiel sagt dir der Lautsprecher die Aufgabe nochmal.
+Genau richtig! Es ist eins.
+Ja, das stimmt! Es ist eins.
+Prima gemacht! Es ist eins.
+Schau, die richtige Antwort leuchtet.
+Stimmt genau! Es ist eins.
+Stimmt genau! Es sind acht.
+Stimmt genau! Es sind achtzehn.
+Stimmt genau! Es sind drei.
+Stimmt genau! Es sind dreizehn.
+Stimmt genau! Es sind elf.
+Stimmt genau! Es sind fünf.
+Stimmt genau! Es sind fünfzehn.
+Stimmt genau! Es sind neun.
+Stimmt genau! Es sind neunzehn.
+Stimmt genau! Es sind sechs.
+Stimmt genau! Es sind sechzehn.
+Stimmt genau! Es sind sieben.
+Stimmt genau! Es sind siebzehn.
+Stimmt genau! Es sind vier.
+Stimmt genau! Es sind vierzehn.
+Stimmt genau! Es sind zehn.
+Stimmt genau! Es sind zwanzig.
+Stimmt genau! Es sind zwei.
+Stimmt genau! Es sind zwölf.
+Super gemacht! Es ist eins.
+Toll gemacht! Es ist eins.
+Wie viele sind es?
+Zählen. Wie viele sind es?
+[compare]
+Du siehst zwei Felder mit Sachen. Tippe auf das Feld, in dem mehr Sachen sind. Der gelbe Kreis ist gross. Das heisst: mehr.
+Du siehst zwei Felder mit Sachen. Tippe auf das Feld, in dem weniger Sachen sind. Der gelbe Kreis ist klein. Das heisst: weniger.
+Du siehst zwei Zahlen. Tippe auf die Zahl, die grösser ist. Der gelbe Kreis ist gross. Das heisst: die grössere Zahl.
+Du siehst zwei Zahlen. Tippe auf die Zahl, die grösser ist. Der gelbe Kreis ist gross. Das heisst: die grössere Zahl. Im Spiel sagt dir der Lautsprecher die Aufgabe nochmal.
+Du siehst zwei Zahlen. Tippe auf die Zahl, die kleiner ist. Der gelbe Kreis ist klein. Das heisst: die kleinere Zahl.
+Genau richtig! Acht sind mehr. Eins ist weniger.
+Ja, das stimmt! Acht sind mehr. Eins ist weniger.
+Mehr oder weniger. Welche Zahl ist grösser?
+Mehr oder weniger. Welche Zahl ist kleiner?
+Mehr oder weniger. Wo sind mehr?
+Mehr oder weniger. Wo sind weniger?
+Prima gemacht! Acht sind mehr. Eins ist weniger.
+Schau, die richtige Antwort leuchtet.
+Stimmt genau! Acht ist grösser. Drei ist kleiner.
+Stimmt genau! Acht ist kleiner. Elf ist grösser.
+Stimmt genau! Acht ist kleiner. Neun ist grösser.
+Stimmt genau! Acht ist kleiner. Zehn ist grösser.
+Stimmt genau! Acht sind mehr. Drei sind weniger.
+Stimmt genau! Acht sind mehr. Eins ist weniger.
+Stimmt genau! Acht sind mehr. Fünf sind weniger.
+Stimmt genau! Acht sind mehr. Sechs sind weniger.
+Stimmt genau! Acht sind mehr. Sieben sind weniger.
+Stimmt genau! Acht sind mehr. Vier sind weniger.
+Stimmt genau! Acht sind mehr. Zwei sind weniger.
+Stimmt genau! Acht sind weniger. Neun sind mehr.
+Stimmt genau! Achtzehn ist grösser. Elf ist kleiner.
+Stimmt genau! Achtzehn ist kleiner. Zwanzig ist grösser.
+Stimmt genau! Drei ist grösser. Eins ist kleiner.
+Stimmt genau! Drei ist kleiner. Elf ist grösser.
+Stimmt genau! Drei ist kleiner. Fünf ist grösser.
+Stimmt genau! Drei ist kleiner. Sechs ist grösser.
+Stimmt genau! Drei ist kleiner. Sieben ist grösser.
+Stimmt genau! Drei ist kleiner. Vier ist grösser.
+Stimmt genau! Drei sind mehr. Eins ist weniger.
+Stimmt genau! Dreizehn ist grösser. Elf ist kleiner.
+Stimmt genau! Dreizehn ist kleiner. Zwanzig ist grösser.
+Stimmt genau! Eins ist kleiner. Elf ist grösser.
+Stimmt genau! Eins ist kleiner. Zwei ist grösser.
+Stimmt genau! Eins ist weniger. Fünf sind mehr.
+Stimmt genau! Eins ist weniger. Neun sind mehr.
+Stimmt genau! Eins ist weniger. Sechs sind mehr.
+Stimmt genau! Eins ist weniger. Sieben sind mehr.
+Stimmt genau! Eins ist weniger. Vier sind mehr.
+Stimmt genau! Eins ist weniger. Zehn sind mehr.
+Stimmt genau! Eins ist weniger. Zwei sind mehr.
+Stimmt genau! Elf ist grösser. Fünf ist kleiner.
+Stimmt genau! Elf ist grösser. Neun ist kleiner.
+Stimmt genau! Elf ist grösser. Sechs ist kleiner.
+Stimmt genau! Elf ist grösser. Sieben ist kleiner.
+Stimmt genau! Elf ist grösser. Vier ist kleiner.
+Stimmt genau! Elf ist grösser. Zehn ist kleiner.
+Stimmt genau! Elf ist grösser. Zwei ist kleiner.
+Stimmt genau! Elf ist kleiner. Fünfzehn ist grösser.
+Stimmt genau! Elf ist kleiner. Neunzehn ist grösser.
+Stimmt genau! Elf ist kleiner. Sechzehn ist grösser.
+Stimmt genau! Elf ist kleiner. Siebzehn ist grösser.
+Stimmt genau! Elf ist kleiner. Vierzehn ist grösser.
+Stimmt genau! Elf ist kleiner. Zwanzig ist grösser.
+Stimmt genau! Elf ist kleiner. Zwölf ist grösser.
+Stimmt genau! Fünfzehn ist kleiner. Zwanzig ist grösser.
+Stimmt genau! Neun sind weniger. Zehn sind mehr.
+Stimmt genau! Neunzehn ist kleiner. Zwanzig ist grösser.
+Stimmt genau! Sechzehn ist kleiner. Zwanzig ist grösser.
+Stimmt genau! Siebzehn ist kleiner. Zwanzig ist grösser.
+Stimmt genau! Vierzehn ist kleiner. Zwanzig ist grösser.
+Stimmt genau! Zwanzig ist grösser. Zwölf ist kleiner.
+Super gemacht! Acht sind mehr. Eins ist weniger.
+Toll gemacht! Acht sind mehr. Eins ist weniger.
+Wo sind mehr?
+[plus]
+Das war es noch nicht. Versuch es nochmal.
+Drei und eins. Wie viele sind das zusammen?
+Drei und zwei. Wie viele sind das zusammen?
+Du siehst zwei Felder mit Punkten. Zähle alle Punkte zusammen. Tippe auf die Zahl, die passt.
+Du siehst zwei Felder mit Punkten. Zähle alle Punkte zusammen. Tippe auf die Zahl, die passt. Im Spiel sagt dir der Lautsprecher die Aufgabe nochmal.
+Eins und drei. Wie viele sind das zusammen?
+Eins und eins. Wie viele sind das zusammen?
+Eins und vier. Wie viele sind das zusammen?
+Eins und zwei. Wie viele sind das zusammen?
+Genau richtig! Acht plus drei ist elf.
+Ja, das stimmt! Acht plus drei ist elf.
+Plus rechnen. Acht und acht. Wie viele sind das zusammen?
+Plus rechnen. Acht und drei. Wie viele sind das zusammen?
+Plus rechnen. Acht und eins. Wie viele sind das zusammen?
+Plus rechnen. Acht und fünf. Wie viele sind das zusammen?
+Plus rechnen. Acht und neun. Wie viele sind das zusammen?
+Plus rechnen. Acht und sechs. Wie viele sind das zusammen?
+Plus rechnen. Acht und sieben. Wie viele sind das zusammen?
+Plus rechnen. Acht und vier. Wie viele sind das zusammen?
+Plus rechnen. Acht und zehn. Wie viele sind das zusammen?
+Plus rechnen. Acht und zwei. Wie viele sind das zusammen?
+Plus rechnen. Drei und acht. Wie viele sind das zusammen?
+Plus rechnen. Drei und drei. Wie viele sind das zusammen?
+Plus rechnen. Drei und fünf. Wie viele sind das zusammen?
+Plus rechnen. Drei und neun. Wie viele sind das zusammen?
+Plus rechnen. Drei und sechs. Wie viele sind das zusammen?
+Plus rechnen. Drei und sieben. Wie viele sind das zusammen?
+Plus rechnen. Drei und vier. Wie viele sind das zusammen?
+Plus rechnen. Drei und zehn. Wie viele sind das zusammen?
+Plus rechnen. Eins und acht. Wie viele sind das zusammen?
+Plus rechnen. Eins und fünf. Wie viele sind das zusammen?
+Plus rechnen. Eins und neun. Wie viele sind das zusammen?
+Plus rechnen. Eins und sechs. Wie viele sind das zusammen?
+Plus rechnen. Eins und sieben. Wie viele sind das zusammen?
+Plus rechnen. Fünf und acht. Wie viele sind das zusammen?
+Plus rechnen. Fünf und drei. Wie viele sind das zusammen?
+Plus rechnen. Fünf und eins. Wie viele sind das zusammen?
+Plus rechnen. Fünf und fünf. Wie viele sind das zusammen?
+Plus rechnen. Fünf und neun. Wie viele sind das zusammen?
+Plus rechnen. Fünf und sechs. Wie viele sind das zusammen?
+Plus rechnen. Fünf und sieben. Wie viele sind das zusammen?
+Plus rechnen. Fünf und vier. Wie viele sind das zusammen?
+Plus rechnen. Fünf und zehn. Wie viele sind das zusammen?
+Plus rechnen. Fünf und zwei. Wie viele sind das zusammen?
+Plus rechnen. Neun und acht. Wie viele sind das zusammen?
+Plus rechnen. Neun und drei. Wie viele sind das zusammen?
+Plus rechnen. Neun und eins. Wie viele sind das zusammen?
+Plus rechnen. Neun und fünf. Wie viele sind das zusammen?
+Plus rechnen. Neun und neun. Wie viele sind das zusammen?
+Plus rechnen. Neun und sechs. Wie viele sind das zusammen?
+Plus rechnen. Neun und sieben. Wie viele sind das zusammen?
+Plus rechnen. Neun und vier. Wie viele sind das zusammen?
+Plus rechnen. Neun und zehn. Wie viele sind das zusammen?
+Plus rechnen. Neun und zwei. Wie viele sind das zusammen?
+Plus rechnen. Sechs und acht. Wie viele sind das zusammen?
+Plus rechnen. Sechs und drei. Wie viele sind das zusammen?
+Plus rechnen. Sechs und eins. Wie viele sind das zusammen?
+Plus rechnen. Sechs und fünf. Wie viele sind das zusammen?
+Plus rechnen. Sechs und neun. Wie viele sind das zusammen?
+Plus rechnen. Sechs und sechs. Wie viele sind das zusammen?
+Plus rechnen. Sechs und sieben. Wie viele sind das zusammen?
+Plus rechnen. Sechs und vier. Wie viele sind das zusammen?
+Plus rechnen. Sechs und zehn. Wie viele sind das zusammen?
+Plus rechnen. Sechs und zwei. Wie viele sind das zusammen?
+Plus rechnen. Sieben und acht. Wie viele sind das zusammen?
+Plus rechnen. Sieben und drei. Wie viele sind das zusammen?
+Plus rechnen. Sieben und eins. Wie viele sind das zusammen?
+Plus rechnen. Sieben und fünf. Wie viele sind das zusammen?
+Plus rechnen. Sieben und neun. Wie viele sind das zusammen?
+Plus rechnen. Sieben und sechs. Wie viele sind das zusammen?
+Plus rechnen. Sieben und sieben. Wie viele sind das zusammen?
+Plus rechnen. Sieben und vier. Wie viele sind das zusammen?
+Plus rechnen. Sieben und zehn. Wie viele sind das zusammen?
+Plus rechnen. Sieben und zwei. Wie viele sind das zusammen?
+Plus rechnen. Vier und acht. Wie viele sind das zusammen?
+Plus rechnen. Vier und drei. Wie viele sind das zusammen?
+Plus rechnen. Vier und fünf. Wie viele sind das zusammen?
+Plus rechnen. Vier und neun. Wie viele sind das zusammen?
+Plus rechnen. Vier und sechs. Wie viele sind das zusammen?
+Plus rechnen. Vier und sieben. Wie viele sind das zusammen?
+Plus rechnen. Vier und vier. Wie viele sind das zusammen?
+Plus rechnen. Vier und zehn. Wie viele sind das zusammen?
+Plus rechnen. Vier und zwei. Wie viele sind das zusammen?
+Plus rechnen. Zehn und acht. Wie viele sind das zusammen?
+Plus rechnen. Zehn und drei. Wie viele sind das zusammen?
+Plus rechnen. Zehn und eins. Wie viele sind das zusammen?
+Plus rechnen. Zehn und fünf. Wie viele sind das zusammen?
+Plus rechnen. Zehn und neun. Wie viele sind das zusammen?
+Plus rechnen. Zehn und sechs. Wie viele sind das zusammen?
+Plus rechnen. Zehn und sieben. Wie viele sind das zusammen?
+Plus rechnen. Zehn und vier. Wie viele sind das zusammen?
+Plus rechnen. Zehn und zehn. Wie viele sind das zusammen?
+Plus rechnen. Zehn und zwei. Wie viele sind das zusammen?
+Plus rechnen. Zwei und acht. Wie viele sind das zusammen?
+Plus rechnen. Zwei und fünf. Wie viele sind das zusammen?
+Plus rechnen. Zwei und neun. Wie viele sind das zusammen?
+Plus rechnen. Zwei und sechs. Wie viele sind das zusammen?
+Plus rechnen. Zwei und sieben. Wie viele sind das zusammen?
+Plus rechnen. Zwei und vier. Wie viele sind das zusammen?
+Plus rechnen. Zwei und zehn. Wie viele sind das zusammen?
+Prima gemacht! Acht plus drei ist elf.
+Schau, die richtige Antwort leuchtet.
+Stimmt genau! Acht plus acht ist sechzehn.
+Stimmt genau! Acht plus drei ist elf.
+Stimmt genau! Acht plus eins ist neun.
+Stimmt genau! Acht plus fünf ist dreizehn.
+Stimmt genau! Acht plus neun ist siebzehn.
+Stimmt genau! Acht plus sechs ist vierzehn.
+Stimmt genau! Acht plus sieben ist fünfzehn.
+Stimmt genau! Acht plus vier ist zwölf.
+Stimmt genau! Acht plus zehn ist achtzehn.
+Stimmt genau! Acht plus zwei ist zehn.
+Stimmt genau! Drei plus acht ist elf.
+Stimmt genau! Drei plus drei ist sechs.
+Stimmt genau! Drei plus eins ist vier.
+Stimmt genau! Drei plus fünf ist acht.
+Stimmt genau! Drei plus neun ist zwölf.
+Stimmt genau! Drei plus sechs ist neun.
+Stimmt genau! Drei plus sieben ist zehn.
+Stimmt genau! Drei plus vier ist sieben.
+Stimmt genau! Drei plus zehn ist dreizehn.
+Stimmt genau! Drei plus zwei ist fünf.
+Stimmt genau! Eins plus acht ist neun.
+Stimmt genau! Eins plus drei ist vier.
+Stimmt genau! Eins plus eins ist zwei.
+Stimmt genau! Eins plus fünf ist sechs.
+Stimmt genau! Eins plus neun ist zehn.
+Stimmt genau! Eins plus sechs ist sieben.
+Stimmt genau! Eins plus sieben ist acht.
+Stimmt genau! Eins plus vier ist fünf.
+Stimmt genau! Eins plus zwei ist drei.
+Stimmt genau! Fünf plus acht ist dreizehn.
+Stimmt genau! Fünf plus drei ist acht.
+Stimmt genau! Fünf plus eins ist sechs.
+Stimmt genau! Fünf plus fünf ist zehn.
+Stimmt genau! Fünf plus neun ist vierzehn.
+Stimmt genau! Fünf plus sechs ist elf.
+Stimmt genau! Fünf plus sieben ist zwölf.
+Stimmt genau! Fünf plus vier ist neun.
+Stimmt genau! Fünf plus zehn ist fünfzehn.
+Stimmt genau! Fünf plus zwei ist sieben.
+Stimmt genau! Neun plus acht ist siebzehn.
+Stimmt genau! Neun plus drei ist zwölf.
+Stimmt genau! Neun plus eins ist zehn.
+Stimmt genau! Neun plus fünf ist vierzehn.
+Stimmt genau! Neun plus neun ist achtzehn.
+Stimmt genau! Neun plus sechs ist fünfzehn.
+Stimmt genau! Neun plus sieben ist sechzehn.
+Stimmt genau! Neun plus vier ist dreizehn.
+Stimmt genau! Neun plus zehn ist neunzehn.
+Stimmt genau! Neun plus zwei ist elf.
+Stimmt genau! Sechs plus acht ist vierzehn.
+Stimmt genau! Sechs plus drei ist neun.
+Stimmt genau! Sechs plus eins ist sieben.
+Stimmt genau! Sechs plus fünf ist elf.
+Stimmt genau! Sechs plus neun ist fünfzehn.
+Stimmt genau! Sechs plus sechs ist zwölf.
+Stimmt genau! Sechs plus sieben ist dreizehn.
+Stimmt genau! Sechs plus vier ist zehn.
+Stimmt genau! Sechs plus zehn ist sechzehn.
+Stimmt genau! Sechs plus zwei ist acht.
+Stimmt genau! Sieben plus acht ist fünfzehn.
+Stimmt genau! Sieben plus drei ist zehn.
+Stimmt genau! Sieben plus eins ist acht.
+Stimmt genau! Sieben plus fünf ist zwölf.
+Stimmt genau! Sieben plus neun ist sechzehn.
+Stimmt genau! Sieben plus sechs ist dreizehn.
+Stimmt genau! Sieben plus sieben ist vierzehn.
+Stimmt genau! Sieben plus vier ist elf.
+Stimmt genau! Sieben plus zehn ist siebzehn.
+Stimmt genau! Sieben plus zwei ist neun.
+Stimmt genau! Vier plus acht ist zwölf.
+Stimmt genau! Vier plus drei ist sieben.
+Stimmt genau! Vier plus eins ist fünf.
+Stimmt genau! Vier plus fünf ist neun.
+Stimmt genau! Vier plus neun ist dreizehn.
+Stimmt genau! Vier plus sechs ist zehn.
+Stimmt genau! Vier plus sieben ist elf.
+Stimmt genau! Vier plus vier ist acht.
+Stimmt genau! Vier plus zehn ist vierzehn.
+Stimmt genau! Vier plus zwei ist sechs.
+Stimmt genau! Zehn plus acht ist achtzehn.
+Stimmt genau! Zehn plus drei ist dreizehn.
+Stimmt genau! Zehn plus eins ist elf.
+Stimmt genau! Zehn plus fünf ist fünfzehn.
+Stimmt genau! Zehn plus neun ist neunzehn.
+Stimmt genau! Zehn plus sechs ist sechzehn.
+Stimmt genau! Zehn plus sieben ist siebzehn.
+Stimmt genau! Zehn plus vier ist vierzehn.
+Stimmt genau! Zehn plus zehn ist zwanzig.
+Stimmt genau! Zehn plus zwei ist zwölf.
+Stimmt genau! Zwei plus acht ist zehn.
+Stimmt genau! Zwei plus drei ist fünf.
+Stimmt genau! Zwei plus eins ist drei.
+Stimmt genau! Zwei plus fünf ist sieben.
+Stimmt genau! Zwei plus neun ist elf.
+Stimmt genau! Zwei plus sechs ist acht.
+Stimmt genau! Zwei plus sieben ist neun.
+Stimmt genau! Zwei plus vier ist sechs.
+Stimmt genau! Zwei plus zehn ist zwölf.
+Stimmt genau! Zwei plus zwei ist vier.
+Super gemacht! Acht plus drei ist elf.
+Toll gemacht! Acht plus drei ist elf.
+Vier und eins. Wie viele sind das zusammen?
+Zwei und drei. Wie viele sind das zusammen?
+Zwei und eins. Wie viele sind das zusammen?
+Zwei und zwei. Wie viele sind das zusammen?
+[minus]
+Da sind drei Punkte. Nimm einen weg. Wie viele bleiben übrig?
+Da sind drei Punkte. Nimm zwei weg. Wie viele bleiben übrig?
+Da sind fünf Punkte. Nimm drei weg. Wie viele bleiben übrig?
+Da sind fünf Punkte. Nimm vier weg. Wie viele bleiben übrig?
+Da sind vier Punkte. Nimm drei weg. Wie viele bleiben übrig?
+Da sind zwei Punkte. Nimm einen weg. Wie viele bleiben übrig?
+Das war es noch nicht. Versuch es nochmal.
+Du siehst Punkte. Durchgestrichene Punkte sind weg. Zähle die Punkte, die noch da sind. Tippe auf die Zahl, die passt.
+Du siehst Punkte. Durchgestrichene Punkte sind weg. Zähle die Punkte, die noch da sind. Tippe auf die Zahl, die passt. Im Spiel sagt dir der Lautsprecher die Aufgabe nochmal.
+Genau richtig! Elf minus acht ist drei.
+Ja, das stimmt! Elf minus acht ist drei.
+Minus rechnen. Da sind acht Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind achtzehn Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind dreizehn Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind elf Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind elf Punkte. Nimm fünf weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind elf Punkte. Nimm neun weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind elf Punkte. Nimm sechs weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind elf Punkte. Nimm sieben weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind fünfzehn Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind neun Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind neunzehn Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind sechs Punkte. Nimm drei weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind sechzehn Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind sieben Punkte. Nimm drei weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind siebzehn Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind vierzehn Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind zehn Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind zehn Punkte. Nimm zehn weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind zwanzig Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Minus rechnen. Da sind zwölf Punkte. Nimm acht weg. Wie viele bleiben übrig?
+Prima gemacht! Elf minus acht ist drei.
+Schau, die richtige Antwort leuchtet.
+Stimmt genau! Acht minus acht ist null.
+Stimmt genau! Acht minus drei ist fünf.
+Stimmt genau! Acht minus eins ist sieben.
+Stimmt genau! Acht minus fünf ist drei.
+Stimmt genau! Acht minus sechs ist zwei.
+Stimmt genau! Acht minus sieben ist eins.
+Stimmt genau! Acht minus vier ist vier.
+Stimmt genau! Acht minus zwei ist sechs.
+Stimmt genau! Achtzehn minus acht ist zehn.
+Stimmt genau! Achtzehn minus drei ist fünfzehn.
+Stimmt genau! Achtzehn minus eins ist siebzehn.
+Stimmt genau! Achtzehn minus fünf ist dreizehn.
+Stimmt genau! Achtzehn minus neun ist neun.
+Stimmt genau! Achtzehn minus sechs ist zwölf.
+Stimmt genau! Achtzehn minus sieben ist elf.
+Stimmt genau! Achtzehn minus vier ist vierzehn.
+Stimmt genau! Achtzehn minus zwei ist sechzehn.
+Stimmt genau! Drei minus eins ist zwei.
+Stimmt genau! Drei minus zwei ist eins.
+Stimmt genau! Dreizehn minus acht ist fünf.
+Stimmt genau! Dreizehn minus drei ist zehn.
+Stimmt genau! Dreizehn minus eins ist zwölf.
+Stimmt genau! Dreizehn minus fünf ist acht.
+Stimmt genau! Dreizehn minus neun ist vier.
+Stimmt genau! Dreizehn minus sechs ist sieben.
+Stimmt genau! Dreizehn minus sieben ist sechs.
+Stimmt genau! Dreizehn minus vier ist neun.
+Stimmt genau! Dreizehn minus zwei ist elf.
+Stimmt genau! Elf minus acht ist drei.
+Stimmt genau! Elf minus drei ist acht.
+Stimmt genau! Elf minus eins ist zehn.
+Stimmt genau! Elf minus fünf ist sechs.
+Stimmt genau! Elf minus neun ist zwei.
+Stimmt genau! Elf minus sechs ist fünf.
+Stimmt genau! Elf minus sieben ist vier.
+Stimmt genau! Elf minus vier ist sieben.
+Stimmt genau! Elf minus zwei ist neun.
+Stimmt genau! Fünf minus drei ist zwei.
+Stimmt genau! Fünf minus eins ist vier.
+Stimmt genau! Fünf minus fünf ist null.
+Stimmt genau! Fünf minus vier ist eins.
+Stimmt genau! Fünf minus zwei ist drei.
+Stimmt genau! Fünfzehn minus acht ist sieben.
+Stimmt genau! Fünfzehn minus drei ist zwölf.
+Stimmt genau! Fünfzehn minus eins ist vierzehn.
+Stimmt genau! Fünfzehn minus fünf ist zehn.
+Stimmt genau! Fünfzehn minus neun ist sechs.
+Stimmt genau! Fünfzehn minus sechs ist neun.
+Stimmt genau! Fünfzehn minus sieben ist acht.
+Stimmt genau! Fünfzehn minus vier ist elf.
+Stimmt genau! Fünfzehn minus zwei ist dreizehn.
+Stimmt genau! Neun minus acht ist eins.
+Stimmt genau! Neun minus drei ist sechs.
+Stimmt genau! Neun minus eins ist acht.
+Stimmt genau! Neun minus fünf ist vier.
+Stimmt genau! Neun minus neun ist null.
+Stimmt genau! Neun minus sechs ist drei.
+Stimmt genau! Neun minus sieben ist zwei.
+Stimmt genau! Neun minus vier ist fünf.
+Stimmt genau! Neun minus zwei ist sieben.
+Stimmt genau! Neunzehn minus acht ist elf.
+Stimmt genau! Neunzehn minus drei ist sechzehn.
+Stimmt genau! Neunzehn minus eins ist achtzehn.
+Stimmt genau! Neunzehn minus fünf ist vierzehn.
+Stimmt genau! Neunzehn minus neun ist zehn.
+Stimmt genau! Neunzehn minus sechs ist dreizehn.
+Stimmt genau! Neunzehn minus sieben ist zwölf.
+Stimmt genau! Neunzehn minus vier ist fünfzehn.
+Stimmt genau! Neunzehn minus zwei ist siebzehn.
+Stimmt genau! Sechs minus drei ist drei.
+Stimmt genau! Sechs minus eins ist fünf.
+Stimmt genau! Sechs minus fünf ist eins.
+Stimmt genau! Sechs minus sechs ist null.
+Stimmt genau! Sechs minus vier ist zwei.
+Stimmt genau! Sechs minus zwei ist vier.
+Stimmt genau! Sechzehn minus acht ist acht.
+Stimmt genau! Sechzehn minus drei ist dreizehn.
+Stimmt genau! Sechzehn minus eins ist fünfzehn.
+Stimmt genau! Sechzehn minus fünf ist elf.
+Stimmt genau! Sechzehn minus neun ist sieben.
+Stimmt genau! Sechzehn minus sechs ist zehn.
+Stimmt genau! Sechzehn minus sieben ist neun.
+Stimmt genau! Sechzehn minus vier ist zwölf.
+Stimmt genau! Sechzehn minus zwei ist vierzehn.
+Stimmt genau! Sieben minus drei ist vier.
+Stimmt genau! Sieben minus eins ist sechs.
+Stimmt genau! Sieben minus fünf ist zwei.
+Stimmt genau! Sieben minus sechs ist eins.
+Stimmt genau! Sieben minus sieben ist null.
+Stimmt genau! Sieben minus vier ist drei.
+Stimmt genau! Sieben minus zwei ist fünf.
+Stimmt genau! Siebzehn minus acht ist neun.
+Stimmt genau! Siebzehn minus drei ist vierzehn.
+Stimmt genau! Siebzehn minus eins ist sechzehn.
+Stimmt genau! Siebzehn minus fünf ist zwölf.
+Stimmt genau! Siebzehn minus neun ist acht.
+Stimmt genau! Siebzehn minus sechs ist elf.
+Stimmt genau! Siebzehn minus sieben ist zehn.
+Stimmt genau! Siebzehn minus vier ist dreizehn.
+Stimmt genau! Siebzehn minus zwei ist fünfzehn.
+Stimmt genau! Vier minus drei ist eins.
+Stimmt genau! Vier minus eins ist drei.
+Stimmt genau! Vier minus vier ist null.
+Stimmt genau! Vier minus zwei ist zwei.
+Stimmt genau! Vierzehn minus acht ist sechs.
+Stimmt genau! Vierzehn minus drei ist elf.
+Stimmt genau! Vierzehn minus eins ist dreizehn.
+Stimmt genau! Vierzehn minus fünf ist neun.
+Stimmt genau! Vierzehn minus neun ist fünf.
+Stimmt genau! Vierzehn minus sechs ist acht.
+Stimmt genau! Vierzehn minus sieben ist sieben.
+Stimmt genau! Vierzehn minus vier ist zehn.
+Stimmt genau! Vierzehn minus zwei ist zwölf.
+Stimmt genau! Zehn minus acht ist zwei.
+Stimmt genau! Zehn minus drei ist sieben.
+Stimmt genau! Zehn minus eins ist neun.
+Stimmt genau! Zehn minus fünf ist fünf.
+Stimmt genau! Zehn minus neun ist eins.
+Stimmt genau! Zehn minus sechs ist vier.
+Stimmt genau! Zehn minus sieben ist drei.
+Stimmt genau! Zehn minus vier ist sechs.
+Stimmt genau! Zehn minus zehn ist null.
+Stimmt genau! Zehn minus zwei ist acht.
+Stimmt genau! Zwanzig minus acht ist zwölf.
+Stimmt genau! Zwanzig minus drei ist siebzehn.
+Stimmt genau! Zwanzig minus eins ist neunzehn.
+Stimmt genau! Zwanzig minus fünf ist fünfzehn.
+Stimmt genau! Zwanzig minus neun ist elf.
+Stimmt genau! Zwanzig minus sechs ist vierzehn.
+Stimmt genau! Zwanzig minus sieben ist dreizehn.
+Stimmt genau! Zwanzig minus vier ist sechzehn.
+Stimmt genau! Zwanzig minus zwei ist achtzehn.
+Stimmt genau! Zwei minus eins ist eins.
+Stimmt genau! Zwölf minus acht ist vier.
+Stimmt genau! Zwölf minus drei ist neun.
+Stimmt genau! Zwölf minus eins ist elf.
+Stimmt genau! Zwölf minus fünf ist sieben.
+Stimmt genau! Zwölf minus neun ist drei.
+Stimmt genau! Zwölf minus sechs ist sechs.
+Stimmt genau! Zwölf minus sieben ist fünf.
+Stimmt genau! Zwölf minus vier ist acht.
+Stimmt genau! Zwölf minus zwei ist zehn.
+Super gemacht! Elf minus acht ist drei.
+Toll gemacht! Elf minus acht ist drei.

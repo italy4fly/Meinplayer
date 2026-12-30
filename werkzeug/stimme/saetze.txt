@@ -1,4 +1,47 @@
 Abendlicht.
+Acht ist grösser.
+Acht ist kleiner.
+Acht minus acht ist null.
+Acht minus drei ist fünf.
+Acht minus eins ist sieben.
+Acht minus fünf ist drei.
+Acht minus sechs ist zwei.
+Acht minus sieben ist eins.
+Acht minus vier ist vier.
+Acht minus zwei ist sechs.
+Acht plus acht ist sechzehn.
+Acht plus drei ist elf.
+Acht plus eins ist neun.
+Acht plus fünf ist dreizehn.
+Acht plus neun ist siebzehn.
+Acht plus sechs ist vierzehn.
+Acht plus sieben ist fünfzehn.
+Acht plus vier ist zwölf.
+Acht plus zehn ist achtzehn.
+Acht plus zwei ist zehn.
+Acht sind mehr.
+Acht sind weniger.
+Acht und acht.
+Acht und drei.
+Acht und eins.
+Acht und fünf.
+Acht und neun.
+Acht und sechs.
+Acht und sieben.
+Acht und vier.
+Acht und zehn.
+Acht und zwei.
+Achtzehn ist grösser.
+Achtzehn ist kleiner.
+Achtzehn minus acht ist zehn.
+Achtzehn minus drei ist fünfzehn.
+Achtzehn minus eins ist siebzehn.
+Achtzehn minus fünf ist dreizehn.
+Achtzehn minus neun ist neun.
+Achtzehn minus sechs ist zwölf.
+Achtzehn minus sieben ist elf.
+Achtzehn minus vier ist vierzehn.
+Achtzehn minus zwei ist sechzehn.
 Alle Blumen wachen auf.
 Alle Fahnen flattern.
 Alle Fahnen werden bunt.
@@ -13,6 +56,8 @@ Alle sind müde.
 Alle tanzen und freuen sich.
 Alles wird bunt, sogar die Windräder.
 Am Meeresgrund wächst ein Garten.
+Atme langsam aus.
+Atme langsam ein.
 Auch Blumenflitz ist dabei.
 Auch Blumenherz ist dabei.
 Auch Blumenhupf ist dabei.
@@ -81,6 +126,7 @@ Auf den Inseln schlafen schon alle.
 Auf schnellen Rädern.
 Aus dem Licht wird ein Mondregenbogen.
 Bald ist Feierabend auf den Inseln.
+Bald ist Feierabend auf der Sternenreise.
 Bald ist Feierabend im Hafen.
 Bald ist Feierabend im Heldenkino.
 Bald wird es Abend.
@@ -258,6 +304,25 @@ Da ist es ja!
 Da ist sie ja!
 Da klingelt etwas zurück.
 Da kommt noch niemand hin.
+Da sind acht Punkte.
+Da sind achtzehn Punkte.
+Da sind drei Punkte.
+Da sind dreizehn Punkte.
+Da sind elf Punkte.
+Da sind fünf Punkte.
+Da sind fünfzehn Punkte.
+Da sind neun Punkte.
+Da sind neunzehn Punkte.
+Da sind sechs Punkte.
+Da sind sechzehn Punkte.
+Da sind sieben Punkte.
+Da sind siebzehn Punkte.
+Da sind vier Punkte.
+Da sind vierzehn Punkte.
+Da sind zehn Punkte.
+Da sind zwanzig Punkte.
+Da sind zwei Punkte.
+Da sind zwölf Punkte.
 Da steht ein Baum im Weg.
 Da steht ein Baum.
 Dafür ist kein Platz mehr.
@@ -368,6 +433,10 @@ Das Sternchen sucht etwas.
 Das Sternchen.
 Das Zeichen.
 Das bunte Ei.
+Das heisst: die grössere Zahl.
+Das heisst: die kleinere Zahl.
+Das heisst: mehr.
+Das heisst: weniger.
 Das ist Blumenflitz!
 Das ist Blumenherz!
 Das ist Blumenhupf!
@@ -416,23 +485,92 @@ Das ist Wolkenhupf!
 Das ist Wolkenknopf!
 Das ist Wolkenpfiff!
 Das ist Wolkentanz!
+Das ist das Auto.
+Das ist das Brot.
+Das ist das Buch.
+Das ist das Ei.
+Das ist das Eis.
+Das ist das Feuer.
+Das ist das Haus.
+Das ist das Herz.
+Das ist das Lama.
+Das ist das Ohr.
+Das ist das Schaf.
+Das ist das Sofa.
+Das ist das Ufo.
+Das ist das Zebra.
+Das ist der Affe.
+Das ist der Apfel.
+Das ist der Ball.
+Das ist der Baum.
+Das ist der Bus.
+Das ist der Bär.
+Das ist der Dino.
+Das ist der Elefant.
+Das ist der Fisch.
+Das ist der Frosch.
+Das ist der Hase.
+Das ist der Hund.
+Das ist der Hut.
+Das ist der Igel.
+Das ist der Käse.
+Das ist der Löwe.
+Das ist der Mond.
+Das ist der Opa.
+Das ist der Pilz.
+Das ist der Pinguin.
+Das ist der Roboter.
+Das ist der Schuh.
+Das ist der Stern.
+Das ist der Tiger.
+Das ist der Wal.
+Das ist der Zahn.
+Das ist der Zug.
+Das ist die Banane.
+Das ist die Biene.
 Das ist die Blumenkraft.
+Das ist die Ente.
+Das ist die Eule.
+Das ist die Giraffe.
+Das ist die Hose.
+Das ist die Insel.
+Das ist die Jacke.
+Das ist die Katze.
+Das ist die Kerze.
+Das ist die Krone.
+Das ist die Kuh.
 Das ist die Lichtkraft.
+Das ist die Maus.
 Das ist die Musikkraft.
+Das ist die Nase.
+Das ist die Oma.
+Das ist die Pizza.
+Das ist die Rakete.
 Das ist die Regenbogenkraft.
+Das ist die Rose.
+Das ist die Schnecke.
+Das ist die Sonne.
+Das ist die Tomate.
+Das ist die Tür.
+Das ist die Uhr.
 Das ist die Wasserkraft.
 Das ist die Windkraft.
+Das ist die Wolke.
+Das ist die Zitrone.
 Das ist weit!
 Das sind deine Filme.
 Das sind deine Inseln.
 Das tut gut.
 Das war dein Film.
+Das war es noch nicht.
 Dein Hafen ist noch da.
+Dein Plan für heute ist geschafft.
 Dein Weg ist fertig. Fahr los.
 Dein eigenes Zeichen.
 Deine Helden und Filme sind gut aufgehoben. Gute Nacht.
 Deine Inseln sind gut aufgehoben. Gute Nacht.
 Deine Stadt ist gut aufgehoben. Gute Nacht.
+Deine Sterne sind gut aufgehoben. Gute Nacht.
 Deine eigene Insel.
 Dem Kalb ist kalt.
 Der Anzug.
@@ -551,6 +689,8 @@ Der alte Brunnen sprudelt wieder.
 Der bunte Ball.
 Der ganze Berg leuchtet warm.
 Der ganze Wald wird bunt.
+Der gelbe Kreis ist gross.
+Der gelbe Kreis ist klein.
 Der goldene Schlüssel.
 Der kleine Drache hat alles schön aufgeräumt.
 Der kleine Drache hat ein wenig Angst.
@@ -625,6 +765,7 @@ Die Mühlenwiese.
 Die Nebelinseln.
 Die Pilze fangen an zu leuchten.
 Die Pilze tanzen mit.
+Die Rakete schläft schon.
 Die Regenbogenkraft.
 Die Robbe freut sich.
 Die Robbe ist auf der anderen Insel.
@@ -699,8 +840,93 @@ Drei Bälle, bitte.
 Drei Decken, bitte.
 Drei Laternen, bitte.
 Drei Tiere haben hier Platz, das erste ist heimgegangen.
+Drei ist grösser.
+Drei ist kleiner.
+Drei minus eins ist zwei.
+Drei minus zwei ist eins.
+Drei plus acht ist elf.
+Drei plus drei ist sechs.
+Drei plus eins ist vier.
+Drei plus fünf ist acht.
+Drei plus neun ist zwölf.
+Drei plus sechs ist neun.
+Drei plus sieben ist zehn.
+Drei plus vier ist sieben.
+Drei plus zehn ist dreizehn.
+Drei plus zwei ist fünf.
+Drei sind mehr.
+Drei sind weniger.
+Drei und acht.
+Drei und drei.
+Drei und eins.
+Drei und fünf.
+Drei und neun.
+Drei und sechs.
+Drei und sieben.
+Drei und vier.
+Drei und zehn.
+Drei und zwei.
 Drei Äpfel, bitte.
 Dreimal.
+Dreizehn ist grösser.
+Dreizehn ist kleiner.
+Dreizehn minus acht ist fünf.
+Dreizehn minus drei ist zehn.
+Dreizehn minus eins ist zwölf.
+Dreizehn minus fünf ist acht.
+Dreizehn minus neun ist vier.
+Dreizehn minus sechs ist sieben.
+Dreizehn minus sieben ist sechs.
+Dreizehn minus vier ist neun.
+Dreizehn minus zwei ist elf.
+Du darfst noch spielen, wenn du möchtest.
+Du hast acht Sticker.
+Du hast achtundzwanzig Sticker.
+Du hast achtzehn Sticker.
+Du hast drei Sticker.
+Du hast dreissig Sticker.
+Du hast dreiunddreissig Sticker.
+Du hast dreiundzwanzig Sticker.
+Du hast dreizehn Sticker.
+Du hast einen Sticker.
+Du hast einunddreissig Sticker.
+Du hast einundzwanzig Sticker.
+Du hast elf Sticker.
+Du hast es geschafft!
+Du hast fünf Sticker.
+Du hast fünfunddreissig Sticker.
+Du hast fünfundzwanzig Sticker.
+Du hast fünfzehn Sticker.
+Du hast neun Sticker.
+Du hast neunundzwanzig Sticker.
+Du hast neunzehn Sticker.
+Du hast schon alle Sticker.
+Du hast sechs Sticker.
+Du hast sechsunddreissig Sticker.
+Du hast sechsundzwanzig Sticker.
+Du hast sechzehn Sticker.
+Du hast sieben Sticker.
+Du hast siebenundzwanzig Sticker.
+Du hast siebzehn Sticker.
+Du hast vier Sticker.
+Du hast vierunddreissig Sticker.
+Du hast vierundzwanzig Sticker.
+Du hast vierzehn Sticker.
+Du hast zehn Sticker.
+Du hast zwanzig Sticker.
+Du hast zwei Sticker.
+Du hast zweiunddreissig Sticker.
+Du hast zweiundzwanzig Sticker.
+Du hast zwölf Sticker.
+Du kommst in die nächste Stufe.
+Du siehst Punkte.
+Du siehst ein Bild.
+Du siehst ein Feld mit Sachen.
+Du siehst ein Wort.
+Du siehst zwei Felder mit Punkten.
+Du siehst zwei Felder mit Sachen.
+Du siehst zwei Zahlen.
+Durchgestrichene Punkte sind weg.
 Ein Anzug mit Gürtel.
 Ein Anzug mit Kragen.
 Ein Apfelbaum wächst in die Höhe.
@@ -748,6 +974,7 @@ Ein langer Schal.
 Ein langer Stein.
 Ein langer Umhang.
 Ein langer Weg über die Treppe.
+Ein neuer Sticker für dein Album.
 Eine Augenmaske.
 Eine Blütenmaske.
 Eine Brille.
@@ -774,7 +1001,38 @@ Eine neue Geschichte.
 Einen Apfel, bitte.
 Einen Ball, bitte.
 Einmal.
+Eins ist kleiner.
+Eins ist weniger.
+Eins plus acht ist neun.
+Eins plus drei ist vier.
+Eins plus eins ist zwei.
+Eins plus fünf ist sechs.
+Eins plus neun ist zehn.
+Eins plus sechs ist sieben.
+Eins plus sieben ist acht.
+Eins plus vier ist fünf.
+Eins plus zwei ist drei.
+Eins und acht.
+Eins und drei.
+Eins und eins.
+Eins und fünf.
+Eins und neun.
+Eins und sechs.
+Eins und sieben.
+Eins und vier.
+Eins und zwei.
 Eins, zwei, drei.
+Elf ist grösser.
+Elf ist kleiner.
+Elf minus acht ist drei.
+Elf minus drei ist acht.
+Elf minus eins ist zehn.
+Elf minus fünf ist sechs.
+Elf minus neun ist zwei.
+Elf minus sechs ist fünf.
+Elf minus sieben ist vier.
+Elf minus vier ist sieben.
+Elf minus zwei ist neun.
 Ende gut, alles gut.
 Er klettert über Felsen.
 Er trägt es hinunter.
@@ -796,6 +1054,7 @@ Es ist ein schöner Tag auf der Mühlenwiese.
 Es ist ein schöner Tag im Pilzwald.
 Es ist ein schöner Tag in der alten Burg.
 Es ist ein schöner Tag über den Dächern der Stadt.
+Es ist eins.
 Es ist hell und schön am Meeresgrund.
 Es ist hell und schön in der Glitzerhöhle.
 Es regnet auf der Mühlenwiese.
@@ -803,6 +1062,25 @@ Es regnet im Pilzwald.
 Es regnet über den Dächern der Stadt.
 Es regnet über der alten Burg.
 Es schneit auf dem Schneeberg.
+Es sind acht.
+Es sind achtzehn.
+Es sind drei.
+Es sind dreizehn.
+Es sind elf.
+Es sind fünf.
+Es sind fünfzehn.
+Es sind neun.
+Es sind neunzehn.
+Es sind sechs.
+Es sind sechzehn.
+Es sind sieben.
+Es sind siebzehn.
+Es sind vier.
+Es sind vierzehn.
+Es sind zehn.
+Es sind zwanzig.
+Es sind zwei.
+Es sind zwölf.
 Es wird Abend am Meeresgrund.
 Es wird Abend auf dem Mond.
 Es wird Abend auf dem Schneeberg.
@@ -989,13 +1267,58 @@ Funkeltanz.
 Fünf Bälle, bitte.
 Fünf Decken, bitte.
 Fünf Laternen, bitte.
+Fünf ist grösser.
+Fünf ist kleiner.
+Fünf minus drei ist zwei.
+Fünf minus eins ist vier.
+Fünf minus fünf ist null.
+Fünf minus vier ist eins.
+Fünf minus zwei ist drei.
+Fünf plus acht ist dreizehn.
+Fünf plus drei ist acht.
+Fünf plus eins ist sechs.
+Fünf plus fünf ist zehn.
+Fünf plus neun ist vierzehn.
+Fünf plus sechs ist elf.
+Fünf plus sieben ist zwölf.
+Fünf plus vier ist neun.
+Fünf plus zehn ist fünfzehn.
+Fünf plus zwei ist sieben.
+Fünf sind mehr.
+Fünf sind weniger.
+Fünf und acht.
+Fünf und drei.
+Fünf und eins.
+Fünf und fünf.
+Fünf und neun.
+Fünf und sechs.
+Fünf und sieben.
+Fünf und vier.
+Fünf und zehn.
+Fünf und zwei.
 Fünf Äpfel, bitte.
 Fünfmal.
+Fünfzehn ist grösser.
+Fünfzehn ist kleiner.
+Fünfzehn minus acht ist sieben.
+Fünfzehn minus drei ist zwölf.
+Fünfzehn minus eins ist vierzehn.
+Fünfzehn minus fünf ist zehn.
+Fünfzehn minus neun ist sechs.
+Fünfzehn minus sechs ist neun.
+Fünfzehn minus sieben ist acht.
+Fünfzehn minus vier ist elf.
+Fünfzehn minus zwei ist dreizehn.
+Für heute bist du fertig.
 Gelb.
+Genau richtig!
 Gerade richtig.
+Geschafft, Sternenkind!
 Gross und schlank.
 Grün.
+Gut gemacht.
 Guten Morgen.
+Hallo Sternenkind!
 Hallo sagen.
 Hallo, Huhn!
 Hallo, Igel!
@@ -1012,6 +1335,32 @@ Hallo, kleiner Krake!
 Hallo. Schön, dass du da bist.
 Hallo. Wie soll dein Held aussehen?
 Heute fahren zwei.
+Heute ist es noch eine Runde.
+Heute sind es noch acht Runden.
+Heute sind es noch achtzehn Runden.
+Heute sind es noch drei Runden.
+Heute sind es noch dreiundzwanzig Runden.
+Heute sind es noch dreizehn Runden.
+Heute sind es noch einundzwanzig Runden.
+Heute sind es noch elf Runden.
+Heute sind es noch fünf Runden.
+Heute sind es noch fünfundzwanzig Runden.
+Heute sind es noch fünfzehn Runden.
+Heute sind es noch neun Runden.
+Heute sind es noch neunzehn Runden.
+Heute sind es noch sechs Runden.
+Heute sind es noch sechsundzwanzig Runden.
+Heute sind es noch sechzehn Runden.
+Heute sind es noch sieben Runden.
+Heute sind es noch siebzehn Runden.
+Heute sind es noch vier Runden.
+Heute sind es noch vierundzwanzig Runden.
+Heute sind es noch vierzehn Runden.
+Heute sind es noch zehn Runden.
+Heute sind es noch zwanzig Runden.
+Heute sind es noch zwei Runden.
+Heute sind es noch zweiundzwanzig Runden.
+Heute sind es noch zwölf Runden.
 Heute wird gefeiert.
 Hier fährt das Inselboot los.
 Hier fährt eine Fähre.
@@ -1024,6 +1373,7 @@ Hier hört die Karte auf.
 Hier ist dichter Nebel.
 Hier ist ein Erdhügel.
 Hier ist es neblig.
+Hier kommen deine Sticker hin.
 Hier sind Erdhügel.
 Hier spielt Blumenflitz mit.
 Hier spielt Blumenherz mit.
@@ -1083,9 +1433,11 @@ Ihre Laterne vertreibt den Nebel.
 Im Burghof blüht es.
 Im Hafen sind gerade alle glücklich.
 Im Heldenkino schlafen schon alle.
+Im Spiel sagt dir der Lautsprecher die Aufgabe nochmal.
 Im Wasser leuchten lauter kleine Lichter.
 In der Glitzerhöhle tropft es leise.
 Irgendwo ist eine Kurbel.
+Ja, das stimmt!
 Jeder Kristall bekommt eine andere Farbe.
 Jeder Ton wird zu einer Stufe.
 Jeder hilft einem Tier.
@@ -1102,6 +1454,7 @@ Jetzt ist er ein Freund.
 Jetzt ist es kuschelig warm.
 Jetzt ist wieder Platz.
 Jetzt kommt das letzte Bild.
+Jetzt landet die Rakete.
 Jetzt schlafen alle im Hafen.
 Jorin, der Steinbock.
 Kein Tier.
@@ -1126,6 +1479,8 @@ Leg den Weg zu ihm.
 Leg den Weg.
 Leg einen Pfeil und drück auf die drei Punkte.
 Leg zuerst einen Pfeil.
+Lies das Wort.
+Lies die Wörter.
 Lila.
 Magst du drei Bäume nebeneinander pflanzen?
 Magst du eine Brücke über das Wasser bauen?
@@ -1140,12 +1495,15 @@ Magst du einen Leuchtturm bauen, drei Stücke hoch?
 Magst du etwas wegnehmen?
 Magst du mir ein Haus mit drei Fenstern bauen?
 Magst du mir ein Haus mit einem Fenster bauen?
+Magst du noch eine Aufgabe machen?
 Magst du noch etwas fertig bauen?
 Magst du noch etwas fertig machen?
 Magst du zwei Schiffe in den Hafen holen?
 Magst du zwei gleich hohe Häuser bauen, mit etwas Platz dazwischen?
 Male Wiese und Wasser.
 Male dein Zeichen.
+Mehr oder weniger.
+Minus rechnen.
 Mit den drei Punkten gilt eine Kachel mehrmals.
 Mit welchem Bild möchtest du tauschen?
 Mitten im Schnee blühen Blumen.
@@ -1311,6 +1669,7 @@ Mondentanz streckt die Hand aus.
 Mondentanz wartet schon auf dich.
 Mondentanz zeigt die Heldenkraft.
 Mondentanz.
+Morgen geht es weiter.
 Morgen geht es weiter. Gute Nacht.
 Müde.
 Nacht.
@@ -1318,7 +1677,61 @@ Nebel.
 Nelja fährt durch den Nebel, Tamo durchs Wasser.
 Nelja macht den Weg frei, dann bringt Jorin drei Laternen.
 Nelja, die Eule.
+Neun ist grösser.
+Neun ist kleiner.
+Neun minus acht ist eins.
+Neun minus drei ist sechs.
+Neun minus eins ist acht.
+Neun minus fünf ist vier.
+Neun minus neun ist null.
+Neun minus sechs ist drei.
+Neun minus sieben ist zwei.
+Neun minus vier ist fünf.
+Neun minus zwei ist sieben.
+Neun plus acht ist siebzehn.
+Neun plus drei ist zwölf.
+Neun plus eins ist zehn.
+Neun plus fünf ist vierzehn.
+Neun plus neun ist achtzehn.
+Neun plus sechs ist fünfzehn.
+Neun plus sieben ist sechzehn.
+Neun plus vier ist dreizehn.
+Neun plus zehn ist neunzehn.
+Neun plus zwei ist elf.
+Neun sind mehr.
+Neun sind weniger.
+Neun und acht.
+Neun und drei.
+Neun und eins.
+Neun und fünf.
+Neun und neun.
+Neun und sechs.
+Neun und sieben.
+Neun und vier.
+Neun und zehn.
+Neun und zwei.
+Neunzehn ist grösser.
+Neunzehn ist kleiner.
+Neunzehn minus acht ist elf.
+Neunzehn minus drei ist sechzehn.
+Neunzehn minus eins ist achtzehn.
+Neunzehn minus fünf ist vierzehn.
+Neunzehn minus neun ist zehn.
+Neunzehn minus sechs ist dreizehn.
+Neunzehn minus sieben ist zwölf.
+Neunzehn minus vier ist fünfzehn.
+Neunzehn minus zwei ist siebzehn.
+Nimm acht weg.
 Nimm die letzte Kachel weg.
+Nimm drei weg.
+Nimm einen weg.
+Nimm fünf weg.
+Nimm neun weg.
+Nimm sechs weg.
+Nimm sieben weg.
+Nimm vier weg.
+Nimm zehn weg.
+Nimm zwei weg.
 Noch drei Bälle, bitte.
 Noch drei Decken, bitte.
 Noch drei Laternen, bitte.
@@ -1352,6 +1765,8 @@ Oh, hier ist Wasser.
 Oh, wie schön. Danke.
 Pfeil nach unten: Da liegen die Steine.
 Pling, pling, geht es hinunter.
+Plus rechnen.
+Prima gemacht!
 Regen.
 Rosa.
 Rot.
@@ -1387,15 +1802,99 @@ Schau, die Torte ist für dich!
 Schau, die Torte ist riesengross.
 Schau, die Trompete ist für dich!
 Schau, die Trompete ist riesengross.
+Schau, die richtige Antwort leuchtet.
 Schlafen gehen.
 Schon ist er wieder ganz.
 Schon ist es wieder ganz.
 Schon ist sie wieder ganz.
 Schritt für Schritt geht es hinunter.
+Sechs ist grösser.
+Sechs ist kleiner.
+Sechs minus drei ist drei.
+Sechs minus eins ist fünf.
+Sechs minus fünf ist eins.
+Sechs minus sechs ist null.
+Sechs minus vier ist zwei.
+Sechs minus zwei ist vier.
+Sechs plus acht ist vierzehn.
+Sechs plus drei ist neun.
+Sechs plus eins ist sieben.
+Sechs plus fünf ist elf.
+Sechs plus neun ist fünfzehn.
+Sechs plus sechs ist zwölf.
+Sechs plus sieben ist dreizehn.
+Sechs plus vier ist zehn.
+Sechs plus zehn ist sechzehn.
+Sechs plus zwei ist acht.
+Sechs sind mehr.
+Sechs sind weniger.
+Sechs und acht.
+Sechs und drei.
+Sechs und eins.
+Sechs und fünf.
+Sechs und neun.
+Sechs und sechs.
+Sechs und sieben.
+Sechs und vier.
+Sechs und zehn.
+Sechs und zwei.
+Sechzehn ist grösser.
+Sechzehn ist kleiner.
+Sechzehn minus acht ist acht.
+Sechzehn minus drei ist dreizehn.
+Sechzehn minus eins ist fünfzehn.
+Sechzehn minus fünf ist elf.
+Sechzehn minus neun ist sieben.
+Sechzehn minus sechs ist zehn.
+Sechzehn minus sieben ist neun.
+Sechzehn minus vier ist zwölf.
+Sechzehn minus zwei ist vierzehn.
 Sein Wagen kann schwimmen.
 Setz ein Tier auf deine Insel.
 Sie gräbt sich durch jeden Erdhügel.
 Sie kuscheln sich zusammen und machen die Augen zu. Gute Nacht.
+Sieben ist grösser.
+Sieben ist kleiner.
+Sieben minus drei ist vier.
+Sieben minus eins ist sechs.
+Sieben minus fünf ist zwei.
+Sieben minus sechs ist eins.
+Sieben minus sieben ist null.
+Sieben minus vier ist drei.
+Sieben minus zwei ist fünf.
+Sieben plus acht ist fünfzehn.
+Sieben plus drei ist zehn.
+Sieben plus eins ist acht.
+Sieben plus fünf ist zwölf.
+Sieben plus neun ist sechzehn.
+Sieben plus sechs ist dreizehn.
+Sieben plus sieben ist vierzehn.
+Sieben plus vier ist elf.
+Sieben plus zehn ist siebzehn.
+Sieben plus zwei ist neun.
+Sieben sind mehr.
+Sieben sind weniger.
+Sieben und acht.
+Sieben und drei.
+Sieben und eins.
+Sieben und fünf.
+Sieben und neun.
+Sieben und sechs.
+Sieben und sieben.
+Sieben und vier.
+Sieben und zehn.
+Sieben und zwei.
+Siebzehn ist grösser.
+Siebzehn ist kleiner.
+Siebzehn minus acht ist neun.
+Siebzehn minus drei ist vierzehn.
+Siebzehn minus eins ist sechzehn.
+Siebzehn minus fünf ist zwölf.
+Siebzehn minus neun ist acht.
+Siebzehn minus sechs ist elf.
+Siebzehn minus sieben ist zehn.
+Siebzehn minus vier ist dreizehn.
+Siebzehn minus zwei ist fünfzehn.
 So geht es.
 So viele Sterne!
 Soll hier ein Weg sein?
@@ -1726,9 +2225,19 @@ Sternentanz wartet schon auf dich.
 Sternentanz zeigt die Heldenkraft.
 Sternentanz.
 Sternschnuppen fallen auf den Mond.
+Stimmt genau!
 Such zuerst aus, was passiert.
+Super gemacht!
 Tamo dreht drüben an der Kurbel.
 Tamo, der Otter.
+Tippe auf das Bild, das zum Wort passt.
+Tippe auf das Feld, in dem mehr Sachen sind.
+Tippe auf das Feld, in dem weniger Sachen sind.
+Tippe auf das Wort, das zum Bild passt.
+Tippe auf die Zahl, die grösser ist.
+Tippe auf die Zahl, die kleiner ist.
+Tippe auf die Zahl, die passt.
+Toll gemacht!
 Traurig.
 Trösten.
 Türkis.
@@ -1748,6 +2257,7 @@ Und die kleine Wolke macht auch mit.
 Und was passiert dann?
 Und was passiert hier?
 Unter Wasser leuchten sieben Farben.
+Versuch es nochmal.
 Viele Blasen steigen auf.
 Viele Locken.
 Vielleicht hilft Jorin.
@@ -1759,11 +2269,51 @@ Vielleicht so?
 Vier Bälle, bitte.
 Vier Decken, bitte.
 Vier Laternen, bitte.
+Vier ist grösser.
+Vier ist kleiner.
+Vier minus drei ist eins.
+Vier minus eins ist drei.
+Vier minus vier ist null.
+Vier minus zwei ist zwei.
+Vier plus acht ist zwölf.
+Vier plus drei ist sieben.
+Vier plus eins ist fünf.
+Vier plus fünf ist neun.
+Vier plus neun ist dreizehn.
+Vier plus sechs ist zehn.
+Vier plus sieben ist elf.
+Vier plus vier ist acht.
+Vier plus zehn ist vierzehn.
+Vier plus zwei ist sechs.
+Vier sind mehr.
+Vier sind weniger.
+Vier und acht.
+Vier und drei.
+Vier und eins.
+Vier und fünf.
+Vier und neun.
+Vier und sechs.
+Vier und sieben.
+Vier und vier.
+Vier und zehn.
+Vier und zwei.
 Vier Äpfel, bitte.
 Viermal.
+Vierzehn ist grösser.
+Vierzehn ist kleiner.
+Vierzehn minus acht ist sechs.
+Vierzehn minus drei ist elf.
+Vierzehn minus eins ist dreizehn.
+Vierzehn minus fünf ist neun.
+Vierzehn minus neun ist fünf.
+Vierzehn minus sechs ist acht.
+Vierzehn minus sieben ist sieben.
+Vierzehn minus vier ist zehn.
+Vierzehn minus zwei ist zwölf.
 Was kommt vor?
 Was machen wir heute?
 Was möchtest du heute bauen?
+Was möchtest du spielen?
 Was möchtest du ändern?
 Was passiert in deinem Film?
 Was passiert?
@@ -1773,6 +2323,10 @@ Wegnehmen.
 Weiss.
 Weiterbauen, oder fertig für heute?
 Weiterspielen, oder fertig für heute?
+Welche Zahl ist grösser?
+Welche Zahl ist kleiner?
+Welches Bild passt?
+Welches Wort passt zum Bild?
 Wellenflitz baut eine Treppe aus Licht.
 Wellenflitz bringt eine warme Decke.
 Wellenflitz flickt ganz sorgfältig.
@@ -1949,6 +2503,9 @@ Wer soll fahren?
 Wie geht es dem Gast?
 Wie geht es weiter?
 Wie ist das Wetter?
+Wie viele bleiben übrig?
+Wie viele sind das zusammen?
+Wie viele sind es?
 Wiese.
 Willkommen im Heldenkino.
 Willkommen zurück auf den Inseln.
@@ -2127,6 +2684,8 @@ Wo ist nur die Blume?
 Wo ist nur die Laterne?
 Wo ist nur die Torte?
 Wo ist nur die Trompete?
+Wo sind mehr?
+Wo sind weniger?
 Wo sind wir?
 Wolkenflitz baut eine Treppe aus Licht.
 Wolkenflitz bringt eine warme Decke.
@@ -2291,7 +2850,41 @@ Wolkentanz wartet schon auf dich.
 Wolkentanz zeigt die Heldenkraft.
 Wolkentanz.
 Wuschelhaare.
+Wörter lesen.
 Wütend.
+Zehn ist grösser.
+Zehn ist kleiner.
+Zehn minus acht ist zwei.
+Zehn minus drei ist sieben.
+Zehn minus eins ist neun.
+Zehn minus fünf ist fünf.
+Zehn minus neun ist eins.
+Zehn minus sechs ist vier.
+Zehn minus sieben ist drei.
+Zehn minus vier ist sechs.
+Zehn minus zehn ist null.
+Zehn minus zwei ist acht.
+Zehn plus acht ist achtzehn.
+Zehn plus drei ist dreizehn.
+Zehn plus eins ist elf.
+Zehn plus fünf ist fünfzehn.
+Zehn plus neun ist neunzehn.
+Zehn plus sechs ist sechzehn.
+Zehn plus sieben ist siebzehn.
+Zehn plus vier ist vierzehn.
+Zehn plus zehn ist zwanzig.
+Zehn plus zwei ist zwölf.
+Zehn sind mehr.
+Zehn und acht.
+Zehn und drei.
+Zehn und eins.
+Zehn und fünf.
+Zehn und neun.
+Zehn und sechs.
+Zehn und sieben.
+Zehn und vier.
+Zehn und zehn.
+Zehn und zwei.
 Zuerst an der Kurbel drehen, dann kommt die Brücke herunter.
 Zuerst braucht es einen Helden.
 Zuerst fährt Jorin.
@@ -2304,17 +2897,67 @@ Zusammen fliegen sie eine grosse Runde.
 Zusammen fliegen.
 Zusammen geht es. Hau ruck!
 Zusammen ist es nicht mehr schlimm.
+Zwanzig ist grösser.
+Zwanzig minus acht ist zwölf.
+Zwanzig minus drei ist siebzehn.
+Zwanzig minus eins ist neunzehn.
+Zwanzig minus fünf ist fünfzehn.
+Zwanzig minus neun ist elf.
+Zwanzig minus sechs ist vierzehn.
+Zwanzig minus sieben ist dreizehn.
+Zwanzig minus vier ist sechzehn.
+Zwanzig minus zwei ist achtzehn.
 Zwei Bälle, bitte.
 Zwei Decken, bitte.
 Zwei Freunde haben Hunger.
 Zwei Haarknoten.
 Zwei Laternen, bitte.
 Zwei Zöpfe.
+Zwei ist grösser.
+Zwei ist kleiner.
+Zwei minus eins ist eins.
+Zwei plus acht ist zehn.
+Zwei plus drei ist fünf.
+Zwei plus eins ist drei.
+Zwei plus fünf ist sieben.
+Zwei plus neun ist elf.
+Zwei plus sechs ist acht.
+Zwei plus sieben ist neun.
+Zwei plus vier ist sechs.
+Zwei plus zehn ist zwölf.
+Zwei plus zwei ist vier.
+Zwei sind mehr.
+Zwei sind weniger.
+Zwei und acht.
+Zwei und drei.
+Zwei und eins.
+Zwei und fünf.
+Zwei und neun.
+Zwei und sechs.
+Zwei und sieben.
+Zwei und vier.
+Zwei und zehn.
+Zwei und zwei.
 Zwei warten auf dich: die Ente im Wasser und der Frosch auf der kleinen Insel.
 Zwei Äpfel für das Kalb.
 Zwei Äpfel, bitte.
 Zweimal.
 Zwischen euch sind Felsen.
+Zwölf ist grösser.
+Zwölf ist kleiner.
+Zwölf minus acht ist vier.
+Zwölf minus drei ist neun.
+Zwölf minus eins ist elf.
+Zwölf minus fünf ist sieben.
+Zwölf minus neun ist drei.
+Zwölf minus sechs ist sechs.
+Zwölf minus sieben ist fünf.
+Zwölf minus vier ist acht.
+Zwölf minus zwei ist zehn.
+Zähle alle Punkte zusammen.
+Zähle die Punkte, die noch da sind.
+Zähle die Sachen.
+Zählen. Wie viele sind es?
 Ängstlich.
 Über die Felsen oder durch die Erde, beides geht.
 Überall gehen kleine Laternen an.

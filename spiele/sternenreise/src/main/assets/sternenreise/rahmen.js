@@ -6,6 +6,69 @@
   if (!app) return;
   // Eine sehr alte Anzeige versteht das Blatt nicht: Bilder und Buchstaben wären winzig und lägen aneinander. Dann sagt es lieber die App.
   if (!(window.CSS && CSS.supports("aspect-ratio", "1"))) { app.at("alt", ""); return; }
+
+  // --- Die Stimme ---
+  // Eine Übung liest entweder ganz die Erzählerin oder ganz das Gerät. Was zu welcher gehört und ob alles aufgenommen ist, weiss die App; von hier kommt nur, wo das Kind gerade ist.
+  const FRAME = "rahmen";
+  // Die Erklärung entsteht, bevor ihre Seite zu sehen ist. Schon dann zählt die Stimme ihrer Übung und nicht die der Seite davor.
+  let ahead = null;
+  const within = (id, act) => { const before = ahead; ahead = id; try { return act(); } finally { ahead = before; } };
+  for (const id of Object.keys(EXPLAIN)) { const own = EXPLAIN[id]; EXPLAIN[id] = r => within(id, () => own(r)); }
+  const intro0 = openIntro;
+  openIntro = resume => within(round.id, () => intro0(resume));
+  const group = () => ahead || (round && (current === "game" || current === "intro") ? round.id : FRAME);
+  const ONES = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn"];
+  const TENS = ["", "", "zwanzig", "dreissig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"];
+  const words = n => n < 20 ? ONES[n] : n > 99 ? String(n) : (n % 10 ? (n % 10 === 1 ? "ein" : ONES[n % 10]) + "und" : "") + TENS[Math.floor(n / 10)];
+  // Ein kurzer Ausruf klänge allein aufgenommen abgehackt, und mit jeder Antwort zusammen gäbe er sechsmal so viele Aufnahmen.
+  const CHEERS = { "Super!": "Super gemacht!", "Genau!": "Genau richtig!", "Richtig!": "Stimmt genau!", "Toll gemacht!": "Toll gemacht!", "Prima!": "Prima gemacht!", "Ja, stimmt!": "Ja, das stimmt!" };
+  // So sagt die Erzählerin einen Satz der Seite: Zahlen als Wörter, kein fremder Name, und so geteilt, dass wenige Aufnahmen für alles reichen. Zu sehen ist davon nichts.
+  // Jeder Satz, der dabei herauskommen kann, steht in stimme.txt; texte.js schreibt die Liste neu.
+  const told = text => {
+    if (store.name !== "Sternenkind") text = text.replace(`Hallo ${store.name}!`, () => "Hallo. Schön, dass du da bist.").replace(`Geschafft, ${store.name}!`, () => "Du hast es geschafft!");
+    const cheer = PRAISE.find(p => text.startsWith(p + " "));
+    if (cheer) text = (CHEERS[cheer] || cheer) + text.slice(cheer.length);
+    return text.replace(/ß/g, "ss")
+      .replace(/^Einatmen\.$/, "Atme langsam ein.").replace(/^Ausatmen\.$/, "Atme langsam aus.")
+      .replace(/(\d+) ist (kleiner|grösser) als (\d+)\./, (_, a, how, b) => `${a} ist ${how}. ${b} ist ${how === "kleiner" ? "grösser" : "kleiner"}.`)
+      .replace(/(\d+|Eins) (?:sind|ist) (mehr|weniger) als (\d+)\./, (_, a, how, b) => [[a, how], [b, how === "mehr" ? "weniger" : "mehr"]].map(([n, h]) => `${n} ${n === "1" || n === "Eins" ? "ist" : "sind"} ${h}.`).join(" "))
+      .replace(/(\d+) Punkte\. Nimm/, "Da sind $1 Punkte. Nimm").replace("Nimm 1 weg.", "Nimm einen weg.")
+      .replace(/(^|! )((?:der|die|das) [A-ZÄÖÜ][a-zäöü]+\.)$/, "$1Das ist $2")
+      .replace(/\d+/g, n => words(Number(n)))
+      .replace(/(^|[.!?] )([a-zäöü])/g, (_, before, letter) => before + letter.toUpperCase());
+  };
+
+  // Hat die Stimme noch gefehlt, als etwas zu sagen war, wird es nachgeholt, sobald sie da ist. Sonst finge ein Satz neu an, wenn die zweite Stimme dazukommt.
+  let missed = false;
+  // Versagt das Gerät zweimal, kommen die Buchstaben zum Sehen statt zum Hören. Dass die Erzählerin daneben spricht, ändert daran nichts.
+  let silent = 0, byDevice = false;
+  canSpeak = () => store.settings.voice && app.voice(group()) === "ready";
+  byEar = () => canSpeak() && silent < 2;
+  // Hängt die App ihren eigenen Satz an, zum Beispiel den Feierabend, wartet die Seite auch ihn noch ab. Die nächste Aufgabe schnitte ihn sonst ab.
+  let longer = false;
+  window.__longer = () => { longer = true; };
+  speak = text => {
+    if (!text) return Promise.resolve();
+    if (!canSpeak()) { missed = store.settings.voice && app.voice(group()) === "loading"; return Promise.resolve(); }
+    missed = longer = false;
+    const mine = ++speakId;
+    return new Promise(resolve => {
+      const finish = () => { delete nativeWaiting[mine]; resolve(); };
+      nativeWaiting[mine] = finish;
+      // Die App sagt, wie lange die Aufnahmen dauern; beim Gerät weiss es niemand. Dann ist es 0, und wie bisher gilt die Länge des Texts.
+      const long = app.read(text, told(text), group(), mine);
+      byDevice = long === 0;
+      setTimeout(() => { if (longer) setTimeout(finish, 9000); else finish(); }, 2500 + Math.max(text.length * 110, long));
+    });
+  };
+  const voice0 = window.__voice;
+  window.__voice = (id, what) => {
+    if (byDevice && id === speakId) { if (what === "start") silent = 0; else if (what === "error") silent++; }
+    voice0(id, what);
+  };
+  const ready0 = window.__voiceReady;
+  window.__voiceReady = () => { if (missed) { missed = false; ready0(); } else greet(); };
+
   // Die laufende Runde geht mit: Beendet das Gerät die Seite im Hintergrund, macht das Kind dort weiter.
   const tell = () => app.at(current === "game" && task && !task.solved ? "aufgabe" : current, round && (current === "game" || current === "intro") ? JSON.stringify(round) : "");
   const evening = () => app.at("abend", round && current === "game" ? JSON.stringify(round) : "");
@@ -43,7 +106,7 @@
     if (current !== "parents") { app.parents(); return; }
     parents0();
   };
-  window.__parents = () => { parents0(); $("voice-note").hidden = app.voiceState() !== "missing"; };
+  window.__parents = () => { parents0(); $("voice-note").hidden = app.voice("") !== "missing"; };
   // Legen die Eltern das Gerät weg, ist der Bereich danach wieder zu: Sonst fände ihn das Kind offen.
   const pause0 = window.__pause;
   window.__pause = () => { pause0(); if (current === "parents") goHome(); };

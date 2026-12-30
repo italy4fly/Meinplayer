@@ -12,10 +12,10 @@ import kotlin.concurrent.thread
  * @param tones je Ton seine Datei
  * @param varied Töne, die oft hintereinander kommen und darum jedes Mal ein wenig anders klingen
  * @param loops leise Hintergrundgeräusche, von denen höchstens eines läuft
- * @param narrated ob die Erzählerin dieses Spiel vorliest; sonst spricht hier immer das Gerät, statt mitten im Spiel die Stimme zu wechseln
+ * @param both ob dieses Spiel auch neben der Erzählerin immer die Stimme des Geräts braucht; dann startet sie gleich mit, und [ready] meldet sich bei jeder der beiden
  * @param ready meldet einmal, ob gesprochen werden kann
  */
-class DeviceEars<T : Any>(private val context: Context, tones: Map<T, Int>, private val varied: Set<T>, loops: List<Int>, private val loud: Float, narrated: Boolean = true, private val ready: (Boolean) -> Unit) {
+class DeviceEars<T : Any>(private val context: Context, tones: Map<T, Int>, private val varied: Set<T>, loops: List<Int>, private val loud: Float, private val both: Boolean = false, private val ready: (Boolean) -> Unit) {
     private val looks = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     private val pool = SoundPool.Builder().setMaxStreams(5).setAudioAttributes(looks).build()
     private val ids = tones.mapValues { pool.load(context, it.value, 1) }
@@ -29,16 +29,22 @@ class DeviceEars<T : Any>(private val context: Context, tones: Map<T, Int>, priv
     private var closed = false
     private var told = false
     /** Die Aufnahmen, sobald ihr Verzeichnis gelesen ist. */
-    private var takes: Takes? = null
+    @Volatile private var takes: Takes? = null
+    /** Ob schon feststeht, ob es die Erzählerin gibt. Vorher spricht niemand, sonst finge das Gerät an und sie machte weiter. */
+    @Volatile var settled = false; private set
     private var narrator: Narrator? = null
     /** Die Stimme des Geräts startet nur, wenn es sie braucht. */
     private var tts: TextToSpeech? = null
-    private var answered = false
-    private var german = false
+    @Volatile private var answered = false
+    @Volatile private var german = false
+    /** Ob das Gerät Deutsch vorlesen kann; null, solange es noch nicht geantwortet hat. */
+    val device: Boolean? get() = if (answered) german else null
+    /** Ein Text und wie ihn die Erzählerin sagt; das zweite zählt erst, wenn er wirklich dran ist. */
+    private class Line(val text: String, val narrated: () -> String?)
     /** Der letzte Satz, solange die Stimme noch startet: Auf langsamen Geräten ist ein Kind oft schneller. */
-    private var waiting: String? = null
+    private var waiting: Line? = null
     /** Texte, die der anderen Stimme nicht ins Wort fallen dürfen. */
-    private val later = ArrayDeque<String>()
+    private val later = ArrayDeque<Line>()
     private var last = ""
     private var byNarrator = false
 
@@ -55,10 +61,12 @@ class DeviceEars<T : Any>(private val context: Context, tones: Map<T, Int>, priv
 
     init {
         pool.setOnLoadCompleteListener { _, id, _ -> if (loopIds.getOrNull(wanted) == id) startLoop() }
-        if (narrated && context.narrated) thread(name = "stimme") { val found = Takes.load(context); main.post { if (!closed) { if (found.empty) device() else { narrator = Narrator(PoolClips(context, main), { ms, act -> main.postDelayed({ if (!closed) act() }, ms) }, found::lost, ::ended); takes = found; tell(true) } } } }
-        else device()
+        val wished = context.narrated
+        if (wished) thread(name = "stimme") { val found = Takes.load(context); main.post { if (!closed) { settled = true; if (found.empty) { if (answered) tell(german) else device() } else { narrator = Narrator(PoolClips(context, main), { ms, act -> main.postDelayed({ if (!closed) act() }, ms) }, found::lost, ::ended); takes = found; tell(true) } } } }
+        else settled = true
+        if (!wished || both) device()
     }
-    private fun tell(voice: Boolean) { if (!told) { told = true; ready(voice) }; late() }
+    private fun tell(voice: Boolean) { if (!told || both) { told = true; ready(voice) }; late() }
 
     private fun device() {
         if (tts != null) return
@@ -84,20 +92,29 @@ class DeviceEars<T : Any>(private val context: Context, tones: Map<T, Int>, priv
     /** Wie viele Millisekunden die Erzählerin für diesen Text braucht; null, wenn ihn das Gerät spricht und es niemand vorher weiss. */
     fun millis(text: String): Int? = takes?.of(text)?.millis()
 
-    /** @param after wartet, bis der letzte Satz fertig ist, statt ihn abzuschneiden */
-    fun say(text: String, after: Boolean = false) {
-        if (!awake) { waiting = text; return }
+    /** Ob die Erzählerin das alles aufgenommen hat, siehe [key]. */
+    fun recorded(keys: Collection<String>) = takes?.all(keys) == true
+
+    /**
+     * @param after wartet, bis der letzte Satz fertig ist, statt ihn abzuschneiden
+     * @param narrated wie die Erzählerin diesen Text sagt; bei null liest ihn das Gerät, auch wenn es Aufnahmen gibt
+     */
+    fun say(text: String, after: Boolean = false, narrated: () -> String? = { text }) = say(Line(text, narrated), after)
+    private fun say(line: Line, after: Boolean) {
+        val text = line.text
+        if (!awake || !settled) { waiting = line; return }
         // Wer schnell weitertippt, soll den Satz zu Ende hören und nicht immer wieder nur seinen Anfang.
         if (speaking && text == last) return
-        val parts = takes?.of(text)
-        if (parts == null && !answered) { if (!after) quiet(); waiting = text; if (takes != null) device(); return }
+        val parts = line.takes()
+        if (parts == null && !answered) { if (!after) quiet(); waiting = line; if (takes != null) device(); return }
         waiting = null
         if (parts == null && !german) { if (!after) quiet(); return }
         val mine = parts != null
-        if (after && speaking && (later.isNotEmpty() || byNarrator != mine)) { later += text; return }
+        if (after && speaking && (later.isNotEmpty() || byNarrator != mine)) { later += line; return }
         if (!after) { later.clear(); if (speaking && byNarrator != mine) hush() }
         begin(text, parts, after)
     }
+    private fun Line.takes() = narrated()?.let { takes?.of(it) }
     private fun begin(text: String, parts: List<Take>?, after: Boolean) {
         last = text; byNarrator = parts != null; speaking = true
         if (parts != null) narrator!!.say(parts, after) else {
@@ -109,10 +126,10 @@ class DeviceEars<T : Any>(private val context: Context, tones: Map<T, Int>, priv
     /** Nicht jedes Gerät meldet zuverlässig, wann seine Stimme fertig ist. Darum wird nachgefragt, und nur solange sie spricht. */
     private val look = object : Runnable { override fun run() { if (closed || byNarrator || !speaking) return; if (tts?.isSpeaking == true) main.postDelayed(this, 120) else ended() } }
     private fun ended() {
-        while (true) { val next = later.removeFirstOrNull() ?: break; val parts = takes?.of(next); if (parts != null || german) return begin(next, parts, true) }
+        while (true) { val next = later.removeFirstOrNull() ?: break; val parts = next.takes(); if (parts != null || german) return begin(next.text, parts, true) }
         speaking = false
     }
-    private fun late() { waiting?.let { if (awake && (takes != null || answered)) say(it) } }
+    private fun late() { waiting?.let { if (awake && (takes != null || answered)) say(it, false) } }
     private fun hush() { main.removeCallbacks(look); narrator?.stop(); if (german) tts?.stop() }
     fun quiet() { waiting = null; later.clear(); hush(); speaking = false }
     /** Wie schnell das Gerät den nächsten Satz spricht; 1 ist wie überall. Die Erzählerin hat immer ihr eigenes Tempo. */

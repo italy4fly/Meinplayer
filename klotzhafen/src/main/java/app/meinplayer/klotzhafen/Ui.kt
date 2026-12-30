@@ -97,7 +97,7 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     val slot = ((maxWidth - (if (low) 0.dp else edge * 2) - 2.dp * 12) / 12 - 2.dp).coerceIn(64.dp, 88.dp)
     val tray = (if (low) 72.dp else 92.dp) + if (tv) 12.dp else 0.dp
     val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
-    val stage = remember(w, h) { Stage(Layout(w, h, with(density) { tray.toPx() }, density.density)) }
+    val stage = remember(w, h) { Stage(Layout(w, h, with(density) { tray.toPx() }, density.density, with(density) { (if (tv) 24.dp else 6.dp).toPx() })) }
     val icons = remember(slot) { with(density) { Painter(slot.toPx() * .62f, slot.toPx() * .52f) } }
 
     // Die Uhr des Spiels: feste Schritte, und nur solange das Bild wirklich zu sehen ist.
@@ -123,9 +123,10 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
             if (play.phase == Phase.BUILD && (play.hover || play.keys && play.zone == Zone.FIELD)) {
                 val goal = if (play.taking) play.target else play.ghost
                 if (goal != null) stage.aim(it.nativeCanvas, play.life, goal, play.taking, ahead)
-                // Auch wo gerade nichts geht, bleibt der Rahmen sichtbar.
-                else stage.aim(it.nativeCanvas, play.life, EMPTY_SPOT[play.col], true, ahead)
-            }
+                // Auch wo gerade nichts geht, bleibt der Rahmen sichtbar, und zwar oben auf der Spalte.
+                else stage.aim(it.nativeCanvas, play.life, EMPTY_SPOT[play.town.heights[play.col].coerceAtMost(ROWS - 1) * COLS + play.col], true, ahead, claw = false)
+                if (play.keys && !play.shelfFound) stage.down(it.nativeCanvas, play.life, play.col, ahead)
+            } else if (play.inviting) play.ghost?.let { g -> stage.invite(it.nativeCanvas, play.life, g, ahead) }
         }
     }
     val safe = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
@@ -144,7 +145,7 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     }
 }
 
-private val EMPTY_SPOT = List(COLS) { Piece(-1, Kind.STONE, 0, it) }
+private val EMPTY_SPOT = List(COLS * ROWS) { Piece(-1, Kind.STONE, 0, it % COLS, it / COLS) }
 
 /** Tippen setzt den Stein, Ziehen zeigt vorher, wo er landet. Es zählt der zuletzt aufgesetzte Finger: Ein ruhender Daumen am Rand stört nicht. */
 private fun Modifier.field(play: Play, stage: Stage) = semantics { contentDescription = "Hafen" }.pointerInput(play, stage) {
@@ -160,6 +161,8 @@ private fun Modifier.field(play: Play, stage: Stage) = semantics { contentDescri
     }
 }
 
+/** Ein Tipp knapp daneben, zwischen zwei Knöpfe, darf dahinter nichts bauen. */
+private fun Modifier.shield() = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
 private fun Modifier.ring(on: Boolean, shape: androidx.compose.ui.graphics.Shape) = if (on) border(6.dp, Color(0xFFFFC93C), shape).border(9.dp, Navy, shape) else this
 private fun Modifier.tap(name: String, act: () -> Unit) = focusProperties { canFocus = false }.clickable(null, null, role = Role.Button, onClick = act).semantics { contentDescription = name }
 
@@ -172,20 +175,24 @@ private fun BoxScope.TopBar(play: Play, stage: Stage, modifier: Modifier, low: B
     @Composable fun Round(b: Top, name: String, on: Boolean = true, draw: DrawScope.() -> Unit) = Box(Modifier.size(size).shadow(5.dp, CircleShape).background(if (ringed(b)) Color.White else Cream, CircleShape).ring(ringed(b), CircleShape).tap(name) { play.press(b) }, Alignment.Center) {
         Canvas(Modifier.size(size * .56f).graphicsLayer { alpha = if (on) 1f else .32f }) { draw() }
     }
-    Round(Top.MOON, "Pause") { moon() }
-    Round(Top.SOUND, if (play.sound) "Ton aus" else "Ton an") { speaker(play.sound) }
+    Row(Modifier.shield(), Arrangement.spacedBy(10.dp)) {
+        Round(Top.MOON, "Pause") { moon() }
+        Round(Top.SOUND, if (play.sound) "Ton aus" else "Ton an") { speaker(play.sound) }
+    }
     Box(Modifier.weight(1f), Alignment.TopCenter) {
         play.idea?.let { idea ->
-            Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.shield(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val shape = RoundedCornerShape(28.dp)
                 Canvas(Modifier.size(if (low) 200.dp else 236.dp, if (low) 88.dp else 112.dp).shadow(5.dp, shape).background(Color.White, shape).ring(ringed(Top.WISH), shape).tap("Wunsch: ${idea.say}") { play.press(Top.WISH) }) { wish(stage, idea, play.thanks) }
                 if (!play.thanks) Round(Top.SKIP, "Wunsch weglegen") { cross() }
             }
         }
     }
-    Round(Top.UNDO, "Rückgängig", play.undoable) { arrow() }
-    Round(Top.IDEA, "Idee") { bubble() }
-    Round(Top.KIRO, "Kiro läuft") { drawIntoCanvas { c -> c.nativeCanvas.save(); c.nativeCanvas.translate(this.size.width / 2, this.size.height * 1.06f); stage.kiro(c.nativeCanvas, this.size.height * 1.12f, null, 0f, 100f, true, false, true); c.nativeCanvas.restore() } }
+    Row(Modifier.shield(), Arrangement.spacedBy(10.dp)) {
+        Round(Top.UNDO, "Rückgängig", play.undoable) { arrow() }
+        Round(Top.IDEA, "Idee") { bubble() }
+        Round(Top.KIRO, "Kiro läuft") { drawIntoCanvas { c -> c.nativeCanvas.save(); c.nativeCanvas.translate(this.size.width / 2, this.size.height * 1.06f); stage.kiro(c.nativeCanvas, this.size.height * 1.12f, null, 0f, 100f, true, false, true); c.nativeCanvas.restore() } }
+    }
 }
 
 /** Der Wunsch als Bild: links, wer ihn hat, rechts, was er sich wünscht. */
@@ -209,7 +216,7 @@ private fun DrawScope.wish(stage: Stage, idea: Idea, thanks: Boolean) = drawInto
 
 @Composable
 private fun Tray(play: Play, icons: Painter, slot: Dp, height: Dp, bottom: Dp, stage: Stage) = Box(
-    Modifier.fillMaxWidth().height(height).background(Brush.verticalGradient(listOf(Color(0xFF263A63), Color(0xFF18243F))), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(bottom = bottom), Alignment.Center) {
+    Modifier.fillMaxWidth().height(height).shield().background(Brush.verticalGradient(listOf(Color(0xFF263A63), Color(0xFF18243F))), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(bottom = bottom), Alignment.Center) {
     Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(if (slot == 64.dp) 2.dp else 4.dp), Alignment.CenterVertically) {
         for (i in POT..TAKE) {
             val kind = Kind.entries.getOrNull(i - 1)
@@ -217,7 +224,7 @@ private fun Tray(play: Play, icons: Painter, slot: Dp, height: Dp, bottom: Dp, s
             val name = when (i) { POT -> "Farbe"; TAKE -> "Wegnehmen"; else -> kind!!.spoken.removeSuffix(".") }
             val shape = RoundedCornerShape(18.dp)
             Canvas(Modifier.size(slot, min(slot, height - bottom - 8.dp)).clip(shape).background(if (chosen) Color(0xFFFFDF94) else Color(0xFFD3E4F4))
-                .ring(play.keys && play.phase == Phase.BUILD && play.zone == Zone.TRAY && play.trayAt == i, shape).pull(play, stage, i, name, chosen)) {
+                .ring(play.keys && play.phase == Phase.BUILD && play.zone == Zone.TRAY && play.trayAt == i || play.full && i == TAKE, shape).pull(play, stage, i, name, chosen)) {
                 when {
                     i == POT -> pot(Color(PALETTE[play.color]))
                     kind == null -> hook()
@@ -247,7 +254,7 @@ private fun Modifier.pull(play: Play, stage: Stage, slot: Int, name: String, cho
                     } else {
                         active = null
                         val inside = p.position.x in 0f..size.width.toFloat() && p.position.y in 0f..size.height.toFloat()
-                        if (p.isConsumed && !out) Unit else if (out && above) play.touch(stage.at.col(at.x), 0) else if (out) play.leave() else if (inside) play.choose(slot)
+                        if (p.isConsumed) { if (out) play.leave() } else if (out && above) play.touch(stage.at.col(at.x), 0) else if (out) play.leave() else if (inside) play.choose(slot)
                     }
                 }
             }
@@ -255,7 +262,7 @@ private fun Modifier.pull(play: Play, stage: Stage, slot: Int, name: String, cho
 }
 
 @Composable
-private fun Pots(play: Play) = Row(Modifier.padding(bottom = 8.dp).shadow(6.dp, RoundedCornerShape(44.dp)).background(Cream, RoundedCornerShape(44.dp)).padding(8.dp), Arrangement.spacedBy(6.dp)) {
+private fun Pots(play: Play) = Row(Modifier.shield().padding(bottom = 8.dp).shadow(6.dp, RoundedCornerShape(44.dp)).background(Cream, RoundedCornerShape(44.dp)).padding(8.dp), Arrangement.spacedBy(6.dp)) {
     for (i in 0 until COLORS) Canvas(Modifier.size(68.dp).clip(CircleShape).ring(play.keys && play.color == i, CircleShape).tap("Farbe " + COLOR_NAMES[i].removeSuffix(".")) { play.paint(i) }) {
         val c = Color(PALETTE[i])
         drawCircle(Color(shade(PALETTE[i], .25f)), size.minDimension * .36f); drawCircle(c, size.minDimension * .33f, center - Offset(0f, size.height * .025f)); drawCircle(Color.White.copy(alpha = .5f), size.minDimension * .07f, center - Offset(size.width * .12f, size.height * .15f))

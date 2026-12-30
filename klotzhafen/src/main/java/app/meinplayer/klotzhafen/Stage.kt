@@ -13,15 +13,17 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /** Wo was auf dem Bildschirm liegt. Unten bleibt Platz für das Regal, darüber das Wasser für die Schiffe. */
-class Layout(val w: Float, val h: Float, val tray: Float, dp: Float) {
+/** [inset] hält die äussersten Spalten vom Rand weg: Manche Fernseher schneiden dort ab, und jeder Klotz zeigt rechts noch seine Seite. */
+class Layout(val w: Float, val h: Float, val tray: Float, dp: Float, inset: Float = 0f) {
     val front = (h * .145f).coerceIn(44 * dp, 100 * dp)
     val base = kotlin.math.round(h - tray - front)
     // Ganze Bildpunkte, damit zwischen zwei Steinen nie ein heller Spalt durchscheint.
-    val cw = kotlin.math.round(w / COLS)
-    val ch = kotlin.math.round(minOf(cw * .84f, (base - 6 * dp) / (ROWS + .45f)))
+    val cw = kotlin.math.floor((w - 2 * inset) / COLS)
+    val left = kotlin.math.round((w - cw * COLS) / 2)
+    val ch = kotlin.math.round(minOf(cw * .84f, (base - 4 * dp) / (ROWS + LANTERN + 1.06f)))
     val walk = base + front * .2f
     val sea = base + front * .86f
-    fun col(x: Float) = (x / cw).toInt().coerceIn(0, COLS - 1)
+    fun col(x: Float) = kotlin.math.floor((x - left) / cw).toInt().coerceIn(0, COLS - 1)
     fun row(y: Float) = if (y > base + front * .3f) -1 else ((base - y) / ch).toInt().coerceIn(0, ROWS - 1)
 }
 
@@ -56,6 +58,11 @@ class Stage(val at: Layout) {
     private var looks = arrayOf<Sprite>()
     private var posts = FloatArray(0)
     private var chimneys = FloatArray(0)
+    /** Trägt der Turm seine Laterne? Gehört zum Stein an derselben Stelle in [order]. */
+    private var crown = BooleanArray(0)
+    private var aimed: Piece? = null
+    private var aimedAt = -1
+    private var aimedLook: Sprite? = null
 
     /** Nur nach einer Änderung an der Stadt wird neu sortiert und das passende Bild je Stein gewählt. */
     private fun arrange(life: Life) {
@@ -63,6 +70,7 @@ class Stage(val at: Layout) {
         order = life.blocks.sortedWith(compareBy({ it.piece.kind == Kind.CRANE }, { it.piece.y }, { it.piece.x })).toTypedArray()
         val smoking = life.houses.mapNotNull { h -> h.pieces.filter { it.kind == Kind.ROOF && t.at(it.x, it.top) == null }.maxByOrNull { it.y * 100 - it.x }?.id }.toSet()
         looks = Array(order.size) { painter.piece(order[it].piece.kind, order[it].piece.color, variant(t, order[it].piece, order[it].piece.id in smoking)) }
+        crown = BooleanArray(order.size) { val p = order[it].piece; p.kind == Kind.TOWER && t.at(p.x, p.y + 1) == null }
         chimneys = order.filter { it.piece.id in smoking }.flatMap { listOf(it.piece.x + .63f, it.piece.y + 1.34f) }.toFloatArray()
         val p = ArrayList<Float>()
         for (q in t.pieces) if (q.kind != Kind.BOAT) for (c in q.cols) {
@@ -91,6 +99,7 @@ class Stage(val at: Layout) {
         pic.alpha = 255
         farShip(c, life, time)
         ripples(c, life, time, k)
+        c.save(); c.translate(at.left, 0f)
         c.drawBitmap(land.bitmap, 0f, at.base - land.y, pic)
         drawPosts(c)
         drawBlocks(c, life, ahead)
@@ -111,6 +120,7 @@ class Stage(val at: Layout) {
             glowing.alpha = (255 * (1 - t) * (t * 8).coerceAtMost(1f)).toInt()
             put(c, heart, (life.joyX + (n - 2.5f) * .42f + sin(t * 5 + n) * .12f) * cw, at.base - (1.2f + t * 2.6f + (n % 2) * .3f) * ch, glowing)
         }
+        c.restore()
     }
 
     private fun put(c: Canvas, s: Sprite, x: Float, y: Float, p: Paint) = c.drawBitmap(s.bitmap, x - s.x, y - s.y, p)
@@ -165,8 +175,8 @@ class Stage(val at: Layout) {
 
     private fun drawLights(c: Canvas, life: Life, ahead: Float, time: Float) {
         if (life.dark < .28f) return
-        for (b in order) {
-            if (b.gone || b.left > 0) continue
+        for (i in order.indices) {
+            val b = order[i]; if (b.gone || b.left > 0) continue
             val p = b.piece; val on = life.light(p.id); if (on <= 0f && p.kind == Kind.WINDOW) continue
             val x = p.x * cw; val y = at.base - p.y * ch
             // Laternen und Leuchtturm bleiben auch in der Nacht ein wenig an: ganz dunkel wird es nie.
@@ -174,7 +184,7 @@ class Stage(val at: Layout) {
             when (p.kind) {
                 Kind.WINDOW -> { glowing.alpha = (255 * on).toInt(); put(c, lit, x, y, glowing); glowing.alpha = (150 * on).toInt(); put(c, glow, x + cw * .5f, y - ch * .5f, glowing) }
                 Kind.LAMP -> { glowing.alpha = (255 * stay).toInt(); put(c, glow, x + cw * .5f, y - ch * .7f, glowing) }
-                Kind.TOWER -> if (life.town.at(p.x, p.y + 1) == null) {
+                Kind.TOWER -> if (crown[i]) {
                     val mx = x + cw * .535f; val my = y - ch * 1.3f
                     val turn = life.sway(.006f, 1f, ahead)
                     glowing.alpha = (170 * stay * (.35f + .65f * abs(turn).coerceAtMost(1f))).toInt()
@@ -214,20 +224,60 @@ class Stage(val at: Layout) {
     }
 
     /** Zeigt, wo der Stein landet oder welcher Stein gemeint ist: Leuchtrahmen, helle Spalte und ein durchscheinendes Vorbild. */
-    fun aim(c: Canvas, life: Life, piece: Piece, taking: Boolean, ahead: Float) {
+    fun aim(c: Canvas, life: Life, piece: Piece, taking: Boolean, ahead: Float, claw: Boolean = taking) {
+        c.save(); c.translate(at.left, 0f)
         val boat = piece.kind == Kind.BOAT
         val l = piece.x * cw; val r = l + piece.kind.w * cw
         val b = if (boat) at.sea + ch * .06f else at.base - piece.y * ch; val t = b - ch * if (boat) 1.1f else piece.kind.h.toFloat()
         val pulse = .5f + .5f * life.sway(.07f, 0f, ahead)
         if (!taking) {
-            pic.colorFilter = null; pic.alpha = 165; put(c, painter.piece(piece.kind, piece.color, variant(life.town, piece, false)), l, if (boat) at.sea else b, pic); pic.alpha = 255
-            fill.colorFilter = null; fill.color = WHITE; fill.alpha = 34; c.drawRect(l, 0f, r, t, fill); fill.alpha = 255
+            pic.colorFilter = null; pic.alpha = 165; put(c, look(life, piece), l, if (boat) at.sea else b, pic); pic.alpha = 255
+            fill.colorFilter = null; fill.color = WHITE; fill.alpha = 34; c.drawRect(l, 0f, r, t.coerceAtLeast(0f), fill); fill.alpha = 255
         }
         val o = ch * (.05f + .05f * pulse)
         line.colorFilter = null
         line.color = NAVY; line.alpha = 150; line.strokeWidth = ch * .15f; c.drawRoundRect(l - o, t - o, r + o, b + o, ch * .2f, ch * .2f, line)
         line.color = if (taking) 0xFFFF7A66.toInt() else 0xFFFFD25E.toInt(); line.alpha = 255; line.strokeWidth = ch * .085f; c.drawRoundRect(l - o, t - o, r + o, b + o, ch * .2f, ch * .2f, line)
-        if (taking) claw(c, (l + r) / 2, t - ch * (.18f + .1f * pulse), ch * .5f)
+        if (claw) claw(c, (l + r) / 2, t - ch * (.18f + .1f * pulse), ch * .5f)
+        c.restore()
+    }
+
+    private fun look(life: Life, piece: Piece): Sprite {
+        if (piece !== aimed || aimedAt != life.version) { aimed = piece; aimedAt = life.version; aimedLook = painter.piece(piece.kind, piece.color, variant(life.town, piece, false)) }
+        return aimedLook!!
+    }
+
+    /** Vor dem ersten Stein: Ein helles Vorbild und eine Hand, die dorthin tippt. So braucht es keine Erklärung. */
+    fun invite(c: Canvas, life: Life, piece: Piece, ahead: Float) {
+        val boat = piece.kind == Kind.BOAT
+        val t = if (life.calm) .5f else ((life.tick + ahead) % 150) / 150
+        // Hinunter, kurz drücken, wieder hinauf.
+        val press = if (life.calm) 1f else ((if (t < .5f) t * 2 else 2 - t * 2) * 1.5f).coerceAtMost(1f).let { it * it * (3 - 2 * it) }
+        c.save(); c.translate(at.left, 0f)
+        val x = piece.x * cw; val y = if (boat) at.sea else at.base
+        pic.colorFilter = null; pic.alpha = (90 + 110 * press).toInt(); put(c, look(life, piece), x, y, pic); pic.alpha = 255
+        hand(c, x + piece.kind.w * cw * .5f, y - ch * (.42f + .55f * (1 - press)), ch * 1.1f)
+        c.restore()
+    }
+
+    private fun hand(c: Canvas, x: Float, y: Float, s: Float) {
+        fill.colorFilter = null
+        for (pass in 0..1) {
+            val o = if (pass == 0) s * .05f else 0f; fill.color = if (pass == 0) NAVY else WHITE; fill.alpha = 255
+            c.save(); c.rotate(-16f, x, y)
+            c.drawRoundRect(x - s * .09f - o, y - o, x + s * .09f + o, y + s * .55f + o, s * .1f, s * .1f, fill)
+            for (n in 1..3) c.drawRoundRect(x - s * .09f + n * s * .15f - o, y + s * (.22f + n * .025f) - o, x + s * .09f + n * s * .15f + o, y + s * .6f + o, s * .09f, s * .09f, fill)
+            c.drawRoundRect(x - s * .25f - o, y + s * .36f - o, x - s * .08f + o, y + s * .62f + o, s * .09f, s * .09f, fill)
+            c.drawRoundRect(x - s * .2f - o, y + s * .42f - o, x + s * .54f + o, y + s * .86f + o, s * .2f, s * .2f, fill)
+            c.restore()
+        }
+    }
+
+    /** Pfeil zum Regal für die Fernbedienung. */
+    fun down(c: Canvas, life: Life, col: Int, ahead: Float) {
+        val x = at.left + (col + .5f) * cw; val y = at.h - at.tray - ch * (.62f + .12f * life.sway(.07f, 0f, ahead)); val s = ch * .3f
+        line.colorFilter = null; path.rewind(); path.moveTo(x - s, y); path.lineTo(x, y + s * .85f); path.lineTo(x + s, y)
+        line.color = NAVY; line.alpha = 255; line.strokeWidth = s * .75f; c.drawPath(path, line); line.color = 0xFFFFD25E.toInt(); line.strokeWidth = s * .42f; c.drawPath(path, line)
     }
 
     /** Der Greifhaken aus dem Regal, nach unten gerichtet. */
@@ -331,7 +381,7 @@ class Stage(val at: Layout) {
         p.shader = LinearGradient(sx - at.w * .1f, 0f, sx + at.w * .1f, 0f, intArrayOf(0x00FFFFFF, tone(0x44FFFFFF, 0x66FFE9C0, 0x33E8F0FF), 0x00FFFFFF), null, Shader.TileMode.CLAMP); c.drawRect(sx - at.w * .1f, horizon, sx + at.w * .1f, at.h, p)
     }.bitmap
 
-    private fun land() = painter.sprite(at.w, ch * .6f + at.front, 0f, ch * .6f) { c ->
+    private fun land() = painter.sprite(cw * (COLS + .5f), ch * .6f + at.front, 0f, ch * .6f) { c ->
         val p = Paint(Paint.ANTI_ALIAS_FLAG); val q = Path()
         val wall = at.front * .62f; val path = at.front * .27f; val back = -painter.dy * 1.5f
         // Pfosten im Wasser: Darauf stehen Bausteine, und Kiro hüpft darüber.
@@ -368,7 +418,7 @@ class Stage(val at: Layout) {
 fun variant(t: Town, p: Piece, smoking: Boolean): Int = when (p.kind) {
     Kind.STONE -> if (p.y == 0 && p.id >= 0 && t.at(p.x - 1, 0)?.kind != Kind.STONE) 1 else 0
     Kind.ROOF -> (if (t.at(p.x - 1, p.y)?.kind == Kind.ROOF) 1 else 0) + (if (t.at(p.x + 1, p.y)?.kind == Kind.ROOF) 2 else 0) + if (smoking) 4 else 0
-    Kind.TOWER -> (if (t.at(p.x, p.y + 1) == null) 1 else 0) + 2 * (p.y % 2)
+    Kind.TOWER -> (if (t.at(p.x, p.y + 1) == null) 1 else 0) + 2 * (p.y % 2) + if (t.at(p.x, p.y + 1)?.kind == Kind.TOWER) 4 else 0
     Kind.TREE -> p.x % 3
     else -> 0
 }

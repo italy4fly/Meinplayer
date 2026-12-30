@@ -15,6 +15,14 @@ class DeviceEars(context: Context, private val ready: (Boolean) -> Unit) : Ears 
     private var seaOn = false
     private var seaStream = 0
     private var german = false
+    private var answered = false
+    private var closed = false
+    /** Der letzte Satz, solange die Stimme noch startet: Auf langsamen Geräten ist ein Kind oft schneller. */
+    private var waiting: String? = null
+    private var last = ""
+    /** Im Hintergrund wird nie gesprochen, auch wenn die Stimme erst dann bereit ist. */
+    var awake = false
+        set(on) { field = on; if (on) late() }
     private var count = 0
     private lateinit var tts: TextToSpeech
 
@@ -22,7 +30,7 @@ class DeviceEars(context: Context, private val ready: (Boolean) -> Unit) : Ears 
         pool.setOnLoadCompleteListener { _, id, _ -> if (id == sea && seaOn) startSea() }
         // Die Stimme meldet sich manchmal schon, bevor das Feld gesetzt ist; darum erst danach auf dem Hauptfaden weiter.
         val main = android.os.Handler(context.mainLooper)
-        tts = TextToSpeech(context.applicationContext) { status -> main.post { german = status == TextToSpeech.SUCCESS && prepare(); ready(german) } }
+        tts = TextToSpeech(context.applicationContext) { status -> main.post { if (!closed) { german = status == TextToSpeech.SUCCESS && prepare(); answered = true; ready(german); late() } } }
     }
 
     private fun prepare(): Boolean {
@@ -45,9 +53,16 @@ class DeviceEars(context: Context, private val ready: (Boolean) -> Unit) : Ears 
     override fun waves(on: Boolean) { if (on == seaOn) return; seaOn = on; if (on) startSea() else { pool.stop(seaStream); seaStream = 0 } }
     private fun startSea() { if (seaStream == 0) seaStream = pool.play(sea, .22f, .22f, 0, -1, 1f) }
 
-    override fun say(text: String) { if (german) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "k") }
-    override fun quiet() { if (german) tts.stop() }
-    fun close() { tts.shutdown(); pool.release() }
+    override fun say(text: String) {
+        if (!answered || !awake) { waiting = text; return }
+        waiting = null
+        // Wer schnell weitertippt, soll den Satz zu Ende hören und nicht immer wieder nur seinen Anfang.
+        if (!german || text == last && tts.isSpeaking) return
+        last = text; tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "k")
+    }
+    private fun late() { waiting?.let { if (answered && awake) say(it) } }
+    override fun quiet() { waiting = null; if (german) tts.stop() }
+    fun close() { closed = true; tts.shutdown(); pool.release() }
 
     private companion object { val RATES = floatArrayOf(1f, 1.06f, .95f, 1.02f, .98f, 1.09f) }
 }

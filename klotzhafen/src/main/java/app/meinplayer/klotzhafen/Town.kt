@@ -3,7 +3,8 @@ package app.meinplayer.klotzhafen
 import kotlin.math.abs
 
 const val COLS = 14
-const val ROWS = 7
+/** Sechs Etagen: So passen auf jedem Bildschirm auch noch die Laterne des Leuchtturms und Kiro ganz oben darauf. */
+const val ROWS = 6
 
 /** Links das offene Wasser, dann der Hafen, ein Kanal und die Insel: Der Kanal lädt von selbst zum Brückenbauen ein. */
 val SHORES = listOf(3..8, 11..13)
@@ -65,7 +66,7 @@ class Town private constructor(val pieces: List<Piece>) {
             var town = EMPTY
             val seen = HashSet<Int>()
             for (p in raw) {
-                if (p.x < 0 || p.x + p.kind.w > COLS || p.color !in 0 until COLORS || !seen.add(p.id)) continue
+                if (p.x < 0 || p.x + p.kind.w > COLS || p.color !in 0 until COLORS || p.id !in 1..MAX_ID || !seen.add(p.id)) continue
                 if (p.kind == Kind.BOAT && town.boats.any { b -> b.cols.any { it in p.cols } }) continue
                 settle(town.pieces + p).takeIf { t -> t.heights.all { it <= ROWS } }?.let { town = it }
             }
@@ -82,6 +83,8 @@ class Town private constructor(val pieces: List<Piece>) {
 }
 
 const val COLORS = 8
+/** Grössere oder negative Nummern stammen aus einer beschädigten Datei; -1 gehört dem Vorbild unter dem Finger. */
+private const val MAX_ID = 1_000_000_000
 
 /** Ein Haus: zusammenhängende Steine mit mindestens einem Dach. */
 class House(val pieces: List<Piece>) {

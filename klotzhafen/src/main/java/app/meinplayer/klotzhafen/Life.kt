@@ -107,8 +107,8 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
     fun rejoice(at: Float) { joy = 240; joyX = at; if (!calm) people.forEach { it.hop = 100 } }
     fun sleep() { asleep = true; sleepTicks = 0 }
     fun wake() { asleep = false; clock = DAY + FADE + EVENING }
-    /** Bei der Begrüssung ist es immer Tag. */
-    fun morning() { asleep = false; clock = 0; dark = 0f }
+    private var touring = false
+    fun tour() { kiro.run(); touring = true }
 
     fun step() {
         tick++
@@ -136,6 +136,8 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
         }
         for (k in people.indices) people[k].step(seed ushr 8, asleep || dark > .7f, calm)
         kiro.step()
+        // Nach der Runde freuen sich alle ein wenig mit.
+        if (touring && !kiro.running) { touring = false; if (!calm) for (k in people.indices) people[k].hop = 50 }
     }
 
     /** Fenster gehen am Abend nacheinander an und beim Schlafen nacheinander aus. */

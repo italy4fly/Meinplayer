@@ -57,8 +57,14 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         Phase.NIGHT -> listOf(Tile.WAKE, Tile.CLOSE)
         Phase.BUILD -> emptyList()
     }
-    /** Der Stein, den der Greifhaken gerade meint. */
-    val target get() = if (taking) town.column(col).getOrNull(deep) else null
+    /** Der Stein, den der Greifhaken gerade meint. Einmal ausgerechnet statt bei jedem Bild. */
+    var target by mutableStateOf<Piece?>(null); private set
+    /** Alles voll: Im Regal leuchtet der Greifhaken, damit es auch ohne Stimme klar ist. */
+    var full by mutableStateOf(false); private set
+    /** Mit der Fernbedienung zeigt ein Pfeil nach unten zum Regal, bis es einmal gefunden ist. */
+    var shelfFound = false; private set
+    /** Vor dem ersten Stein zeigt eine Hand, wohin man tippt. */
+    val inviting get() = phase == Phase.BUILD && !keys && !hover && !taking && town.pieces.isEmpty()
 
     init { if (phase == Phase.MENU) phase = Phase.BUILD; if (phase == Phase.NIGHT) life.sleep(); aim() }
 
@@ -79,7 +85,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
 
     private fun aim() {
         ghost = if (taking) null else town.place(-1, kind, color, col)?.pieces?.first { it.id == -1 }
-        deep = deep.coerceIn(0, (town.column(col).size - 1).coerceAtLeast(0))
+        val here = town.column(col)
+        deep = deep.coerceIn(0, (here.size - 1).coerceAtLeast(0))
+        target = if (taking) here.getOrNull(deep) else null
     }
 
     fun hover(at: Int, row: Int = ROWS) {
@@ -97,10 +105,12 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     }
 
     private fun put() {
-        val next = town.place(nextId, kind, color, col) ?: return say("Hier ist schon alles voll. Magst du etwas wegnehmen?")
+        val next = town.place(nextId, kind, color, col) ?: run { full = true; return say("Dafür ist kein Platz mehr. Magst du etwas wegnehmen?") }
         nextId++; placed++
         val people = life.people.size
         change(next)
+        // Das Schiff braucht einen Moment bis zum Hafen; der Klick sagt gleich, dass es kommt.
+        if (kind == Kind.BOAT) ears(Tone.CLICK)
         when {
             thanks -> Unit
             life.people.size > people -> say("Schau, da zieht jemand ein.")
@@ -119,12 +129,12 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         }
     }
 
-    private fun show() { town = states.last(); undoable = states.size > 1; life.show(town); shelf.save(states); aim() }
+    private fun show() { full = false; town = states.last(); undoable = states.size > 1; life.show(town); shelf.save(states); aim() }
 
     fun undo() { if (states.size > 1) { ears(Tone.LIFT); states = states.dropLast(1); show() } }
 
     fun choose(slot: Int) {
-        trayAt = slot
+        trayAt = slot; full = false
         when (slot) {
             POT -> { zone = if (zone == Zone.POTS) Zone.TRAY else Zone.POTS; ears(Tone.CLICK) }
             TAKE -> { if (!taking) say("Wegnehmen."); taking = true; closePots() }
@@ -147,11 +157,16 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
             Top.SKIP -> { dropIdea(); ears(Tone.CLICK) }
             Top.UNDO -> undo()
             Top.IDEA -> suggest()
-            Top.KIRO -> if (!life.kiro.running) { life.kiro.run(); if (!greetedKiro) say("Kiro läuft los."); greetedKiro = true }
+            Top.KIRO -> { life.tour(); if (!greetedKiro) say("Kiro läuft los."); greetedKiro = true }
         }
     }
 
-    private fun suggest() { offered = true; thanks = false; nextIdea(town, ideaAt)?.let { ideaAt = it; idea = IDEAS[it]; say(IDEAS[it].say) } }
+    private fun suggest() {
+        offered = true; thanks = false; val next = nextIdea(town, ideaAt)
+        if (next != null) { ideaAt = next; idea = IDEAS[next]; say(IDEAS[next].say) }
+        // Auch wenn kein Wunsch mehr offen ist, antwortet der Knopf.
+        else { dropIdea(); life.rejoice(COLS / 2f); say("Im Hafen sind gerade alle glücklich.") }
+    }
 
     private fun openMenu() { phase = Phase.MENU; tileAt = 0; hover = false; closePots(); say("Weiterbauen, oder fertig für heute?") }
 
@@ -160,13 +175,18 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
             Tile.START -> { phase = Phase.BUILD; zone = Zone.FIELD; ears(Tone.CLICK); say(if (keys && town.pieces.isEmpty()) "Was möchtest du heute bauen? Pfeil nach unten: Da liegen die Steine." else "Was möchtest du heute bauen?"); waves() }
             Tile.GO_ON -> { phase = Phase.BUILD; zone = Zone.FIELD; ears(Tone.CLICK) }
             Tile.DONE -> night()
-            Tile.WAVES -> { waves = !waves; shelf.flag("wellen", false, waves); waves() }
+            Tile.WAVES -> {
+                // Wer die Wellen antippt, während der Ton aus ist, möchte sie hören.
+                if (!sound) { sound = true; waves = false; shelf.flag("ton", true, true) }
+                waves = !waves; shelf.flag("wellen", false, waves); waves()
+            }
             Tile.NEW -> {
                 phase = Phase.BUILD; zone = Zone.FIELD
                 if (town.pieces.isNotEmpty()) { change(Town.EMPTY); topAt = Top.UNDO; say("Jetzt ist wieder Platz. Der Pfeil holt deine Stadt zurück.") }
             }
             Tile.WAKE -> { life.wake(); phase = Phase.BUILD; zone = Zone.FIELD; say("Guten Morgen."); waves() }
-            Tile.CLOSE -> close()
+            // Wer mehrmals schnell drückt, soll die Gutenacht noch sehen.
+            Tile.CLOSE -> if (life.sleepTicks > 90) close()
         }
     }
 
@@ -180,8 +200,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         Phase.BUILD -> if (zone == Zone.POTS) zone = Zone.TRAY else openMenu()
         Phase.MENU -> press(Tile.GO_ON)
         Phase.HELLO -> night()
-        // Wer zweimal schnell drückt, soll die Gutenacht noch sehen.
-        Phase.NIGHT -> if (life.sleepTicks > 90) close()
+        Phase.NIGHT -> press(Tile.CLOSE)
     } }
 
     // --- Fernbedienung ---
@@ -200,7 +219,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
                 Key.LEFT -> aimAt(col - 1)
                 Key.RIGHT -> aimAt(col + 1)
                 Key.UP -> if (taking && deep > 0) deep-- else zone = Zone.TOP
-                Key.DOWN -> if (taking && deep < town.column(col).lastIndex) deep++ else zone = Zone.TRAY
+                Key.DOWN -> if (taking && deep < town.column(col).lastIndex) deep++ else { zone = Zone.TRAY; shelfFound = true }
                 Key.OK -> if (taking) take(target) else put()
             }
             Zone.TOP -> when (k) {

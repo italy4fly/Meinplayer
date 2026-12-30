@@ -109,4 +109,41 @@ class PlayTest {
         bytes(); val before = bytes(); repeat(6000) { p.step() }; val used = bytes() - before
         assertTrue("$used Bytes in 6000 Schritten", used < 6000)
     }
+
+    /** Ein Kind baut weiter, während Kiro läuft: Er kommt trotzdem an beide Enden der Stadt. */
+    @Test fun buildingDoesNotCutKirosTourShort() {
+        val p = play(); p.touch(6, 0); p.run(120); p.press(Top.KIRO); val seen = HashSet<Int>()
+        for (n in 0 until 9000) { if (n % 200 == 50 && n < 1000) p.touch(3 + n / 200, 0); p.step(); seen += p.life.kiro.x.toInt(); if (n > 1000 && !p.life.kiro.running) break }
+        assertTrue("$seen", 0 in seen && COLS - 1 in seen)
+    }
+
+    /** Gleich nach einem Stein, der Kiro anhebt, zählt sein Knopf auch. */
+    @Test fun kirosButtonAlwaysAnswers() {
+        val p = play(); p.touch(SHORES[0].first, 0); p.press(Top.KIRO); p.run(120); assertTrue(p.life.kiro.running); assertTrue(p.life.kiro.x < 3f)
+    }
+
+    @Test fun whenEverythingIsFullThePictureShowsTheWayOut() {
+        val p = play(); repeat(COLS * ROWS) { p.touch(it % COLS, 0) }; assertFalse(p.full); p.touch(3, 0); assertTrue(p.full); assertTrue("wegnehmen" in ears.said.last())
+        p.choose(TAKE); assertFalse(p.full); p.touch(3, 0); p.choose(1); p.touch(3, 0); assertEquals(COLS * ROWS, p.town.pieces.size)
+    }
+
+    @Test fun theIdeaButtonAnswersEvenWithoutAnOpenWish() {
+        val rich = build(*(List(3) { Kind.WINDOW at (0 to 3) } + (Kind.ROOF at (0 to 3)) + (Kind.LAMP at (0 to 3)) + List(3) { Kind.STONE at (1 to 5) } + (Kind.ROOF at (0 to 5)) +
+            List(3) { Kind.TREE at (2 to it) } + List(3) { Kind.TOWER at (0 to 6) } + List(4) { Kind.STONE at (it % 2 to 7 + it) } + (Kind.TREE at (2 to 9)) + (Kind.BRIDGE at (1 to 9)) +
+            List(4) { Kind.STONE at (0 to 12) } + List(5) { Kind.STONE at (0 to 13) } + (Kind.BOAT at (0 to 3)) + (Kind.BOAT at (0 to 7))).toTypedArray())
+        assertNull(IDEAS.firstOrNull { !it.met(rich) }?.say); shelf.states = listOf(rich); val p = play(); ears.said.clear()
+        p.press(Top.IDEA); assertEquals(listOf("Im Hafen sind gerade alle glücklich."), ears.said); assertNull(p.idea); assertTrue(p.life.joy > 0)
+    }
+
+    @Test fun mashingOkStillShowsTheGoodNight() {
+        val p = play(tv = true); p.back(); p.keys(Key.RIGHT, Key.OK, Key.OK, Key.OK); assertEquals(Phase.NIGHT, p.phase); assertFalse(p.closed); p.run(100); p.key(Key.OK); assertTrue(p.closed)
+    }
+
+    @Test fun wavesAreHeardEvenIfTheSoundWasOff() { val p = play(); p.press(Top.SOUND); p.back(); p.press(Tile.WAVES); assertTrue(p.sound && p.waves && ears.sea) }
+
+    /** Eine beschädigte Datei mit unmöglichen Nummern: Das Vorbild unter dem Finger darf sie nicht mit einem Stein verwechseln. */
+    @Test fun impossibleNumbersInAFileDoNotConfuseTheGame() {
+        shelf.states = read("klotzhafen 1\n-1,r,3,9;2147483647,s,0,4;5,s,1,4"); val p = play(); p.hover(6); assertEquals(6, p.ghost!!.x); p.touch(6, 0); p.touch(6, 0)
+        assertEquals(p.town.pieces.size, p.town.pieces.map { it.id }.toSet().size); assertTrue(p.town.pieces.all { it.id > 0 })
+    }
 }

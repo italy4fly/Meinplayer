@@ -43,14 +43,17 @@ class Kiro(private var tops: FloatArray, start: Int = SHORES[0].first) {
     var part = 0f; private set
     var right = true; private set
     private var goals = ArrayDeque<Int>()
+    /** Wohin das laufende Stück führt; null, wenn er sich nur auf eine neue Höhe setzt. */
+    private var goal: Int? = null
     private var legs: List<Leg> = emptyList()
     private var leg = 0
     private var done = 0
     val running get() = leg < legs.size || goals.isNotEmpty()
     private val column get() = floor(x).toInt().coerceIn(0, COLS - 1)
 
+    /** Auch auf dem Heimweg oder wenn sich unter ihm gerade etwas bewegt, zählt der Knopf: Dann hängt er die Runde an. */
     fun run() {
-        if (running) return
+        if (goals.isNotEmpty()) return
         val first = if (column < COLS / 2) 0 else COLS - 1
         goals = ArrayDeque(listOf(first, COLS - 1 - first, perch()).filterIndexed { i, g -> i != 0 || g != column })
     }
@@ -59,10 +62,11 @@ class Kiro(private var tops: FloatArray, start: Int = SHORES[0].first) {
     fun changed(now: FloatArray) {
         tops = now
         val c = column
-        val target = goals.lastOrNull() ?: if (leg < legs.size) floor(legs.last().x1).toInt() else null
+        // Wer baut, während Kiro läuft, soll seine Runde nicht abkürzen: Das angefangene Ziel bleibt bestehen.
+        val open = if (leg < legs.size) goal else null
         legs = if (abs(y - now[c]) > .01f || abs(x - c - .5f) > .01f) listOf(settle(c + .5f, now[c])) else emptyList()
-        leg = 0; done = 0
-        if (target != null) { goals = ArrayDeque(goals.dropLast(1)); goals.addLast(perch()) }
+        leg = 0; done = 0; goal = null
+        if (open != null || goals.isNotEmpty()) goals = ArrayDeque(listOfNotNull(open.takeIf { goals.isNotEmpty() }) + goals.dropLast(1) + perch())
     }
 
     private fun settle(toX: Float, toY: Float): Leg {
@@ -77,7 +81,7 @@ class Kiro(private var tops: FloatArray, start: Int = SHORES[0].first) {
         px = x; py = y
         if (leg >= legs.size) {
             if (goals.isEmpty()) { move = null; part = 0f; return }
-            legs = route(tops, column, goals.removeFirst()); leg = 0; done = 0
+            val to = goals.removeFirst(); goal = to; legs = route(tops, column, to); leg = 0; done = 0
             if (legs.isEmpty()) return
         }
         val l = legs[leg]

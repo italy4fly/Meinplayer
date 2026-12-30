@@ -90,7 +90,7 @@ class Painter(val cw: Float, val ch: Float) {
             Kind.LONG -> box(g, -ch, 2 * cw - g, 0f, col)
             Kind.WINDOW -> { box(g, -ch, cw - g, 0f, col, false); window(col) }
             Kind.ROOF -> roof(col, v and 1 != 0, v and 2 != 0, v and 4 != 0)
-            Kind.TOWER -> tower(col, v and 1 != 0, v and 2 != 0)
+            Kind.TOWER -> tower(col, v and 1 != 0, v and 2 != 0, v and 4 != 0)
             Kind.BRIDGE -> bridge(col)
             Kind.TREE -> tree(col, v)
             Kind.LAMP -> lamp(col)
@@ -157,14 +157,15 @@ class Painter(val cw: Float, val ch: Float) {
         rect(fill(light(col, .3f)), tl - if (joinL) 0f else ch * .05f, t - ch * .03f, tr + if (joinR) 0f else ch * .05f, t + ch * .07f, if (joinL || joinR) 0f else ch * .05f)
     }
 
-    private fun tower(col: Int, lantern: Boolean, second: Boolean) {
+    private fun tower(col: Int, lantern: Boolean, second: Boolean, covered: Boolean) {
         val l = cw * .07f; val rr = cw * .93f
         poly(fill(shade(col, .4f)), round, l, -ch, l + d, -ch - dy, rr + d, -ch - dy, rr + d, -dy, rr, 0f, l, 0f)
-        if (!lantern) poly(fill(light(col, .4f)), round, l, -ch + r, l + d, -ch - dy, rr + d, -ch - dy, rr, -ch + r)
+        // Zwischen zwei Turmstücken ist keine Oberseite zu sehen, sonst stehen rechts kleine Zacken heraus.
+        if (!lantern && !covered) poly(fill(light(col, .4f)), round, l, -ch + r, l + d, -ch - dy, rr + d, -ch - dy, rr, -ch + r)
         val white = CREAM
         rect(fill(white), l, -ch, rr, 0f, r * .7f)
         path.rewind(); path.addRoundRect(RectF(l, -ch, rr, 0f), r * .7f, r * .7f, Path.Direction.CW)
-        c.withClip(path) { if (second) { c.drawRect(l, -ch * .5f, rr, 0f, fill(col)) } else c.drawRect(l, -ch, rr, -ch * .5f, fill(col)); if (!second) Unit }
+        c.withClip(path) { if (second) { c.drawRect(l, -ch * .5f, rr, 0f, fill(col)) } else c.drawRect(l, -ch, rr, -ch * .5f, fill(col)) }
         fill(WHITE); p.shader = LinearGradient(l, 0f, rr, 0f, intArrayOf(alpha(0xFF2A2350.toInt(), .10f), alpha(WHITE, .30f), alpha(WHITE, 0f), alpha(0xFF2A2350.toInt(), .26f)), floatArrayOf(0f, .25f, .5f, 1f), Shader.TileMode.CLAMP)
         c.drawRoundRect(l, -ch, rr, 0f, r * .7f, r * .7f, p)
         c.drawCircle(cw * .5f, -ch * .5f, ch * .15f, fill(shade(CREAM, .15f))); c.drawCircle(cw * .5f, -ch * .5f, ch * .105f, fill(0xFF5B7FA6.toInt()))

@@ -21,7 +21,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : ComponentActivity() {
     lateinit var play: Play; private set
     lateinit var store: Store; private set
-    private lateinit var ears: Ears
+    private lateinit var ears: DeviceEars
     private var hint by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,7 +44,8 @@ class MainActivity : ComponentActivity() {
     /** Einmal für die Eltern, danach nie wieder: Das Spiel selbst braucht keine Stimme. */
     private fun silent() {
         play.waves()
-        if (store.flag("stimmeGesagt", false)) return
+        // Wer schon baut, sieht den Hinweis nicht mehr; dann kommt er beim nächsten Start.
+        if (play.phase != Phase.HELLO || store.flag("stimmeGesagt", false)) return
         store.flag("stimmeGesagt", false, true)
         hint = "Für die Eltern: Auf diesem Gerät ist keine deutsche Stimme eingerichtet.\nDas Spiel geht genauso gut ohne, alles ist mit Bildern erklärt."
     }
@@ -66,8 +67,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); outState.putString("phase", play.phase.name) }
-    override fun onResume() { super.onResume(); play.waves() }
-    override fun onPause() { super.onPause(); ears.quiet(); ears.waves(false) }
+    override fun onResume() { super.onResume(); ears.awake = true; play.waves() }
+    override fun onPause() { super.onPause(); ears.awake = false; ears.quiet(); ears.waves(false) }
     override fun onStop() { super.onStop(); store.flush() }
-    override fun onDestroy() { super.onDestroy(); (ears as DeviceEars).close() }
+    override fun onDestroy() { super.onDestroy(); ears.close(); store.close() }
 }

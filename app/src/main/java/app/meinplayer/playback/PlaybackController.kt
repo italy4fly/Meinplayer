@@ -648,8 +648,15 @@ class PlaybackController(
     private val patience = object : DefaultLoadErrorHandlingPolicy() {
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             val code = (loadErrorInfo.exception as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+            broke("beim Laden", loadErrorInfo.exception, code)
             return if (!sourceWorked && (code == 404 || code == 410 || refuses(code) && lines.several)) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
         }
+    }
+
+    /** Hält fest, warum neu verbunden wird. Nur die Art des Fehlers: In den Meldungen selbst stehen Adresse und Zugang. */
+    private fun broke(where: String, error: Throwable?, code: Int?) {
+        val kinds = generateSequence(error) { it.cause }.take(4).joinToString(" < ") { it.javaClass.simpleName }
+        Log.i("MeinPlayer", "Unterbruch $where: $kinds ${code ?: ""}".trim())
     }
 
     private fun startLocal(item: Playable, startMs: Long) {
@@ -811,6 +818,7 @@ class PlaybackController(
         val http = generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val format = error != null && error.errorCode in 3000..5999
+        broke(if (error == null) "weil nichts mehr kam" else "beim Abspielen", error, http)
         val position = if (item.isLive) 0 else _state.value.positionMs
         if (everWorked && lostAt == 0L) lostAt = now
         // Ohne Netz hilft kein Versuch, auch keine andere Qualität.

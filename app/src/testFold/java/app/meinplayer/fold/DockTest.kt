@@ -261,7 +261,11 @@ class DockTest : AppRobot() {
             until { built.clear(); Rebuilds.heard = { built.merge(it, 1, Int::plus) }; android.os.SystemClock.sleep(300); ui.waitForIdle(); built.isEmpty() }
             ui.mainClock.autoAdvance = false; repeat(3) { ui.mainClock.advanceTimeByFrame() }
             built.clear()
-            repeat(6) { ui.runOnUiThread { state.value = state.value.let { it.copy(positionMs = it.positionMs + 500) } }; repeat(2) { ui.mainClock.advanceTimeByFrame() } }
+            repeat(6) {
+                val before = built.values.sum()
+                ui.runOnUiThread { state.value = state.value.let { it.copy(positionMs = it.positionMs + 500) } }; repeat(2) { ui.mainClock.advanceTimeByFrame() }
+                var more = 0; while (built.values.sum() == before && more++ < 10) { Thread.sleep(20); ui.mainClock.advanceTimeByFrame() }
+            }
             Rebuilds.heard = null; ui.mainClock.autoAdvance = true
             return built
         }

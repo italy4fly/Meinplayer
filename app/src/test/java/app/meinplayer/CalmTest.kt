@@ -52,7 +52,12 @@ class CalmTest : AppRobot() {
         ui.mainClock.autoAdvance = false
         repeat(3) { ui.mainClock.advanceTimeByFrame() }
         built.clear(); Rebuilds.heard = { built.merge(it, 1, Int::plus) }
-        repeat(times) { ui.runOnUiThread { state.value = state.value.let { it.copy(positionMs = it.positionMs + 500) } }; repeat(2) { ui.mainClock.advanceTimeByFrame() } }
+        repeat(times) {
+            val before = built.values.sum()
+            ui.runOnUiThread { state.value = state.value.let { it.copy(positionMs = it.positionMs + 500) } }; repeat(2) { ui.mainClock.advanceTimeByFrame() }
+            // Auf einem vollen Rechner kommt ein Schritt später an und fiele sonst mit dem nächsten zusammen.
+            var more = 0; while (built.values.sum() == before && more++ < 10) { Thread.sleep(20); ui.mainClock.advanceTimeByFrame() }
+        }
         Rebuilds.heard = null
         ui.mainClock.autoAdvance = true
     }

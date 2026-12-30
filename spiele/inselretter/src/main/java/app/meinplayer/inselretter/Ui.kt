@@ -179,7 +179,7 @@ private fun Island(play: Play, isle: Isle, layout: Layout, d: Float, scenery: Sc
                 s.crew(crew); s.ground(c, scene, beat, k, t); if (steps != null && steps.size > 1) s.trail(c, steps, Stage.TRAIL[play.trip?.active ?: 0], t)
                 if (glad > 0 && guest != null) s.guest(c, guest, scene, t)
                 if (cars != null) s.actors(c, scene, crew, cars, beat, k, t, play.mode, play.stopped, glad, play.trip?.active ?: 0); s.gulls(c, size.width, t) }
-            else { s.crew(crew); s.ground(c, s.start, null, 0f, t); if (cars != null) s.actors(c, s.start, crew, cars, null, 0f, t, Mode.CREW, null, 0f, 0); play.mend?.let { s.ghost(c, it, t) }; if (play.page == Page.BUILD && play.keys && play.focus.key == Btn.CELL) s.cursor(c, play.focus.n) }
+            else { s.crew(crew); s.ground(c, s.start, null, 0f, t); if (cars != null) s.actors(c, s.start, crew, cars, null, 0f, t, Mode.CREW, null, 0f, 0); play.mend?.let { s.ghost(c, it, t) }; play.calling.let { if (it >= 0 && !play.keys) s.call(c, it, t) }; if (play.page == Page.BUILD && play.keys && play.focus.key == Btn.CELL) s.cursor(c, play.focus.n) }
         } }
     }
 }
@@ -216,7 +216,7 @@ private val FLOATING = setOf(Btn.MISSION, Btn.ISLE, Btn.NEW)
 
 @Composable
 private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: State<Float>) {
-    val ringed = play.keys && play.focus == id; val name = name(play, id); val act = { if (play.settled || id.key == Btn.ARROW) play.tap(id) }; val place = Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp)
+    val ringed = play.keys && play.focus == id; val name = name(play, id); val act = { if (play.ready(id) || id.key == Btn.ARROW) play.tap(id) }; val place = Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp)
     val radius = minOf(r.w, r.h, 100f) * .24f; val floats = id.key in FLOATING
     if (play.hint == id && !floats) Glow(r, radius + 8, play.calm) { play.tick + clock.value }
     if (id.key in ROUND) return Box(place) { RoundButton(name, r.w.dp, ringed, id.key != Btn.UNDO || play.undoable, act) { icon(play, id) } }
@@ -229,7 +229,7 @@ private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: St
     val picture: Bitmap? = when (id.key) {
         Btn.SEA -> baker.get(listOf(id, w, h)) { Tiles(w, h).chart() }
         Btn.SHELF -> { val last = play.gallery.firstOrNull()?.isle ?: SAMPLE; baker.get(listOf(id, last, w, h)) { Tiles(w, h).build(last) } }
-        Btn.MISSION -> MISSIONS[id.n].isle.let { q -> baker.get(listOf(q, w, h)) { Tiles(w, h).isle(q) } }
+        Btn.MISSION -> MISSIONS[id.n].isle.let { q -> val glad = id.n in play.world.done; baker.get(listOf(q, w, h, glad)) { Tiles(w, h).isle(q, glad) } }
         Btn.NEW -> baker.get(listOf(id, w, h)) { Tiles(w, h).isle(FRESH) }
         Btn.ISLE -> play.gallery.getOrNull(id.n)?.isle?.let { q -> baker.get(listOf(q, w, h)) { Tiles(w, h).isle(q) } }
         Btn.HELPER -> { val hh = if (r.h > 104) h - (29 * d).toInt() else h - inset; baker.get(listOf(id, paints[id.n], w, hh)) { Tiles(w, hh).helper(Helper.entries[id.n], paints[id.n]) } }
@@ -239,7 +239,7 @@ private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: St
     }
     if (floats) { val done = id.key == Btn.MISSION && id.n in play.world.done; val next = play.hint == id
         return Box(place.tap(name, act)) {
-            if (next) Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = if (play.calm) .8f else .6f + .3f * kotlin.math.sin((play.tick + clock.value) * .05f) }) { drawRoundRect(Color(0x88FFF0B0), cornerRadius = CornerRadius(size.minDimension * .3f)) }
+            if (next) Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = if (play.calm) .9f else .8f + .18f * kotlin.math.sin((play.tick + clock.value) * .05f) }) { val b = 5.dp.toPx(); val r = CornerRadius(size.minDimension * .26f); drawRoundRect(Color(0x44FFFFFF), cornerRadius = r); drawRoundRect(Color(0xFFFFE08A), Offset(b / 2, b / 2), Size(size.width - b, size.height - b), r, Stroke(b)) }
             if (ringed) Box(Modifier.fillMaxSize().background(Color(0x55FFFFFF), RoundedCornerShape((r.h * .2f).dp)).ring(true, RoundedCornerShape((r.h * .2f).dp)))
             Canvas(Modifier.fillMaxSize()) { picture?.let { b -> native { it.drawBitmap(b, (size.width - b.width) / 2, (size.height - b.height) / 2, null) } } }
             if (id.key == Btn.NEW) Canvas(Modifier.align(Alignment.Center).size((r.h * .34f).dp)) { drawCircle(Color(0x33203A4A), size.width * .5f, center + Offset(0f, size.width * .05f)); drawCircle(Amber); inset(size.width * .24f) { plus() } }

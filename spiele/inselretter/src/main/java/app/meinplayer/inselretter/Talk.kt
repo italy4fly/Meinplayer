@@ -12,7 +12,7 @@ internal fun some(g: Goods, n: Int) = if (n == 1) g.word.some else "${NUMBERS[n.
 internal fun Friend.asks(left: Int = n) = when { wish == Wish.VISIT -> "${beast.word.who.up()} möchte Besuch."; wish == Wish.HOME -> "${beast.word.who.up()} möchte nach Hause."; else -> "${beast.word.who.up()} möchte ${if (left < n) "noch " else ""}${some(wish.goods!!, left)}." }
 
 /** Für selbst gebaute Inseln: Was hier zu tun ist, sagt die Insel selbst. */
-internal fun Isle.story() = friends.joinToString(" ") { it.asks() }
+internal fun Isle.story() = friends.map { it.asks() }.distinct().joinToString(" ")
 
 /** Was im Weg ist, und die Frage, wie es weitergeht. */
 internal fun wall(g: Ground?, h: Helper) = when (g) {
@@ -34,4 +34,5 @@ internal fun Isle.waits(s: Scene, who: Int): String {
     return if (f.cell == s.at[who] || f.wish.goods != null && s.need[here] < f.n) f.asks(s.need[here]) else "Bis hierher reicht der Weg. ${f.beast.word.who.up()} wartet auf dich."
 }
 
-internal fun Isle.thanks(crew: List<Helper>) = friends.joinToString(" und ") { it.beast.word.who }.up() + (if (friends.size > 1) " freuen sich. Danke, " else " freut sich. Danke, ") + crew.joinToString(" und ") { it.called } + "."
+/** Zweimal dasselbe Tier klänge seltsam, dann freuen sich einfach alle. */
+internal fun Isle.thanks(crew: List<Helper>) = (if (friends.distinctBy { it.beast }.size < friends.size) "alle" else friends.map { it.beast.word.who }.let { n -> n.dropLast(1).joinToString(", ") + (if (n.size > 1) " und " else "") + n.last() }).up() + (if (friends.size > 1) " freuen sich. Danke, " else " freut sich. Danke, ") + crew.joinToString(" und ") { it.called } + "."

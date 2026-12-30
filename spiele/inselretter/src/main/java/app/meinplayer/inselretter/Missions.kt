@@ -139,7 +139,7 @@ val MISSIONS: List<Mission> = listOf(
         .##T.#R.
         ..R....."""),
     // --- Apfelinseln: zählen und die Mal-Kachel. ---
-    Land.ORCHARD.mission("Das ist weit! Leg einen Pfeil und tippe auf das Mal. Dann gilt er mehrmals.", RUNA, Beast.HEDGEHOG wants Wish.VISIT, picture = """
+    Land.ORCHARD.mission("Das ist weit! Leg einen Pfeil und drück auf die drei Punkte. Dann gilt er mehrmals.", RUNA, Beast.HEDGEHOG wants Wish.VISIT, picture = """
         .##.T##.
         ###T####
         S######a

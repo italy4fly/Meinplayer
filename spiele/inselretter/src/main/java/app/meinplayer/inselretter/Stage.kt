@@ -149,7 +149,11 @@ class Stage(private val kit: Kit, val cast: Cast, private val x0: Float, private
     /** Zwei Möwen kommen ab und zu vorbei. */
     fun gulls(c: Canvas, w: Float, t: Float) { if (calm) return; for (i in 0..1) { val f = (t + i * 260) % 2400 / 1500; if (f < 1f) put(c, kit.gull(), -u + f * (w + 2 * u), y0 + u * (.2f + i * .5f - f * .8f) + sin(t * .03f + i) * u * .1f, 1f, .75f + .25f * sin(t * .14f + i * 2)) } }
     /** Der Vorschlag beim Bauen: Hier fehlt noch etwas, damit jemand hinkommt. */
-    fun ghost(c: Canvas, m: Mend, t: Float) { val a = if (calm) .8f else .62f + .25f * sin(t * .06f); for (i in m.cells.indices) { val g = m.cells[i]; put(c, kit.shine(), px(g), py(g)); put(c, if (m.isle.grounds[g] == Ground.BRIDGE) kit.plank(m.isle.across(g)) else kit.meadow(), px(g), py(g), a) } }
+    fun ghost(c: Canvas, m: Mend, t: Float) { val a = if (calm) .8f else .62f + .25f * sin(t * .06f); for (i in m.cells.indices) { val g = m.cells[i]; put(c, kit.shine(), px(g), py(g)); put(c, if (m.isle.grounds[g] == Ground.BRIDGE) kit.plank(m.isle.across(g)) else kit.meadow(), px(g), py(g), a); frame(c, g, t) } }
+    /** Hier wartet ein Platz auf das erste Tier. */
+    fun call(c: Canvas, cell: Int, t: Float) { put(c, kit.shine(), px(cell), py(cell)); frame(c, cell, t) }
+    /** Ein ruhig atmender Rahmen um ein Feld, damit man es auch vom Sofa aus sieht. */
+    private fun frame(c: Canvas, cell: Int, t: Float) { val o = u * (.04f + if (calm) 0f else .025f * sin(t * .06f)); val x = x0 + cell.col * u; val y = y0 + cell.row * row; pen.style = Paint.Style.STROKE; for (i in 0..1) { pen.strokeWidth = u * if (i == 0) .10f else .055f; pen.color = if (i == 0) WHITE else 0xFFF2A03D.toInt(); c.drawRoundRect(x - o, y - o, x + u + o, y + row + o, u * .2f, u * .2f, pen) }; pen.style = Paint.Style.FILL }
     /** Der Held aus dem Kino wartet am Hafen und freut sich mit. */
     fun guest(c: Canvas, who: Guest, s: Scene, t: Float) { val at = isle.starts[0]; if (at in s.at) return; c.save(); c.translate(px(at), py(at) + u * .12f); who.draw(c, u * .95f, t, true, false, calm); c.restore() }
     fun cursor(c: Canvas, cell: Int) { val x = x0 + cell.col * u; val y = y0 + cell.row * row; pen.style = Paint.Style.STROKE; pen.strokeWidth = u * .13f; pen.color = app.meinplayer.spiel.NAVY; c.drawRoundRect(x, y, x + u, y + row, u * .2f, u * .2f, pen); pen.strokeWidth = u * .08f; pen.color = 0xFFFFC93C.toInt(); c.drawRoundRect(x, y, x + u, y + row, u * .2f, u * .2f, pen); pen.style = Paint.Style.FILL }

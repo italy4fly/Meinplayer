@@ -77,6 +77,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     var stopped by mutableStateOf<Tour?>(null); private set
     /** Was sich der Hinweis gerade wünscht. */
     private var tip by mutableStateOf<Id?>(null)
+    /** Wen der Hinweis vorschlägt. Bei der Wahl leuchtet er, denn den Namen hört nicht jeder. */
+    private var wanted by mutableStateOf<Helper?>(null)
     /** Was schon gefahren ist: Solange der Plan damit anfängt, geht es von dort weiter und nicht wieder von vorne. */
     private var ridden: List<List<Tile>>? = null
     private var stumbles = 0
@@ -94,6 +96,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     /** Der Vorschlag, wo eine Brücke fehlt. */
     var mend by mutableStateOf<Mend?>(null); private set
     private var painting = false
+    /** Der laufende Strich hat schon etwas verändert. */
+    private var touchedUp = false
     private var turns = 0
 
     private var past = ArrayDeque<Any>()
@@ -113,6 +117,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private var lastRide = false
     /** Ein neuer Raum ist erst nach einem Augenblick berührbar: Wer schnell zweimal tippt, meint nicht den Knopf, der gerade erst unter dem Finger erschienen ist. */
     val settled get() = tick - opened >= 15
+    /** Weiter geht es erst, wenn die Freude zu sehen war. */
+    fun ready(id: Id) = tick - opened >= if (id.key == Btn.ONWARD || id.key == Btn.AGAIN) 45 else 15
 
     init {
         when {
@@ -153,10 +159,12 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private fun save() = shelf.save(State(world, Desk(page.takeIf { it != Page.HELLO && it != Page.NIGHT } ?: Page.HOME, chart, own.id), trip))
 
     private fun open(to: Page) {
-        page = if (to == Page.MAP && trip == null || to == Page.CARD && world.own(own.id) == null) Page.HOME else to
-        menu = false; painting = false; opened = tick; justAway = false; mend = null; sheet = 0; past.clear(); steps = false; tip = null; patience = 0
+        val from = page; page = if (to == Page.MAP && isle?.friends.isNullOrEmpty() || to == Page.CARD && world.own(own.id) == null) Page.HOME else to
+        menu = false; painting = false; opened = tick; justAway = false; mend = null; past.clear(); steps = false; tip = null; wanted = null; patience = 0
+        // Wer eine Insel angeschaut hat, findet sie im Regal wieder vor sich.
+        val shown = if (page == Page.ISLES && from == Page.CARD) gallery.indexOfFirst { it.id == own.id } else -1; sheet = (shown + 1) / PER_PAGE
         if (page == Page.MAP) { mode = if (trip!!.chosen) Mode.PLAN else Mode.CREW; lookAt() }
-        focus = entry(); if (page != Page.HELLO) save(); loop()
+        focus = if (shown >= 0) Id(Btn.ISLE, shown) else entry(); if (page != Page.HELLO) save(); loop()
     }
     /** Alles steht wieder am Hafen, der Plan bleibt liegen. */
     private fun lookAt() { val t = trip!!; ridden = null; tour = null; stopped = null; picked = -1; stumbles = 0; scene = base(t) }
@@ -199,7 +207,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         // Die erste Taste zeigt nur, wo der Rahmen steht, wenn bisher mit dem Finger gespielt wurde.
         if (!keys) { keys = true; settle(); if (k != Key.OK) return }
         settle()
-        if (k == Key.OK) press(focus) else focus = spots().next(focus, k)
+        // Auch mit Tasten drückt niemand etwas, das eben erst erschienen ist, und die Freude übersieht keiner.
+        if (k == Key.OK) { if (ready(focus)) press(focus) } else focus = spots().next(focus, k)
     }
     /** Verschwindet ein Knopf unter dem Rahmen, steht er sofort auf einem, den es gibt. */
     private fun settle() { val all = spots(); if (all.isNotEmpty() && all.none { it.id == focus }) focus = if (focus.key == Btn.SLOT && band.isNotEmpty()) Id(Btn.SLOT, band.lastIndex) else entry().takeIf { e -> all.any { it.id == e } } ?: all[0].id }
@@ -217,7 +226,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         page == Page.CARD -> Id(Btn.PLAY)
         page == Page.BUILD -> if (mend != null) Id(Btn.MEND) else if (own.isle.friends.isEmpty()) Id(Btn.BRUSH, Paint.BEAST.ordinal).takeIf { brush != Paint.BEAST && steps } else Id(Btn.PLAY)
         page == Page.MAP -> when (mode) {
-            Mode.CREW -> Id(Btn.CHECK); Mode.JOY -> Id(Btn.ONWARD); Mode.DRIVE -> null
+            Mode.CREW -> wanted?.takeIf { it !in trip!!.crew }?.let { Id(Btn.HELPER, it.ordinal) } ?: Id(Btn.CHECK); Mode.JOY -> Id(Btn.ONWARD); Mode.DRIVE -> null
             Mode.PLAN -> tip ?: Id(Btn.HINT).takeIf { waited }
         }
         else -> null
@@ -248,7 +257,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
             Btn.MORE -> { sheet = (sheet + 1) % sheets; tone(Tone.PAGE) }
             Btn.EDIT -> { open(Page.BUILD); tone(Tone.PAGE); say("Was möchtest du ändern?") }
             Btn.AWAY -> { world = world.without(own); open(Page.ISLES); justAway = true; tone(Tone.PAGE); say("Die Insel ist weggelegt. Der Pfeil bringt sie zurück."); save() }
-            else -> if (page == Page.BUILD) build(id) else if (page == Page.CARD) sail(-own.id) else if (page == Page.MAP) plan(id)
+            else -> if (page == Page.BUILD) build(id) else if (page == Page.CARD) playOwn() else if (page == Page.MAP) plan(id)
         }
     }
 
@@ -256,7 +265,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         tone(Tone.BELL)
         // Beim allerersten Mal geht es ohne Umweg zum ersten Tier.
         if (world.done.isEmpty() && trip == null && world.own.isEmpty()) return visit(0)
-        open(start.desk.page); if (page == Page.HOME) say("Was machen wir heute?") else if (page == Page.MAP) say(mission?.say ?: isle!!.story())
+        open(start.desk.page); if (page == Page.HOME) say("Was machen wir heute?") else if (page == Page.MAP) say(mission?.say ?: isle!!.story()) else if (page == Page.CHART) say("Wem möchtest du helfen?")
     }
     /** Genau eine Ebene hinauf. */
     private fun up() { val to = when (page) { Page.MAP -> if (trip!!.from >= 0) { chart = trip!!.from / PER_CHART; Page.CHART } else { own = world.own(-trip!!.from) ?: own; Page.CARD }; Page.CARD -> Page.ISLES; Page.BUILD -> if (world.own.isEmpty()) Page.HOME else Page.CARD; else -> Page.HOME }; if (mode == Mode.JOY) used(); open(to) }
@@ -272,6 +281,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         open(Page.MAP); tone(Tone.PAGE); say((mission?.say ?: isle!!.story()) + if (mode == Mode.CREW && from == 0) " Wer fährt hin?" else "")
     }
 
+    /** Fehlt auf der Insel noch ein Tier oder ein Weg, geht es zuerst zum Bauen: Eine Fahrt ohne Ziel gibt es nicht. */
+    private fun playOwn() { if (own.isle.friends.isNotEmpty() && own.isle.reach().isNotEmpty()) sail(-own.id) else { open(Page.BUILD); build(Id(Btn.PLAY)) } }
+
     // --- Planen ---
 
     /** Der Stand am Anfang des Bandes: am Hafen, oder dort, wo ein volles Band abgerollt wurde. */
@@ -285,18 +297,26 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         if (keep) remember(t)
         trip = next; tip = null; stopped = null; picked = -1
         if (!goesOn(whole(next))) { ridden = null; scene = base(next) }
-        save()
+        guide(); save()
     }
+    /** Beim allerersten Tier leuchtet immer gleich der nächste Schritt. */
+    private fun guide() { if (trip?.from == 0 && world.done.isEmpty()) advise(false) }
     private fun remember(x: Any) { past.addLast(x); while (past.size > UNDO) past.removeFirst(); steps = true }
     private fun Trip.put(tiles: List<Tile>, rest: List<Tile> = emptyList()) = copy(plans = plans.toMutableList().also { it[active] = tiles }, rest = rest)
     private val room get() = slots(trip!!.crew.size)
 
     private fun plan(id: Id) { val t = trip!!; when (id.key) {
         Btn.HELPER -> { val h = Helper.entries[id.n]
-            if (h !in t.crew) { change(t.copy(crew = t.crew.toMutableList().also { it[t.active] = h }, past = t.past.map { emptyList() }), keep = false); ridden = null; scene = base(trip!!) } else if (t.crew.size > 1) trip = t.copy(active = t.crew.indexOf(h)).also { save() }
+            if (h !in t.crew) {
+                // Ein neuer Helfer ist für den Pfeil zurück eine Handlung, auch wenn man mehrere anschaut.
+                val before = past.lastOrNull() as? Trip; if (t.chosen && before?.copy(crew = t.crew, past = t.past, active = t.active) != t) remember(t)
+                // Fahren zwei, macht der Platz, den es hier nicht braucht.
+                val at = t.crew.indices.firstOrNull { t.crew.size > 1 && mission?.best?.contains(t.crew[it]) == false } ?: t.active
+                change(t.copy(crew = t.crew.toMutableList().also { it[at] = h }, past = t.past.map { emptyList() }, active = at), keep = false); ridden = null; scene = base(trip!!) } else if (t.crew.size > 1) trip = t.copy(active = t.crew.indexOf(h)).also { save() }
             last = h; tone(Tone.BOING); say(h.spoken) }
         Btn.COLOR -> { val h = t.crew[t.active].ordinal; world = world.copy(paints = world.paints.toMutableList().also { it[h] = (it[h] + 1) % CAR_PAINTS }); tone(Tone.POP); save() }
-        Btn.CHECK -> { trip = t.copy(chosen = true, active = 0); mode = Mode.PLAN; opened = tick; focus = entry(); tone(Tone.BELL); say(if (t.crew.size > 1) "Zuerst fährt ${t.crew[0].called}. Leg den Weg." else "Leg den Weg für ${t.crew[0].called}."); if (t.from == 0 && world.done.isEmpty()) advise(false); save() }
+        // Wer zuerst fährt, weiss der Einsatz: Die Reihenfolge ist kein Rätsel, das jemand lösen soll.
+        Btn.CHECK -> { val best = mission?.best.orEmpty(); val sorted = if (t.crew.size > 1 && t.crew != best && t.crew.toSet() == best.toSet()) best else t.crew; if (sorted != t.crew) { ridden = null; stopped = null }; val t = t.copy(crew = sorted, chosen = true, active = 0); trip = t; wanted = null; if (ridden == null) scene = base(t); mode = Mode.PLAN; opened = tick; focus = entry(); tone(Tone.BELL); say(if (t.crew.size > 1) "Zuerst fährt ${t.crew[0].called}. Leg den Weg." else "Leg den Weg für ${t.crew[0].called}."); guide(); save() }
         Btn.CREW -> { mode = Mode.CREW; opened = tick; focus = entry(); tone(Tone.POP); say("Wer soll fahren?") }
         Btn.ARROW -> lay(Go.entries[id.n])
         Btn.TAKE -> lay(Go.TAKE)
@@ -308,8 +328,10 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         Btn.FACE -> if (id.n in t.crew.indices) { val next = (if (t.rest.isNotEmpty()) t.put(band.take(room)) else t).copy(active = id.n); change(next, keep = false); tone(Tone.POP); say("Der Weg für ${t.crew[id.n].called}.") }
         Btn.HINT -> advise(true)
         Btn.GO -> go()
-        Btn.STOP -> if (tick - opened > 40) { mode = Mode.PLAN; tour = null; ridden = null; scene = base(t); focus = Id(Btn.GO); opened = tick; tone(Tone.POP); loop() }
-        Btn.ONWARD -> if (evening.late) night() else if (t.from < 0) up() else if (t.from + 1 in MISSIONS.indices) { used(); visit(t.from + 1) } else { chart = 0; open(Page.CHART) }
+        Btn.STOP -> if (tick - opened > 40) {
+            // Zurück geht es dorthin, wo diese Fahrt begann, und nicht bis zum Hafen.
+            val r = ridden?.takeIf { goesOn(whole(t)) }; ridden = r; scene = if (r != null) isle!!.drive(t.crew, r).last else base(t); mode = Mode.PLAN; tour = null; focus = Id(Btn.GO); opened = tick; tone(Tone.POP); loop() }
+        Btn.ONWARD -> if (evening.late) night() else if (t.from < 0) up() else if (t.from + 1 in MISSIONS.indices) { used(); visit(t.from + 1) } else { used(); chart = (upNext ?: 0) / PER_CHART; open(Page.CHART) }
         Btn.AGAIN -> { trip = t.copy(plans = t.plans.map { emptyList() }, past = t.past.map { emptyList() }, rest = emptyList(), active = 0, chosen = false); open(Page.MAP); tone(Tone.POP); say(mission?.say ?: isle!!.story()) }
         else -> Unit
     } }
@@ -321,7 +343,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
             plan.size < room -> change(t.put(plan + Tile(go)))
             // Ist alles bis hierher schon gefahren, rollt das volle Band weiter und wird wieder leer: Kein Weg ist zu lang.
             ridden != null && ridden == whole(t) && stopped?.end != End.WALL -> change(t.copy(past = t.past.toMutableList().also { it[t.active] = it[t.active] + plan }).put(listOf(Tile(go))))
-            else -> { tip = Id(if (times) Btn.TIMES else Btn.GO); say(if (times) "Das Band ist voll. Mit dem Mal gilt eine Kachel mehrmals." else "Das Band ist voll. Fahr los, von dort geht es weiter.") }
+            else -> { tip = Id(if (times) Btn.TIMES else Btn.GO); say(if (times) "Das Band ist voll. Mit den drei Punkten gilt eine Kachel mehrmals." else "Das Band ist voll. Fahr los, von dort geht es weiter.") }
         }
     }
     private fun times() { val t = trip!!; val plan = t.plans[t.active]; val at = if (picked >= 0) picked else plan.lastIndex; if (at < 0) { tip = Id(Btn.ARROW, Go.RIGHT.ordinal); return say("Leg zuerst einen Pfeil.") }
@@ -348,14 +370,18 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         val t = trip!!; val isle = isle!!; if (aloud) tone(Tone.LIGHT)
         val s = isle.drive(t.crew, whole(t)); val now = s.last
         if (s.end == End.DONE) { tip = Id(Btn.GO); if (aloud) say("Dein Weg ist fertig. Fahr los."); return }
-        val who = if (t.plans.drop(1).any { it.isNotEmpty() }) t.crew.lastIndex else 0
-        val next = if (s.end == End.WALL) null else isle.solve(t.crew, times, now, who)?.firstOrNull()
+        // Hat der zweite schon einen Weg, der erste aber noch etwas zu tun, kommt zuerst der erste dran.
+        val both = t.crew.size > 1 && t.plans[1].isNotEmpty(); val alone = if (both) isle.drive(t.crew, listOf(whole(t)[0], emptyList())) else s
+        val early = if (both && alone.end != End.WALL) isle.solve(t.crew, times, alone.last)?.firstOrNull()?.takeIf { it.first == 0 } else null
+        val next = early ?: if (s.end == End.WALL) null else isle.solve(t.crew, times, now, if (both) 1 else 0)?.firstOrNull()
+        val wrong = (if (s.end == End.WALL) s.who else if (both) 1 else 0).let { w -> if (t.plans[w].isEmpty()) t.plans.indices.firstOrNull { t.plans[it].isNotEmpty() } ?: w else w }
         when {
             next != null && next.first != t.active -> { tip = Id(Btn.FACE, next.first); if (aloud) say("Jetzt ist ${t.crew[next.first].called} dran.") }
             next != null && t.plans[t.active].size >= room && ridden != whole(t) -> { tip = Id(Btn.GO); if (aloud) say("Fahr los, von dort geht es weiter.") }
             next != null -> { val l = t.plans[t.active].lastOrNull(); tip = if (times && l?.go == next.second.go && l.n < MOST_TIMES) Id(Btn.TIMES) else if (next.second.go == Go.TAKE) Id(Btn.TAKE) else Id(Btn.ARROW, next.second.go.ordinal); if (aloud) say("Vielleicht so?") }
+            isle.solve(t.crew, times) != null && wrong != t.active -> { tip = Id(Btn.FACE, wrong); if (aloud) say("Schau den Weg für ${t.crew[wrong].called} an.") }
             isle.solve(t.crew, times) != null -> { tip = Id(Btn.ERASE); if (aloud) say("Nimm die letzte Kachel weg.") }
-            else -> { val h = (mission?.best ?: isle.reach()).firstOrNull { it !in t.crew }; tip = Id(Btn.CREW); if (aloud) say(h?.let { "Vielleicht hilft ${it.called}. ${it.spoken.substringAfter(". ")}" } ?: "Vielleicht kann jemand anderes helfen.") }
+            else -> { val h = (mission?.best ?: isle.reach()).firstOrNull { it !in t.crew }; tip = Id(Btn.CREW); wanted = h; if (aloud) say(h?.let { "Vielleicht hilft ${it.called}. ${it.spoken.substringAfter(". ")}" } ?: "Vielleicht kann jemand anderes helfen.") }
         }
     }
 
@@ -401,7 +427,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
             // Ist der erste Helfer fertig, ist gleich der zweite an der Reihe.
             if (t.active == 0 && t.crew.size > 1 && t.plans[1].isEmpty()) { trip = t.copy(active = 1); say("Jetzt ist ${t.crew[1].called} dran.") } else say(isle.waits(done.last, done.who))
         }
-        focus = Id(Btn.ARROW, Go.RIGHT.ordinal); loop(); save()
+        focus = Id(Btn.ARROW, Go.RIGHT.ordinal); guide(); loop(); save()
     }
 
     // --- Bauen ---
@@ -410,18 +436,22 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         own = Own(fresh(), FRESH); brush = Paint.LAND; open(Page.BUILD); tone(Tone.PAGE); say("Deine eigene Insel. Male Wiese und Wasser.") }
     private fun build(id: Id) { when (id.key) {
         Btn.BRUSH -> { val p = Paint.entries[id.n]; if (p == Paint.BEAST && brush == p) beast = Beast.entries[(beast.ordinal + 1) % Beast.entries.size]; brush = p; mend = null; tone(Tone.POP); say(if (p == Paint.BEAST) beast.word.who.replaceFirstChar(Char::uppercase) + "." else p.spoken); if (keys && focus.key != Btn.BRUSH) settle() }
-        Btn.CELL -> { painted(own.isle.paint(id.n, brush, beast), true); if (brush == Paint.BEAST) own.isle.friend(id.n)?.let { say(it.asks()) } }
+        Btn.CELL -> { val full = own.isle.friends.size == MOST_FRIENDS && own.isle.friend(id.n) == null; painted(own.isle.paint(id.n, brush, beast), true); if (brush == Paint.BEAST) own.isle.friend(id.n)?.let { say(it.asks() + if (full) " Drei Tiere haben hier Platz, das erste ist heimgegangen." else "") } }
         Btn.DICE -> { turns++; painted(surprise(own.id * 31 + turns), true); tone(Tone.JOY); say("Überraschung!") }
         Btn.PLAY -> { val isle = own.isle
-            if (isle.friends.isEmpty()) { brush = Paint.BEAST; if (keys) focus = Id(Btn.CELL, cell(4, 2)); say("Wer braucht hier Hilfe? Setz ein Tier auf deine Insel.") }
+            if (isle.friends.isEmpty()) { brush = Paint.BEAST; if (keys) focus = Id(Btn.CELL, vacant); say("Wer braucht hier Hilfe? Setz ein Tier auf deine Insel.") }
             else if (isle.reach().isEmpty()) isle.mend()?.let { mend = it; focus = Id(Btn.MEND); tone(Tone.HMM); say(if (it.bridge) "Da kommt noch niemand hin. Soll hier eine Brücke stehen?" else "Da kommt noch niemand hin. Soll hier ein Weg sein?") }
             else { if (world.own(own.id) == null) painted(isle, false); if (trip?.from == -own.id) trip = null; sail(-own.id) } }
         Btn.MEND -> mend?.let { painted(it.isle, true); tone(Tone.JOY); say("So geht es."); focus = Id(Btn.PLAY) }
         else -> Unit
     } }
+    /** Hier könnte ein Tier stehen: möglichst weit weg vom Hafen, damit es etwas zu fahren gibt. */
+    val vacant get() = own.isle.let { i -> val s = i.starts[0]; (0 until CELLS).filter { i.grounds[it] == Ground.LAND }.maxByOrNull { kotlin.math.abs(it.col - s.col) + kotlin.math.abs(it.row - s.row) } ?: (0 until CELLS).first { it != s } }
+    /** Wo das erste Tier hinkäme, solange noch keines da ist und sein Pinsel schon gewählt ist. */
+    val calling get() = if (page == Page.BUILD && !menu && brush == Paint.BEAST && own.isle.friends.isEmpty()) vacant else -1
     private fun painted(next: Isle, keep: Boolean) {
         mend = null; if (next == own.isle && world.own(own.id) != null) return
-        if (next != own.isle) { if (keep) remember(own); tone(if (brush == Paint.WATER) Tone.SPLASH else Tone.LOAD) }
+        if (next != own.isle) { if (keep || painting && !touchedUp) remember(own); touchedUp = true; tone(if (brush == Paint.WATER) Tone.SPLASH else Tone.LOAD) }
         own = own.copy(isle = next); world = world.with(own); if (trip?.from == -own.id) trip = null; save()
     }
 
@@ -429,7 +459,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     fun stroke(c: Int, first: Boolean) {
         if (page != Page.BUILD || c !in 0 until CELLS) return
         touched(); keys = false; val isle = own.isle
-        if (first) { painting = true; erase = isle.grounds[c] == brush.ground && brush.ground != Ground.LAND && brush.ground != Ground.WATER; if (brush == Paint.BEAST || brush == Paint.START) return press(Id(Btn.CELL, c)); return painted(isle.paint(c, brush), true) }
+        if (first) { painting = true; touchedUp = false; erase = isle.grounds[c] == brush.ground && brush.ground != Ground.LAND && brush.ground != Ground.WATER; if (brush == Paint.BEAST || brush == Paint.START) return press(Id(Btn.CELL, c)); return painted(isle.paint(c, brush), true) }
         if (brush == Paint.BEAST || brush == Paint.START || !painting) return
         val same = isle.grounds[c] == brush.ground; if (same != erase) return
         painted(isle.paint(c, brush), false)
@@ -441,7 +471,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         if (page == Page.ISLES) { if (world.away.isEmpty()) return; if (world.own.size >= SPACE) return say("Alle Plätze sind besetzt."); world = world.back(); sheet = 0; justAway = false; tone(Tone.JOY); say("Die Insel ist wieder da."); save(); return settle() }
         val before = past.removeLastOrNull() ?: return; steps = past.isNotEmpty(); tone(Tone.POP)
         when (before) {
-            is Trip -> { trip = before; lookAt(); tip = null }
+            // Steht der Wagen schon unterwegs und passt der alte Plan noch dazu, bleibt er dort stehen.
+            is Trip -> { val t = before.copy(chosen = true); val stays = t.crew == trip?.crew && goesOn(whole(t)); trip = t; if (stays) { stopped = null; picked = -1 } else lookAt(); tip = null; guide() }
             is Own -> { own = before; world = world.with(before); mend = null }
         }
         save(); settle()
@@ -457,6 +488,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         page = Page.NIGHT; menu = false; painting = false; focus = entry(); nightFrom = tick; loop(); save()
         say(words ?: "Fertig für heute. Alle fahren nach Hause. Gute Nacht.")
     }
+    /** Kommt etwas dazwischen, hebt auch niemand mehr den Finger. */
+    override fun hidden() { painting = false }
     override fun morning() { evening.morning(); lastRide = false; if (page == Page.NIGHT) focus = Id(Btn.WAKE) }
 
     /** Zurück geht genau einen Schritt hinauf, und hinaus führt es immer nur über die Nacht. */

@@ -19,7 +19,7 @@ class Tiles(private val w: Int, private val h: Int) : Brush() {
     private fun make(draw: () -> Unit): Bitmap = sprite(w - 1f, h - 1f, 0f, 0f) { draw() }.bitmap
     private fun put(s: Sprite, x: Float, y: Float) = c.drawBitmap(s.bitmap, x - s.x, y - s.y, null)
 
-    fun isle(isle: Isle): Bitmap { val u = minOf(w / (COLS + 1.1f), h / (ROWS * DEEP + ABOVE + BELOW)); return IsleArt(u, isle.land).card(isle, w - 1f, h - 1f, CrewArt(u)) }
+    fun isle(isle: Isle, happy: Boolean = false): Bitmap { val u = minOf(w / (COLS + 1.1f), h / (ROWS * DEEP + ABOVE + BELOW)); return IsleArt(u, isle.land).card(isle, w - 1f, h - 1f, CrewArt(u * 1.7f), happy) }
 
     /** Das Inselboot fährt schon vor. */
     fun boat(): Bitmap = make { put(HomeArt(minOf(w / 3.2f, h / 2.1f)).boat(), w / 2f, h * .84f) }

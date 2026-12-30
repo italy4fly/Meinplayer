@@ -61,13 +61,15 @@ class IsleArt(val u: Float, val land: Land) : Brush() {
     /** Das Land mit seinem Ufer und allem Flachen darauf. Der Nullpunkt ist das linke obere Eck von Feld 0. */
     fun land(isle: Isle, grid: Boolean): Sprite = unit(COLS + 1.6f, ROWS * DEEP + 1.6f, .8f, .7f) { ground(isle, grid); flat(isle) }
     /** Eine kleine Ansicht der ganzen Insel für Seekarte und Regal, ohne Meer. [w] und [h] in Bildpunkten. */
-    fun card(isle: Isle, w: Float, h: Float, crew: CrewArt): android.graphics.Bitmap = sprite(w, h, 0f, 0f) {
+    fun card(isle: Isle, w: Float, h: Float, crew: CrewArt, happy: Boolean = false): android.graphics.Bitmap = sprite(w, h, 0f, 0f) {
         val x = (w - COLS * u) / 2; val y = (h - (ROWS * DEEP + ABOVE + BELOW) * u) / 2 + ABOVE * u
         c.withTranslation(x, y) { c.withSave { scale(u, u); ground(isle, false); flat(isle) }; val to = c
-            for (i in 0 until CELLS) { val px = (i.col + .5f) * u; val py = (i.row + .5f) * DEEP * u; val g = isle.grounds[i]; val f = isle.friend(i)
+            for (i in 0 until CELLS) { val px = (i.col + .5f) * u; val py = (i.row + .5f) * DEEP * u; val g = isle.grounds[i]
                 fun put(s: Sprite) = to.drawBitmap(s.bitmap, px - s.x, py - s.y, null)
                 stand(g, i)?.let { put(it) }; if (g == Ground.FOG) { put(fog(0)); put(fog(1)) }; if (g == Ground.DRAW) isle.grounds.getOrNull(i - 1)?.let { put(raised(it != Ground.DRAW)) }; if (g == Ground.FERRY && isle.grounds.indexOf(Ground.FERRY) == i) put(raft())
-                if (f != null) put(crew.beast(f.beast, Mood.WAIT)) } }
+            }
+            // Die Tiere zuletzt und grösser, als sie dort wären: Um sie geht es.
+            for (f in isle.friends) { val s = crew.beast(f.beast, if (happy) Mood.HAPPY else Mood.WAIT); to.drawBitmap(s.bitmap, (f.cell.col + .5f) * u - s.x, (f.cell.row + .72f) * DEEP * u - s.y, null) } }
     }.bitmap
     /** Was auf einem Feld aufrecht steht und sich nicht bewegt. */
     fun stand(g: Ground, i: Int): Sprite? = when (g) { Ground.TREE -> tree(i); Ground.ROCK -> rock(i); Ground.EARTH -> mound(false, i); Ground.HOUSE -> house(i); Ground.APPLES -> apples(); Ground.BLANKETS -> blankets(); Ground.BALL -> toy(1.1f); Ground.LANTERNS -> lanterns(); Ground.CRANK -> crank(); else -> null }

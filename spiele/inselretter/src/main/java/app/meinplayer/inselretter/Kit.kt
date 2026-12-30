@@ -33,8 +33,9 @@ private class BubbleArt(val u: Float) : Brush() {
 /** Der Malkasten für eine Gegend und eine Grösse. Er malt nur im Hintergrund und merkt sich jedes Teil, darum ist beim Bauen nach jedem Strich nur das Land neu zu malen. */
 class Kit(val u: Float, val land: Land) {
     val art = IsleArt(u, land); val crew = CrewArt(u); private val bubbles = BubbleArt(u)
-    private val made = HashMap<Any, Sprite>()
-    private fun part(key: Any, make: () -> Sprite) = made.getOrPut(key, make)
+    /** Der Hintergrund legt hinein, während die Bühne herausnimmt. */
+    private val made = java.util.concurrent.ConcurrentHashMap<Any, Sprite>()
+    private fun part(key: Any, make: () -> Sprite) = made[key] ?: make().also { made[key] = it }
 
     fun cast(isle: Isle) = Cast(isle, art.land(isle, true), List(CELLS) { i -> val g = isle.grounds[i]; art.run { if (g in TALL) part(g to if (g == Ground.TREE || g == Ground.EARTH || g == Ground.HOUSE) i % 12 else if (g == Ground.ROCK) i % 2 else 0) { stand(g, i)!! } else null } },
         isle.friends.map { f -> LOOKS.map { m -> beast(f.beast, m) } }, isle.friends.map { f -> List(f.n) { wish(f, it + 1, isle) } },

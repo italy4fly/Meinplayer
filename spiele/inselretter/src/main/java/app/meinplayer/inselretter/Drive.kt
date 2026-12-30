@@ -123,8 +123,11 @@ fun Isle.trace(from: Int, plan: List<Tile>, h: Helper): List<Int> = buildList {
 /** Wer eine Kachel weiterlegen will, fragt hier: der kürzeste Rest des Plans von [from] an, je Schritt der Helfer und seine Kachel. null, wenn es mit diesen Helfern nicht geht. */
 fun Isle.solve(crew: List<Helper>, times: Boolean, from: Scene = scene(crew.size), who: Int = 0): List<Pair<Int, Tile>>? {
     class Node(val s: Scene, val who: Int, val before: Node?, val tile: Tile?)
+    // Was der letzte Helfer selbst frei machen kann, hält ihn nie auf. Zählte es mit, gäbe es auf einer Insel voller Erdhügel unendlich viele Stände.
+    val easy = grounds.indices.fold(0L) { m, i -> if (grounds[i] == crew.last().skill) m or (1L shl i) else m }
+    fun same(s: Scene, w: Int) = if (w == crew.lastIndex && s.open and easy != 0L) s.copy(open = s.open and easy.inv()) else s
     val seen = HashSet<Pair<Scene, Int>>(); val open = ArrayDeque<Node>()
-    fun add(s: Scene, w: Int, before: Node?, tile: Tile?) { for (k in w until crew.size) { if (!seen.add(s to k)) break; open += Node(s, k, before, tile) } }
+    fun add(s: Scene, w: Int, before: Node?, tile: Tile?) { for (k in w until crew.size) { if (!seen.add(same(s, k) to k)) break; open += Node(s, k, before, tile) } }
     // Mehr aufladen als gewünscht hilft nie und machte die Suche nur gross.
     fun wanted(s: Scene, g: Goods) = friends.indices.sumOf { if (friends[it].wish.goods == g) s.need[it].coerceAtLeast(0) else 0 } - crew.indices.sumOf { s.carries(it, g) }
     add(from, who, null, null)

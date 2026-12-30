@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.KeepAwake
+import app.meinplayer.ON_FOLD
 import app.meinplayer.R
 import app.meinplayer.appGraph
 import app.meinplayer.data.Family
@@ -134,6 +135,9 @@ fun almost(name: String) = "$name kennt den Code. Fragt es dort nach einem Profi
 fun joined(name: String) = "$name ist dabei. Ab jetzt gleichen sich beide von selbst ab."
 fun newPin(from: String) = "Hier gilt jetzt die Eltern-PIN von „$from“."
 
+const val TELL_TITLE = "Anderen Geräten zeigen, was hier läuft"
+const val TELL_TEXT = "Ausgeschaltet sehen sie nur, dass etwas läuft, aber nicht was."
+
 /** "gerade eben", "vor 5 Min.", … */
 fun ago(at: Long, now: Long): String {
     val min = (now - at) / 60_000
@@ -205,6 +209,7 @@ fun DevicesScreen() {
             }
             if (sync.canHost) Entry("Weiteres Gerät verbinden", "Zeigt einen Code") { gate { hosting = true } }
             else Text("Weitere Geräte verbindest du mit dem Code vom Handy, von der Fernbedienung oder vom Fernseher.", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (ON_FOLD) Toggle(TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
             Entry("Abgleich beenden", "Die Profile bleiben auf diesem Gerät, wie sie sind") { leaving = true }
         }
     }

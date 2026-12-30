@@ -125,7 +125,7 @@ fun Root(inPip: Boolean) {
                     if (showPlayer) BackHandler { graph.player.collapse() }
                     PlayerScreen(play, inPip, small)
                 }
-                if (!inPip && !LocalBehindFilm.current) { StillAsk(); if (BuildConfig.FOLD) ReminderHost() }
+                if (!inPip && !LocalBehindFilm.current) { StillAsk(); if (BuildConfig.FOLD) { ReminderHost(); if (play.item == null) HandedOver() } }
             }
         }
     }

@@ -28,6 +28,9 @@ class Lines(private val repository: Repository, private val clock: () -> Long = 
     /** Der eigene, eben beendete Stream: So lange zählt ihn der Anbieter vielleicht noch. */
     private var own: Pair<String, Long>? = null
     private var again = false
+    /** Bis dahin wird ein Zugang frei, den ein anderes Gerät eben für uns losgelassen hat. */
+    private var handedUntil = 0L
+    val awaiting get() = clock() < handedUntil
     /** Der Zugang für diesen Start steht schon fest. */
     val begun get() = tried.isNotEmpty()
     /** Alle sind durch: Ab hier gilt, was mit nur einem Zugang gilt. */
@@ -48,7 +51,7 @@ class Lines(private val repository: Repository, private val clock: () -> Long = 
         tried.clear()
         exhausted = false
         again = false
-        waited = !ours
+        waited = !ours && !awaiting
         if (several && !(ours && known(current))) return false
         if (!several) current = repository.logins.firstOrNull()?.id
         current?.let(tried::add)
@@ -67,6 +70,16 @@ class Lines(private val repository: Repository, private val clock: () -> Long = 
     fun releaseNow() { oursUntil = 0; own = null }
     /** Auf dem Fernseher läuft schon etwas, das hier oder früher über diesen Zugang gestartet wurde. */
     fun adopt(id: String?) { if (known(id)) { current = id; hold() } }
+
+    /** Ein anderes Gerät hat eben für uns aufgehört. Für den Anbieter ist das wie ein eigener, gerade beendeter Stream: Er zählt ihn noch einen Moment. @param id sein Zugang, falls bekannt */
+    fun handed(id: String?) {
+        handedUntil = clock() + GHOST
+        oursUntil = 0
+        val free = id?.takeIf(::known) ?: return
+        current = free
+        refusedAt -= free
+        own = free to handedUntil
+    }
 
     /** Gleich nach dem Umschalten abgelehnt: Wahrscheinlich zählt noch der eigene alte Stream. Einmal kurz warten lohnt sich. */
     fun ghost(): Boolean = !waited.also { waited = true }

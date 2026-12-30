@@ -80,6 +80,10 @@ fun picture(id: Int): Painter = rememberVectorPainter(remember(id) {
     pictures.getOrPut(id) { R::class.java.getResourceAsStream("/symbole/${R.files[id]}.xml")!!.use { loadXmlImageVector(InputSource(it), Density(1f)) } }
 })
 
+/** Der PC fragt die anderen Geräte nicht, was dort läuft. */
+@Composable
+fun rememberElsewhere(): (@Composable () -> Unit)? = null
+
 /** Kurze Meldungen am unteren Rand. */
 val notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
 fun toast(text: String) { notices.tryEmit(text) }

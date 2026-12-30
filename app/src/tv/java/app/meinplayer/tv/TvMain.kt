@@ -104,7 +104,7 @@ class TvHub : ViewModel() {
     var fresh by mutableStateOf(true)
 
     /** Was noch lief, endet hier: Sonst schaltete ein Kind am Morgen das Programm der Eltern ein, ganz ohne Frage und PIN. */
-    fun askAgain(graph: Graph) { if (graph.user.family.value.profiles.size > 1) { graph.player.stop(); fresh = true; choosing = true } }
+    fun askAgain(graph: Graph) { if (graph.user.family.value.profiles.size > 1) { graph.player.stop(); graph.others.forget(); fresh = true; choosing = true } }
     fun forget() = pages.clear()
 }
 
@@ -124,6 +124,7 @@ fun TvRoot(hub: TvHub = viewModel()) {
                 TvMain(covered, hub)
                 if (covered) TvPlayer(play)
                 TvStill()
+                if (play.item == null && !hub.choosing) TvHanded()
             }
         }
     }
@@ -139,6 +140,23 @@ private fun TvStill() {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton("Weiterschauen", "weiter") { player.still.touch() }
             TvButton("Beenden", "ende") { player.still.touch(); player.stop() }
+        }
+    }
+}
+
+/** Jemand hat auf einem anderen Gerät übernommen. Der Fokus steht auf dem Knopf, der nichts ändert: Ein Tastendruck im ersten Schreck soll niemandem das Bild wegnehmen. */
+@Composable
+private fun TvHanded() {
+    val others = LocalContext.current.graph.others
+    val handed by others.handed.collectAsStateWithLifecycle()
+    val taking by others.taking.collectAsStateWithLifecycle()
+    val h = handed ?: return
+    TvDialog("gut", { others.dismiss() }, 560.dp) {
+        Text("Auf ${h.place} geht es weiter", style = MaterialTheme.typography.titleLarge)
+        Text(if (h.item == null) "Hier ist darum Pause." else if (h.item.isLive) "Hier ist darum Pause. Du kannst jederzeit zurückwechseln." else "Hier ist darum Pause. Deine Stelle ist gemerkt.", Modifier.padding(top = 8.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TvButton("In Ordnung", "gut") { others.dismiss() }
+            if (h.item != null) TvButton(if (taking != null) "Einen Moment …" else "Hier weiterschauen", "zurueck", icon = R.drawable.ic_play) { others.back() }
         }
     }
 }

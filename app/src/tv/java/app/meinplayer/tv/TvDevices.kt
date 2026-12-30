@@ -40,6 +40,8 @@ import app.meinplayer.ui.SYNC_LAPSED
 import app.meinplayer.ui.SYNC_LEAVE
 import app.meinplayer.ui.SYNC_REVERSE
 import app.meinplayer.ui.SYNC_WHERE
+import app.meinplayer.ui.TELL_TEXT
+import app.meinplayer.ui.TELL_TITLE
 import app.meinplayer.ui.almost
 import app.meinplayer.ui.joined
 import app.meinplayer.ui.newPin
@@ -80,6 +82,7 @@ fun TvDevices() {
                 }
                 TvEntry("weiteres", "Weiteres Gerät verbinden", "Zeigt einen Code", icon = R.drawable.ic_add) { gate { hosting = true } }
                 TvEntry("beenden", "Abgleich beenden", "Die Profile bleiben auf diesem Fernseher, wie sie sind", icon = R.drawable.ic_close) { leaving = true }
+                TvToggle("zeigen", TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
                 Text("Verbundene Geräte", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 if (peers.isEmpty()) Text("Noch hat sich kein Gerät gemeldet.", Modifier.padding(16.dp, 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 peers.forEach { p ->

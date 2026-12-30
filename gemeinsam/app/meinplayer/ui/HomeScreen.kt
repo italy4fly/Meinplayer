@@ -3,6 +3,7 @@ package app.meinplayer.ui
 import app.meinplayer.ON_FOLD
 import app.meinplayer.TAP
 import app.meinplayer.appGraph
+import app.meinplayer.rememberElsewhere
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -121,9 +122,12 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
     }
 
     val expiry = rememberExpiry()
+    val elsewhere = rememberElsewhere()
     // Auf dem Fold kommt der Inhalt zuerst, und darunter steht höchstens ein Hinweis auf einmal.
     val hint = if (!ON_FOLD) null else when {
         expiry != null -> Notice.EXPIRY
+        // Was anderswo läuft, ist gerade wichtiger als jeder Hinweis, der auch morgen noch gilt.
+        elsewhere != null -> null
         newcomer && WELCOME !in user.dismissed -> Notice.WELCOME
         family.profiles.size == 1 && !family.introSeen -> Notice.FAMILY
         else -> null
@@ -158,6 +162,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
                 when (hero) { is Hero.Continue -> resumeOptions(hero.resume); is Hero.Pick -> suggestionOptions(hero.suggestion.title); else -> Unit }
             }
         }
+        if (elsewhere != null) item(key = "anderswo") { elsewhere() }
         if (hint == Notice.WELCOME) item(key = "willkommen") {
             SmallHint(R.drawable.ic_favorite_border, "Deine Startseite lernt dich kennen", "$TAP bei Sendern, Filmen und Serien auf das Herz.", { graph.user.dismiss(WELCOME) })
         }

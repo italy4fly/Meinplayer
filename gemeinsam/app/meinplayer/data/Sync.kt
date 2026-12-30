@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -29,9 +30,9 @@ import java.io.IOException
 import java.util.Base64
 import java.util.UUID
 
-/** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden  @param version leer bis 3.1, dort lassen sich noch keine Zugänge teilen */
+/** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden  @param version leer bis 3.1, dort lassen sich noch keine Zugänge teilen  @param watch versteht Fragen danach, was dort läuft */
 @Serializable
-data class Peer(val id: String, val name: String, val host: String, val port: Int, val at: Long, val version: String = "")
+data class Peer(val id: String, val name: String, val host: String, val port: Int, val at: Long, val version: String = "", val watch: Int = 0)
 
 @Serializable
 private data class Book(val id: String = UUID.randomUUID().toString().take(12), val peers: List<Peer> = emptyList())
@@ -41,6 +42,10 @@ private data class Hello(
     val device: Device, val digest: String,
     /** Stand der Zugänge; null, wenn dieses Gerät dabei nicht mitmacht oder zu alt dafür ist. */
     val logins: String? = null, val share: Boolean = false, val shareMark: Long = 0,
+    /** Dieses Gerät beantwortet [ask]. Ältere kennen das Feld nicht und überlesen es; umgekehrt fehlt es bei ihnen, und sie werden nie gefragt. */
+    val watch: Int = 0,
+    /** Statt eines Abgleichs nur eine kurze Frage. */
+    val ask: Ask? = null,
 )
 
 @Serializable
@@ -100,6 +105,9 @@ class Sync(
     private var knockedAt = System.nanoTime() - KNOCK
 
     init { if (!file.exists()) save(); if (always) scope.launch(Dispatchers.IO) { tend() } }
+
+    /** Beantwortet, was hier läuft. Ohne sagt dieses Gerät nichts dazu, und niemand fragt es. */
+    @Volatile var watch: Watch? = null
 
     // ---- Lebenslauf ----
 
@@ -190,7 +198,7 @@ class Sync(
                 line.write(keys.bytes())
                 takeLogins(line.read() ?: throw IOException("aufgelegt"), key)
             }
-            met(hello.device, f.host)
+            met(hello.device, f.host, hello.watch)
             name = hello.device.name
         }
         name
@@ -206,7 +214,7 @@ class Sync(
     }
 
     private fun hello(mine: Shared, keys: SharedLogins?) =
-        logins?.ring?.value.let { Hello(me(), mine.digest(), keys?.let { k -> HomeLink.digest(k.bytes()) }, it?.share == true, it?.shareMark ?: 0) }
+        logins?.ring?.value.let { Hello(me(), mine.digest(), keys?.let { k -> HomeLink.digest(k.bytes()) }, it?.share == true, it?.shareMark ?: 0, if (watch != null) WATCH else 0) }
 
     /**
      * Gleicht zuerst ab, ob Zugänge überhaupt geteilt werden sollen: Die jüngste Antwort eines Erwachsenen gilt überall.
@@ -226,11 +234,12 @@ class Sync(
         val key = key ?: return
         try {
             val hello = json.decodeFromString<Hello>(String(line.read() ?: return))
+            hello.ask?.let { return reply(line, it, hello.device, key) }
             val greeting = hello(user.family.value.shared(), logins?.shared())
             line.write(json.encodeToString(greeting).toByteArray())
             if (hello.digest != greeting.digest) line.read()?.let { take(Shared.of(it), key); line.write(user.family.value.shared().bytes()) }
             if (sharing(greeting, hello, key)) line.read()?.let { takeLogins(it, key); logins?.shared()?.let { k -> if (valid(key)) line.write(k.bytes()) } }
-            met(hello.device, host)
+            met(hello.device, host, hello.watch)
         } catch (e: IllegalArgumentException) { log("Anruf von $host: unverständlich (${e.javaClass.simpleName})") }
     }
 
@@ -244,11 +253,67 @@ class Sync(
         if (user.family.value.rules != rules) onRules()
     }
 
+    // ---- Wer schaut gerade? ----
+
+    /** Kurz und ohne Abgleich. Antwortet die Oberfläche nicht rechtzeitig, legt das Gerät einfach auf. */
+    private fun reply(line: HomeLink.Line, ask: Ask, from: Device, key: ByteArray) {
+        val watch = watch ?: return
+        if (ask.to != book.id) return
+        val answer = runBlocking { withTimeoutOrNull(3_000) { watch.answer(ask, from) } } ?: return
+        if (valid(key)) line.write(json.encodeToString(answer.copy(known = WATCH, id = book.id)).toByteArray())
+    }
+
+    /** @return null, wenn dort niemand antwortet */
+    private fun ask(host: String, port: Int, ask: Ask, key: ByteArray): Reply? = try {
+        var reply: Reply? = null
+        HomeLink.call(host, port, key, ANSWER_CONNECT, ANSWER_READ) { line ->
+            if (!valid(key)) return@call
+            line.write(json.encodeToString(Hello(me(), "", ask = ask)).toByteArray())
+            reply = line.read()?.let { json.decodeFromString<Reply>(String(it)) }
+        }
+        reply?.takeIf { it.known > 0 && it.id == ask.to }?.let { it.copy(now = it.now?.tidy()) }
+    } catch (_: IOException) { null } catch (e: RuntimeException) {
+        log("Frage an $host:$port: unverständliche Antwort (${e.javaClass.simpleName})")
+        null
+    }
+
+    private fun askable() = _peers.value.filter { it.watch > 0 && it.port > 0 }
+
+    /**
+     * Was auf den anderen Geräten läuft. Wer aus ist oder nicht antwortet, fehlt einfach.
+     * @param seek auch dort suchen, wo ein Gerät inzwischen eine andere Adresse hat; dauert eine Sekunde länger
+     */
+    suspend fun elsewhere(child: Boolean = false, seek: Boolean = false): List<Elsewhere> = withContext(Dispatchers.IO) {
+        val key = key ?: return@withContext emptyList()
+        val peers = askable()
+        if (peers.isEmpty() || !HomeLink.online() && port == HomeLink.PORT) return@withContext emptyList()
+        suspend fun all(list: List<Peer>) = coroutineScope { list.map { p -> async { p to ask(p.host, p.port, Ask(p.id, child = child), key) } }.awaitAll() }
+        val first = all(peers)
+        val lost = first.filter { it.second == null }.map { it.first }
+        val moved = if (!seek || lost.isEmpty()) emptyList() else {
+            val found = HomeLink.find(HomeLink.tag(key), book.id, 700, port = port)
+            all(lost.mapNotNull { p -> found.firstOrNull { it.id == p.id && (it.host != p.host || it.port != p.port) }?.let { p.copy(host = it.host, port = it.port) } })
+        }
+        (first + moved).mapNotNull { (p, r) -> r?.now?.let { Elsewhere(p.id, p.name, it) } }
+    }
+
+    /** Bittet ein Gerät, genau diese Wiedergabe zu beenden. Geht die Antwort unterwegs verloren, fragt es ein zweites Mal: Dort zählt dieselbe Bitte nur einmal. */
+    suspend fun handOver(id: String, token: String, place: String): Handover = withContext(Dispatchers.IO) {
+        val key = key ?: return@withContext Handover.Silent
+        val peer = askable().firstOrNull { it.id == id } ?: return@withContext Handover.Silent
+        val wish = Ask(id, token, place = place)
+        val r = ask(peer.host, peer.port, wish, key)
+            ?: HomeLink.find(HomeLink.tag(key), book.id, 700, port = port).firstOrNull { it.id == id }.let { ask(it?.host ?: peer.host, it?.port ?: peer.port, wish, key) }
+            ?: return@withContext Handover.Silent
+        val now = r.now
+        if (r.done || now == null) Handover.Free(now) else Handover.Changed(now)
+    }
+
     @Synchronized
-    private fun met(d: Device, host: String) {
+    private fun met(d: Device, host: String, watch: Int = 0) {
         if (d.id == book.id || !linked) return
         val now = System.currentTimeMillis()
-        book = book.copy(peers = (book.peers.filter { it.id != d.id && now - it.at < 90L * 86_400_000 } + Peer(d.id, d.name, host, d.port, now, d.version)).sortedBy { it.name })
+        book = book.copy(peers = (book.peers.filter { it.id != d.id && now - it.at < 90L * 86_400_000 } + Peer(d.id, d.name, host, d.port, now, d.version, watch)).sortedBy { it.name })
         _peers.value = book.peers
         save()
     }
@@ -346,6 +411,11 @@ class Sync(
     }
 
     companion object {
+        /** Steigt, falls ein Gerät einmal mehr versteht. */
+        const val WATCH = 1
+        private const val ANSWER_CONNECT = 1_200
+        /** Etwas länger, als das andere Gerät höchstens überlegt. */
+        private const val ANSWER_READ = 3_500
         private const val KNOCK = 10 * 60_000_000_000L
 
         /** Welche Profile zweifellos dieselbe Person sind: gleiche Kennung oder gleicher Name. "Ich" heisst jeder, der seinen Namen nie eingetragen hat. */

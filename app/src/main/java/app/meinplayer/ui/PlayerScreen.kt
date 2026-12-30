@@ -625,6 +625,7 @@ private fun ErrorPanel(state: PlayState, controller: PlaybackController, onBack:
             CastButton()
         }
         Column(Modifier.align(Alignment.Center).then(if (small) Modifier.padding(top = if (onBack != null) 56.dp else 0.dp).verticalScroll(rememberScrollState()).padding(16.dp, 4.dp) else Modifier.widthIn(max = 460.dp).padding(24.dp)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (BuildConfig.FOLD && state.busy && BusyElsewhere(state, small) { controller.retry() }) return@Column
             if (!small) AppIcon(R.drawable.ic_error, null, Modifier.size(40.dp))
             Text(state.error.orEmpty(), if (BuildConfig.FOLD) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier, textAlign = TextAlign.Center)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -815,8 +816,10 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
                 state.notice?.let { if (BuildConfig.FOLD) Notice(it, Modifier.padding(top = 10.dp)) else Text(it, Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center) }
             }
             if (state.status == Status.ERROR) Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                Button({ controller.retry() }) { Text("Nochmal versuchen") }
+                if (!(BuildConfig.FOLD && state.busy && BusyElsewhere(state, false) { controller.retry() })) {
+                    Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                    Button({ controller.retry() }) { Text("Nochmal versuchen") }
+                }
                 FilledTonalButton({ cast.disconnect() }, colors = ButtonDefaults.filledTonalButtonColors(GlassStrong, Color.White)) { AppIcon(R.drawable.ic_phone, null); Spacer(Modifier.width(8.dp)); Text("Auf dem Handy ansehen") }
             } else {
                 Column(Modifier.padding(horizontal = 12.dp)) { if (item is Playable.Live) NowNext(item) else if (!item.isLive) SeekBar(state, controller) {} }

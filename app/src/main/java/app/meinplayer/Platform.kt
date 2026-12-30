@@ -80,6 +80,10 @@ fun PlatformSettings() { if (appGraph().remote) RemoteSettings(); ReportSettings
 @Composable
 fun LoginExtras() { if (appGraph().remote) HomeRoleButton() }
 
+/** Eine Zeile für die Startseite, falls auf einem anderen eigenen Gerät etwas läuft; sonst null. */
+@Composable
+fun rememberElsewhere(): (@Composable () -> Unit)? = if (ON_FOLD) app.meinplayer.ui.elsewhereLine() else null
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun keyboardOpen(): Boolean = WindowInsets.isImeVisible

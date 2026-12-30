@@ -142,15 +142,15 @@ object HomeLink {
         }
     }
 
-    private fun <T> connect(host: String, port: Int, timeoutMs: Int, talk: (DataInputStream, DataOutputStream) -> T): T = Socket().use { s ->
+    private fun <T> connect(host: String, port: Int, timeoutMs: Int, readMs: Int = 6_000, talk: (DataInputStream, DataOutputStream) -> T): T = Socket().use { s ->
         s.connect(InetSocketAddress(host, port), timeoutMs)
-        s.soTimeout = 6_000
+        s.soTimeout = readMs
         s.tcpNoDelay = true
         talk(DataInputStream(s.getInputStream().buffered()), DataOutputStream(s.getOutputStream().buffered()))
     }
 
     /** Ruft ein gekoppeltes Gerät an. */
-    fun call(host: String, port: Int, key: ByteArray, timeoutMs: Int = 1_500, talk: (Line) -> Unit) = connect(host, port, timeoutMs) { input, output ->
+    fun call(host: String, port: Int, key: ByteArray, timeoutMs: Int = 1_500, readMs: Int = 6_000, talk: (Line) -> Unit) = connect(host, port, timeoutMs, readMs) { input, output ->
         val mine = ByteArray(16).also(random::nextBytes)
         output.writeUTF(MAGIC); output.writeByte('S'.code); output.write(mine); output.flush()
         val theirs = ByteArray(16).also(input::readFully)

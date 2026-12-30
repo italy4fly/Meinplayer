@@ -131,7 +131,10 @@ jobs:
       - run: |
           v=$(grep -m1 -oP 'versionName = "\K[^"]+' quelle/app/build.gradle.kts)
           mv MeinPlayer-Fold.apk MeinPlayer-$v-Fold.apk
-          for a in MeinPlayer Fernbedienung MeinPlayer-TV; do mv $a.apk $a-$v.apk; done
-          gh release create "v$v.${{ github.run_number }}" *-$v*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+          for a in MeinPlayer Fernbedienung; do mv $a.apk $a-$v.apk; done
+          # Der Fernseher zählt für sich weiter
+          tv=$(grep -A3 'applicationId = "app.meinplayer.tv"' quelle/app/build.gradle.kts | grep -oP 'versionName = "\K[^"]+')
+          mv MeinPlayer-TV.apk MeinPlayer-TV-$tv.apk
+          gh release create "v$v.${{ github.run_number }}" *-$v*.apk MeinPlayer-TV-$tv.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

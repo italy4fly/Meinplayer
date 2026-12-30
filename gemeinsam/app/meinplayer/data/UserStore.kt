@@ -133,6 +133,8 @@ data class Family(
     val plainSound: Boolean = false,
     /** Nach vier Stunden ohne Tastendruck nachfragen, ob noch jemand zuschaut. */
     val stillThere: Boolean = true,
+    /** Andere eigene Geräte dürfen sehen, was hier läuft. Gilt nur für dieses Gerät. */
+    val tellOthers: Boolean = true,
     /** Der Hinweis auf dieses Ablaufdatum wurde weggetippt. */
     val expirySeen: Long = 0,
     /** Fernseher: Steht im Wohnzimmer, also braucht auch das Öffnen eines Erwachsenen-Profils die PIN. */
@@ -299,6 +301,7 @@ class UserStore(
     fun bigScreen(uhd: Boolean = family.value.uhd, matchRate: Boolean = family.value.matchRate, lockAdults: Boolean = family.value.lockAdults, plainSound: Boolean = family.value.plainSound) =
         commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults, plainSound = plainSound) }
     fun stillThere(on: Boolean) = commit { it.copy(stillThere = on) }
+    fun tellOthers(on: Boolean) = commit { it.copy(tellOthers = on) }
     fun expirySeen(at: Long) = commit { it.copy(expirySeen = at) }
     fun introSeen() = commit { it.copy(introSeen = true) }
 

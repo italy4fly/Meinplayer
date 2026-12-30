@@ -32,7 +32,7 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 
 ## Für den Fernseher (Google TV Streamer)
 
-`MeinPlayer-TV-3.2.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
+`MeinPlayer-TV-4.0.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
 
 1. Auf der Box: Einstellungen → System → Info → siebenmal auf **Android TV OS-Build** drücken. Das schaltet die Entwickleroptionen frei.
 2. Die App **Send files to TV** auf Box und Handy installieren und die APK vom Handy an die Box schicken.
@@ -77,6 +77,7 @@ Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Pr
 - **Profile für die Familie:** eigener Verlauf, eigene Merkliste und eigene Vorschläge für bis zu sechs Personen (Kreis oben rechts).
 - **Überall dieselben Profile:** Favoriten, Weiterschauen, Avatare, Freigaben und Eltern-PIN gleichen sich im WLAN von selbst zwischen Handy, Fernbedienung, Fernseher und PC ab. Einrichten: auf einem Gerät „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“, auf dem anderen „Code eingeben“. Ohne Cloud, von Gerät zu Gerät verschlüsselt.
 - **Mehrere Anbieterzugänge:** „Einstellungen“ → „Anbieterzugänge“ (nur für Erwachsene, hinter der Eltern-PIN). Ist ein Zugang belegt, nimmt die App von selbst den nächsten freien, auch beim Übertragen; Filme gehen an derselben Stelle weiter. Alle Zugänge müssen beim selben Anbieter sein. Auf Wunsch kennen alle verbundenen Geräte dieselben Zugänge, sobald überall Version 3.2 läuft.
+- **Wer schaut gerade?** Das Fold zeigt, was auf den eigenen Geräten ab Version 4.0 läuft (Fernseher und Fold). Erwachsene holen es nach einer Rückfrage herüber: Dort stoppt es, hier geht es an derselben Stelle weiter. Unter „Geräte abgleichen“ lässt sich ausschalten, dass andere den Titel sehen.
 - **„Schaust du noch?“** gibt nach vier Stunden ohne Tastendruck den Zugang für andere frei; abschaltbar. Zwei Wochen bevor ein Zugang abläuft, steht das auf der Startseite.
 - **Avatare:** Jedes Profil bekommt ein eigenes Gesicht: Mensch oder Tier, mit Frisur, Haar- und Hautfarbe, Ausdruck, Brille, Mütze und mehr.
 - **Farben aus dem Cover:** Seite, Player und Fernbedienung nehmen die Farben des Films oder Senders an, Leisten und Fenster sind durchscheinend.

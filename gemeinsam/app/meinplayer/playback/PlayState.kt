@@ -11,6 +11,8 @@ data class PlayState(
     val durationMs: Long = 0,
     val notice: String? = null,
     val error: String? = null,
+    /** Zu [error]: Der Anbieter lehnt ab, vermutlich läuft auf einem anderen Gerät etwas. */
+    val busy: Boolean = false,
 ) {
     val casting get() = device != null
     val canSeek get() = item?.isLive == false && durationMs > 0

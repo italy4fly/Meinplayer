@@ -95,6 +95,8 @@ class DockTest : AppRobot() {
 
     /** Der echte Player findet hier kein Video und meldet das irgendwann. Damit das nicht genau vor „Zurück“ geschieht, kommt beides in einem Zug. */
     private fun backWhilePlaying() {
+        // Der Stream wird oft schon geholt, bevor der Player überhaupt gezeichnet ist. Erst dann hört er auf „Zurück“.
+        ui.waitForIdle()
         ui.runOnUiThread { state.value = state.value.copy(status = Status.PLAYING, notice = null, error = null); ui.activity.onBackPressedDispatcher.onBackPressed() }; ui.waitForIdle()
     }
 

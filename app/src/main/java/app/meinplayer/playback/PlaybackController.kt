@@ -151,7 +151,7 @@ class PlaybackController(
             }
             // IDLE heißt "getrennt oder beendet" und kommt vor dem Rückruf dazu – es darf die letzte Position nicht löschen.
             if (s.status != Status.IDLE && zapJob?.isActive != true && checkJob?.isActive != true && _state.value.casting && _state.value.item != null) _state.update {
-                it.copy(status = s.status, positionMs = s.positionMs, durationMs = s.durationMs, notice = s.notice, error = s.error)
+                it.copy(status = s.status, positionMs = s.positionMs, durationMs = s.durationMs, notice = s.notice, error = s.error, busy = s.refused)
             }
         } }.launchIn(scope)
         // Beim Übertragen schläft das Handy ein; ohne Wecksperre würden Schlummer-Timer und Sendeschluss für Kinder verschlafen.
@@ -299,7 +299,7 @@ class PlaybackController(
                 if (lines.allBusy()) error = Lines.ALL_BUSY else return@work transmit(item, position)
             }
             cast.giveUp()
-            _state.update { it.copy(status = Status.ERROR, notice = null, error = error) }
+            _state.update { it.copy(status = Status.ERROR, notice = null, error = error, busy = s.refused || error == Lines.ALL_BUSY) }
         }
         return true
     }
@@ -388,6 +388,28 @@ class PlaybackController(
     fun retry() {
         val s = _state.value
         s.item?.takeIf { it !is Playable.External }?.let { begin(it, if (it.isLive) 0 else s.positionMs) }
+    }
+
+    // ---- Mit den anderen Geräten ----
+
+    fun blocked(item: Playable) = kids.blocked(item)
+    fun live(channel: LiveChannel) = Playable.Live(channel, variantOf(channel), repository.library.value?.channels.orEmpty().ifEmpty { listOf(channel) })
+
+    /** Belegt dieses Gerät gerade einen Zugang, auch pausiert oder am Fernseher? */
+    val streaming get() = _state.value.let { s -> s.item != null && s.status != Status.ERROR && s.status != Status.ENDED && (s.casting || s.status == Status.LOADING || _local.value?.let { it.mediaItemCount > 0 } == true) }
+
+    /** Ein anderes Gerät hat eben für uns aufgehört. Der Anbieter braucht einen Moment, bis er das merkt; so lange steht schon da, worauf man wartet. @param line Zugang, der dort frei wird */
+    fun playInstead(item: Playable, startMs: Long, line: String?) {
+        val holding = streaming
+        saveProgress()
+        listOf(startJob, zapJob, checkJob).forEach { it?.cancel() }
+        stopLocal()
+        // Läuft hier schon etwas, geht es auf dem eigenen Zugang weiter.
+        if (!holding) lines.handed(line)
+        (item as? Playable.Live)?.let { user.addRecent(it.channel.key) }
+        expanded.value = true
+        _state.value = PlayState(item, Status.LOADING, cast.device.value, startMs, notice = FREEING)
+        zapJob = work { delay(if (holding || lines.several) 800 else 2_000); zapJob = null; begin(item, startMs) }
     }
 
     // ---- Zapping / Folgen ----
@@ -835,6 +857,12 @@ class PlaybackController(
         if (everWorked && lostAt == 0L) lostAt = now
         // Ohne Netz hilft kein Versuch, auch keine andere Qualität.
         if (http == null && !format && !online.value) return awaitNet(position)
+        // Eben erst von einem anderen Gerät übernommen: Der Anbieter merkt gleich, dass dort Schluss ist. Mit mehreren Zugängen wartet schon das Wechseln.
+        if (refuses(http) && !lines.several && !sourceWorked && lines.awaiting) {
+            _state.update { it.copy(status = Status.LOADING, notice = FREEING) }
+            retryJob = work { delay(2_000); fromTheTop(position) }
+            return
+        }
         if (refuses(http) && lines.several && !lines.exhausted && (!sourceWorked || retries > 0)) return changeLine(position)
 
         val sameSource = !format && retries < 3 && (sourceWorked || moved || !item.isLive && http == null)
@@ -862,10 +890,10 @@ class PlaybackController(
         // Lief es eben noch und antwortet nun niemand, ist meist das Internet weg, obwohl das WLAN noch steht.
         if (http == null && !format && error != null && everWorked && now - lostAt < PATIENT_MS) return later(position)
         player.stop()
-        _state.update { it.copy(status = Status.ERROR, notice = null, error = trouble(item, http, format, lines.account)) }
+        _state.update { it.copy(status = Status.ERROR, notice = null, error = trouble(item, http, format, lines.account), busy = refuses(http)) }
         if (http == 401 || http == 403) scope.launch {
             val reason = repository.refusal(lines.current) ?: return@launch
-            _state.update { if (it.item?.key == item.key && it.status == Status.ERROR) it.copy(error = reason) else it }
+            _state.update { if (it.item?.key == item.key && it.status == Status.ERROR) it.copy(error = reason, busy = false) else it }
         }
     }
 
@@ -923,7 +951,7 @@ class PlaybackController(
                 } else if (lines.allBusy()) {
                     retryJob = null
                     _local.value?.stop()
-                    return@work _state.update { it.copy(status = Status.ERROR, notice = null, error = Lines.ALL_BUSY) }
+                    return@work _state.update { it.copy(status = Status.ERROR, notice = null, error = Lines.ALL_BUSY, busy = true) }
                 }
                 // Sonst liegt es nicht an der Zahl der Streams. Dann geht es weiter wie mit einem einzigen Zugang, der Reihe nach durch die Qualitäten.
             }
@@ -1114,6 +1142,7 @@ class PlaybackController(
 
     companion object {
         const val OFFLINE = "Keine Verbindung. Es geht von selbst weiter …"
+        const val FREEING = "Gleich geht es weiter …"
         private const val ZAP_DELAY_MS = 400L
         private const val FIRST_ZAP_MS = 180L
         /** So kurz hält Android die App an, wenn sie nur den Bildschirm wechselt. */

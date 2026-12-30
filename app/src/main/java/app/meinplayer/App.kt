@@ -138,11 +138,16 @@ class Graph(context: Context, val box: BlackBox) {
         log = { android.util.Log.i("MeinPlayer", it) }, logins = logins, version = BuildConfig.VERSION_NAME,
     )
 
+    /** Was auf den anderen eigenen Geräten läuft. */
+    val others = app.meinplayer.playback.Others(sync, user, repository, player, scope, if (BuildConfig.TV) "dem Fernseher" else "dem Fold")
+
     /** Nur auf dem Fold in Gebrauch. */
     val reminders = (context.applicationContext as App).reminders
 
     init {
         if (BuildConfig.FOLD) reminders.follow(this)
+        // Die übrigen Apps sagen weiterhin nichts darüber und werden auch nicht gefragt.
+        if (BuildConfig.FOLD || BuildConfig.TV) sync.watch = others
         repository.awake = { sync.seen && player.state.value.item == null }
         DeadLinks.onNetwork(context, deadLinks::clear)
         repository.load.map { it.loading }.distinctUntilChanged().filter { it }.onEach { deadLinks.clear() }.launchIn(scope)
@@ -152,6 +157,7 @@ class Graph(context: Context, val box: BlackBox) {
     fun switchProfile(id: String) {
         if (id == user.active.id) return
         player.stop()
+        others.forget()
         user.activate(id)
         if (user.active.child) pin.lock()
     }

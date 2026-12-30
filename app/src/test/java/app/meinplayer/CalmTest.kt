@@ -61,6 +61,12 @@ class CalmTest : AppRobot() {
         Rebuilds.heard = null
         ui.mainClock.autoAdvance = true
     }
+    /** Wartet, bis die Seiten von selbst zur Ruhe kommen. Vorschläge rechnen auf einem echten Faden: Die gestellte Uhr allein liess ihnen keine Zeit, und ihr Ergebnis fiel mitten in die Messung. */
+    private fun settle() = until {
+        built.clear(); Rebuilds.heard = { built.merge(it, 1, Int::plus) }
+        repeat(5) { android.os.SystemClock.sleep(100); Thread.sleep(100); ui.waitForIdle() }
+        built.isEmpty()
+    }
     @After fun quiet() { Rebuilds.heard = null }
 
     @Test fun filmMovesOnlyItsTime() {
@@ -107,7 +113,7 @@ class CalmTest : AppRobot() {
         tap("Live-TV"); ui.waitForIdle()
         ui.runOnUiThread { graph.player.expanded.value = true; state.value = library.channels[0].let { PlayState(Playable.Live(it, it.variants[0], library.channels), Status.PLAYING) } }
         // Die Senderzeilen holen ihr Programm erst nach einer Viertelsekunde. Kommt es während der Messung, hat das nichts mit dem Merken zu tun.
-        until { built.clear(); Rebuilds.heard = { built.merge(it, 1, Int::plus) }; android.os.SystemClock.sleep(300); ui.waitForIdle(); built.isEmpty() }
+        settle()
         for (seconds in 180..200 step 10) quietly { graph.user.addView(ChannelView(library.channels[0].key, 1_000, seconds)) }
     }
 
@@ -120,7 +126,7 @@ class CalmTest : AppRobot() {
         ui.runOnUiThread { graph.player.collapse() }
         waitFor("Auf Wohnzimmer TV")
         // Nach der Rückkehr rechnet die Startseite ihre Vorschläge einmal neu.
-        until { built.clear(); Rebuilds.heard = { built.merge(it, 1, Int::plus) }; android.os.SystemClock.sleep(300); ui.waitForIdle(); built.isEmpty() }
+        settle()
         tick()
         assertEquals("Die kleine Leiste geht weiter: $built", mapOf("Zeit" to 10), built)
     }

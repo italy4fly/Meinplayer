@@ -133,7 +133,7 @@ class AppTest : AppRobot() {
         val poster = graph.repository.library.value!!.movieById.getValue(1).poster!!
         until { app.meinplayer.ui.Moods.known(poster) != null }
         val top = app.meinplayer.ui.Moods.known(poster)!!.top
-        assertTrue("Orange bleibt orange", top.red > top.green && top.green > top.blue)
+        assertTrue("Orange bleibt orange: $top", top.red > top.green && top.green > top.blue)
         settle(); shot("32-farbe-film")
         ui.runOnUiThread { cast.connect(RemoteMedia("movie:4", "Lola rennt", null, false, graph.user.active.id)) }
         settle(); shot("33-farbe-minileiste")

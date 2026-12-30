@@ -78,7 +78,7 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
         return Home(save(game, kid), game, { time.spend(kid, it) }, radio) { time.of(kid).over }
     }
 
-    private fun forget(kid: String) { time.forget(kid); saves.listFiles().orEmpty().filter { "-$kid.txt" in it.name }.forEach { it.delete() } }
+    private fun forget(kid: String) { time.forget(kid); radio.rules.forget(kid); saves.listFiles().orEmpty().filter { "-$kid.txt" in it.name }.forEach { it.delete() } }
 
     private fun move(ids: Map<String, String>) = ids.filter { (old, new) -> old != new }.forEach { (old, new) ->
         saves.listFiles().orEmpty().filter { it.name.endsWith("-$old.txt") }.forEach { f -> File(saves, f.name.removeSuffix("$old.txt") + "$new.txt").let { if (!it.exists()) f.renameTo(it) } }

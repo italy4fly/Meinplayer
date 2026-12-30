@@ -291,8 +291,8 @@ class JourneyInAppTest : GameRobot() {
         ui.runOnUiThread { other = graph.user.addProfile("Ben", 4, child = true); graph.switchProfile(other) }
         launch { a -> assertNull(a.store.load()); a.store.save("{\"stickers\":[2]}") }; game { a -> a.play.press(Tile.START); a.play.touch(4, 0) }
         assertTrue("In keiner Datei steht ein Name", dir.listFiles()!!.none { "Mia" in it.readText() || "Ben" in it.readText() })
-        File(dir, "sternenreise-$other.txt.kaputt").writeText("x"); ui.runOnUiThread { graph.switchProfile(kid); graph.user.removeProfile(other) }; ui.waitForIdle()
-        until { dir.listFiles()!!.none { other in it.name } }; assertFalse(other in File(dir, "zeit.json").readText()); launch { a -> assertEquals("{\"stickers\":[1]}", a.store.load()) }
+        File(dir, "sternenreise-$other.txt.kaputt").writeText("x"); ui.runOnUiThread { room.radio.rules.change(other) { it.copy(on = false) }; assertTrue(other in room.radio.rules.kids.value); graph.switchProfile(kid); graph.user.removeProfile(other) }; ui.waitForIdle()
+        until { dir.listFiles()!!.none { other in it.name } }; assertFalse(other in File(dir, "zeit.json").readText()); assertFalse(other in room.radio.rules.kids.value); launch { a -> assertEquals("{\"stickers\":[1]}", a.store.load()) }
     }
 
     @Test fun itSleepsWithTheOthersUnlessParentsSayOtherwise() {

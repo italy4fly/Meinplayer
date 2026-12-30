@@ -91,6 +91,22 @@ class RadioSetTest {
         radio.tap(STATIONS[0]); radio.sign(Sign.BROKEN); radio.away(true); pass(600_000); assertEquals("Und versucht auch nichts, solange niemand da ist", 2, starts)
     }
 
+    /** Zwischen zwei Schritten vergehen im ruhigen Betrieb Sekunden. Die dürfen beim ersten Blenden nicht mitzählen. */
+    @Test fun theFirstStepAfterAPauseIsNoJump() {
+        on(); clock += 4_000; radio.beside(talk = true, music = false); radio.step(); assertTrue("${loud.last()}", loud.last() > .85f); pass(600); assertEquals(RadioSet.TALK, loud.last(), .001f)
+        radio.off(); pass(1_000); radio.beside(talk = false, music = false); pass(2_000); radio.tap(STATIONS[0]); radio.step(); clock += 400; radio.sign(Sign.SOUND); radio.step(); assertTrue("Und beginnt bei null: ${loud.last()}", loud.last() < .06f)
+    }
+
+    @Test fun foldingWhileItStillSearchesLosesNothing() {
+        radio.tap(STATIONS[0]); pass(300); radio.away(true); pass(700); assertEquals(Tune.SEARCHING, tune); assertEquals(STATIONS[0], now); radio.away(false); radio.sign(Sign.SOUND); pass(1_200); assertEquals(1f, loud.last()); assertEquals(1, starts)
+        radio.sign(Sign.BROKEN); radio.away(true); pass(500); radio.away(false); pass(1_000); assertEquals("Auch der nächste Versuch kommt noch", 2, starts)
+        radio.away(true); pass(RadioSet.LEAVE + 100); assertNull("Wer wirklich geht, hört nichts mehr", now); assertEquals(Tune.OFF, tune); assertNull(radio.step())
+    }
+
+    @Test fun aSilentBeginningIsSaidAfterTheFirstWait() {
+        radio.tap(STATIONS[0]); pass(RadioSet.START + 600); assertEquals(Tune.ASLEEP, tune); pass(1_000); assertEquals(2, starts); radio.sign(Sign.SOUND); assertEquals(Tune.PLAYING, tune)
+    }
+
     @Test fun nobodyThereForAnHour() { on(); pass(RadioSet.ALONE - 10_000); assertEquals(Tune.PLAYING, tune); pass(20_000); assertEquals(Tune.OFF, tune); pass(RadioSet.NIGHT); assertNull(now) }
 
     @Test fun rulesOfTheParents() {

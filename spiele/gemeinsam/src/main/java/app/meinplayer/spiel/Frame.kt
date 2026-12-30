@@ -57,9 +57,11 @@ class Evening(private val allowance: Allowance?, over: Boolean, private val fade
     private var herald = false
     /** Schritte seit dem Beginn des letzten Abends; davor -1. */
     private var dusk = -1
+    /** Dasselbe für das Bild: Es soll sich nur einmal ändern und nicht bei jedem Schritt. */
+    private var dim by mutableStateOf(false)
     private var idle = 0
     private var spent = 0
-    val ending get() = over || dusk >= 0
+    val ending get() = over || dim
     /** Es ist schon ganz dunkel: Neues fängt heute nicht mehr an. */
     val late get() = dusk > fade
 
@@ -81,7 +83,7 @@ class Evening(private val allowance: Allowance?, over: Boolean, private val fade
         if (free && words != null && --wordsLeft <= 0) words = null
         if (!open) return turn
         // Liegt das Gerät nur offen da, spielt niemand.
-        if (dusk < 0 && idle < IDLE && ++spent >= 60) { spent = 0; when (allowance.spend(1000)) { Time.ENOUGH -> Unit; Time.SOON -> herald = true; Time.OVER -> { dusk = 0; turn = Turn.DUSK } } }
+        if (dusk < 0 && idle < IDLE && ++spent >= 60) { spent = 0; when (allowance.spend(1000)) { Time.ENOUGH -> Unit; Time.SOON -> herald = true; Time.OVER -> { dusk = 0; dim = true; turn = Turn.DUSK } } }
         if (herald && free && dusk < 0) { herald = false; words = soon; wordsLeft = 60 * 16; turn = Turn.SOON }
         if (dusk >= 0 && ++dusk > fade && settled(held, busy)) turn = Turn.NIGHT
         return turn
@@ -95,7 +97,7 @@ class Evening(private val allowance: Allowance?, over: Boolean, private val fade
     fun asleep(text: String) { words = text }
 
     /** Ein neuer Tag, oder die Eltern haben noch etwas Zeit gegeben. */
-    fun morning() { dusk = -1; over = false; words = null; herald = false }
+    fun morning() { dusk = -1; dim = false; over = false; words = null; herald = false }
 }
 
 /** Ein Platz auf dem Bildschirm, in dp. */

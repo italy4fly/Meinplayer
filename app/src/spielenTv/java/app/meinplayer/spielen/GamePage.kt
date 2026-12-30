@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,6 +70,7 @@ import app.meinplayer.tv.TvMenu
 import app.meinplayer.tv.TvToggle
 import app.meinplayer.tv.quiet
 import app.meinplayer.tv.rememberTvGate
+import app.meinplayer.tv.shape
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.whileSeen
 
@@ -125,7 +127,11 @@ private fun RadioRow(room: GameRoom, kid: String, night: Boolean) {
             if (look.rule.stations.size > 1) look.rule.stations.forEach { s ->
                 val on = look.on && s == look.station
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    TvCard("radio/${s.id}", Modifier.size(104.dp).semantics { contentDescription = s.name }, onClick = { room.radio.tap(s) }) { Canvas(Modifier.matchParentSize()) { stationPicture(s, night) } }
+                    TvCard("radio/${s.id}", Modifier.size(104.dp).semantics { contentDescription = s.name }, onClick = { room.radio.tap(s) }) { focused ->
+                        Canvas(Modifier.matchParentSize()) { stationPicture(s, night) }
+                        // Wer noch nicht liest, sieht am Rahmen, welcher Sender spielt.
+                        if (on && !focused) Box(Modifier.matchParentSize().border(4.dp, MaterialTheme.colorScheme.primary, shape))
+                    }
                     Text(s.name, Modifier.padding(top = 6.dp), if (on) MaterialTheme.colorScheme.primary else quiet, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }

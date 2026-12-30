@@ -35,13 +35,13 @@ import org.robolectric.annotation.Config
 
 /** Spielt nur so, als ob. */
 class FakeReceiver : Receiver {
-    var now: Station? = null; var starts = 0; var loud = 0f
+    var now: Station? = null; var starts = 0; var loud = 0f; var quietest = 1f
     lateinit var sign: (Sign) -> Unit
     /** Kommt gleich Ton, oder ist der Sender weg? */
     var alive = true
     override fun play(station: Station) { now = station; starts++; if (alive) sign(Sign.SOUND) }
     override fun stop() { now = null }
-    override fun volume(to: Float) { loud = to }
+    override fun volume(to: Float) { loud = to; quietest = minOf(quietest, to) }
 }
 
 /** Das Kinderradio in der App: wer es hört, was es beendet, und dass es dem Fernsehen nie im Weg steht. */
@@ -80,6 +80,14 @@ class RadioTest : GameRobot() {
         family(); on(); play(20); assertEquals(Tune.OFF, tune); assertNotNull("Es verklingt langsam", ear.now); toPlaySleeping(); act { radio.toggle(); radio.tap(STATIONS[1]) }; assertEquals("Und beginnt heute nicht mehr", Tune.OFF, tune)
         until { ear.now == null }; assertEquals(1, ear.starts); act { room.time.tenMore(kid) }; waitFor("Musik für dich."); on()
     }
+    /** Wer eine Stunde lang spielt, ist noch da. */
+    @Test fun itStaysAsLongAsSomeonePlays() {
+        family(); on()
+        repeat(3) { org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMinutes(25)); act { room.time.spend(kid, 1000) }; repeat(5) { ui.waitForIdle(); ui.mainClock.advanceTimeByFrame() }; assertEquals(Tune.PLAYING, tune) }
+    }
+
+    /** Eine andere Schriftgrösse baut die Seite neu auf. Dabei geht niemand weg. */
+    @Test fun rebuildingThePageIsNotLeaving() { family(); on(); ear.quietest = 1f; ui.activityRule.scenario.recreate(); ui.waitForIdle(); assertEquals(Tune.PLAYING, tune); assertEquals(1, ear.starts); assertEquals("Ganz ohne Schwanken", 1f, ear.quietest) }
     private fun toPlaySleeping() { tap("Spielen"); waitFor("Das Radio schläft. Morgen spielt es wieder.") }
 
     @Test fun leavingTheAppEndsIt() {

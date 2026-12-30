@@ -30,6 +30,11 @@ class FrameTest {
     @Test fun aBusyChildFinishesFirst() {
         time = Time.OVER; val e = evening(); e.go(60); assertTrue(e.go(60 * 30, touch = true).isEmpty()); assertEquals(Turn.NIGHT, e.go(60 * 30, touch = true).first())
     }
+    /** Der Knopf vom Radio hängt daran: Er muss von selbst verschwinden, auch wenn sich sonst nichts ändert. */
+    @Test fun thePictureLearnsOfTheDusk() {
+        val e = evening(); var told = 0; val watch = androidx.compose.runtime.snapshots.SnapshotStateObserver { it() }; watch.start()
+        watch.observeReads(Unit, { told++ }) { e.ending }; time = Time.OVER; e.go(60); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); watch.stop(); assertTrue(e.ending); assertEquals(1, told)
+    }
     @Test fun anIdleDeviceSpendsNothing() { val e = evening(); e.go(IDLE * 3); assertTrue(spent <= IDLE / 60 * 1000L) }
     @Test fun withoutALimitThereIsNoEvening() { val e = Evening(null, false, 1); repeat(9999) { assertEquals(Turn.NONE, e.step(true, true, false, false, "")) } }
 }

@@ -49,6 +49,8 @@ class RadioRules(private val file: File, private val aside: (() -> Unit) -> Unit
     val kids: StateFlow<Map<String, RadioRule>> = _kids.asStateFlow()
     fun of(kid: String) = _kids.value[kid].orDefault()
     fun change(kid: String, by: (RadioRule) -> RadioRule) = keep(_kids.value + (kid to by(of(kid))))
+    /** Das Profil gibt es nicht mehr. */
+    fun forget(kid: String) = keep(_kids.value - kid)
     fun rename(ids: Map<String, String>) = keep(_kids.value.mapKeys { ids[it.key] ?: it.key })
     private fun keep(next: Map<String, RadioRule>) { if (next != _kids.value) { _kids.value = next; aside(::write) } }
     @Synchronized private fun write() { try { file.parentFile?.mkdirs(); file.writeSafely(json.encodeToString(_kids.value).toByteArray()) } catch (_: IOException) { } }
@@ -74,10 +76,13 @@ class KidsRadio(context: Context, private val graph: Graph, private val room: Ga
         fun Flow<*>.watch() = onEach { guarded { check() } }.launchIn(graph.scope)
         // Ein Film, ein Sender, auch am Fernseher: Zwei Töne durcheinander verwirren. Danach bleibt das Radio aus.
         graph.player.state.map { it.item?.key }.distinctUntilChanged().onEach { if (it != null) off() }.launchIn(graph.scope)
-        graph.user.family.watch(); graph.repository.session.watch(); room.time.book.watch(); rules.kids.watch()
+        // Solange gespielt wird, ist jemand da, auch wenn das Radio selbst lange niemand berührt.
+        room.time.book.onEach { set.touched() }.watch()
+        graph.user.family.watch(); graph.repository.session.watch(); rules.kids.watch()
         (context.applicationContext as Application).registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: Activity) { seen += a; set.touched(); set.away(false); check() }
-            override fun onActivityStopped(a: Activity) { seen -= a; if (seen.isEmpty()) set.away(true); check() }
+            // Baut Android die Seite nur neu auf, etwa für grössere Schrift, ist niemand weggegangen.
+            override fun onActivityStopped(a: Activity) { seen -= a; if (seen.isEmpty() && !a.isChangingConfigurations) set.away(true); check() }
             override fun onActivityCreated(a: Activity, state: Bundle?) = Unit
             override fun onActivityResumed(a: Activity) = Unit
             override fun onActivityPaused(a: Activity) = Unit

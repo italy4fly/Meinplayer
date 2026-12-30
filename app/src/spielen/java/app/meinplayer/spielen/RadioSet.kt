@@ -40,6 +40,7 @@ class RadioSet(private val receiver: Receiver, first: Station, private val now: 
     private var change = false
     /** Die App ist gerade nicht zu sehen. */
     private var away = false
+    private var awayAt = 0L
     private var endsAt = 0L
     private var talk = false
     private var music = false
@@ -50,6 +51,8 @@ class RadioSet(private val receiver: Receiver, first: Station, private val now: 
     private var duck = 1f
     private var told = -1f
     private var last = now()
+    /** Es wird gerade lauter oder leiser. Davor stand die Uhr dafür still: Sonst wäre der erste Schritt nach einer Pause ein hörbarer Sprung. */
+    private var gliding = false
 
     /** Ein Tipp auf einen Sender: Läuft er, wird es still, sonst beginnt er. */
     fun tap(station: Station) {
@@ -68,7 +71,7 @@ class RadioSet(private val receiver: Receiver, first: Station, private val now: 
     }
 
     /** Wer kurz weg ist, etwa beim Aufklappen, kommt zurück, bevor es ganz still ist. */
-    fun away(on: Boolean) { if (on == away) return; away = on; fadeMs = if (tune == Tune.OFF) min(fadeMs, LEAVE) else if (on) LEAVE else OUT }
+    fun away(on: Boolean) { if (on == away) return; away = on; awayAt = now(); fadeMs = if (tune == Tune.OFF) min(fadeMs, LEAVE) else if (on) LEAVE else OUT }
 
     fun beside(talk: Boolean, music: Boolean) { if (this.talk && !talk) talkedAt = now(); this.talk = talk; this.music = music }
 
@@ -89,19 +92,21 @@ class RadioSet(private val receiver: Receiver, first: Station, private val now: 
         halt()
         if (tune == Tune.OFF) return
         if (change) return tuneIn()
-        // Einen kurzen Aussetzer merkt niemand. Danach sagt das Bild, dass gerade nichts kommt, und irgendwann ist mit Fragen Schluss.
-        if (tries < PAUSES.size) { if (tries > 0) tune = Tune.ASLEEP; retryAt = now() + PAUSES[tries++] } else { tune = Tune.ASLEEP; retryAt = 0 }
+        // Einen kurzen Aussetzer merkt niemand. Danach, oder wenn schon der Anfang so lange still war, sagt das Bild, dass gerade nichts kommt, und irgendwann ist mit Fragen Schluss.
+        if (tries < PAUSES.size) { if (tries > 0 || tune == Tune.SEARCHING && now() - since >= SLOW) tune = Tune.ASLEEP; retryAt = now() + PAUSES[tries++] } else { tune = Tune.ASLEEP; retryAt = 0 }
     }
 
     /** Ein Schritt weiter. @return wann der nächste nötig ist, null heisst: erst wenn wieder etwas geschieht */
     fun step(): Long? {
-        val t = now(); val past = (t - last).coerceIn(0, 200).toFloat(); last = t
-        if (away && !running) { tune = Tune.OFF; retryAt = 0 }
+        val t = now(); val past = if (gliding) (t - last).coerceIn(0, 200).toFloat() else 0f; last = t
+        // Beim Aufklappen ist die App nur einen Augenblick weg. Auch wer dann noch sucht, sucht danach weiter.
+        val brief = away && tune != Tune.OFF && t - awayAt < LEAVE
+        if (away && !running && !brief) { tune = Tune.OFF; retryAt = 0 }
         if (tune == Tune.PLAYING && t > endsAt) off(NIGHT)
         val quiet = tune == Tune.OFF || change || away
         if (running) {
             if (quiet) fade = max(0f, fade - past / fadeMs) else if (sounding) fade = min(1f, fade + past / IN)
-            if (quiet && fade == 0f) if (change && !away) tuneIn() else { halt(); tune = Tune.OFF; change = false }
+            if (quiet && fade == 0f && !brief) if (change && !away) tuneIn() else { halt(); tune = Tune.OFF; change = false }
         }
         val held = !talk && t - talkedAt < HOLD
         val goal = if (talk || held) TALK else if (music) MUSIC else 1f
@@ -110,10 +115,11 @@ class RadioSet(private val receiver: Receiver, first: Station, private val now: 
         if (running && fade * duck != told) { told = fade * duck; receiver.volume(told) }
         if (running && !sounding && !quiet && t - since > if (tune == Tune.PLAYING) STALL else START) broken()
         if (running && sounding && t - since > STEADY) tries = 0
-        if (retryAt in 1..t) tuneIn()
+        if (!away && retryAt in 1..t) tuneIn()
+        gliding = running && (quiet || sounding && fade < 1f || duck != goal || held)
         return when {
-            !running -> if (retryAt > 0) (retryAt - t).coerceAtLeast(1) else null
-            quiet || sounding && fade < 1f || duck != goal || held -> TICK
+            !running -> if (brief) TICK else if (retryAt > 0) (retryAt - t).coerceAtLeast(1) else null
+            gliding -> TICK
             !sounding -> 500
             else -> 5_000
         }
@@ -134,10 +140,12 @@ class RadioSet(private val receiver: Receiver, first: Station, private val now: 
         const val HOLD = 700L
         /** So lange darf es still sein: beim Einschalten länger als mittendrin. */
         const val START = 12_000L; const val STALL = 8_000L
+        /** Hat ein Kind schon so lange gewartet, sagt das Bild gleich, was los ist. */
+        const val SLOW = 5_000L
         val PAUSES = listOf(1_000L, 5_000L, 15_000L, 40_000L, 90_000L)
         /** Danach gilt ein Sender wieder als gesund. */
         const val STEADY = 30_000L
-        /** So lange läuft es, ohne dass jemand etwas antippt. */
+        /** So lange läuft es, ohne dass jemand etwas antippt oder spielt. */
         const val ALONE = 60 * 60_000L
     }
 }

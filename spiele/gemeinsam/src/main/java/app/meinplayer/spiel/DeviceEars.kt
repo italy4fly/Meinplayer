@@ -35,7 +35,8 @@ class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val vari
     private var talking = false
     private var said = 0
     private val main = android.os.Handler(context.mainLooper)
-    private val hush = Runnable { talk(false) }
+    /** Stürzt die Stimme ab, meldet sie nie ein Ende. Das Radio soll trotzdem nicht für immer leise bleiben, ausser sie liest wirklich noch: ein langer Text darf dauern. */
+    private val hush: Runnable = object : Runnable { override fun run() { if (speaking) main.postDelayed(this, 2_000) else talk(false) } }
     private var count = 0
     private val voice = context.chosenVoice
     private lateinit var tts: TextToSpeech
@@ -55,7 +56,7 @@ class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val vari
 
     private val progress = object : UtteranceProgressListener() {
         // Zählt nur für den letzten Satz: Der davor wird oft abgeschnitten und meldet sich erst danach ab.
-        private fun over(id: String?) { main.post { if (id == "$said") hush.run() } }
+        private fun over(id: String?) { main.post { if (id == "$said") talk(false) } }
         override fun onStart(id: String?) = Unit
         override fun onDone(id: String?) = over(id)
         override fun onStop(id: String?, interrupted: Boolean) = over(id)
@@ -63,7 +64,6 @@ class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val vari
     }
     private fun talk(now: Boolean) {
         main.removeCallbacks(hush)
-        // Stürzt die Stimme ab, meldet sie nie ein Ende. Das Radio soll trotzdem nicht für immer leise bleiben.
         if (now) main.postDelayed(hush, 20_000)
         if (now != talking) { talking = now; beside(talking, wanted >= 0) }
     }
@@ -86,7 +86,9 @@ class DeviceEars<T : Any>(context: Context, tones: Map<T, Int>, private val vari
         waiting = null
         // Wer schnell weitertippt, soll den Satz zu Ende hören und nicht immer wieder nur seinen Anfang.
         if (!german || text == last && tts.isSpeaking) return
-        last = text; talk(true); tts.speak(forEar(text), if (after) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "${++said}")
+        last = text; talk(true)
+        // Nimmt die Stimme den Satz gar nicht an, meldet sie auch kein Ende.
+        if (tts.speak(forEar(text), if (after) TextToSpeech.QUEUE_ADD else TextToSpeech.QUEUE_FLUSH, null, "${++said}") != TextToSpeech.SUCCESS) talk(false)
     }
     private fun late() { waiting?.let { if (answered && awake) say(it) } }
     fun quiet() { waiting = null; last = ""; if (german) tts.stop(); talk(false) }

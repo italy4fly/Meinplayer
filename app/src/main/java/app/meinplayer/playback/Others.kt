@@ -47,9 +47,11 @@ class Others(
     private val _taking = MutableStateFlow<String?>(null)
     /** Dieses Gerät macht gerade Platz. */
     val taking: StateFlow<String?> = _taking.asStateFlow()
-    private val _trouble = MutableStateFlow<String?>(null)
+    /** @param about was hier laufen sollte; null, wenn von der Startseite aus gefragt wurde. Sonst stünde die Meldung später bei einem anderen Titel. */
+    data class Trouble(val text: String, val about: String?)
+    private val _trouble = MutableStateFlow<Trouble?>(null)
     /** Warum das Übernehmen nicht ging. */
-    val trouble: StateFlow<String?> = _trouble.asStateFlow()
+    val trouble: StateFlow<Trouble?> = _trouble.asStateFlow()
 
     /** Was hier lief, bis jemand auf einem anderen Gerät übernahm. @param item null, wenn es von hier aus nicht zurückzuholen ist */
     data class Handed(val by: String, val place: String, val item: Playable?, val position: Long)
@@ -57,6 +59,8 @@ class Others(
     val handed: StateFlow<Handed?> = _handed.asStateFlow()
 
     private var job: Job? = null
+    /** Zählt, was eine noch laufende Frage überholt: Ein langsames Gerät soll nicht zurückbringen, was eben übernommen wurde. */
+    private var round = 0
     /** Nur wer eine Wiedergabe gezeigt bekam, kann sie benennen. */
     private val salt = UUID.randomUUID().toString()
     /** Zuletzt übergeben und wann: Kam unsere Antwort nicht an, fragt das andere Gerät noch einmal. */
@@ -71,9 +75,11 @@ class Others(
         val before = last?.takeIf { (n, at) -> n.token == ask.stop && now?.token != n.token && sinceBoot() - at < REPEAT_MS }?.first
         when {
             ask.stop == null -> Reply(now = now)
+            // Ein Kind beendet nichts und erfährt auch nicht, was eben noch lief.
+            ask.child -> Reply(now = now)
             before != null -> Reply(now = before, done = true)
-            // Entschieden wurde über etwas anderes, oder es fragt ein Kind: Hier läuft es weiter.
-            ask.child || now == null || now.token != ask.stop -> Reply(now = now)
+            // Entschieden wurde über etwas anderes: Hier läuft es weiter.
+            now == null || now.token != ask.stop -> Reply(now = now)
             else -> { last = now to sinceBoot(); stepAside(ask, from); Reply(now = now, done = true) }
         }
     }
@@ -115,12 +121,13 @@ class Others(
     /** @param seek gründlicher, wenn jemand auf die Antwort wartet */
     suspend fun look(seek: Boolean = false) {
         val profile = user.active
+        val mine = ++round
         val list = sync.elsewhere(profile.child, seek)
         // Während ein Gerät Platz macht, soll seine Zeile nicht unter dem Finger wechseln.
-        if (user.active.id == profile.id && _taking.value == null) _seen.value = list.filter { !profile.child || knows(it.now) }
+        if (mine == round && user.active.id == profile.id && user.active.child == profile.child && _taking.value == null) _seen.value = list.filter { !profile.child || knows(it.now) }
     }
 
-    fun forget() { _seen.value = emptyList(); _handed.value = null; _trouble.value = null }
+    fun forget() { round++; _seen.value = emptyList(); _handed.value = null; _trouble.value = null }
     fun dismiss() { _handed.value = null }
     fun told() { _trouble.value = null }
 
@@ -166,29 +173,34 @@ class Others(
         _trouble.value = null
         _taking.value = e.id
         val profile = user.active.id
+        val before = player.state.value.item?.key
+        fun fail(text: String) { _trouble.value = Trouble(text, wanted?.key) }
+        // Wer inzwischen geschlossen oder etwas anderes gewählt hat, will das hier nicht mehr.
+        fun still() = user.active.id == profile && !user.active.child && player.state.value.let { now ->
+            if (wanted != null) now.item?.key == wanted.key && now.status == Status.ERROR else now.item == null || now.item.key == before
+        }
         job = scope.launch { try {
             // Zuerst muss feststehen, dass es hier auch läuft: Sonst hätte am Ende niemand mehr ein Bild.
             val item = wanted ?: find(e.now)
-            if (item == null || player.blocked(item) != null) { _trouble.value = "Das lässt sich hier gerade nicht abspielen."; return@launch }
+            if (item == null || player.blocked(item) != null) return@launch fail("Das lässt sich hier gerade nicht abspielen.")
+            // Die Folgen einer Serie zu laden kann dauern. Dort soll niemand umsonst aufhören.
+            if (!still()) return@launch
             when (val r = sync.handOver(e.id, e.now.token, place)) {
-                Handover.Silent -> _trouble.value = "„${short(e.name)}“ antwortet nicht. Beende es dort von Hand und versuche es dann nochmal."
+                Handover.Silent -> fail("„${short(e.name)}“ antwortet nicht. Ist es dort schon aus, versuche es nochmal. Sonst beende es dort von Hand.")
                 is Handover.Changed -> {
-                    _trouble.value = "Auf „${short(e.name)}“ läuft inzwischen etwas anderes."
+                    fail("Auf „${short(e.name)}“ läuft inzwischen etwas anderes.")
                     _seen.update { all -> all.map { if (it.id == e.id) it.copy(now = r.now) else it } }
                 }
                 is Handover.Free -> {
                     _seen.update { all -> all.filter { it.id != e.id } }
-                    if (!there() || user.active.id != profile) return@launch
-                    val now = player.state.value
-                    // Wer inzwischen geschlossen oder etwas anderes gewählt hat, wird nicht zurückgeholt.
-                    if (wanted != null && (now.item?.key != wanted.key || now.status != Status.ERROR)) return@launch
+                    if (!there() || !still()) return@launch
                     val there = r.now ?: e.now
                     // Ein, zwei Sekunden früher, damit niemand den Anschluss verliert.
-                    val at = if (item.isLive) 0 else if (there.key == item.key) (there.position - 2_000).coerceAtLeast(0) else now.positionMs
+                    val at = if (item.isLive) 0 else if (there.key == item.key) (there.position - 2_000).coerceAtLeast(0) else if (item.key == before) player.state.value.positionMs else 0
                     player.playInstead(item, at, there.line)
                 }
             }
-        } finally { _taking.value = null } }
+        } finally { round++; _taking.value = null } }
     }
 
     /** Hier lief es, bis jemand übernahm, und hier soll es wieder laufen. */
@@ -200,11 +212,13 @@ class Others(
         val profile = user.active.id
         job = scope.launch { try {
             val other = sync.elsewhere(seek = true).firstOrNull { it.id == h.by }
+            // Wer die Meldung inzwischen weggedrückt hat, will auch dort nichts beenden.
+            if (user.active.id != profile || _handed.value !== h) return@launch
             val then = (other?.let { sync.handOver(h.by, it.now.token, place) } as? Handover.Free)?.let { it.now ?: other.now }
             // Antwortet es nicht mehr, ist vielleicht trotzdem ein Zugang frei. Sonst sagt der Player, woran es liegt.
             if (!there() || user.active.id != profile || _handed.value !== h) return@launch
             player.playInstead(item, if (item.isLive) 0 else if (then?.key == item.key) (then.position - 2_000).coerceAtLeast(0) else h.position, then?.line)
-        } finally { _taking.value = null } }
+        } finally { round++; _taking.value = null } }
     }
 
     /** Beim Klappen ist die App einen Moment lang weg. Bleibt sie es, soll im Hintergrund nichts von selbst loslaufen. */

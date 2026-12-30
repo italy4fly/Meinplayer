@@ -72,6 +72,8 @@ class ElsewhereTest : AppRobot() {
         val asks = CopyOnWriteArrayList<Ask>()
         val takes get() = asks.filter { it.stop != null }
         @Volatile var onStop: () -> Unit = {}
+        /** So lange lässt sich dieses Gerät mit jeder Antwort Zeit. */
+        @Volatile var slow: java.util.concurrent.CountDownLatch? = null
         val user = UserStore(folder.newFolder(), scope)
         val sync: Sync
         init {
@@ -84,6 +86,7 @@ class ElsewhereTest : AppRobot() {
         }
         override suspend fun answer(ask: Ask, from: Device): Reply {
             asks += ask
+            slow?.await(2, java.util.concurrent.TimeUnit.SECONDS)
             val n = now
             if (ask.stop == null || n == null || ask.stop != n.token) return Reply(now = n)
             now = null; onStop()
@@ -200,6 +203,59 @@ class ElsewhereTest : AppRobot() {
         until { graph.others.taking.value == null }; assertNull(state.item)
     }
 
+    /** Übernommen wird von der Startseite aus, und während das andere Gerät noch überlegt, wählt man hier etwas anderes. */
+    @Test fun whatWasChosenMeanwhileStays() {
+        home(); val tv = Far("Fernseher (Wohnzimmer)", lola); see("Hier weiterschauen")
+        val hold = java.util.concurrent.CountDownLatch(1); tv.onStop = { hold.await() }
+        last("Hier weiterschauen"); last("Hier weiterschauen"); until { tv.takes.isNotEmpty() }
+        ui.runOnUiThread { graph.player.playLive(channel("ZDF"), library.channels) }; hold.countDown()
+        until { graph.others.taking.value == null }; assertEquals("ZDF", state.item?.title)
+    }
+
+    /** Ein zweites Gerät antwortet langsam. Seine Antwort bringt die Zeile nicht zurück, die eben übernommen wurde. */
+    @Test fun aSlowAnswerBringsNothingBack() {
+        home(); val tv = Far("Fernseher (Wohnzimmer)", lola); val bed = Far("Fernseher (Schlafzimmer)", null); see("Hier weiterschauen")
+        val hold = java.util.concurrent.CountDownLatch(1); bed.slow = hold
+        val before = tv.asks.size; val e = graph.others.seen.value.single()
+        val others = graph.others; val slow = scope.async(Dispatchers.Main) { others.look() }
+        until { tv.asks.size > before }
+        ui.runOnUiThread { graph.others.take(e) }; until { state.item != null && graph.others.taking.value == null }
+        assertFalse("Das langsame Gerät überlegt noch", slow.isCompleted)
+        hold.countDown(); until { slow.isCompleted }
+        assertTrue(graph.others.seen.value.isEmpty())
+    }
+
+    /** Dort läuft inzwischen etwas, das hier niemand kennt: Die Zeile verschwindet, die Erklärung nicht. Und beim nächsten Titel steht sie nicht mehr da. */
+    @Test fun theReasonOutlivesItsLine() {
+        home(); val tv = Far("Fernseher (Wohnzimmer)", lola); see("Hier weiterschauen"); last("Hier weiterschauen")
+        tv.now = Now("t9"); last("Hier weiterschauen"); until { tv.takes.isNotEmpty() && graph.others.taking.value == null }
+        ui.waitForIdle(); assertEquals(0, count("Hier weiterschauen")); assertNull(state.item)
+        assertEquals("Auf „Wohnzimmer“ läuft inzwischen etwas anderes.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        assertNull(graph.others.trouble.value)
+    }
+
+    /** Von der Startseite aus ging es nicht. Beim Sender, den man danach einschaltet, hat diese Meldung nichts verloren. */
+    @Test fun theReasonStaysWithItsTitle() {
+        home(); val tv = Far("Fernseher (Wohnzimmer)", lola); see("Hier weiterschauen"); val e = graph.others.seen.value.single()
+        tv.now = null; busy(live("ZDF")); until { graph.others.seen.value.isEmpty() }
+        ui.runOnUiThread { graph.others.take(e.copy(id = "weg")) }; until { graph.others.trouble.value != null }; ui.waitForIdle()
+        assertEquals(0, count("antwortet nicht")); assertEquals(1, count(state.error!!))
+    }
+
+    @Test fun episodesAndProgrammesGoOnToo() {
+        home(); val tv = Far("Fernseher (Wohnzimmer)", null); server.active["anna"] = 0
+        val series = library.series.first(); val repository = graph.repository
+        val all = scope.async { repository.seriesDetails(series.id) }.let { a -> until { a.isCompleted }; runBlocking { a.await() } }!!.episodes
+        fun over(n: Now) { tv.now = n; val e = Elsewhere(graph.sync.peers.value.single().id, "Fernseher (Wohnzimmer)", n); ui.runOnUiThread { assertTrue(graph.others.knows(n)); graph.others.take(e) }; until { graph.others.taking.value == null && state.item?.key == n.key } }
+        over(Now("e", series.name, key = Keys.episode(all.first().id), series = series.id, position = 600_000))
+        assertEquals(598_000L, state.positionMs); assertEquals(all.size, (state.item as Playable.Show).episodes.size)
+        val c = library.channels.first { it.archive != null }; val at = System.currentTimeMillis() / 1000 - 90_000
+        over(Now("c", "Tatort", c.name, "catchup:${c.key}:$at", start = at, end = at + 5_400, serverStart = "2026-01-30 20:00:00", position = 60_000))
+        assertEquals(58_000L, state.positionMs); assertEquals(at + 5_400, (state.item as Playable.CatchUp).program.end)
+        // Diesen Titel gibt es hier nur unter anderem Namen: Es ist ein anderer Anbieter.
+        assertFalse(graph.others.knows(Now("x", "Anders", key = Keys.episode(all.first().id), series = series.id)))
+    }
+
     @Test fun severalDevicesAndLogins() {
         server.others["bert"] = "bertgeheim"
         home(); runBlocking { graph.repository.add(Credentials(server.address.trimEnd('/'), "bert", "bertgeheim")) }; until { graph.repository.logins.size == 2 }
@@ -257,6 +313,7 @@ class ElsewhereTest : AppRobot() {
         val r = tv.ask(Ask("", n.token, place = "dem Fernseher")); assertTrue(r.done); assertEquals(1_800_000L, r.now!!.position); assertNull(state.item)
         assertEquals("Die Stelle ist gemerkt", 1_800_000L, graph.user.data.value.progress.getValue(Keys.movie(4)).positionMs)
         assertTrue("Noch einmal dieselbe Bitte zählt nicht doppelt", tv.ask(Ask("", n.token)).done)
+        tv.ask(Ask("", n.token, child = true)).let { assertFalse(it.done); assertNull("Auch gleich danach erfährt ein Kind nicht, was lief", it.now) }
         see("Auf dem Fernseher geht es weiter"); sheetShot("f-uebergeben"); assertEquals(0, count("Schaust du noch"))
         last("In Ordnung"); until { count("geht es weiter") == 0 }
     }

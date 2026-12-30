@@ -51,6 +51,7 @@ import app.meinplayer.graph
 import app.meinplayer.playback.Lines
 import app.meinplayer.playback.Others
 import app.meinplayer.playback.PlayState
+import app.meinplayer.playback.Playable
 import app.meinplayer.rememberToast
 import kotlinx.coroutines.delay
 
@@ -74,6 +75,12 @@ internal fun elsewhereLine(): (@Composable () -> Unit)? {
     val child by graph.user.family.rememberPart { it.active.child }
     if (child) return null
     if (!LocalCovered.current) Look(seek = false, every = 45_000)
+    // Hier und nicht bei der Zeile: Sie kann mit derselben Antwort verschwinden, und dann erführe niemand, warum nichts geschah.
+    val trouble by graph.others.trouble.collectAsStateWithLifecycle()
+    val toast = rememberToast()
+    // Unter dem offenen Player nicht: Dort sähe es niemand.
+    val covered = LocalCovered.current
+    LaunchedEffect(trouble, covered) { trouble?.takeIf { it.about == null && !covered }?.let { toast(it.text); graph.others.told() } }
     // Kommt der Katalog erst danach, zählt die Antwort trotzdem.
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val any by graph.others.seen.let { seen -> remember(library) { seen }.rememberPart { all -> all.any { graph.others.knows(it.now) } } }
@@ -85,12 +92,7 @@ private fun ElsewhereLine() {
     val others = LocalContext.current.graph.others
     val seen by others.seen.collectAsStateWithLifecycle()
     val taking by others.taking.collectAsStateWithLifecycle()
-    val trouble by others.trouble.collectAsStateWithLifecycle()
-    val toast = rememberToast()
     var asking by remember { mutableStateOf<Elsewhere?>(null) }
-    // Unter dem offenen Player nicht: Dort steht die Meldung neben dem Knopf, um den es ging.
-    val covered = LocalCovered.current
-    LaunchedEffect(trouble, covered) { if (!covered) trouble?.let { toast(it); others.told() } }
     val shape = RoundedCornerShape(RoundCard)
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val below = LocalRoom.current != Room.WIDE || bigLetters
@@ -139,7 +141,8 @@ internal fun BusyElsewhere(state: PlayState, small: Boolean, onRetry: () -> Unit
     Look(seek = true, every = 20_000)
     val seen by others.seen.collectAsStateWithLifecycle()
     val taking by others.taking.collectAsStateWithLifecycle()
-    val trouble by others.trouble.collectAsStateWithLifecycle()
+    val all by others.trouble.collectAsStateWithLifecycle()
+    val trouble = all?.takeIf { it.about == item.key }?.text
     val child by graph.user.family.rememberPart { it.active.child }
     // Wo ohnehin nichts mehr geladen wird, bekäme man keinen Zugang. Angehaltenes zuerst: Dort sitzt vermutlich niemand davor.
     val list = remember(seen) { seen.filter { it.now.streaming }.sortedBy { !it.now.paused } }
@@ -206,7 +209,7 @@ internal fun HandedOver() {
     val taking by others.taking.collectAsStateWithLifecycle()
     val h = handed ?: return
     AlertDialog(
-        { others.dismiss() }, title = { Text("Auf ${h.place} geht es weiter") }, text = { Text(if (h.item == null || h.item.isLive) "Hier ist darum Pause." else "Hier ist darum Pause. Deine Stelle ist gemerkt.") },
+        { others.dismiss() }, title = { Text("Auf ${h.place} geht es weiter") }, text = { Text(if (h.item == null || h.item.isLive || h.item is Playable.CatchUp) "Hier ist darum Pause." else "Hier ist darum Pause. Deine Stelle ist gemerkt.") },
         confirmButton = { TextButton({ others.dismiss() }) { Text("In Ordnung") } },
         dismissButton = { if (h.item != null) TextButton({ others.back() }, enabled = taking == null) { Text(if (taking != null) "Einen Moment …" else "Hier weiterschauen") } },
     )

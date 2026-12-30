@@ -132,9 +132,9 @@ jobs:
           v=$(grep -m1 -oP 'versionName = "\K[^"]+' quelle/app/build.gradle.kts)
           mv MeinPlayer-Fold.apk MeinPlayer-$v-Fold.apk
           for a in MeinPlayer Fernbedienung; do mv $a.apk $a-$v.apk; done
-          # Der Fernseher zählt für sich weiter
+          # Der Fernseher zählt für sich weiter. Haben alle dieselbe Version, darf er unten nicht doppelt stehen
           tv=$(grep -A3 'applicationId = "app.meinplayer.tv"' quelle/app/build.gradle.kts | grep -oP 'versionName = "\K[^"]+')
           mv MeinPlayer-TV.apk MeinPlayer-TV-$tv.apk
-          gh release create "v$v.${{ github.run_number }}" *-$v*.apk MeinPlayer-TV-$tv.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+          gh release create "v$v.${{ github.run_number }}" $(ls *-$v*.apk MeinPlayer-TV-$tv.apk | sort -u) --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

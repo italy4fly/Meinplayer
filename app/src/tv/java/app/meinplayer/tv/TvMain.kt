@@ -78,6 +78,7 @@ import app.meinplayer.data.Library
 import app.meinplayer.data.LoadState
 import app.meinplayer.data.SessionState
 import app.meinplayer.graph
+import app.meinplayer.playback.Playable
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.Avatar
 import app.meinplayer.ui.BrandMark
@@ -153,7 +154,7 @@ private fun TvHanded() {
     val h = handed ?: return
     TvDialog("gut", { others.dismiss() }, 560.dp) {
         Text("Auf ${h.place} geht es weiter", style = MaterialTheme.typography.titleLarge)
-        Text(if (h.item == null) "Hier ist darum Pause." else if (h.item.isLive) "Hier ist darum Pause. Du kannst jederzeit zurückwechseln." else "Hier ist darum Pause. Deine Stelle ist gemerkt.", Modifier.padding(top = 8.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (h.item == null) "Hier ist darum Pause." else if (h.item.isLive || h.item is Playable.CatchUp) "Hier ist darum Pause. Du kannst jederzeit zurückwechseln." else "Hier ist darum Pause. Deine Stelle ist gemerkt.", Modifier.padding(top = 8.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             TvButton("In Ordnung", "gut") { others.dismiss() }
             if (h.item != null) TvButton(if (taking != null) "Einen Moment …" else "Hier weiterschauen", "zurueck", icon = R.drawable.ic_play) { others.back() }

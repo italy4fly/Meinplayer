@@ -19,7 +19,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
-    sourceSets["test"].java.srcDir("src/testFakes/java")
+    sourceSets["test"].java.srcDirs("src/testFakes/java", "src/testTexte/java", rootDir.resolve("spiele/gemeinsam/src/testTexte/java"))
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all {

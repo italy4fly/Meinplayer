@@ -105,7 +105,11 @@ android {
             // Die Sternenreise bedient man mit dem Finger; in der App für den Fernseher ist sie gar nicht enthalten.
             if (look == "Touch") project.dependencies.add(implementationConfigurationName, project(":spiele:sternenreise"))
         }
-        sourceSets.maybeCreate("test${app.replaceFirstChar(Char::uppercase)}Debug").java.srcDir(if (look == "Tv") "src/testSpielenTv/java" else "src/testSpielen/java")
+        sourceSets.maybeCreate("test${app.replaceFirstChar(Char::uppercase)}Debug").java.apply {
+            srcDir(if (look == "Tv") "src/testSpielenTv/java" else "src/testSpielen/java")
+            // Hier kommen alle Spiele zusammen, darum entsteht hier die gemeinsame Satzliste für die Erzählerin.
+            if (look != "Tv") for (m in listOf("spiele/gemeinsam", "spiele/heldenkino", "spiele/inselretter", "klotzhafen/spiel")) srcDir(rootDir.resolve("$m/src/testTexte/java"))
+        }
     }
 
     buildTypes {
@@ -133,6 +137,9 @@ android {
             // Jede App legt ihre Bilder in einen eigenen Ordner, sonst überschrieben sie sich gegenseitig.
             it.systemProperty("bilder", "build/outputs/roborazzi" + (listOf("Fold", "Fernbedienung").firstOrNull { f -> f in it.name }?.let { f -> "/" + f.lowercase() } ?: ""))
             it.systemProperty("roborazzi.test.record", "true")
+            // Schreibt die Satzliste für die Erzählerin neu, statt sie nur zu prüfen, siehe werkzeug/stimme/README.md.
+            if (providers.gradleProperty("saetze").isPresent) it.systemProperty("saetze", "neu")
+            it.inputs.files(rootDir.resolve("werkzeug/stimme/saetze.txt"))
             it.systemProperty("robolectric.dependency.repo.id", "mirror")
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
         }

@@ -54,6 +54,7 @@ import app.meinplayer.KeepAwake
 import app.meinplayer.R
 import app.meinplayer.data.Profile
 import app.meinplayer.graph
+import app.meinplayer.spiel.NARRATOR
 import app.meinplayer.spiel.rememberVoiceBox
 import app.meinplayer.tv.EdgeX
 import app.meinplayer.tv.EdgeY
@@ -200,13 +201,17 @@ private fun TimeSlider(limit: Int, onSet: (Int) -> Unit, onClose: () -> Unit) {
 /** Bleibt nach jeder Wahl offen: So lassen sich die Stimmen nacheinander anhören. */
 @Composable
 private fun VoiceDialog(onClose: () -> Unit) {
-    val box = rememberVoiceBox(); val context = LocalContext.current; val count = box.count ?: return
-    TvDialog(remember { if (count > 0) "stimme${box.chosen}" else "laden" }, onClose) {
+    val box = rememberVoiceBox(); val context = LocalContext.current; val told = box.chosen == NARRATOR
+    // Die Erzählerin steht sofort bereit, die Stimmen des Geräts kommen nach, sobald es sie nennt.
+    val count = box.count ?: if (told) 0 else return
+    TvDialog(remember { if (told) "erzaehlerin" else if (count > 0) "stimme${box.chosen}" else if (box.narrator) "erzaehlerin" else "laden" }, onClose) {
         Text(VOICE, Modifier.padding(start = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.titleLarge)
-        Text(if (count == 0) NO_VOICE else VOICE_TEXT, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
-        repeat(count) { i -> TvEntry("stimme$i", "Stimme ${i + 1}", selected = box.chosen == i, trailing = { if (box.chosen == i) AppIcon(R.drawable.ic_check, "Ausgewählt") }) { box.choose(i) } }
+        Text(if (count == 0 && !box.narrator) NO_VOICE else VOICE_TEXT, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
+        @Composable fun voice(key: String, name: String, i: Int, choose: () -> Unit) = TvEntry(key, name, selected = box.chosen == i, trailing = { if (box.chosen == i) AppIcon(R.drawable.ic_check, "Ausgewählt") }, onClick = choose)
+        if (box.narrator) voice("erzaehlerin", STORYTELLER, NARRATOR, box::narrate)
+        repeat(count) { i -> voice("stimme$i", "Stimme ${i + 1}", i) { box.choose(i) } }
         val page = box.more
         if (page != null) TvEntry("laden", MORE_VOICES, MORE_VOICES_TEXT, icon = R.drawable.ic_download) { load(context, page) }
-        else if (count == 0) TvEntry("laden", "Schliessen", onClick = onClose)
+        else if (count == 0 && !box.narrator) TvEntry("laden", "Schliessen", onClick = onClose)
     }
 }

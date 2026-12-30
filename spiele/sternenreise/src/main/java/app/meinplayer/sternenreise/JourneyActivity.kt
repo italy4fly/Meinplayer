@@ -31,14 +31,14 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     private var loaded = false
     private var front = false
     private var failedAt = -60_000L
-    private val speech by lazy { Speech(lifecycleScope, { voice.speaking }) { id, what -> run("window.__voice && window.__voice($id, '$what')") } }
+    private val speech by lazy { Speech(lifecycleScope, { voice.audible }) { id, what -> run("window.__voice && window.__voice($id, '$what')") } }
 
     /** Fragt nach der Eltern-PIN; ohne sie bleibt der Elternbereich zu. */
     @Composable protected abstract fun Gate(onClose: () -> Unit, onOpen: () -> Unit)
     /** Nur Tests tauschen das aus. */
     internal var makeWeb: () -> WebView = { WebView(this) }
 
-    override fun ears(ready: (Boolean) -> Unit) = DeviceEars<Unit>(this, emptyMap(), emptySet(), emptyList(), 0f) { german ->
+    override fun ears(ready: (Boolean) -> Unit) = DeviceEars<Unit>(this, emptyMap(), emptySet(), emptyList(), 0f, narrated = false) { german ->
         voiceState = if (german) "ready" else "missing"; ready(german); run("window.__voiceReady && window.__voiceReady()")
     }.also { voice = it }
     override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), start.resume.orEmpty(), SystemClock::uptimeMillis)

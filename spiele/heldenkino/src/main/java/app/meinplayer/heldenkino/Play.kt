@@ -11,7 +11,6 @@ import app.meinplayer.spiel.Playing
 import app.meinplayer.spiel.Spot
 import app.meinplayer.spiel.Turn
 import app.meinplayer.spiel.next
-import app.meinplayer.spiel.up
 
 /** Die Räume im Heldenkino. CARD ist ein Held im Rampenlicht, POSTER ein Film im Schaukasten, PAINT der Tisch für das eigene Zeichen. */
 enum class Page { HELLO, FOYER, HEROES, CARD, WORKSHOP, PAINT, COMIC, SHOW, FILMS, POSTER, NIGHT }
@@ -26,6 +25,8 @@ interface Ears { fun play(tone: Tone); fun loop(which: Int); fun say(text: Strin
     /** Im Film folgt ein Satz auf den anderen, keiner schneidet den vorigen ab. */
     fun tell(text: String) = say(text)
     val speaking get() = false
+    /** Wie viele Millisekunden ein Text dauert; null, wenn es vorher niemand weiss. */
+    fun millis(text: String): Int? = null
 }
 
 const val SOON_WORDS = "Bald ist Feierabend im Heldenkino. Magst du noch etwas fertig machen?"
@@ -268,7 +269,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
             Btn.FILM -> if (world.heroes.isEmpty()) { newHero(); say("Zuerst braucht es einen Helden.") } else (world.films.lastOrNull { !it.shown })?.let { edit(it) } ?: newFilm(world.hero(hero.id) ?: world.heroes.last())
             Btn.NEW -> when (page) { Page.HEROES -> newHero(); Page.FILMS -> if (world.heroes.isEmpty()) newHero() else newFilm(world.hero(hero.id) ?: world.heroes.last()); else -> addPanel() }
             Btn.HERO -> gallery.getOrNull(id.n)?.let { hero = it; open(Page.CARD); mime(Mime.CHEER); tone(Tone.POP); say("${it.called}.") }
-            Btn.REEL -> reels.getOrNull(id.n)?.let { film = it; panel = 0; open(Page.POSTER); tone(Tone.PAGE); say(it.title.up() + ".") }
+            Btn.REEL -> reels.getOrNull(id.n)?.let { film = it; panel = 0; open(Page.POSTER); tone(Tone.PAGE); say(it.intro) }
             Btn.MORE -> { sheet = (sheet + 1) % sheets; tone(Tone.PAGE) }
             Btn.EDIT -> if (page == Page.CARD) { tried = Area.entries.toSet(); open(Page.WORKSHOP); tone(Tone.CLOTH) } else film?.let(::edit)
             Btn.STAR -> newFilm(hero)
@@ -403,7 +404,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         val f = film!!; val h = gallery.getOrNull(n) ?: return
         val on = f.cast.any { it.id == h.id }
         val next = if (on) (if (f.cast.size > 1) f.cast.filter { it.id != h.id } else f.cast) else listOf(f.cast[0], h)
-        change(f.copy(cast = next)); tone(Tone.POP); replay(); say(if (on && next.size == f.cast.size) "${h.called} ist der Held in diesem Film." else if (on) "${h.called} macht Pause." else "${h.called} macht mit.")
+        change(f.copy(cast = next)); tone(Tone.POP); replay(); say(if (on && next.size == f.cast.size) "Hier spielt ${h.called} mit." else if (on) "${h.called} macht Pause." else "Auch ${h.called} ist dabei.")
     }
     private fun addPanel() { val f = film ?: return; if (f.panels.size >= MOST) return; change(f.copy(panels = f.panels + Panel(place = f.panels.last().place, light = f.panels.last().light))); panel = film!!.panels.lastIndex; tab = Tab.DEED; sheet = 0; tone(Tone.PAGE); rest(); if (keys) focus = Id(Btn.OPTION, 0); say("Und was passiert dann?") }
     private fun swapWith(n: Int) {
@@ -415,7 +416,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     private fun watch() { val f = film ?: return; if (f.told.isEmpty()) return edit(f)
         if (lastFilm && evening.late) return night()
-        show = Show(f, ::tell, ::tone) { sound && ears.speaking }; ears.quiet(); opened = tick; paused = false; page = Page.SHOW; focus = Id(Btn.GO_ON); loop() }
+        show = Show(f, ::tell, ::tone, { t -> ears.millis(t)?.let { it * 60 / 1000 + 12 } ?: spokenTicks(t) }) { sound && ears.speaking }; ears.quiet(); opened = tick; paused = false; page = Page.SHOW; focus = Id(Btn.GO_ON); loop() }
     fun pause() { if (page == Page.SHOW && !paused) { evening.touch(); paused = true; pausedAt = tick; focus = Id(Btn.GO_ON); ears.quiet(); loop() } }
     /** Wer die App wechselt, verpasst nichts: Der Film wartet. */
     override fun hidden() = pause()

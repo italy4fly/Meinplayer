@@ -45,6 +45,13 @@ internal var Context.chosenVoice: String?
     get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("name", null)
     set(id) = getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString("name", id) }
 
+/** Seit es die Erzählerin gibt, zählt eine Stimme des Geräts erst, wenn sie neben ihr ausgesucht wurde. Wer früher eine gewählt hat, hört darum zuerst die Erzählerin. */
+private var Context.byDevice: Boolean
+    get() = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("geraet", false)
+    set(on) = getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putBoolean("geraet", on) }
+/** Ob die Erzählerin spricht. */
+internal val Context.narrated get() = !byDevice && Takes.exist(this)
+
 private fun TextToSpeech.found(): Map<Speaker, Voice> = try { voices } catch (_: RuntimeException) { null }.orEmpty().filterNotNull().mapNotNull { v ->
     // Fremde Stimmen lassen manchmal etwas weg, das es laut Android immer gibt.
     val where: Locale = v.locale ?: return@mapNotNull null
@@ -67,11 +74,15 @@ internal fun TextToSpeech.speakGerman(chosen: String?): Boolean {
 }
 internal fun TextToSpeech.pace(by: Float) = setSpeechRate(PACE * by)
 
+const val NARRATOR = -1
 /** Für die Einstellungen der Eltern: welche Stimmen es gibt, wie sie klingen, und wo es mehr davon gibt. Ihre technischen Namen sieht niemand. */
 class VoiceBox internal constructor(private val context: Context) {
     /** Wie viele Stimmen zur Wahl stehen; null, solange das Gerät noch nachschaut. */
     var count by mutableStateOf<Int?>(null); private set
-    var chosen by mutableStateOf(0); private set
+    /** Ob es die Erzählerin gibt. Sie braucht keine Stimme des Geräts und steht darum sofort zur Wahl. */
+    val narrator = Takes.exist(context)
+    /** Die Nummer der Stimme, [NARRATOR] für die Erzählerin. */
+    var chosen by mutableStateOf(if (context.narrated) NARRATOR else 0); private set
     /** Die Seite des Geräts, auf der sich Stimmen laden lassen; null, wo es keine gibt. */
     var more by mutableStateOf<Intent?>(null); private set
     private var all = emptyList<Voice>()
@@ -85,7 +96,8 @@ class VoiceBox internal constructor(private val context: Context) {
         if (!ready || closed) return
         val own = tts.ownGerman(); val found = tts.found()
         all = ranked(found.keys.toList(), own).map(found::getValue)
-        chosen = all.indexOfFirst { it.name == context.chosenVoice }.coerceAtLeast(0); count = all.size
+        if (chosen != NARRATOR) chosen = all.indexOfFirst { it.name == context.chosenVoice }.coerceAtLeast(0)
+        count = all.size
         val load = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
         // Zuerst die Seite der Stimme, die dieses Gerät benutzt: Bei einer anderen brächte das Laden nichts.
         more = listOfNotNull(tts.defaultEngine?.let { Intent(load).setPackage(it) }, load).firstOrNull { it.resolveActivity(context.packageManager) != null }
@@ -93,11 +105,21 @@ class VoiceBox internal constructor(private val context: Context) {
 
     fun choose(i: Int) {
         val v = all.getOrNull(i) ?: return
-        chosen = i; context.chosenVoice = v.name
+        chosen = i; context.chosenVoice = v.name; if (narrator) context.byDevice = true
+        reader?.stop()
         try { tts.voice = v; tts.pace(1f); tts.setPitch(1f); tts.speak(SAMPLE, TextToSpeech.QUEUE_FLUSH, null, "probe") } catch (_: RuntimeException) { }
     }
-    internal fun quiet() { if (ready) tts.stop() }
-    internal fun close() { closed = true; tts.shutdown() }
+    private var reader: Narrator? = null
+    private var sample: List<Take>? = null
+    fun narrate() {
+        if (!narrator) return
+        chosen = NARRATOR; context.byDevice = false; if (ready) tts.stop()
+        val r = reader ?: Narrator(PoolClips(context, main), { ms, act -> main.postDelayed({ if (!closed) act() }, ms) }) { }.also { reader = it }
+        sample?.let { return r.say(it, false) }
+        kotlin.concurrent.thread(name = "stimme") { val parts = Takes.load(context).of(SAMPLE).orEmpty(); main.post { sample = parts; if (!closed && chosen == NARRATOR) r.say(parts, false) } }
+    }
+    internal fun quiet() { if (ready) tts.stop(); reader?.stop() }
+    internal fun close() { closed = true; tts.shutdown(); reader?.close() }
 }
 
 /** Die Stimme startet erst, wenn die Eltern diese Auswahl öffnen, und geht mit ihr wieder. */

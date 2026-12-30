@@ -1,0 +1,57 @@
+# Erfundene Wörter und Namen: geschrieben = gesprochen = auch richtig gehört, …
+# „gesprochen“ bekommt das Modell zu lesen, wenn es ein Wort falsch betont; leer heisst: so, wie es dasteht. Links darf auch ein ganzer Satz stehen.
+# Die Spracherkennung kennt diese Wörter nicht. Was hier steht, darf sie darum anders schreiben, ohne dass der Satz als misslungen gilt.
+Kuddelmuddel = = Kuddel Muddel, Kudelmudel, Kuddelmudel
+Kiro = = Kyro, Kiroh, Quiro, Cairo
+Tamo = = Tammo, Tahmo, Thamo
+Runa = = Ruhna, Luna, Rhuna
+Jorin = = Jorien, Yorin, Jurin, Jorinn
+Nelja = = Nelia, Nelya, Nellja, Melja
+Sonnenflitz =
+Sonnenhupf =
+Sonnenherz =
+Sonnentanz =
+Sonnenpfiff =
+Sonnenknopf =
+Mondenflitz =
+Mondenhupf =
+Mondenherz =
+Mondentanz =
+Mondenpfiff =
+Mondenknopf =
+Wolkenflitz =
+Wolkenhupf =
+Wolkenherz =
+Wolkentanz =
+Wolkenpfiff =
+Wolkenknopf =
+Wellenflitz =
+Wellenhupf =
+Wellenherz =
+Wellentanz =
+Wellenpfiff =
+Wellenknopf =
+Sternenflitz =
+Sternenhupf =
+Sternenherz =
+Sternentanz =
+Sternenpfiff =
+Sternenknopf =
+Blumenflitz =
+Blumenhupf =
+Blumenherz =
+Blumentanz =
+Blumenpfiff =
+Blumenknopf =
+Funkelflitz =
+Funkelhupf =
+Funkelherz =
+Funkeltanz =
+Funkelpfiff =
+Funkelknopf =
+Wirbelflitz =
+Wirbelhupf =
+Wirbelherz =
+Wirbeltanz =
+Wirbelpfiff =
+Wirbelknopf =

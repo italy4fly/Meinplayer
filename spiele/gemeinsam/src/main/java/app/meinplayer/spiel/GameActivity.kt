@@ -46,7 +46,8 @@ abstract class GameActivity<P : Playing, S : Cupboard<*>, T : Any> : ComponentAc
     private var home: Home? = null
     lateinit var play: P; private set
     lateinit var store: S; private set
-    private lateinit var ears: DeviceEars<T>
+    /** Hier spricht das Spiel; über [DeviceEars.beside] erfährt, wer leiser werden will, wann es beginnt und endet. */
+    lateinit var ears: DeviceEars<T>; private set
     private var hint by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {

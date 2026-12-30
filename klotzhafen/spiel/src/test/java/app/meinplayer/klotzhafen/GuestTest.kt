@@ -17,6 +17,6 @@ class GuestTest {
     }
     @Test fun withoutAVisitorNothingChanges() {
         val ears = FakeEars(); val shelf = FakeShelf(listOf(VILLAGE)); val p = Play(shelf, ears, false); assertNull(p.life.guest); p.greet(); assertEquals("Hallo. Schön, dass du da bist. Dein Hafen ist noch da.", ears.said.last())
-        Play(shelf, ears, false, guest = "Sonnenflitz").greet(); assertEquals("Hallo. Schön, dass du da bist. Schau, Sonnenflitz ist zu Besuch.", ears.said.last()); assertEquals("Der Besuch baut nichts", VILLAGE.pieces, shelf.states!!.single().pieces)
+        Play(shelf, ears, false, guest = "Sonnenflitz").greet(); assertEquals("Hallo. Schön, dass du da bist. Sonnenflitz ist zu Besuch.", ears.said.last()); assertEquals("Der Besuch baut nichts", VILLAGE.pieces, shelf.states!!.single().pieces)
     }
 }

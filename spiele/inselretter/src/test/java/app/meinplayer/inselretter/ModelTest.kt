@@ -46,7 +46,7 @@ class ModelTest {
             ........
             ........
             ........""", Friend(Beast.PIG, cell(3, 1), Wish.APPLE, 3))
-        val two = i.go(Helper.OWL, ">oo>"); assertEquals(End.SHORT, two.end); assertEquals(1, two.last.need[0]); assertEquals("Das Ferkel möchte noch einen Apfel.", i.waits(two.last, 0))
+        val two = i.go(Helper.OWL, ">oo>"); assertEquals(End.SHORT, two.end); assertEquals(1, two.last.need[0]); assertEquals("Das Ferkel wünscht sich etwas. Noch einen Apfel, bitte.", i.waits(two.last, 0))
         assertEquals("Wer noch einmal holt, wird fertig", End.DONE, i.go(Helper.OWL, ">oo><o>").end); assertEquals("Zu viel schadet nicht", End.DONE, i.go(Helper.OWL, ">oooo>").end)
         assertEquals(End.DONE, i.drive(listOf(Helper.OWL), listOf(listOf(Tile(Go.RIGHT), Tile(Go.TAKE, 3), Tile(Go.RIGHT)))).end)
     }

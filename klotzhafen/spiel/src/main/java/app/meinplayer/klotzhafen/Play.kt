@@ -88,7 +88,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
 
     override fun greet() = when {
         over -> say(words ?: ASLEEP_WORDS)
-        phase == Phase.HELLO -> say(if (town.pieces.isEmpty()) "Hallo. Schön, dass du da bist." else if (guest != null) "Hallo. Schön, dass du da bist. Schau, $guest ist zu Besuch." else "Hallo. Schön, dass du da bist. Dein Hafen ist noch da.")
+        phase == Phase.HELLO -> say(if (town.pieces.isEmpty()) "Hallo. Schön, dass du da bist." else if (guest != null) "Hallo. Schön, dass du da bist. $guest ist zu Besuch." else "Hallo. Schön, dass du da bist. Dein Hafen ist noch da.")
         else -> waves()
     }
 

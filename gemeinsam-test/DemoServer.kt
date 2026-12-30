@@ -9,7 +9,7 @@ import java.util.Base64
 /** Ein erfundener Xtream-Anbieter mit gemischtsprachigem Angebot. */
 class DemoServer {
     val http = MockWebServer()
-    val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
+    val requests = java.util.concurrent.CopyOnWriteArrayList<String>()
     var maxConnections = 1
     /** Weitere Zugänge neben "anna": Benutzername und Passwort. */
     val others = java.util.concurrent.ConcurrentHashMap<String, String>()
@@ -23,11 +23,11 @@ class DemoServer {
     val days = java.util.concurrent.ConcurrentHashMap<String, Int>()
     /** Ein ganz anderer Anbieter: andere Sender hinter denselben Nummern. */
     @Volatile var foreign = false
-    val streams = java.util.Collections.synchronizedList(mutableListOf<String>())
+    val streams = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile var epgDown = false
     /** So viele weitere Filme im Drama, für lange Listen. */
     /** Zu welchen Sendern das Programm geholt wurde. */
-    val guides = java.util.Collections.synchronizedList(mutableListOf<String>())
+    val guides = java.util.concurrent.CopyOnWriteArrayList<String>()
     @Volatile var moreMovies = 0
     /** Ein Anbieter nur mit Filmen und Serien. */
     @Volatile var noChannels = false

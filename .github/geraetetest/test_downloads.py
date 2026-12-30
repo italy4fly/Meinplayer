@@ -40,6 +40,8 @@ def downloads():
 install_alt = adb("install", "-r", "Alt.apk"); print(install_alt)
 shell("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
 adb("logcat", "-G", "8M"); adb("logcat", "-c")
+# Geladen wird nur im WLAN. Fehlt es dem Emulator noch, wartet die App zu Recht, und der Test sähe nie einen Film.
+shell("svc wifi enable"); until("WLAN da", lambda: "TRANSPORT_WIFI" in shell("dumpsys connectivity | grep -E 'Transports: WIFI|TRANSPORT_WIFI|WIFI CONNECTED'") or "Transports: WIFI" in shell("dumpsys connectivity"), 90)
 open_app(); until("Vorspann der 4.0 vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in()
 until("4.0 angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
 print(adb("install", "-r", APK)); open_app()

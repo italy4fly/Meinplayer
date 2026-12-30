@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -20,28 +19,30 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
@@ -55,6 +56,7 @@ import app.meinplayer.ui.Group
 import app.meinplayer.ui.Hairline
 import app.meinplayer.ui.LocalBelow
 import app.meinplayer.ui.RoundStage
+import app.meinplayer.ui.SlimSlider
 import app.meinplayer.ui.pressable
 import app.meinplayer.ui.quietAccent
 import app.meinplayer.ui.rememberParentGate
@@ -120,14 +122,27 @@ private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Glass
             HorizontalDivider(Modifier.padding(24.dp, 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
         Text("Jeden Tag", Modifier.padding(24.dp, 8.dp), style = MaterialTheme.typography.labelLarge, color = quietAccent)
-        Allotment.CHOICES.forEach { m ->
-            Row(
-                Modifier.fillMaxWidth().selectable(time.limit == m, role = Role.RadioButton) { room.time.limit(kid.id, m); onClose() }.heightIn(min = 48.dp).padding(24.dp, 6.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-            ) {
-                RadioButton(time.limit == m, null)
-                Column { Text(choice(m), style = MaterialTheme.typography.bodyLarge); if (m == 0) Text(OFF_TEXT, style = MaterialTheme.typography.bodyMedium, color = quiet) }
-            }
-        }
+        TimeSlider(time.limit) { room.time.limit(kid.id, it) }
         Text(RULES, Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
     }
 }
+
+/** Von „Aus“ über 240 Minuten bis „Uneingeschränkt“. Gespeichert wird erst beim Loslassen, damit unterwegs kein Zwischenstand gilt. */
+@Composable
+private fun TimeSlider(limit: Int, onSet: (Int) -> Unit) {
+    var chosen by remember(limit) { mutableIntStateOf(limit) }
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.padding(horizontal = 24.dp)) {
+        Text(choice(chosen), style = MaterialTheme.typography.headlineMedium)
+        Text(if (chosen == 0) OFF_TEXT else if (chosen >= Allotment.ALL) FREE_TEXT else "am Tag", style = MaterialTheme.typography.bodyMedium, color = quiet)
+        SlimSlider(
+            Allotment.place(chosen) / Allotment.SPAN, { chosen = Allotment.at(it * Allotment.SPAN) }, "Spielzeit am Tag", Modifier.padding(top = 8.dp).semantics { stateDescription = choice(chosen) }, reach = 48.dp,
+        ) { if (chosen != limit) onSet(chosen) }
+        // Der Griff bleibt mit seiner Mitte zehn Punkte vom Rand weg, die Skala darum auch.
+        Layout({ SCALE.forEach { Text(if (it > Allotment.MOST) "∞" else "$it", style = MaterialTheme.typography.labelMedium, color = quiet) } }, Modifier.fillMaxWidth().clearAndSetSemantics { }) { marks, room ->
+            val all = marks.map { it.measure(Constraints()) }; val edge = 10.dp.roundToPx(); val wide = room.maxWidth - 2 * edge
+            layout(room.maxWidth, all.maxOf { it.height }) { all.forEachIndexed { i, m -> m.place(edge + (wide * Allotment.place(SCALE[i]) / Allotment.SPAN).toInt() - m.width / 2, 0) } }
+        }
+    }
+}
+private val SCALE = listOf(0, 60, 120, 180, Allotment.MOST, Allotment.ALL)

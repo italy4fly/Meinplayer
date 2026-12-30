@@ -96,13 +96,16 @@ private fun minutes(ms: Long) = ((ms + Allotment.MINUTE - 1) / Allotment.MINUTE)
 /** Für Eltern: was gilt und was heute noch übrig ist. */
 internal fun Allotment.summary() = when {
     limit == 0 -> "Aus. „Spielen“ ist in diesem Profil nicht zu sehen."
-    over -> "$limit Minuten am Tag, für heute aufgebraucht"
-    cap != null -> "Heute noch ${minutes(left)}, sonst $limit Minuten am Tag"
-    used < Allotment.MINUTE -> "$limit Minuten am Tag"
-    else -> "$limit Minuten am Tag, heute noch ${minutes(left)}"
+    limit >= Allotment.ALL && cap == null -> "Uneingeschränkt"
+    over -> "${daily(limit)}, für heute aufgebraucht"
+    cap != null -> "Heute noch ${minutes(left)}, sonst ${daily(limit).replaceFirstChar(Char::lowercase)}"
+    used < Allotment.MINUTE -> daily(limit)
+    else -> "${daily(limit)}, heute noch ${minutes(left)}"
 }
-internal fun choice(minutes: Int) = if (minutes == 0) "Aus" else "$minutes Minuten"
+internal fun daily(limit: Int) = if (limit >= Allotment.ALL) "Uneingeschränkt" else "$limit Minuten am Tag"
+internal fun choice(minutes: Int) = when { minutes == 0 -> "Aus"; minutes >= Allotment.ALL -> "Uneingeschränkt"; else -> "$minutes Minuten" }
 internal const val OFF_TEXT = "„Spielen“ ist in diesem Profil nicht zu sehen"
+internal const val FREE_TEXT = "Keine Grenze: Das Spiel wird nie von selbst beendet"
 internal const val TEN = "Heute noch 10 Minuten"
 internal const val TEN_TEXT = "Ab jetzt gerechnet, auch wenn die Zeit schon um ist"
 internal const val RULES = "Gilt für alle Spiele zusammen und nur auf diesem Gerät. Kurz vor Schluss sagt es das Spiel, dann wird es dort Abend. Um 4 Uhr früh beginnt ein neuer Tag."

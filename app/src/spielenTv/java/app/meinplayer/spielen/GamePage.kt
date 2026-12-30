@@ -1,11 +1,14 @@
 package app.meinplayer.spielen
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -14,12 +17,23 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -37,10 +51,9 @@ import app.meinplayer.tv.FocusArea
 import app.meinplayer.tv.Group
 import app.meinplayer.tv.Part
 import app.meinplayer.tv.RailWidth
-import app.meinplayer.tv.TvAction
 import app.meinplayer.tv.TvCard
+import app.meinplayer.tv.TvDialog
 import app.meinplayer.tv.TvEntry
-import app.meinplayer.tv.TvMenu
 import app.meinplayer.tv.quiet
 import app.meinplayer.tv.rememberTvGate
 
@@ -84,7 +97,29 @@ internal fun GameSettings(room: GameRoom) {
     Text(RULES + if (family.pin == null) " $NO_PIN" else "", Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
     open?.let { kid ->
         val time = room.allotment(kid.id)
-        val days = Allotment.CHOICES.map { m -> TvAction(null, if (m == 0) "Aus" else "${choice(m)} am Tag", OFF_TEXT.takeIf { m == 0 }, time.limit == m) { room.time.limit(kid.id, m) } }
-        TvMenu("Spielzeit für ${kid.name}", (if (time.limit > 0) listOf(TvAction(R.drawable.ic_timer, TEN, TEN_TEXT) { room.time.tenMore(kid.id) }) else emptyList()) + days) { open = null }
+        TvDialog("regler", { open = null }) {
+            Text("Spielzeit für ${kid.name}", Modifier.padding(start = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
+            if (time.limit > 0) TvEntry("zugabe", TEN, TEN_TEXT, icon = R.drawable.ic_timer) { open = null; room.time.tenMore(kid.id) }
+            TimeSlider(time.limit, { room.time.limit(kid.id, it) }) { open = null }
+        }
     }
+}
+
+/** Links weniger, rechts mehr, OK schliesst. Gespeichert wird beim Loslassen der Taste, damit gehaltene Tasten flüssig laufen. */
+@Composable
+private fun TimeSlider(limit: Int, onSet: (Int) -> Unit, onClose: () -> Unit) {
+    var chosen by remember(limit) { mutableIntStateOf(limit) }
+    val save by rememberUpdatedState { if (chosen != limit) onSet(chosen) }
+    DisposableEffect(Unit) { onDispose { save() } }
+    TvEntry("regler", "Jeden Tag: ${choice(chosen)}", if (chosen == 0) OFF_TEXT else if (chosen >= Allotment.ALL) FREE_TEXT else "Mit links und rechts einstellen", Modifier.onPreviewKeyEvent { e ->
+        val up = when (e.key) { Key.DirectionRight -> true; Key.DirectionLeft -> false; else -> return@onPreviewKeyEvent false }
+        if (e.type == KeyEventType.KeyDown) chosen = Allotment.next(chosen, up) else save()
+        true
+    }) { save(); onClose() }
+    val full = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth().height(16.dp)) {
+        val r = size.height / 2; val x = r + (size.width - 2 * r) * Allotment.place(chosen) / Allotment.SPAN; val thick = 5.dp.toPx()
+        drawLine(Color.White.copy(alpha = .22f), Offset(r, r), Offset(size.width - r, r), thick, StrokeCap.Round); drawLine(full, Offset(r, r), Offset(x, r), thick, StrokeCap.Round); drawCircle(full, r, Offset(x, r))
+    }
+    Row(Modifier.fillMaxWidth().padding(16.dp, 6.dp), Arrangement.SpaceBetween) { listOf("Aus", "240 Minuten und mehr").forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet) } }
 }

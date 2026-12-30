@@ -3,10 +3,11 @@ package app.meinplayer.v4
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
 import app.meinplayer.AppRobot
@@ -19,6 +20,7 @@ import app.meinplayer.heldenkino.Btn
 import app.meinplayer.heldenkino.Deed
 import app.meinplayer.heldenkino.Id
 import app.meinplayer.heldenkino.Page
+import app.meinplayer.spielen.Allotment
 import app.meinplayer.spielen.GameRoom
 import app.meinplayer.spielen.HeldenkinoActivity
 import app.meinplayer.spielen.KlotzhafenActivity
@@ -196,14 +198,17 @@ class GamesTest : GameRobot() {
     @Test fun parentsSetTheTimeBehindThePin() {
         family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(app.meinplayer.ui.Screen.Settings) }; waitFor("Wiedergabe")
         ui.onNodeWithText("Spielzeit für Mia").performScrollTo(); shot("spielen-einstellungen"); tap("Spielzeit für Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("Jeden Tag"); sheetShot("spielen-zeit")
-        ui.onAllNodesWithText("30 Minuten").onLast().performScrollTo().performClick(); until { room.time.of(kid).limit == 30 }; waitFor("30 Minuten am Tag")
+        slide(30); sheetShot("spielen-zeit-30"); close(); until { room.time.of(kid).limit == 30 }; waitFor("30 Minuten am Tag")
         play(30); tap("Spielzeit für Mia"); waitFor("Jeden Tag"); tap("Heute noch 10 Minuten"); until { !room.time.of(kid).over }; waitFor("Heute noch 10 Minuten, sonst 30")
-        tap("Spielzeit für Mia"); waitFor("Jeden Tag"); ui.onAllNodesWithText("Aus").onLast().performScrollTo().performClick(); until { room.time.of(kid).limit == 0 }; waitFor("ist in diesem Profil nicht zu sehen")
+        tap("Spielzeit für Mia"); waitFor("Jeden Tag"); slide(Allotment.ALL); waitFor("Keine Grenze"); sheetShot("spielen-zeit-frei"); slide(240); until { room.time.of(kid).limit == 240 }; slide(0); close(); until { room.time.of(kid).limit == 0 }; waitFor("ist in diesem Profil nicht zu sehen")
         ui.onAllNodesWithText("Ohne Eltern-PIN", substring = true).assertCountEquals(0)
         // Ohne PIN schützt nichts davor, und das steht dann auch da.
         val f = graph.user; val set = f.javaClass.declaredMethods.first { it.name == "commit" && it.parameterCount == 2 }.apply { isAccessible = true }
         ui.runOnUiThread { set.invoke(f, true, { x: app.meinplayer.data.Family -> x.copy(pin = null) }) }; waitFor("Ohne Eltern-PIN kann jeder")
     }
+
+    private fun slide(to: Int) { ui.onNodeWithContentDescription("Spielzeit am Tag").performScrollTo().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(Allotment.place(to) / Allotment.SPAN) }; until { room.time.of(kid).limit == to } }
+    private fun close() { androidx.test.espresso.Espresso.pressBack(); ui.waitForIdle() }
 
     /** Alle Grössen, zum Hinschauen. */
     private fun pages(name: String, screen: String, letters: Float = 1f) {

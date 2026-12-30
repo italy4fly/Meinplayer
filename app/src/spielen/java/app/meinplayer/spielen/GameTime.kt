@@ -10,10 +10,11 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 import kotlin.concurrent.thread
+import kotlin.math.roundToInt
 
 /**
  * Wie lange ein Kind heute gespielt hat und darf.
- * @param limit Minuten am Tag, 0 = in diesem Profil gibt es kein „Spielen“
+ * @param limit Minuten am Tag, [ALL] = uneingeschränkt, 0 = in diesem Profil gibt es kein „Spielen“
  * @param cap „Heute noch 10 Minuten“: Bis zu diesem Stand von [used] geht es heute, egal was sonst gilt
  * @param said das Ende ist schon angekündigt
  */
@@ -23,7 +24,20 @@ data class Allotment(val limit: Int = START, val day: Long = 0, val used: Long =
     /** Wegen einer halben Minute fängt niemand mehr an: Kaum hätte das Kind gebaut, würde es schon Abend. */
     val over get() = left < MINUTE
 
-    companion object { const val START = 20; const val MINUTE = 60_000L; val CHOICES = listOf(0, 10, 20, 30, 45, 60) }
+    companion object { const val START = 20; const val MINUTE = 60_000L; const val STEP = 10; const val MOST = 240
+        /** Uneingeschränkt sind einfach alle Minuten eines Tages: So braucht keine Rechnung einen Sonderfall. */
+        const val ALL = 24 * 60
+        /** Der Regler hat hinter 240 Minuten eine kleine Lücke, damit niemand aus Versehen „Uneingeschränkt“ trifft. */
+        const val SPAN = MOST / STEP + 3
+        fun at(place: Float) = if (place > SPAN - 1.5f) ALL else (place.roundToInt() * STEP).coerceIn(0, MOST)
+        fun place(limit: Int) = if (limit > MOST) SPAN.toFloat() else limit / STEP.toFloat()
+        /** Eine Stufe weiter mit der Fernbedienung. Frühere Werte wie 45 liegen zwischen zwei Stufen. */
+        fun next(limit: Int, up: Boolean) = when {
+            up -> if (limit >= MOST) ALL else limit / STEP * STEP + STEP
+            limit > MOST -> MOST
+            else -> ((limit - 1) / STEP * STEP).coerceAtLeast(0)
+        }
+    }
 }
 
 /** @param at wann es war, als das Gerät seit [elapsed] Millisekunden lief, und zwar nach dem Einschalten Nummer [boot] */

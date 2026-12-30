@@ -9,6 +9,7 @@ import app.meinplayer.klotzhafen.Phase
 import app.meinplayer.klotzhafen.Tile
 import app.meinplayer.heldenkino.Btn
 import app.meinplayer.heldenkino.Page
+import app.meinplayer.spielen.Allotment
 import app.meinplayer.spielen.GameRoom
 import app.meinplayer.spielen.HeldenkinoActivity
 import app.meinplayer.spielen.KlotzhafenActivity
@@ -62,9 +63,9 @@ class TvGamesTest : TvRobot() {
         family(child = false); until("Fokus") { focus().isNotEmpty() }; toRail("Suche"); assertFalse(sees("Spielen"))
         ui.runOnUiThread { graph.pin.lock(); nav.open(Screen.Settings) }; see("Spielzeit für Mia")
         until("Spielzeit") { if ("Spielzeit" in focus()) true else { down(); false } }; pause(300); shot("spielen-einstellungen"); ok(); see("Eltern-PIN"); type("2580"); focusOn("20 Minuten"); shot("spielen-zeit")
-        down(); focusOn("30 Minuten"); ok(); until("gesetzt") { room.time.of(kid).limit == 30 }; focusOn("30 Minuten am Tag")
-        repeat(30 * 60) { room.time.spend(kid, 1000) }; focusOn("aufgebraucht"); ok(); focusOn("30 Minuten"); up(4); focusOn("Heute noch 10 Minuten"); ok(); until("Zugabe") { !room.time.of(kid).over }
-        ok(); focusOn("30 Minuten"); up(3); focusOn("Aus"); ok(); until("aus") { room.time.of(kid).limit == 0 }
+        right(); focusOn("30 Minuten"); until("gesetzt") { room.time.of(kid).limit == 30 }; ok(); focusOn("30 Minuten am Tag")
+        repeat(30 * 60) { room.time.spend(kid, 1000) }; focusOn("aufgebraucht"); ok(); focusOn("30 Minuten"); up(); focusOn("Heute noch 10 Minuten"); ok(); until("Zugabe") { !room.time.of(kid).over }
+        ok(); focusOn("30 Minuten"); right(25); focusOn("Uneingeschränkt"); until("frei") { room.time.of(kid).limit == Allotment.ALL }; pause(300); shot("spielen-zeit-frei"); left(26); focusOn("Aus"); ok(); until("aus") { room.time.of(kid).limit == 0 }
         switchTo(kid); assertFalse(sees("Spielen"))
     }
 

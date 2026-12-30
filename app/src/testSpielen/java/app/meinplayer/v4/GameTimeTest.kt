@@ -92,7 +92,16 @@ class GameTimeTest {
         pass(24 * 60); assertEquals("Die Zugabe galt nur heute", 20 * 60_000L, t.of("a").left)
         t.limit("a", 45); t.play(30); assertEquals("45 Minuten am Tag, heute noch 15 Minuten", t.of("a").summary()); t.limit("a", 30); assertEquals("30 Minuten am Tag, für heute aufgebraucht", t.of("a").summary())
         t.limit("a", 0); assertEquals(0, open().of("a").limit); assertTrue(t.of("a").over); assertEquals(Time.OVER, t.spend("a", 1000))
-        assertEquals(listOf(0, 10, 20, 30, 45, 60), Allotment.CHOICES)
+        // Uneingeschränkt: Auch nach einem langen Tag wird nie etwas angekündigt.
+        t.limit("a", Allotment.ALL); assertEquals("Uneingeschränkt", t.of("a").summary()); assertTrue(t.play(300).all { it == Time.ENOUGH }); assertEquals("Uneingeschränkt", open().of("a").summary())
+    }
+
+    @Test fun theSliderGoesInTens() {
+        val up = generateSequence(0) { Allotment.next(it, true).takeIf { n -> n != it } }.toList()
+        assertEquals((0..240 step 10).toList() + Allotment.ALL, up); assertEquals(up.reversed(), generateSequence(Allotment.ALL) { Allotment.next(it, false).takeIf { n -> n != it } }.toList())
+        up.forEach { assertEquals(it, Allotment.at(Allotment.place(it))) }
+        assertEquals("Knapp daneben bleibt es bei 240", 240, Allotment.at(Allotment.place(240) + 1f))
+        assertEquals("Frühere Werte liegen dazwischen", listOf(40, 50), listOf(Allotment.next(45, false), Allotment.next(45, true)))
     }
 
     @Test fun pairingTakesTheTimeAlong() {

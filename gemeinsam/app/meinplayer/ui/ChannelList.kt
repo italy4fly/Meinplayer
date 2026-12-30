@@ -136,7 +136,7 @@ internal fun ChannelLine(channel: LiveChannel, number: Int?, evening: Long?, pla
                 // Ohne Programm ist der Sender selbst das Wichtigste in der Zeile.
                 Text(channel.name, Modifier.weight(1f, fill = false), style = if (missing) strong else small, color = if (missing) MaterialTheme.colorScheme.onSurface else quiet, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (favorite) AppIcon(R.drawable.ic_favorite, "Favorit", Modifier.padding(start = 6.dp).size(11.dp), quiet)
-                if (playing) Row(Modifier.padding(start = 8.dp).semantics(mergeDescendants = true) { contentDescription = "Läuft gerade bei dir" }, verticalAlignment = Alignment.CenterVertically) {
+                if (playing) Row(Modifier.padding(start = 8.dp).semantics(mergeDescendants = true) { contentDescription = if (number != null) "Läuft gerade am Fernseher" else "Läuft gerade bei dir" }, verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(6.dp).background(LiveRed, CircleShape))
                     Text("LIVE", Modifier.padding(start = 4.dp), style = small, color = LiveRed, fontWeight = FontWeight.Bold, maxLines = 1)
                 }

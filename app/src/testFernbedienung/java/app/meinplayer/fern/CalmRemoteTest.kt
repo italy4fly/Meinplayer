@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import app.meinplayer.AppRobot
 import app.meinplayer.BuildConfig
+import app.meinplayer.core.KidsAccess
 import app.meinplayer.core.ProgramGuide
 import app.meinplayer.data.Keys
 import app.meinplayer.data.Tv
@@ -204,6 +205,56 @@ class CalmRemoteTest : AppRobot() {
         begin(); tap("2"); waitFor("Verbinde mit"); androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().let { i -> ui.runOnUiThread { i.callActivityOnUserLeaving(ui.activity) } }
         ui.waitForIdle(); assertFalse(ui.activity.isInPictureInPictureMode); assertFalse(graph.player.docked.value)
         assertFalse(ui.activity.packageManager.getPackageInfo(ui.activity.packageName, android.content.pm.PackageManager.GET_RECEIVERS).receivers.orEmpty().any { "emind" in it.name })
+    }
+
+    @Test fun emptyPads() = pads("normal")
+    @Test @Config(fontScale = 1.5f) fun emptyPadsLargeType() = pads("gross")
+    @Test @Config(qualifiers = "w360dp-h560dp-320dpi") fun emptyPadsSmallPhone() = pads("klein")
+    @Test @Config(qualifiers = "w360dp-h560dp-320dpi", fontScale = 1.5f) fun emptyPadsSmallPhoneLargeType() = pads("klein-gross")
+
+    /** Der Platz unter den Reitern steht fest: Ein längerer Hinweis schöbe seine Taste hinaus und unter die Leiste. */
+    private fun pads(name: String) {
+        begin()
+        fun end(label: String) { runCatching { ui.onNodeWithText("Ziffern").performScrollTo(); ui.onNodeWithText(label).performScrollTo() }; ui.onRoot().performTouchInput { swipeUp(centerY, 0f) }; ui.waitForIdle() }
+        // Gemessen ab den Reitern, denn auf kleinen Geräten lässt sich die Seite schieben.
+        fun below(key: String) = ui.onNodeWithContentDescription(key).getUnclippedBoundsInRoot().bottom - ui.onNodeWithText("Ziffern").getUnclippedBoundsInRoot().bottom
+        end("Ziffern"); val ground = below("0")
+        for ((pad, action) in listOf("Favoriten" to "Sender ansehen", "Weiterschauen" to "Filme ansehen")) {
+            runCatching { ui.onNodeWithText(pad).performScrollTo() }; ui.onNodeWithText(pad).performClick(); end(pad); shot("f30-$name-${pad.lowercase()}")
+            assertTrue("$name, $pad: Taste bleibt über dem Rand der Ziffern, ${below(action)} $ground", below(action) <= ground)
+            val lines = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            ui.onNodeWithText("Weiterschauen", useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(lines)
+            lines.single().let { assertTrue("$name: Reiter ganz zu lesen, ${it.getLineRight(0)} ${it.size} ${it.multiParagraph.maxIntrinsicWidth}", it.multiParagraph.maxIntrinsicWidth <= it.size.width + 1) }
+        }
+    }
+
+    /** Die Verbindung ist weg, der Sender steht noch in der Anzeige: Dann behauptet die Liste nicht, er laufe. */
+    @Test fun lostConnectionIsNotLive() {
+        begin(); tap("2"); waitFor("Verbinde mit")
+        ui.runOnUiThread { cast.connect(); cast.state.value = CastState(Status.PLAYING, 60_000, 0) }
+        tap("Live-TV"); waitFor("Danach"); until { described("Läuft gerade am Fernseher") }; assertTrue(exists("Auf Wohnzimmer TV")); shot("f31-laeuft")
+        ui.runOnUiThread { cast.drop(0) }; waitFor("Nicht verbunden"); ui.waitForIdle(); shot("f32-getrennt")
+        assertFalse(described("Läuft gerade"))
+        // Ein Tipp holt den Sender zurück an den Fernseher.
+        row("ZDF").performClick(); waitFor("Verbinde mit Wohnzimmer TV"); assertEquals(2, cast.selected.size)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h560dp-320dpi", fontScale = 1.5f) fun longNameOfTheTv() {
+        begin(); ui.runOnUiThread { graph.user.setTv(Tv("id-1", "Samsung Fernseher im grossen Wohnzimmer oben", "Chromecast")); nav.open(Screen.Guide("zdf")) }
+        waitFor("Live ansehen"); ui.waitForIdle(); shot("f33-langer-name")
+        ui.runOnUiThread { nav.open(Screen.MovieDetail(library.movies.first { it.name == "Das Boot" }.id)) }; down("Abspielen"); settle(500); shot("f33-langer-name-film"); untouched()
+    }
+
+    /** Ein Kind findet am Programm nur, was ihm erlaubt ist, unter den Nummern seiner eigenen Tasten. */
+    @Test fun childSeesOnlyItsOwn() {
+        begin()
+        ui.runOnUiThread { graph.switchProfile(graph.user.addProfile("Mia", 0, child = true).also { id -> graph.user.editProfile(id) { it.copy(access = KidsAccess(daytimeOnly = false).withItem("live:zdf", "ZDF", true)) } }) }
+        waitFor("schaltet ZDF ein"); tap("Live-TV"); waitFor("Danach"); ui.waitForIdle(); shot("f34-kind-live")
+        assertTrue(row("ZDF").fetchSemanticsNode().config[SemanticsProperties.Text].any { it.text == "1" }); assertFalse(described("RTL einschalten")); noBell()
+        ui.onAllNodesWithText("Suche").onLast().performClick(); ui.waitForIdle(); search("Tatort"); waitFor("Jetzt, noch"); ui.waitForIdle(); shot("f34-kind-suche")
+        assertTrue(described("ZDF einschalten")); assertFalse(described("Das Erste einschalten")); noBell(); untouched()
+        press("ZDF einschalten"); waitFor("Verbinde mit Wohnzimmer TV")
+        assertTrue("Kinder hinterlassen keine Suchen", graph.reminders.notes.value.searches.isEmpty())
     }
 
     @Test @Config(qualifiers = "w360dp-h560dp-320dpi") fun smallPhone() = tour("klein")

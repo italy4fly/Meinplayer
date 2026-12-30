@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
@@ -407,8 +408,12 @@ private fun Rocker(
 
 // Die Höhe von 3.2: Höher schöbe sie alle Tasten darüber und darunter weg.
 @Composable
-private fun Pads(selected: Pad, onSelect: (Pad) -> Unit) =
-    Segments(Pad.entries.map { it to it.label }, selected, weight = { if (it == Pad.RESUME) 1.25f else 1f }, height = 38.dp, onSelect = onSelect)
+private fun Pads(selected: Pad, onSelect: (Pad) -> Unit) = LocalDensity.current.let { d ->
+    // Grösser hat „Weiterschauen“ neben den beiden anderen keinen Platz und verlöre den letzten Buchstaben.
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(1.15f))) {
+        Segments(Pad.entries.map { it to it.label }, selected, weight = { if (it == Pad.RESUME) 1.25f else 1f }, height = 38.dp, onSelect = onSelect)
+    }
+}
 
 @Composable
 private fun Digits(onDigit: (Int) -> Unit, sleeping: Boolean, guide: Boolean, onSleep: () -> Unit, onGuide: () -> Unit) = Column(Modifier.fillMaxSize(), Arrangement.spacedBy(8.dp)) {
@@ -426,7 +431,7 @@ private fun Digits(onDigit: (Int) -> Unit, sleeping: Boolean, guide: Boolean, on
 private fun Favorites(library: Library, favorites: List<String>, recent: List<LiveChannel>, playing: String?, nav: NavViewModel, onTune: (LiveChannel, List<LiveChannel>) -> Unit) {
     val mine = remember(library, favorites) { favorites.mapNotNull { library.channelByKey[it.removePrefix("live:")] } }
     val shown = mine.ifEmpty { recent }
-    if (shown.isEmpty()) return Empty("Öffne bei „Live-TV“ mit dem Uhr-Symbol das Programm eines Senders und tippe dort auf das Herz. Dann liegt er hier auf einer eigenen Taste.", "Sender ansehen") { nav.liveCategory = null; nav.select(Tab.LIVE) }
+    if (shown.isEmpty()) return Empty("Hier liegen deine Lieblingssender. Tippe bei „Live-TV“ auf das Uhr-Symbol und dann auf das Herz.", "Sender ansehen") { nav.liveCategory = null; nav.select(Tab.LIVE) }
     LazyVerticalGrid(GridCells.Fixed(3), Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         items(shown, key = { it.key }) { c ->
             val shape = cardShape

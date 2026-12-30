@@ -125,7 +125,8 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
     val graph = appGraph()
     val user by graph.user.data.whileSeen()
     // Nur welcher Sender läuft: Mit dem ganzen Stand würde die Liste zweimal je Sekunde neu aufgebaut.
-    val running by graph.player.state.rememberPart { it.item?.key }
+    // Auf der Fernbedienung steht der letzte Sender noch da, wenn der Fernseher längst aus ist. Ohne Verbindung läuft er nicht.
+    val running by graph.player.state.rememberPart { s -> s.item?.key.takeIf { !graph.remote || s.device != null } }
     CountRebuild("Senderliste")
     val profile = graph.user.active
     val child = profile.child

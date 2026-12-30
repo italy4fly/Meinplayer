@@ -41,7 +41,8 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     override fun ears(ready: (Boolean) -> Unit) = DeviceEars<Unit>(this, emptyMap(), emptySet(), emptyList(), 0f, narrated = false) { german ->
         voiceState = if (german) "ready" else "missing"; ready(german); run("window.__voiceReady && window.__voiceReady()")
     }.also { voice = it }
-    override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), start.resume.orEmpty(), SystemClock::uptimeMillis)
+    private var radio = false
+    override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), start.resume.orEmpty(), SystemClock::uptimeMillis).also { radio = start.home.radio != null }
     override fun store(home: app.meinplayer.spiel.Home) = Store(this, home.file, home.prefs)
 
     @Composable override fun Page(play: Journey, tv: Boolean, hint: String?) {
@@ -65,6 +66,8 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
 
     @SuppressLint("SetJavaScriptEnabled") // Es läuft nur die eigene Seite aus der App.
     private fun prepare(w: WebView) {
+        // Ohne das misst die Webansicht ihre Höhe am Inhalt, und eine Seite, die immer so hoch sein will wie ihr Fenster, ist dann null hoch.
+        w.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         w.setBackgroundColor(getColor(R.color.reise_nacht)); w.overScrollMode = View.OVER_SCROLL_NEVER; w.isHapticFeedbackEnabled = false
         // Langes Drücken markierte sonst Text.
         w.isLongClickable = false; w.setOnLongClickListener { true }
@@ -82,6 +85,8 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
         override fun onPageFinished(view: WebView, url: String) {
             if (view !== web || loaded) return
             loaded = true
+            // Unten links liegt dann der Knopf fürs Radio; die Seite lässt ihm Platz.
+            if (radio) run("document.body.classList.add('radio')")
             if (voiceState != "loading") run("window.__voiceReady && window.__voiceReady()")
             if (play.round.isNotEmpty()) run("window.__again && window.__again(JSON.parse(${JSONObject.quote(play.round)}))")
         }

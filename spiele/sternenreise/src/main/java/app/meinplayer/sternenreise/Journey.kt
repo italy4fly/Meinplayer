@@ -36,6 +36,7 @@ class Journey(private val stage: Stage, allowance: Allowance?, over: Boolean, ro
     var night by mutableStateOf(over); private set
     override var closed by mutableStateOf(false); private set
     override var greeting by mutableStateOf(round.isEmpty()); private set
+    override val quiet get() = where == "home" && !night && trouble == null && !asking
     /** 0 hell, 1 Abend. */
     var dark by mutableStateOf(0f); private set
     private val evening = Evening(allowance, over, FADE).also { if (over) it.asleep(ASLEEP_WORDS) }

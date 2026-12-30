@@ -34,7 +34,7 @@ internal class ExoReceiver(private val context: Context, http: OkHttpClient, pri
     private val net = http.newBuilder().dispatcher(Dispatcher()).readTimeout(10, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).addInterceptor { chain ->
         var ask = chain.request()
         repeat(4) {
-            if (ask.url.host !in hosts) { Log.i("MeinPlayer", "Radio: ${ask.url.host} steht nicht beim Sender"); throw IOException("Fremder Rechner") }
+            if (!at(ask.url.host, hosts)) { Log.i("MeinPlayer", "Radio: ${ask.url.host} steht nicht beim Sender"); throw IOException("Fremder Rechner") }
             val answer = chain.proceed(ask)
             val to = answer.header("Location")?.takeIf { answer.isRedirect }?.let(ask.url::resolve) ?: return@addInterceptor answer
             answer.close(); ask = ask.newBuilder().url(to).build()

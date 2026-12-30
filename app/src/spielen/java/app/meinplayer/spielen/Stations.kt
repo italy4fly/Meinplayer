@@ -18,14 +18,16 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
  * @param url der öffentliche Stream, er wird unverändert abgespielt
  * @param sky Himmel oben und unten auf seinem Bild, [land] die Hügel davor
  * @param sign sein Zeichen, selbst gezeichnet und nie ein Logo: Daran erkennt ihn, wer noch nicht liest
- * @param hosts nur von diesen Rechnern darf er kommen; leitet ein Sender einmal anderswohin weiter, kommt der Name hier dazu
+ * @param hosts nur von diesen Rechnern darf er kommen; leitet ein Sender anderswohin weiter, kommt der Name hier dazu. Mit Punkt am Anfang gilt er für alle Rechner dieses Anbieters. Der Test „Radio“ auf GitHub folgt ihnen wirklich
  */
-class Station(val id: String, val name: String, val url: String, val sky: Pair<Color, Color>, val land: Color, val sign: DrawScope.() -> Unit, val hosts: Set<String> = setOf(url.toHttpUrl().host))
+class Station(val id: String, val name: String, val url: String, val sky: Pair<Color, Color>, val land: Color, val sign: DrawScope.() -> Unit, hosts: Set<String> = emptySet()) { val hosts = hosts + url.toHttpUrl().host }
+
+internal fun at(host: String, hosts: Set<String>) = hosts.any { host == it || it.startsWith(".") && host.endsWith(it) }
 
 /** Alle Sender. Hier wird geändert, sonst nirgends. */
 internal var STATIONS = listOf(
-    Station("miniflux", "Mini Flux", "https://channels.fluxfm.de/mini-flux/externalembedflxhp/stream.mp3", Color(0xFF2F6F73) to Color(0xFF7CC0A2), Color(0xFF2B5A4C), DrawScope::bird),
-    Station("wolkenradio", "Wolkenradio", "http://de.wolkenradio.net/stream128", Color(0xFF3F6FB5) to Color(0xFF9CC8EC), Color(0xFF41679C), DrawScope::cloud),
+    Station("miniflux", "Mini Flux", "https://channels.fluxfm.de/mini-flux/externalembedflxhp/stream.mp3", Color(0xFF2F6F73) to Color(0xFF7CC0A2), Color(0xFF2B5A4C), DrawScope::bird, hosts = setOf(".radiosphere.io")),
+    Station("wolkenradio", "Wolkenradio", "http://de.wolkenradio.net/stream128", Color(0xFF3F6FB5) to Color(0xFF9CC8EC), Color(0xFF41679C), DrawScope::cloud, hosts = setOf("wolkenradio.spcast.eu")),
 )
 
 private val Navy = Color(0xFF1B2A47)

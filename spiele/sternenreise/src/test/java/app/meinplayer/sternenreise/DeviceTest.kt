@@ -67,6 +67,9 @@ class DeviceTest {
     private fun gone(crashed: Boolean) = ui.runOnUiThread { assertTrue("Sonst beendet Android die App", shadowOf(web).webViewClient.onRenderProcessGone(web, object : RenderProcessGoneDetail() { override fun didCrash() = crashed; override fun rendererPriorityAtExit() = 0 })) }
     @Before fun ruhig() { ui.mainClock.autoAdvance = false; tick() }
 
+    /** Auf echten Geräten blieb die Seite sonst leer: Ohne feste Höhe misst eine Webansicht am Inhalt, und der ist so hoch wie sie. */
+    @Test fun thePageFillsTheScreen() { ui.runOnUiThread { for (p in listOf(web.layoutParams.width, web.layoutParams.height)) assertEquals(android.view.ViewGroup.LayoutParams.MATCH_PARENT, p) } }
+
     @Test fun theWebViewIsShutTight() {
         assertEquals(START, shadowOf(web).lastLoadedUrl)
         web.settings.apply { assertTrue(javaScriptEnabled); assertTrue(blockNetworkLoads); assertFalse("Er gehörte allen Kindern zusammen", domStorageEnabled); assertFalse(allowFileAccess); assertFalse(allowContentAccess); assertFalse(javaScriptCanOpenWindowsAutomatically); assertEquals(100, textZoom) }

@@ -6,6 +6,7 @@ import app.meinplayer.spielen.RadioRules
 import app.meinplayer.spielen.RadioSet
 import app.meinplayer.spielen.Receiver
 import app.meinplayer.spielen.STATIONS
+import app.meinplayer.spielen.at
 import app.meinplayer.spielen.Sign
 import app.meinplayer.spielen.Station
 import org.junit.Assert.assertEquals
@@ -119,5 +120,8 @@ class RadioSetTest {
     }
 
     /** Neue Sender sollen niemandem versehentlich etwas anderes unterschieben. */
+    @Test fun aNameWithADotMeansAllItsComputers() {
+        val hosts = setOf("a.de", ".b.io"); for ((h, ok) in listOf("a.de" to true, "x.b.io" to true, "x.y.b.io" to true, "b.io" to false, "xb.io" to false, "x.a.de" to false, "b.io.evil.com" to false)) assertEquals(h, ok, at(h, hosts))
+    }
     @Test fun everyStationKeepsToItsHost() = STATIONS.forEach { s -> assertTrue(s.url, s.hosts.any { s.url.substringAfter("://").startsWith("$it/") }); assertFalse("Keine Zugangsdaten", '@' in s.url || '?' in s.url) }
 }

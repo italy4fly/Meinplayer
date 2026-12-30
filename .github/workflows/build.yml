@@ -36,7 +36,7 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew :core:test :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:testTvDebugUnitTest :app:testFernbedienungDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease :pc:gegenstelle
+      - run: ./gradlew --continue :core:test :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:testTvDebugUnitTest :app:testFernbedienungDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease :pc:gegenstelle
       # Version 3.2, wie sie auf den Geräten liegt: Der Gerätetest spielt die neue darüber.
       - run: |
           git fetch -q --depth 1 origin dc008035962c1dbc080d0b049706e7c7bc5351d2

@@ -76,7 +76,7 @@ class TvGamesTest : TvRobot() {
         for ((name, quality) in listOf("eins" to 400, "zwei" to 300)) org.robolectric.shadows.ShadowTextToSpeech.addVoice(android.speech.tts.Voice(name, java.util.Locale.GERMANY, quality, 200, false, emptySet()))
         family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(Screen.Settings) }; see("Spielzeit für Mia")
         until("Stimme") { if ("Stimme in den Spielen" in focus()) true else { down(); false } }; ok(); see("Eltern-PIN"); type("2580"); pause(300)
-        val tts = org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance(); ui.runOnUiThread { shadowOf(tts).onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS) }
+        until("Vorleser") { org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance() != null }; val tts = org.robolectric.shadows.ShadowTextToSpeech.getLastTextToSpeechInstance(); ui.runOnUiThread { shadowOf(tts).onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS) }
         focusOn("Stimme 1"); shot("spielen-stimme"); down(); focusOn("Stimme 2"); ok(); until("spricht") { shadowOf(tts).lastSpokenText != null }; assertEquals("zwei", tts.voice.name)
         focusOn("Stimme 2"); up(); focusOn("Stimme 1"); ok(); until("andere") { tts.voice.name == "eins" }; back(); focusOn("Stimme in den Spielen")
     }

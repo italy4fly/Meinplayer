@@ -63,7 +63,9 @@ until("Danach ruht der Dienst", lambda: not [l for l in shell("dumpsys activity 
 
 # Zweiter Film: Solange hier jemand schaut, wartet er
 open_app(); order("Lola rennt"); time.sleep(4)
-tab("Live-TV"); tap("Das Erste"); until("Sender läuft", playing)
+tab("Live-TV"); tap("Das Erste"); time.sleep(2)
+if not playing() and find("Live ansehen"): tap("Live ansehen")  # Aufgeklappt zeigt der erste Tipp nur das Programm
+until("Sender läuft", playing)
 until("Der Download macht Platz", lambda: requests("Film abgebrochen"))
 time.sleep(8); held = files(); time.sleep(8); assert files() == held, "Es wird neben dem Schauen geladen"
 assert playing(), "Der Sender läuft nicht weiter"
@@ -112,7 +114,13 @@ w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("dumpsys window displays | grep
 for x in (0.4, 0.5, 0.6): shell(f"input tap {int(w * x)} {h // 2}"); time.sleep(1.5)
 shot("sp-3-gebaut"); assert not crashes(), "\n".join(crashes())
 shell("am force-stop app.meinplayer"); open_app(); tab("Spielen"); tap("Klotzhafen", False)
-until("Weiterbauen nach dem Neustart", lambda: find("Weiterbauen")); shot("sp-4-wieder")
+until("Das Spiel ist wieder offen", lambda: find("Los")); time.sleep(3); shot("sp-4-wieder")
+def bricks(name):
+    """Anteil kräftig roter Punkte in der Mitte des Bildes: die gebauten Klötze."""
+    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "crop=iw*0.5:ih*0.25:iw*0.25:ih*0.45,scale=160:90,format=rgb24", "-f", "rawvideo", "-"], capture_output=True).stdout
+    return sum(r > 180 and g < 110 and b < 110 for r, g, b in zip(raw[::3], raw[1::3], raw[2::3])) * 3 / max(len(raw), 1)
+print("Rot im Hafen, leer, gebaut, nach dem Neustart:", *[f"{bricks(n):.3f}" for n in ("sp-2-offen", "sp-3-gebaut", "sp-4-wieder")])
+assert bricks("sp-4-wieder") > bricks("sp-2-offen") + 0.02, "Die Stadt ist nach dem Neustart weg"
 
 assert not crashes(), "\n".join(crashes())
 print("ALLES OK")

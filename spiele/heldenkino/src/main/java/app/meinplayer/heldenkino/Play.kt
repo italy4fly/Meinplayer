@@ -11,6 +11,7 @@ import app.meinplayer.spiel.Playing
 import app.meinplayer.spiel.Spot
 import app.meinplayer.spiel.Turn
 import app.meinplayer.spiel.next
+import app.meinplayer.spiel.up
 
 /** Die Räume im Heldenkino. CARD ist ein Held im Rampenlicht, POSTER ein Film im Schaukasten, PAINT der Tisch für das eigene Zeichen. */
 enum class Page { HELLO, FOYER, HEROES, CARD, WORKSHOP, PAINT, COMIC, SHOW, FILMS, POSTER, NIGHT }

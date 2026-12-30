@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="insel_meer">#5FC4D6</color>
+    <style name="InselMeer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/insel_meer</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">shortEdges</item>
+    </style>
+</resources>

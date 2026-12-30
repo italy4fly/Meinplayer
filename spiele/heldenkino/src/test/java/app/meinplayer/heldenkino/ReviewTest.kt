@@ -2,6 +2,7 @@ package app.meinplayer.heldenkino
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import app.meinplayer.spiel.Baker
 import app.meinplayer.spiel.Time
 import org.junit.After
 import org.junit.Assert.assertEquals

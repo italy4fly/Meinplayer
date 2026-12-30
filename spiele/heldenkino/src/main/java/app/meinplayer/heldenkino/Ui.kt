@@ -55,16 +55,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.meinplayer.spiel.AMBER
+import app.meinplayer.spiel.Baker
 import app.meinplayer.spiel.CREAM
+import app.meinplayer.spiel.Glow
 import app.meinplayer.spiel.NAVY
 import app.meinplayer.spiel.PALETTE
 import app.meinplayer.spiel.ParentHint
+import app.meinplayer.spiel.Rect4
 import app.meinplayer.spiel.RoundButton
 import app.meinplayer.spiel.Spoken
 import app.meinplayer.spiel.arrow
 import app.meinplayer.spiel.asleep
+import app.meinplayer.spiel.check
+import app.meinplayer.spiel.crate
+import app.meinplayer.spiel.die
 import app.meinplayer.spiel.exit
 import app.meinplayer.spiel.moon
+import app.meinplayer.spiel.more
+import app.meinplayer.spiel.pen
+import app.meinplayer.spiel.plus
 import app.meinplayer.spiel.rememberClock
 import app.meinplayer.spiel.ring
 import app.meinplayer.spiel.shade
@@ -73,6 +82,7 @@ import app.meinplayer.spiel.speaker
 import app.meinplayer.spiel.start
 import app.meinplayer.spiel.sun
 import app.meinplayer.spiel.tap
+import app.meinplayer.spiel.up
 import kotlin.math.sin
 
 private val Navy = Color(NAVY)
@@ -242,7 +252,7 @@ private val WORDED = setOf(Btn.FINISH, Btn.WAKE, Btn.CLOSE, Btn.STOP, Btn.EDIT, 
 private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: State<Float>) {
     val ringed = play.keys && play.focus == id; val name = name(play, id); val act = { if (play.settled) play.tap(id) }; val place = Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp)
     val hinted = play.hint == id; val radius = minOf(r.w, r.h, 100f) * .24f
-    if (hinted) Glow(r, if (id.key == Btn.DONE) r.w / 2 + 8 else radius + 8, play, clock)
+    if (hinted) Glow(r, if (id.key == Btn.DONE) r.w / 2 + 8 else radius + 8, play.calm) { play.tick + clock.value }
     if (id.key in ROUND || id.key == Btn.DICE && play.page == Page.WORKSHOP) return Box(place) { val on = id.key != Btn.UNDO || play.undoable; RoundButton(name, r.w.dp, ringed, on, act) { if (id.key == Btn.SWAP && play.swapping) drawCircle(Amber, size.width * .78f); icon(play, id) } }
     val shape = RoundedCornerShape(radius.dp); val w = (r.w * d).toInt(); val h = (r.h * d).toInt(); val film = play.film
     val main = id.key == Btn.START || id.key == Btn.GO_ON || id.key == Btn.STAR || id.key == Btn.WATCH || id.key == Btn.ACTION
@@ -282,7 +292,3 @@ private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: St
     }
 }
 @Composable private fun Label(text: String) = Text(text, Modifier.padding(top = 4.dp), Navy, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-
-/** Ein warmer Schein um den Knopf, der als Nächstes dran ist. Er atmet, er blinkt nicht. */
-@Composable
-private fun Glow(r: Rect4, radius: Float, play: Play, clock: State<Float>) = Box(Modifier.offset((r.x - 8).dp, (r.y - 8).dp).size((r.w + 16).dp, (r.h + 16).dp).graphicsLayer { alpha = if (play.calm) .85f else .55f + .4f * sin((play.tick + clock.value) * .05f) }.border(8.dp, Color(0xFFFFE08A), RoundedCornerShape(radius.dp)))

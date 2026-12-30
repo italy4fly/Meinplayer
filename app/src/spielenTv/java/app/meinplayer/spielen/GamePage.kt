@@ -1,7 +1,9 @@
 package app.meinplayer.spielen
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,7 @@ import app.meinplayer.tv.EdgeY
 import app.meinplayer.tv.Entry
 import app.meinplayer.tv.FocusArea
 import app.meinplayer.tv.Group
+import app.meinplayer.tv.Middle
 import app.meinplayer.tv.Part
 import app.meinplayer.tv.RailWidth
 import app.meinplayer.tv.TvCard
@@ -58,25 +62,28 @@ import app.meinplayer.tv.quiet
 import app.meinplayer.tv.rememberTvGate
 
 /** Je Spiel eine grosse Karte nebeneinander. Ein Druck auf OK genügt. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GamePage(room: GameRoom) {
     val context = LocalContext.current
     val time = room.allotment(context.graph.user.active.id)
     val group = remember { Group() }.apply { entry = "spiel/${room.games.first().id}" }
     Entry(group.entry)
-    // Zwei Karten sollen ganz zu sehen sein, damit niemand das zweite Spiel suchen muss.
-    val wide = if (room.games.size == 1) 560.dp else 376.dp
+    // Zwei Karten sind ganz zu sehen und die nächste zur Hälfte, damit niemand ein Spiel suchen muss.
+    val wide = if (room.games.size == 1) 560.dp else 316.dp
     Column(Modifier.fillMaxSize().padding(top = EdgeY, bottom = EdgeY), Arrangement.Center) {
         FocusArea(group) { area ->
-            // Ein einzelnes Spiel steht in der Mitte, mehrere ziehen wie jede Reihe durch.
-            LazyRow(area.fillMaxWidth(), contentPadding = PaddingValues(start = RailWidth + 28.dp, end = EdgeX, top = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
-                items(room.games, key = { it.id }) { game ->
-                    Column(Modifier.width(wide)) {
-                        TvCard("spiel/${game.id}", Modifier.size(wide, wide * 9 / 16).semantics { contentDescription = game.title }, onClick = { room.open(context, game) }) {
-                            Image(painterResource(if (time.over) game.night else game.day), null, Modifier.matchParentSize(), Alignment.Center, ContentScale.Crop)
+            // Ein einzelnes Spiel steht in der Mitte, mehrere ziehen durch. Die gewählte Karte rückt zur Mitte, so ist auch die letzte samt Rahmen ganz zu sehen.
+            CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) {
+                LazyRow(area.fillMaxWidth(), contentPadding = PaddingValues(start = RailWidth + 28.dp, end = EdgeX, top = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
+                    items(room.games, key = { it.id }) { game ->
+                        Column(Modifier.width(wide)) {
+                            TvCard("spiel/${game.id}", Modifier.size(wide, wide * 9 / 16).semantics { contentDescription = game.title }, onClick = { room.open(context, game) }) {
+                                Image(painterResource(if (time.over) game.night else game.day), null, Modifier.matchParentSize(), Alignment.Center, ContentScale.Crop)
+                            }
+                            Text(game.title, Modifier.padding(start = 4.dp, top = 26.dp), style = MaterialTheme.typography.headlineMedium)
+                            Text(if (time.over) game.asleep else game.line, Modifier.padding(start = 4.dp, top = 4.dp), style = MaterialTheme.typography.titleMedium, color = quiet)
                         }
-                        Text(game.title, Modifier.padding(start = 4.dp, top = 26.dp), style = MaterialTheme.typography.headlineMedium)
-                        Text(if (time.over) game.asleep else game.line, Modifier.padding(start = 4.dp, top = 4.dp), style = MaterialTheme.typography.titleMedium, color = quiet)
                     }
                 }
             }

@@ -1,11 +1,8 @@
-package app.meinplayer.heldenkino
+package app.meinplayer.spiel
 
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import java.util.concurrent.PriorityBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -16,7 +13,7 @@ class Baker {
     private val order = LinkedHashSet<Any>(); private val waiting = HashSet<Any>()
     private val hand by lazy { ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS, PriorityBlockingQueue<Runnable>()) }
     private var count = 0
-    /** Zuerst kommt, worauf das Kind wartet: der Held auf dem Podest und die Bühne. Die Kacheln daneben haben Zeit, auch wenn sich viele angestaut haben. */
+    /** Zuerst kommt, worauf das Kind wartet: die Figur, die Bühne, die Insel. Die Kacheln daneben haben Zeit, auch wenn sich viele angestaut haben. */
     private class Job(private val first: Boolean, private val number: Int, private val work: () -> Unit) : Runnable, Comparable<Job> {
         override fun run() = work()
         override fun compareTo(other: Job) = compareValuesBy(this, other, { !it.first }, { it.number })
@@ -40,21 +37,4 @@ class Baker {
     fun close() { closed = true; hand.shutdownNow() }
 
     companion object { var direct = false; private const val KEEP = 90 }
-}
-
-/** Die lebende Vorschau. Zwei Truppen wechseln sich ab: Während die eine spielt, zieht sich die andere hinter der Kulisse um. */
-class Preview(private val u: Float, private val baker: Baker) {
-    private val sides = Array(2) { Stage(Troupe(u)) }
-    private var front = 0; private var busy = false
-    private var wanted: Pair<Film, Panel>? = null
-    /** Was gerade fertig dasteht. */
-    var shown by mutableStateOf<Pair<Film, Panel>?>(null); private set
-    val stage get() = sides[front]
-
-    fun want(film: Film, p: Panel) { wanted = film to p; next() }
-    private fun next() {
-        val w = wanted ?: return; if (busy || w == shown) return
-        busy = true; val back = 1 - front
-        baker.bake({ if (w.second.deed == null) sides[back].backdrop(w.second) else sides[back].warm(w.first, w.second, PREVIEW_ACT) }) { front = back; busy = false; shown = w; next() }
-    }
 }

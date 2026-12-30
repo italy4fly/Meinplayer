@@ -2,6 +2,7 @@ package app.meinplayer.heldenkino
 
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import app.meinplayer.spiel.Baker
 import app.meinplayer.spiel.Key
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After

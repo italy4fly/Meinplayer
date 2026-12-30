@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -98,6 +99,10 @@ fun Modifier.tap(name: String, act: () -> Unit) = focusProperties { canFocus = f
 fun RoundButton(name: String, size: Dp, ringed: Boolean, on: Boolean, act: () -> Unit, draw: DrawScope.() -> Unit) = Box(Modifier.size(size).shadow(5.dp, CircleShape).background(if (ringed) Color.White else Cream, CircleShape).ring(ringed, CircleShape).tap(name, act), Alignment.Center) {
     Canvas(Modifier.size(size * .56f).graphicsLayer { alpha = if (on) 1f else .32f }) { draw() }
 }
+
+/** Ein warmer Schein um den Knopf, der als Nächstes dran ist. Er atmet, er blinkt nicht. [time] wird erst beim Zeichnen gelesen. */
+@Composable
+fun Glow(r: Rect4, radius: Float, calm: Boolean, time: () -> Float) = Box(Modifier.offset((r.x - 8).dp, (r.y - 8).dp).size((r.w + 16).dp, (r.h + 16).dp).graphicsLayer { alpha = if (calm) .85f else .55f + .4f * sin(time() * .05f) }.border(8.dp, Color(0xFFFFE08A), RoundedCornerShape(radius.dp)))
 
 /** Eine grosse Kachel auf den ruhigen Seiten. [main] ist der eine Knopf, mit dem es losgeht; er braucht kein Wort. */
 @Composable

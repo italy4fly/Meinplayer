@@ -37,6 +37,7 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
     val games = listOf(
         Game("klotzhafen", "Klotzhafen", "Bau dir deinen eigenen Hafen.", "Der Hafen schläft. Morgen geht es weiter.", R.drawable.spiel_klotzhafen, R.drawable.spiel_klotzhafen_nacht, KlotzhafenActivity::class.java),
         Game("heldenkino", "Heldenkino", "Erfinde Helden und dreh Filme.", "Die Helden schlafen. Morgen geht es weiter.", R.drawable.spiel_heldenkino, R.drawable.spiel_heldenkino_nacht, HeldenkinoActivity::class.java),
+        Game("inselretter", "Inselretter", "Plane den Weg und hilf den Tieren.", "Die Inseln schlafen. Morgen geht es weiter.", R.drawable.spiel_inselretter, R.drawable.spiel_inselretter_nacht, InselretterActivity::class.java),
     )
 
     override val icon get() = R.drawable.ic_spielen

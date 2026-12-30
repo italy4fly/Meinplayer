@@ -1,5 +1,10 @@
 package app.meinplayer.heldenkino
 
+import app.meinplayer.spiel.Noun
+import app.meinplayer.spiel.das
+import app.meinplayer.spiel.der
+import app.meinplayer.spiel.die
+
 /** [where] beendet Sätze wie „Es ist Nacht …“. */
 enum class Place(val spoken: String, val where: String) {
     ROOFS("Die Dächerstadt.", "über den Dächern der Stadt"), WOOD("Der Pilzwald.", "im Pilzwald"), SNOW("Der Schneeberg.", "auf dem Schneeberg"), SEA("Der Meeresgrund.", "am Meeresgrund"),

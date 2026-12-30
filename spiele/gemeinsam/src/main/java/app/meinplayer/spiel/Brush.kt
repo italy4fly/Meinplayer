@@ -52,6 +52,13 @@ open class Brush {
     }
     fun rect(paint: Paint, l: Float, t: Float, rr: Float, b: Float, rad: Float) = c.drawRoundRect(l, t, rr, b, rad, rad, paint)
 
+    fun oval(q: Paint, x: Float, y: Float, rx: Float, ry: Float) = c.drawOval(x - rx, y - ry, x + rx, y + ry, q)
+    fun dot(q: Paint, x: Float, y: Float, r: Float) = c.drawCircle(x, y, r, q)
+    /** Kugelig: links oben fällt Licht darauf. */
+    fun ball(x: Float, y: Float, r: Float, col: Int): Paint { fill(WHITE); p.shader = RadialGradient(x - r * .35f, y - r * .45f, r * 1.7f, intArrayOf(light(col, .24f), col, shade(col, .22f)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP); return p }
+    fun shape(q: Paint, vararg xy: Float) { path.rewind(); path.moveTo(xy[0], xy[1]); var i = 2; while (i < xy.size) { path.cubicTo(xy[i], xy[i + 1], xy[i + 2], xy[i + 3], xy[i + 4], xy[i + 5]); i += 6 }; path.close(); c.drawPath(path, q) }
+    fun soft(r: Float) = CornerPathEffect(r)
+
     fun glow(size: Float, col: Int, strong: Float) = sprite(size * 2, size * 2, size, size) {
         fill(WHITE); p.shader = RadialGradient(0f, 0f, size, intArrayOf(alpha(col, strong), alpha(col, strong * .35f), alpha(col, 0f)), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
         c.drawCircle(0f, 0f, size, p)

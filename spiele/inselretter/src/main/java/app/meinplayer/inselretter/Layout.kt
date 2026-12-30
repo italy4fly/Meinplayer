@@ -1,0 +1,95 @@
+package app.meinplayer.inselretter
+
+import app.meinplayer.spiel.Rect4
+
+/** Wo die acht mal fünf Felder liegen: [u] ist die Breite eines Feldes, ([x], [y]) das linke obere Eck vom ersten, alles in dp. */
+data class Field(val u: Float, val x: Float, val y: Float)
+
+/** Wo was steht, in dp. Reine Rechnung, damit sie sich für jede Bildschirmgrösse prüfen lässt. */
+class Layout(val w: Float, val h: Float, val tv: Boolean) {
+    val tall = h > w
+    val low = !tall && h < 480
+    /** Fernseher schneiden den Rand gerne ab. */
+    private val m = if (tv) 26f else if (low) 8f else 14f
+    private val gap = if (low) 4f else 8f
+    private val round = if (low) 64f else 68f
+    val columns = if (tall) 2 else 3
+
+    /** Unten das Band mit den Kacheln. Hochkant liegt es in zwei Reihen, sonst wären sie für Finger zu klein. */
+    private fun belt(faces: Int, count: Int): List<Rect4> {
+        val n = count + if (faces > 1) faces else 0; val extra = if (faces > 1) 10f else 0f
+        if (tall) { val s = minOf(84f, h * .068f).coerceAtLeast(64f); val x = (w - 5 * s - 4 * gap) / 2; return List(n) { Rect4(x + it % 5 * (s + gap), w * .74f + 2 * m + round + it / 5 * (s + gap), s, s) } }
+        val s = minOf((w - 2 * m - extra - (n - 1) * gap) / n, if (low) 71f else 76f); val x = (w - n * s - (n - 1) * gap - extra) / 2
+        val y = h - m - s
+        return List(n) { Rect4(x + it * (s + gap) + if (faces > 1 && it >= faces) extra else 0f, y, s, s) }
+    }
+    fun strip(p: Play): List<Rect4> { val n = p.trip?.crew?.size ?: 1; return belt(n, slots(n)).drop(if (n > 1) n else 0) }
+    private fun faces(p: Play): List<Rect4> { val n = p.trip!!.crew.size; return if (n > 1) belt(n, slots(n)).take(n) else emptyList() }
+
+    /** Rechts, wo der Daumen liegt: das Steuerkreuz und darunter der grosse Knopf. */
+    private val t: Float; private val board: Rect4; private val go: Rect4
+    init {
+        val foot = belt(1, SLOTS)[SLOTS - 1]
+        if (tall) { t = minOf(112f, (h - foot.bottom - 2 * m - 8 - 2 * gap) / 3); val pw = 3 * t + 2 * gap; val gw = minOf(200f, w - pw - 3 * m); board = Rect4((w - pw - m - gw) / 2, foot.bottom + m + 8, pw, pw); go = Rect4(board.right + m, board.y, gw, pw) }
+        else { val top = m + if (low) 0f else round + 12; val room = foot.y - gap * (if (low) 1 else 2) - top; val gh = if (low) 64f else maxOf(76f, h * .11f); t = minOf(maxOf(86f, w * .088f), (room - gh - gap * 3) / 3); val pw = 3 * t + 2 * gap; board = Rect4(w - m - pw, top, pw, pw); go = Rect4(board.x, board.bottom + gap, pw, gh) }
+    }
+    /** Der ganze Platz rechts, wenn dort etwas anderes steht als das Steuerkreuz. */
+    private val side get() = Rect4(board.x, board.y, go.right - board.x, go.bottom - board.y)
+
+    private fun corner(i: Int): Rect4 = if (low) Rect4(m, m + i * (round + 8), round, round) else if (tall) Rect4(m + i * (round + 12), m, round, round) else Rect4(board.x + i * (board.w - round) / 2, m, round, round)
+    private fun plain(i: Int): Rect4 = Rect4(m + i * (round + 12), m, round, round)
+
+    /** Der Platz für die Insel auf der jeweiligen Seite. */
+    fun field(page: Page): Field {
+        val foot = belt(1, SLOTS)[0]
+        val a = if (tall) Rect4(m, m + round + 4, w - 2 * m, if (page == Page.MAP) foot.y - m - round - 12 else w * .8f) else { val x = if (low) m + round + 8 else m; Rect4(x, m, board.x - x - 12, (if (page == Page.MAP) foot.y - 6 else h - m) - m) }
+        val u = minOf(a.w / (COLS + .2f), a.h / (ROWS * DEEP + ABOVE + BELOW)); return Field(u, a.x + (a.w - COLS * u) / 2, a.y + (a.h - (ROWS * DEEP + ABOVE + BELOW) * u) / 2 + ABOVE * u)
+    }
+    /** Die Heimatinsel steht über den beiden Bildern. */
+    val home: Field get() { val room = (if (tall) h * .50f else h - cards.h - m - 6) - if (low) 4f else 12f; val u = minOf(w / 8.8f, room / (3.6f * DEEP + 1.35f)); return Field(u, (w - COLS * u) / 2, (if (low) 4f else 12f) + 1.35f * u) }
+    private val cards get() = if (tall) Rect4(m, h * .56f, w - 2 * m, h * .40f) else { val cw = minOf(w * .36f, 360f); val ch = if (low) 112f else minOf(h * .33f, 190f); Rect4((w - 2 * cw - 24) / 2, h - m - ch, 2 * cw + 24, ch) }
+
+    private fun grid(n: Int): Rect4 { val rows = 6 / columns; val top = m + round + if (low) 0f else 8f; val x0 = if (tall) m else m + 78f; val a = Rect4(x0, if (low) m else top, w - 2 * x0, h - m - (if (low) m else top) - if (tall) 96f else 0f); val cw = (a.w - (columns - 1) * 10) / columns; val ch = (a.h - (rows - 1) * 6) / rows; val high = minOf(ch, cw * .78f); return Rect4(a.x + n % columns * (cw + 10), a.y + n / columns * (ch + 6) + (ch - high) / 2, cw, high) }
+
+    /** Der gestrichelte Seeweg von Insel zu Insel, von der ersten bis zur letzten. */
+    fun route() = List(6) { grid(it) }
+
+    fun boxes(p: Play): Map<Id, Rect4> = buildMap {
+        fun put(k: Btn, r: Rect4, n: Int = 0) { put(Id(k, n), r) }
+        if (p.menu) { val s = minOf(200f, h * .5f, w * .36f); put(Btn.GO_ON, Rect4(w / 2 - s - 16, (h - s) / 2, s, s)); put(Btn.FINISH, Rect4(w / 2 + 16, (h - s) / 2, s, s)); return@buildMap }
+        when (p.page) {
+            Page.HELLO -> { val s = if (low) 104f else 136f; put(Btn.START, Rect4((w - s) / 2, h - m - s - if (tall) h * .08f else 4f, s, s)) }
+            Page.NIGHT -> { val s = if (low) 100f else 124f; // Unten steht am letzten Abend der Gutenachtsatz, dann weicht der Knopf zur Seite aus. Die Schlafenden verdeckt er nie.
+                val y = if (tall) h * .62f else if (p.over) h * .42f - s / 2 else h - m - s; val n = if (p.over) 1 else 2; val x = if (p.over && !tall) w - m - s else (w - n * s - (n - 1) * 24) / 2; if (!p.over) put(Btn.WAKE, Rect4(x, y, s, s)); put(Btn.CLOSE, Rect4(x + (n - 1) * (s + 24), y, s, s)) }
+            Page.HOME -> { put(Btn.MOON, plain(0)); put(Btn.SOUND, plain(1)); val c = cards; if (tall) { val ch = (c.h - 20) / 2; put(Btn.SEA, Rect4(c.x, c.y, c.w, ch)); put(Btn.SHELF, Rect4(c.x, c.y + ch + 20, c.w, ch)) } else { val cw = (c.w - 24) / 2; put(Btn.SEA, Rect4(c.x, c.y, cw, c.h)); put(Btn.SHELF, Rect4(c.x + cw + 24, c.y, cw, c.h)) } }
+            Page.CHART, Page.ISLES -> {
+                val a = if (low) Rect4(m, m, 64f, 64f) else plain(0); put(Btn.HOME, a); put(Btn.SOUND, if (low) Rect4(w - m - 64, m, 64f, 64f) else plain(1))
+                val s = 66f; val y = if (tall) h - m - 84 else if (low) h - m - s else h / 2 - s / 2
+                if (p.page == Page.CHART) { p.onChart.forEachIndexed { i, n -> put(Btn.MISSION, grid(i), n) }; put(Btn.PREV, Rect4(if (tall) w / 2 - 100 else m, y, s, s + if (tall) 18 else 0)); put(Btn.NEXT, Rect4(if (tall) w / 2 + 34 else w - m - s, y, s, s + if (tall) 18 else 0)) }
+                else { if (p.undoable) put(Btn.UNDO, if (low) Rect4(m, h - m - 64, 64f, 64f) else plain(2)); p.onSheet.forEachIndexed { i, n -> put(if (n == 0) Btn.NEW else Btn.ISLE, grid(i), (n - 1).coerceAtLeast(0)) }; if (p.sheets > 1) put(Btn.MORE, Rect4(if (tall) w / 2 - s / 2 else w - m - s, y, s, s)) }
+            }
+            Page.CARD -> { put(Btn.HOME, corner(0)); put(Btn.SOUND, corner(1)); val a = side; val s = (a.h - 12) * if (tall) .5f else .56f; put(Btn.PLAY, Rect4(a.x, a.y, a.w, s)); val q = (a.w - 12) / 2; val r = a.h - s - 12; put(Btn.EDIT, Rect4(a.x, a.y + s + 12, q, r)); put(Btn.AWAY, Rect4(a.x + q + 12, a.y + s + 12, q, r)) }
+            Page.BUILD -> {
+                put(Btn.HOME, corner(0)); put(Btn.SOUND, corner(1)); put(Btn.UNDO, corner(2))
+                val top = if (tall) field(Page.BUILD).let { it.y + (ROWS * DEEP + BELOW) * it.u } + m else board.y; val bottom = h - m; val gh = if (low) 64f else if (tall) 96f else 76f; val cols = if (tall) 6 else 3; val rows = if (tall) 2 else 4
+                val aw = if (tall) w - 2 * m else board.w; val s = minOf((aw - (cols - 1) * gap) / cols, (bottom - gh - gap - top - (rows - 1) * gap) / rows); val hh = if (tall) s else (bottom - gh - gap - top - (rows - 1) * gap) / rows; val x = if (tall) m else board.x + (board.w - 3 * s - 2 * gap) / 2; val high = minOf(hh, s * 1.12f)
+                fun place(i: Int) = Rect4(x + i % cols * (s + gap), top + i / cols * (high + gap), s, high)
+                for (b in Paint.entries) put(Btn.BRUSH, place(b.ordinal), b.ordinal); put(Btn.DICE, place(Paint.entries.size))
+                put(if (p.mend == null) Btn.PLAY else Btn.MEND, Rect4(if (tall) (w - board.w) / 2 else board.x, place(Paint.entries.size).bottom + gap * 1.5f, board.w, gh))
+            }
+            Page.MAP -> {
+                put(Btn.HOME, corner(0)); put(Btn.SOUND, corner(1))
+                fun pad(x: Int, y: Int) = Rect4(board.x + x * (t + gap), board.y + y * (t + gap), t, t)
+                when (p.mode) {
+                    Mode.PLAN -> { put(Btn.UNDO, corner(2)); for ((g, x, y) in PAD) put(Btn.ARROW, pad(x, y), g.ordinal); if (p.loads) put(Btn.TAKE, pad(0, 0)); if (p.times) put(Btn.TIMES, pad(2, 0)); put(Btn.CREW, pad(1, 1)); put(Btn.HINT, pad(0, 2)); put(Btn.ERASE, pad(2, 2)); put(Btn.GO, go)
+                        faces(p).forEachIndexed { i, r -> put(Btn.FACE, r, i) }; strip(p).forEachIndexed { i, r -> if (i < p.band.size) put(Btn.SLOT, r, i) } }
+                    Mode.CREW -> { val a = side; val f = if (low) 66f else 76f; val s = (a.w - gap) / 2; val r = (a.h - f - 2 * gap) / 2; for (q in Helper.entries) put(Btn.HELPER, Rect4(a.x + q.ordinal % 2 * (s + gap), a.y + q.ordinal / 2 * (r + gap), s, r), q.ordinal); put(Btn.COLOR, Rect4(a.x, a.bottom - f, f, f)); put(Btn.CHECK, Rect4(a.x + f + gap, a.bottom - f, a.w - f - gap, f)) }
+                    Mode.DRIVE -> { clear(); val a = minOf(go.h, 100f); put(Btn.STOP, Rect4(go.x + (go.w - a * 1.4f) / 2, go.y + (go.h - a) / 2, a * 1.4f, a)) }
+                    Mode.JOY -> { val a = side; val s = (a.h - 12) * .58f; put(Btn.ONWARD, Rect4(a.x, a.y, a.w, s)); put(Btn.AGAIN, Rect4(a.x, a.y + s + 12, a.w, a.h - s - 12)) }
+                }
+            }
+        }
+    }
+    /** Der Kasten hinter den Knöpfen rechts, damit sie zusammengehören. */
+    fun tray(p: Play): Rect4? { if (p.menu) return null; val a = if (p.page == Page.MAP && (p.mode == Mode.PLAN || p.mode == Mode.CREW)) side else if (p.page == Page.BUILD) boxes(p).filterKeys { it.key == Btn.BRUSH || it.key == Btn.DICE || it.key == Btn.PLAY || it.key == Btn.MEND }.values.let { v -> val x = v.minOf { it.x }; val y = v.minOf { it.y }; Rect4(x, y, v.maxOf { it.right } - x, v.maxOf { it.bottom } - y) } else return null; val q = if (low) 5f else 9f; return Rect4(a.x - q, a.y - q, a.w + 2 * q, a.h + 2 * q) }
+}

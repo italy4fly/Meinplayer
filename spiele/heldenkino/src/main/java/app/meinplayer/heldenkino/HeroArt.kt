@@ -33,13 +33,6 @@ fun dye(i: Int, second: Boolean = false) = PALETTE.getOrNull(i) ?: if (second) 0
 
 /** Gesichter für alle Figuren: Ein Gefühl sieht bei jedem gleich aus, damit man es überall wiedererkennt. */
 open class FaceBrush : Brush() {
-    protected fun oval(q: Paint, x: Float, y: Float, rx: Float, ry: Float) = c.drawOval(x - rx, y - ry, x + rx, y + ry, q)
-    protected fun dot(q: Paint, x: Float, y: Float, r: Float) = c.drawCircle(x, y, r, q)
-    /** Kugelig: links oben fällt Licht darauf. */
-    protected fun ball(x: Float, y: Float, r: Float, col: Int): Paint { fill(WHITE); p.shader = RadialGradient(x - r * .35f, y - r * .45f, r * 1.7f, intArrayOf(light(col, .24f), col, shade(col, .22f)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP); return p }
-    protected fun shape(q: Paint, vararg xy: Float) { path.rewind(); path.moveTo(xy[0], xy[1]); var i = 2; while (i < xy.size) { path.cubicTo(xy[i], xy[i + 1], xy[i + 2], xy[i + 3], xy[i + 4], xy[i + 5]); i += 6 }; path.close(); c.drawPath(path, q) }
-    protected fun soft(r: Float) = CornerPathEffect(r)
-
     /** [gap] ist der halbe Abstand der Augen, [e] ihre Grösse. */
     protected fun face(x: Float, y: Float, gap: Float, e: Float, mood: Mood, lids: Boolean, mouth: Float = e * 2.3f, blush: Int = 0xFFFF8E8E.toInt(), ink: Int = PLUM, brows: Int = ink) {
         dot(fill(alpha(blush, .42f)), x - gap * 1.65f, y + e * 1.35f, e * .78f); dot(fill(alpha(blush, .42f)), x + gap * 1.65f, y + e * 1.35f, e * .78f)

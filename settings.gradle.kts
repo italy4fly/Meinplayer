@@ -21,5 +21,5 @@ include(":core", ":app", ":pc")
 // Kleine private Probe-App: Läuft ein Film auf der Anzeige im geparkten Auto? Sie hängt von keinem anderen Modul ab.
 include(":autoprobe")
 // Die Spiele für Kinder. Gemeinsam ist ihnen nur der Rahmen; von MeinPlayer weiss keines etwas. Klotzhafen läuft auch allein, als Probe-App.
-include(":spiele:gemeinsam", ":spiele:heldenkino")
+include(":spiele:gemeinsam", ":spiele:heldenkino", ":spiele:inselretter")
 include(":klotzhafen", ":klotzhafen:spiel")

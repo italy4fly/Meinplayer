@@ -96,6 +96,9 @@ class Evening(private val allowance: Allowance?, over: Boolean, private val fade
     fun morning() { dusk = -1; over = false; words = null; herald = false }
 }
 
+/** Ein Platz auf dem Bildschirm, in dp. */
+data class Rect4(val x: Float, val y: Float, val w: Float, val h: Float) { val right get() = x + w; val bottom get() = y + h }
+
 /** Ein Platz, auf dem der Rahmen der Fernbedienung stehen kann. [x] und [y] sagen nur, was neben und über einander liegt. */
 class Spot<T>(val id: T, val x: Float, val y: Float)
 

@@ -21,8 +21,14 @@ import app.meinplayer.heldenkino.Deed
 import app.meinplayer.heldenkino.Id
 import app.meinplayer.heldenkino.Page
 import app.meinplayer.spielen.Allotment
+import app.meinplayer.inselretter.Btn as IsleBtn
+import app.meinplayer.inselretter.Go
+import app.meinplayer.inselretter.Id as IsleId
+import app.meinplayer.inselretter.Mode
+import app.meinplayer.inselretter.Page as IslePage
 import app.meinplayer.spielen.GameRoom
 import app.meinplayer.spielen.HeldenkinoActivity
+import app.meinplayer.spielen.InselretterActivity
 import app.meinplayer.spielen.KlotzhafenActivity
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Play
@@ -60,6 +66,7 @@ abstract class GameRobot(private val games: Boolean = true) : AppRobot() {
     protected fun switchTo(id: String) { ui.runOnUiThread { nav.reset(); graph.switchProfile(id) }; until { graph.user.active.id == id && graph.repository.library.value?.profileId == id } ; ui.waitForIdle() }
     protected fun play(minutes: Int) = repeat(minutes * 60) { room.time.spend(kid, 1000) }
     protected fun cinema(block: (HeldenkinoActivity) -> Unit) = ActivityScenario.launch(HeldenkinoActivity::class.java).use { it.onActivity(block) }
+    protected fun isles(block: (InselretterActivity) -> Unit) = ActivityScenario.launch(InselretterActivity::class.java).use { it.onActivity(block) }
     protected fun game(block: (KlotzhafenActivity) -> Unit) = ActivityScenario.launch(KlotzhafenActivity::class.java).use { it.onActivity(block) }
 }
 
@@ -166,6 +173,37 @@ class GamesTest : GameRobot() {
         }
     }
 
+    // --- Inselretter ---
+
+    private fun InselretterActivity.plan(steps: Int) { play.tap(IsleId(IsleBtn.START)); play.tap(IsleId(IsleBtn.CHECK)); repeat(steps) { play.tap(IsleId(IsleBtn.ARROW, Go.RIGHT.ordinal)) } }
+
+    @Test fun theIslesOpenFromTheirCard() {
+        family(); toPlay(); ui.onNodeWithText("Inselretter").performScrollTo().performClick(); ui.waitForIdle()
+        assertEquals(InselretterActivity::class.java.name, shadowOf(ui.activity).nextStartedActivity.component!!.className)
+        assertFalse(ui.activity.packageManager.getActivityInfo(android.content.ComponentName(ui.activity, InselretterActivity::class.java), 0).exported)
+    }
+    @Test fun everyChildHasItsOwnIsles() {
+        family(); isles { a -> assertNull(a.play.guest); a.plan(2); a.play.tap(IsleId(IsleBtn.GO)); var n = 0; while (a.play.mode == Mode.DRIVE && n++ < 3000) a.play.step(); assertEquals(Mode.JOY, a.play.mode); assertEquals(listOf(0), a.play.world.done) }
+        lateinit var other: String
+        ui.runOnUiThread { other = graph.user.addProfile("Ben", 4, child = true); graph.switchProfile(other) }
+        isles { a -> assertTrue(a.play.world.done.isEmpty()) }
+        // Der eigene Held steht am Steg, und nur dort, wo er zu Hause ist.
+        cinema { a -> a.make() }; isles { a -> assertNotNull(a.play.guest) }; ui.runOnUiThread { graph.switchProfile(kid) }; isles { a -> assertNull(a.play.guest); assertEquals(listOf(0), a.play.world.done) }
+        ui.runOnUiThread { graph.user.renamed(mapOf(kid to "neu", other to other)) }; assertTrue(File(ui.activity.filesDir, "spielen/inselretter-neu.txt").exists())
+    }
+    @Test fun processDeathKeepsThePlan() {
+        family(); ActivityScenario.launch(InselretterActivity::class.java).use { s -> s.onActivity { it.plan(2) }; s.recreate(); s.onActivity { a -> assertEquals(IslePage.MAP, a.play.page); assertEquals(Mode.PLAN, a.play.mode); assertEquals(2, a.play.trip!!.plans[0].size) } }
+    }
+    /** Auch auf den Inseln zählt dieselbe Spielzeit. */
+    @Test fun theIslesSleepToo() {
+        family(); play(20); ui.runOnUiThread { nav.reset() }; tap("Spielen"); waitFor("Die Inseln schlafen. Morgen geht es weiter.")
+        ActivityScenario.launch(InselretterActivity::class.java).use { s ->
+            s.onActivity { a -> assertEquals(IslePage.NIGHT, a.play.page); assertEquals(listOf(IsleBtn.CLOSE), a.play.spots().map { it.id.key }) }
+            s.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); room.time.tenMore(kid); s.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            s.onActivity { a -> assertFalse(a.play.over); a.play.tap(IsleId(IsleBtn.WAKE)); assertEquals(IslePage.HOME, a.play.page); val left = room.time.of(kid).left; repeat(5) { a.play.step() }; assertTrue(room.time.of(kid).left <= left) }
+        }
+    }
+
     /** Beide Spiele teilen sich dieselbe Zeit, und auch im Heldenkino wird es Abend. */
     @Test fun oneTimeForBothGames() {
         family(); play(20); ui.runOnUiThread { nav.reset() }; tap("Spielen"); waitFor("Die Helden schlafen. Morgen geht es weiter.")
@@ -180,6 +218,7 @@ class GamesTest : GameRobot() {
     @Test fun adultsNeverLandInTheGame() {
         family(child = false); ActivityScenario.launch(KlotzhafenActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
         ActivityScenario.launch(HeldenkinoActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
+        ActivityScenario.launch(InselretterActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
         assertFalse("Und niemand sonst öffnet sie", ui.activity.packageManager.getActivityInfo(android.content.ComponentName(ui.activity, KlotzhafenActivity::class.java), 0).exported)
     }
 

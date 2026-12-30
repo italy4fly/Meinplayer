@@ -1,7 +1,6 @@
 package app.meinplayer.heldenkino
 
-/** Ein Platz auf dem Bildschirm, in dp. */
-data class Rect4(val x: Float, val y: Float, val w: Float, val h: Float) { val right get() = x + w; val bottom get() = y + h }
+import app.meinplayer.spiel.Rect4
 
 /**
  * Wo auf dieser Bildschirmgrösse was hingehört. Nur Rechnen, kein Bild: So lässt sich für jedes Gerät prüfen, dass alles Platz hat und gross genug für kleine Finger ist.

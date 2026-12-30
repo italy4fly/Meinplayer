@@ -46,4 +46,12 @@ class VisitorTest {
         repeat(200) { life.step() }; stage.draw(Canvas(w), life, 0f); w.captureRoboImage("${System.getProperty("bilder") ?: "build/outputs/roborazzi"}/besuch-hafen.png")
         life.tour(); repeat(170) { life.step() }; w.eraseColor(0); stage.draw(Canvas(w), life, 0f); w.captureRoboImage("${System.getProperty("bilder") ?: "build/outputs/roborazzi"}/besuch-unterwegs.png")
     }
+
+    /** Auf der Heimatinsel winkt er am Steg, und nachts schläft er dort. */
+    @Test fun theHeroWavesOnTheIsle() {
+        val hero = random(Hero.blank(7), 4); save("heldenkino 1\nheld:${hero.write()}"); val g = visitor(context, "spielen/heldenkino-a.txt")!!; val u = 100f
+        val kit = app.meinplayer.inselretter.Kit(u, app.meinplayer.inselretter.Land.MEADOW); val cars = app.meinplayer.inselretter.Helper.entries.map { kit.car(it, it.ordinal) }
+        val stage = app.meinplayer.inselretter.HomeStage(kit, 1000f, 600f, 100f, 140f, false, app.meinplayer.inselretter.Beast.entries.toList(), cars, kit.art.sea(1000f, 600f, true))
+        for (night in listOf(false, true)) { val b = Bitmap.createBitmap(1000, 600, Bitmap.Config.ARGB_8888); val c = Canvas(b); c.drawColor(0xFF6CC3DA.toInt()); stage.draw(c, 60f, if (night) 1f else 0f, night, g); b.captureRoboImage("${System.getProperty("bilder") ?: "build/outputs/roborazzi"}/besuch-insel${if (night) "-nacht" else ""}.png") }
+    }
 }

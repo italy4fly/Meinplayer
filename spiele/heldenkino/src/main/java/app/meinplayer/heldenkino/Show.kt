@@ -1,5 +1,7 @@
 package app.meinplayer.heldenkino
 
+import app.meinplayer.spiel.up
+
 /** Die Vorstellung: Vorhang auf, der Comic liegt da, ein Bild nach dem anderen kommt näher und wird lebendig, dann verbeugen sich alle, und der Vorhang geht zu. */
 enum class Act { OPEN, NEAR, PLAY, FAR, BOW, CLOSE, DONE }
 

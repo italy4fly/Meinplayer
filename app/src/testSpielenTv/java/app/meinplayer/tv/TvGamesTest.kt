@@ -12,6 +12,7 @@ import app.meinplayer.heldenkino.Page
 import app.meinplayer.spielen.Allotment
 import app.meinplayer.spielen.GameRoom
 import app.meinplayer.spielen.HeldenkinoActivity
+import app.meinplayer.spielen.InselretterActivity
 import app.meinplayer.spielen.KlotzhafenActivity
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Play
@@ -48,7 +49,7 @@ class TvGamesTest : TvRobot() {
     @Test fun theChildFindsItInTheRailAndComesBack() {
         family(); toRail("Spielen"); shot("spielen-leiste"); ok(); focusOn("Klotzhafen"); pause(400); shot("spielen")
         repeat(4) { down(); up() }; assertTrue("Der Fokus bleibt auf der Karte", "Klotzhafen" in focus())
-        right(); focusOn("Heldenkino"); repeat(3) { right() }; assertTrue("Und auf der letzten auch", "Heldenkino" in focus()); pause(300); shot("spielen-heldenkino"); left(); focusOn("Klotzhafen")
+        right(); focusOn("Heldenkino"); pause(300); shot("spielen-heldenkino"); right(); focusOn("Inselretter"); repeat(3) { right() }; assertTrue("Und auf der letzten auch", "Inselretter" in focus()); pause(300); shot("spielen-inselretter"); left(); focusOn("Heldenkino"); left(); focusOn("Klotzhafen")
         // Was läuft, endet: Der Zugang erlaubt nur eine Wiedergabe.
         server.videoCode = 503; ui.runOnUiThread { graph.player.playMovie(graph.repository.library.value!!.movieById.getValue(52)); graph.player.collapse() }
         until("Spiel offen") { if (shadowOf(ui.activity).peekNextStartedActivity() == null) { if ("Klotzhafen" in focus()) ok(); false } else true }
@@ -88,6 +89,17 @@ class TvGamesTest : TvRobot() {
             assertEquals(Btn.DONE, a.play.focus.key); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(Page.CARD, a.play.page)
             // Zurück führt Schritt für Schritt hinauf und erst nach der ruhigen Frage in die Nacht.
             repeat(2) { a.onBackPressedDispatcher.onBackPressed() }; assertEquals(Page.FOYER, a.play.page); a.onBackPressedDispatcher.onBackPressed(); assertTrue(a.play.menu); assertFalse(a.isFinishing)
+        } }
+    }
+
+    /** Vom ersten OK bis zum ersten geretteten Tier, nur mit den Tasten der Fernbedienung. */
+    @Test fun aRescueByRemoteOnly() {
+        family(); ActivityScenario.launch(InselretterActivity::class.java).use { s -> s.onActivity { a ->
+            fun press(code: Int) { a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)); repeat(20) { a.play.step() } }
+            val ok = KeyEvent.KEYCODE_DPAD_CENTER; assertTrue(a.play.keys); press(ok); var n = 0; while (a.play.focus.key != app.meinplayer.inselretter.Btn.CHECK && n++ < 6) press(if (n < 4) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_RIGHT)
+            press(ok); assertEquals(app.meinplayer.inselretter.Mode.PLAN, a.play.mode); press(ok); press(ok); press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_DOWN); assertEquals(app.meinplayer.inselretter.Btn.GO, a.play.focus.key); press(ok)
+            n = 0; while (a.play.mode == app.meinplayer.inselretter.Mode.DRIVE && n++ < 3000) a.play.step(); assertEquals(listOf(0), a.play.world.done)
+            repeat(2) { a.onBackPressedDispatcher.onBackPressed(); repeat(20) { a.play.step() } }; assertEquals(app.meinplayer.inselretter.Page.HOME, a.play.page); a.onBackPressedDispatcher.onBackPressed(); assertTrue(a.play.menu); assertFalse(a.isFinishing)
         } }
     }
 

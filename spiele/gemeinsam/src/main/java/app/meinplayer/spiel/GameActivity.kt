@@ -10,14 +10,25 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Was ein Spiel zum Anfangen bekommt. [resume] ist der Ort, an dem es vor einem Neustart durch das System stand. */
 class Start(val calm: Boolean, val resume: String?, val tv: Boolean, val home: Home)
@@ -48,12 +59,15 @@ abstract class GameActivity<P : Playing, S : Cupboard<*>, T : Any> : ComponentAc
         store = store(home)
         val voice = ears { german -> if (german) play.greet() else silent() }
         ears = voice
+        voice.beside = { talk, music -> home.radio?.beside(talk, music) }
+        atRadio = false
         // Nach einem Neustart durch das System geht es ohne Begrüssung genau dort weiter.
         play = play(Start(!ValueAnimator.areAnimatorsEnabled(), savedInstanceState?.getString("phase"), tv, home), store, voice)
         onBackPressedDispatcher.addCallback(this) { play.back() }
         setContent {
             LaunchedEffect(play.closed) { if (play.closed) leave() }
             Page(play, tv, hint.takeIf { play.greeting })
+            home.radio?.let { r -> if (beside(r)) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(if (tv) 36.dp else 12.dp), Alignment.BottomStart) { RadioButton(r.tune.collectAsStateWithLifecycle().value, if (tv) 80.dp else 72.dp, atRadio, Modifier) { r.toggle() } } else SideEffect { atRadio = false } }
         }
     }
 
@@ -64,6 +78,16 @@ abstract class GameActivity<P : Playing, S : Cupboard<*>, T : Any> : ComponentAc
         if (!play.greeting || store.flag("stimmeGesagt", false)) return
         store.flag("stimmeGesagt", false, true)
         hint = "Für die Eltern: Auf diesem Gerät ist keine deutsche Stimme eingerichtet.\nDas Spiel geht genauso gut ohne, alles ist mit Bildern erklärt."
+    }
+
+    /** Das Radio gehört dem Rahmen: Kein Spiel weiss davon. Am Abend geht es mit dem Spiel schlafen, dann ist auch der Knopf weg. */
+    private fun beside(r: Radio?) = r != null && play.quiet && !play.ending
+    /** @return true, wenn die Taste dem Radio galt und nicht dem Spiel */
+    private fun toRadio(key: Key): Boolean {
+        if (!beside(home?.radio)) { atRadio = false; return false }
+        if (!atRadio) { atRadio = key == Key.DOWN; return atRadio }
+        when (key) { Key.OK -> home?.radio?.toggle(); Key.UP, Key.RIGHT -> atRadio = false; else -> Unit }
+        return true
     }
 
     /** Alle Tasten gehen direkt ins Spiel und nicht über den Fokus des Systems: So kann der Rahmen nie verloren gehen. */
@@ -79,7 +103,7 @@ abstract class GameActivity<P : Playing, S : Cupboard<*>, T : Any> : ComponentAc
             else -> return super.dispatchKeyEvent(event)
         }
         // Eine gehaltene OK-Taste wählt nur einmal, gehaltene Pfeile laufen weiter.
-        if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || (key != Key.OK && event.repeatCount % 2 == 0))) play.key(key)
+        if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || (key != Key.OK && event.repeatCount % 2 == 0)) && !toRadio(key)) play.key(key)
         return true
     }
 

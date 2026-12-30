@@ -34,6 +34,15 @@ class H(http.server.BaseHTTPRequestHandler):
         if u.path=='/bremse': SLOW.update({k:int(v[0]) for k,v in parse_qs(u.query).items()}); s.send_response(200); s.send_header('Content-Length',0); s.end_headers(); return
         if ('/live/' in u.path or '/movie/' in u.path) and u.path.split('/')[2] in BUSY: s.send_response(403); s.send_header('Content-Length',0); s.end_headers(); return
         if u.path=='/logo.png': s.send_response(200); s.send_header('Content-Type','image/png'); s.send_header('Content-Length',len(LOGO)); s.end_headers(); s.wfile.write(LOGO); return
+        if u.path=='/stream128':
+            # Das Kinderradio: ein mp3 ohne Ende, im Takt gesendet. Hierher kommt es, weil der Emulator diesen Rechner als Proxy nimmt.
+            s.send_response(200); s.send_header('Content-Type','audio/mpeg'); s.send_header('icy-name','Probe'); s.send_header('icy-br','128'); s.send_header('Connection','close'); s.end_headers(); s.close_connection=True
+            d=open(D+'/radio.mp3','rb').read(); t=time.time(); n=0
+            try:
+                while True:
+                    k=n%len(d); part=d[k:k+4000]; s.wfile.write(part); n+=len(part); time.sleep(max(0,n/16000-5-(time.time()-t)))
+            except Exception: print('Radio beendet nach',round(time.time()-t),'s',flush=True)
+            return
         if '/live/' in u.path:
             # 21 = beste Qualität von RTL ist "offline": Die App muss auf die andere ausweichen.
             if not u.path.endswith('.ts') or u.path.endswith('/21.ts'): s.send_response(404); s.send_header('Content-Length',0); s.end_headers(); return

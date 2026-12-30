@@ -1,22 +1,27 @@
 package app.meinplayer.spielen
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -38,17 +43,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.KeepAwake
 import app.meinplayer.R
 import app.meinplayer.data.Profile
 import app.meinplayer.graph
@@ -60,13 +74,15 @@ import app.meinplayer.ui.GlassSheet
 import app.meinplayer.ui.Group
 import app.meinplayer.ui.Hairline
 import app.meinplayer.ui.LocalBelow
+import app.meinplayer.ui.RoundCard
 import app.meinplayer.ui.RoundStage
 import app.meinplayer.ui.SlimSlider
-import app.meinplayer.ui.pressable
 import app.meinplayer.ui.Toggle
+import app.meinplayer.ui.pressable
 import app.meinplayer.ui.quietAccent
 import app.meinplayer.ui.rememberParentGate
 import app.meinplayer.ui.rememberTouch
+import app.meinplayer.ui.whileSeen
 
 /** Je Spiel eine grosse Karte. Ein Bild und ein Tipp, zu lesen braucht hier niemand etwas. */
 @Composable
@@ -80,6 +96,7 @@ internal fun GamePage(room: GameRoom) {
         if (games.size == 1) GridCells.Fixed(1) else GridCells.Adaptive(300.dp), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBelow.current), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
+        item("radio", { GridItemSpan(maxLineSpan) }) { RadioCard(room, context.graph.user.active.id, time.over) }
         items(games, key = { it.id }) { game -> Box(Modifier.fillMaxWidth(), Alignment.TopCenter) { GameCard(game, time.sleeps(game)) { touch(Feel.SNAP); room.open(context, game) } } }
     }
 }
@@ -100,6 +117,49 @@ private fun GameCard(game: Game, asleep: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** Das Radio über den Spielen: Ein Tipp irgendwo darauf schaltet es ein und aus, die runden Bilder wechseln den Sender. */
+@Composable
+private fun RadioCard(room: GameRoom, kid: String, night: Boolean) {
+    val rules by room.radio.rules.kids.whileSeen()
+    val stand by room.radio.stand.whileSeen()
+    val look = RadioLook(rules[kid].orDefault(), stand, night)
+    if (look.rule.stations.isEmpty()) return
+    // Geht der Bildschirm von selbst aus, ist die App nicht mehr zu sehen und das Radio still. Wer zuhört, tippt aber nichts an.
+    if (look.on) KeepAwake()
+    val touch = rememberTouch()
+    val shape = RoundedCornerShape(RoundStage)
+    BoxWithConstraints(Modifier.fillMaxWidth(), Alignment.TopCenter) {
+        val wide = maxWidth >= 560.dp
+        val scene: @Composable (Modifier) -> Unit = { m ->
+            Box(m) {
+                Meadow(look.station, night, Modifier.matchParentSize())
+                Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+                    Box(Modifier.size(if (wide) 112.dp else 98.dp)) { RadioFace(look.tune, Modifier.matchParentSize()) }
+                    if (look.rule.stations.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 4.dp)) { look.rule.stations.forEach { s -> StationButton(s, look.on && s == look.station, night) { if (!night) { touch(Feel.SNAP); room.radio.tap(s) } } } }
+                }
+            }
+        }
+        val words: @Composable (Modifier) -> Unit = { m ->
+            Row(m.padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 12.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(look.title, style = MaterialTheme.typography.headlineSmall)
+                    Text(look.line, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (!night) Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { AppIcon(if (look.on) R.drawable.ic_stop else R.drawable.ic_play, if (look.on) "Radio aus" else "Radio an", Modifier.size(36.dp), MaterialTheme.colorScheme.onPrimary) }
+            }
+        }
+        val card = Modifier.fillMaxWidth().pressable(shape) { if (!night) { touch(Feel.SNAP); room.radio.toggle() } }.background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, shape)
+        if (wide) Row(card.height(148.dp), verticalAlignment = Alignment.CenterVertically) { scene(Modifier.weight(1f).fillMaxHeight()); words(Modifier.weight(1f)) }
+        else Column(card) { scene(Modifier.fillMaxWidth().height(148.dp)); words(Modifier.fillMaxWidth()) }
+    }
+}
+
+@Composable
+private fun StationButton(station: Station, on: Boolean, night: Boolean, onClick: () -> Unit) = Column(Modifier.pressable(RoundedCornerShape(RoundCard), onClick = onClick).semantics { contentDescription = station.name; selected = on; role = Role.Button }.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Canvas(Modifier.size(76.dp).clip(CircleShape).border(if (on) 5.dp else 3.dp, if (on) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = if (night) .35f else .9f), CircleShape)) { stationPicture(station, night) }
+    Text(station.name, Modifier.clearAndSetSemantics { }.padding(top = 3.dp).background(Color(0x99101828), CircleShape).padding(horizontal = 6.dp, vertical = 1.dp), Color.White, fontSize = with(LocalDensity.current) { 11.dp.toSp() }, style = MaterialTheme.typography.labelSmall, softWrap = false)
+}
+
 /** Für Eltern. Ohne Kinderprofil gibt es hier nichts zu regeln, und darum auch nichts zu sehen. */
 @Composable
 internal fun GameSettings(room: GameRoom) {
@@ -107,13 +167,16 @@ internal fun GameSettings(room: GameRoom) {
     val family by graph.user.family.collectAsStateWithLifecycle()
     if (family.children.isEmpty() || family.active.child) return
     val gate = rememberParentGate()
+    val rules by room.radio.rules.kids.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<Profile?>(null) }
     var voice by remember { mutableStateOf(false) }
+    var tuning by remember { mutableStateOf<Profile?>(null) }
     Group("Spielen")
-    family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } } }
+    family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } }; Entry("Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0)) { gate { tuning = kid } } }
     Entry(VOICE, VOICE_LINE) { gate { voice = true } }
     if (family.pin == null) Text(NO_PIN, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     open?.let { kid -> TimeSheet(room, kid) { open = null } }
+    tuning?.let { kid -> RadioSheet(room, kid) { tuning = null } }
     if (voice) VoiceSheet { voice = false }
 }
 
@@ -187,3 +250,18 @@ private fun TimeSlider(limit: Int, onSet: (Int) -> Unit) {
     }
 }
 private val SCALE = listOf(0, 60, 120, 180, Allotment.MOST, Allotment.ALL)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RadioSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = GlassSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    val rules by room.radio.rules.kids.collectAsStateWithLifecycle()
+    val rule = rules[kid.id].orDefault()
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+        Text("Kinderradio für ${kid.name}", Modifier.padding(24.dp, 4.dp), style = MaterialTheme.typography.titleLarge)
+        Column(Modifier.padding(horizontal = 8.dp)) {
+            Toggle("Kinderradio", RADIO_TEXT, rule.on) { on -> room.radio.rules.change(kid.id) { it.copy(on = on) } }
+            if (rule.on) STATIONS.forEach { s -> Toggle(s.name, null, s.id !in rule.off) { on -> room.radio.rules.change(kid.id) { it.allow(s, on) } } }
+        }
+        Text(RADIO_RULES, Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}

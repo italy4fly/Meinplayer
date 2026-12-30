@@ -30,6 +30,7 @@ import app.meinplayer.inselretter.Page as IslePage
 import app.meinplayer.spielen.GameRoom
 import app.meinplayer.spielen.HeldenkinoActivity
 import app.meinplayer.spielen.InselretterActivity
+import app.meinplayer.spielen.KidsRadio
 import app.meinplayer.spielen.KlotzhafenActivity
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Play
@@ -50,7 +51,13 @@ import java.io.File
 
 /** „Spielen“: nur für Kinder, nur wenn eingeschaltet, und nie mit zwei Tönen durcheinander. */
 abstract class GameRobot(private val games: Boolean = true) : AppRobot() {
-    @get:Rule(order = -1) val switch = object : ExternalResource() { override fun before() { Playroom.on = games }; override fun after() { Playroom.on = false } }
+    @get:Rule(order = -1) val switch = object : ExternalResource() {
+        private val real = KidsRadio.receiver
+        // Schon bevor die App startet, denn sie baut das Radio gleich mit auf: Kein Test fragt je einen wirklichen Sender.
+        override fun before() { Playroom.on = games; KidsRadio.receiver = { _, _, sign -> ear.also { it.sign = sign } } }
+        override fun after() { Playroom.on = false; KidsRadio.receiver = real }
+    }
+    protected val ear = FakeReceiver()
     protected val room get() = graph.playroom as GameRoom
     protected val nav get() = ViewModelProvider(ui.activity)[NavViewModel::class.java]
     protected lateinit var kid: String

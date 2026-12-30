@@ -48,7 +48,7 @@ class TvGamesTest : TvRobot() {
 
     @Test fun theChildFindsItInTheRailAndComesBack() {
         family(); toRail("Spielen"); shot("spielen-leiste"); ok(); focusOn("Klotzhafen"); pause(400); shot("spielen")
-        repeat(4) { down(); up() }; assertTrue("Der Fokus bleibt auf der Karte", "Klotzhafen" in focus())
+        repeat(4) { up(); down() }; assertTrue("Der Fokus bleibt auf der Karte", "Klotzhafen" in focus())
         right(); focusOn("Heldenkino"); pause(300); shot("spielen-heldenkino"); right(); focusOn("Inselretter"); repeat(3) { right() }; assertTrue("Und auf der letzten auch", "Inselretter" in focus()); pause(300); shot("spielen-inselretter"); left(); focusOn("Heldenkino"); left(); focusOn("Klotzhafen")
         // Was läuft, endet: Der Zugang erlaubt nur eine Wiedergabe.
         server.videoCode = 503; ui.runOnUiThread { graph.player.playMovie(graph.repository.library.value!!.movieById.getValue(52)); graph.player.collapse() }

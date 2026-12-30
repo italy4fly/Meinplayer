@@ -12,8 +12,8 @@ enum class Time { ENOUGH, SOON, OVER }
 /** Das Spiel meldet, was gespielt wurde, und erfährt nie eine Zahl: In keinem Spiel gibt es eine Uhr. */
 fun interface Allowance { fun spend(ms: Long): Time }
 
-/** Wo der Spielstand liegt und wie es um die Spielzeit steht. Ohne Spielzeit darf man, so lange man will. */
-class Home(val file: String, val prefs: String, val allowance: Allowance? = null, val over: () -> Boolean = { false })
+/** Wo der Spielstand liegt und wie es um die Spielzeit steht. Ohne Spielzeit darf man, so lange man will. [radio] ist null, wo es keines gibt. */
+class Home(val file: String, val prefs: String, val allowance: Allowance? = null, val radio: Radio? = null, val over: () -> Boolean = { false })
 
 /** Was der Rahmen von jedem Spiel wissen muss. */
 interface Playing {
@@ -23,6 +23,8 @@ interface Playing {
     val place: String
     /** Noch bei der Begrüssung: Nur hier darf ein Hinweis für die Eltern stehen. */
     val greeting: Boolean
+    /** Eine Seite mit wenigen grossen Knöpfen in der Mitte. Nur hier steht unten links das Radio, und nach unten geht es dorthin. */
+    val quiet: Boolean get() = greeting
     /** Der letzte Abend von heute hat begonnen oder ist schon vorbei. */
     val ending: Boolean
     fun key(k: Key)

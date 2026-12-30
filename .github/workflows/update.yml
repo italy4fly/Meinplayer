@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["app/src/**", "!app/src/test*/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/laden.py", ".github/geraetetest/tasten.py", ".github/geraetetest/test_tv_spiele.py", ".github/geraetetest/server.py", ".github/workflows/update.yml"]
+    paths: ["app/src/**", "!app/src/test*/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/laden.py", ".github/geraetetest/tasten.py", ".github/geraetetest/test_tv_spiele.py", ".github/geraetetest/server.py", ".github/geraetetest/start.sh", ".github/workflows/update.yml"]
 
 permissions:
   contents: read

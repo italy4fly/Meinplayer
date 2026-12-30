@@ -1,0 +1,107 @@
+package app.meinplayer.v4
+
+import app.meinplayer.spiel.Tune
+import app.meinplayer.spielen.RadioRule
+import app.meinplayer.spielen.RadioRules
+import app.meinplayer.spielen.RadioSet
+import app.meinplayer.spielen.Receiver
+import app.meinplayer.spielen.STATIONS
+import app.meinplayer.spielen.Sign
+import app.meinplayer.spielen.Station
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/** Das Radio für sich, mit einer Uhr von Hand: beginnen, enden, blenden, leiser werden, und was bei Störungen geschieht. */
+class RadioSetTest {
+    @get:Rule val folder = TemporaryFolder()
+    private var clock = 1_000_000L
+    /** Was der Empfänger gerade tut, wie oft er begonnen hat und jede Lautstärke, die er bekam. */
+    private var now: Station? = null; private var starts = 0; private val loud = mutableListOf<Float>()
+    private val receiver = object : Receiver {
+        override fun play(station: Station) { now = station; starts++ }
+        override fun stop() { now = null }
+        override fun volume(to: Float) { loud += to }
+    }
+    private val radio = RadioSet(receiver, STATIONS[0]) { clock }
+    private val tune get() = radio.stand.value.tune
+    private fun pass(ms: Long) { val end = clock + ms; while (clock < end) { val w = radio.step() ?: Long.MAX_VALUE; clock = if (w > end - clock) end else clock + w }; radio.step() }
+    private fun on(s: Station = STATIONS[0]) { radio.tap(s); pass(300); radio.sign(Sign.SOUND); pass(2_000) }
+
+    @Test fun beginsSoftlyAndStopsOnTheSecondTap() {
+        assertEquals(Tune.OFF, tune); assertNull("Aus kostet nichts", radio.step())
+        radio.tap(STATIONS[0]); assertEquals(Tune.SEARCHING, tune); pass(500); assertEquals("Noch kein Ton", 0f, loud.last()); radio.sign(Sign.SOUND); assertEquals(Tune.PLAYING, tune)
+        pass(500); assertTrue("Nicht plötzlich laut: ${loud.last()}", loud.last() in .3f..0.7f); pass(700); assertEquals(1f, loud.last())
+        assertTrue("Und ohne Sprung", loud.zipWithNext().all { (a, b) -> b - a <= .11f })
+        radio.tap(STATIONS[0]); assertEquals(Tune.OFF, tune); assertEquals("Es verklingt noch", STATIONS[0], now); pass(500); assertNull(now); assertNull(radio.step())
+    }
+
+    @Test fun changingTheStationFadesBetweenThem() {
+        on(); radio.tap(STATIONS[1]); assertEquals(Tune.SEARCHING, tune); assertEquals(STATIONS[0], now); pass(500); assertEquals(STATIONS[1], now); assertEquals(0f, loud.last())
+        radio.sign(Sign.SOUND); pass(1_200); assertEquals(Tune.PLAYING, tune); assertEquals(1f, loud.last()); assertEquals(2, starts)
+        // Hin und gleich wieder zurück: Am Ende spielt genau der zuletzt gewählte.
+        radio.tap(STATIONS[0]); pass(100); radio.tap(STATIONS[1]); pass(600); radio.sign(Sign.SOUND); pass(1_200); assertEquals(STATIONS[1], now); assertEquals(Tune.PLAYING, tune)
+    }
+
+    @Test fun stationGoneIsAskedLessAndLessAndThenNeverAgain() {
+        radio.tap(STATIONS[0]); val at = mutableListOf(clock)
+        while (now != null || radio.step() != null) { if (now != null) { radio.sign(Sign.BROKEN) } else { val n = starts; while (starts == n) { val w = radio.step(); if (starts != n || w == null) break; clock += w }; if (starts != n) at += clock } }
+        assertEquals("Ein Anfang und fünf Versuche", 1 + RadioSet.PAUSES.size, starts); assertEquals("Mit wachsenden Pausen", RadioSet.PAUSES, at.zipWithNext { a, b -> b - a }); assertEquals(Tune.ASLEEP, tune)
+        pass(3 * 3_600_000L); assertEquals("Danach ruht es", 6, starts); assertNull(radio.step())
+        radio.tap(STATIONS[0]); assertEquals("Ein Tipp weckt es wieder", Tune.SEARCHING, tune); assertEquals(7, starts); radio.sign(Sign.SOUND); assertEquals(Tune.PLAYING, tune)
+    }
+
+    @Test fun silenceCountsAsGone() {
+        radio.tap(STATIONS[0]); pass(RadioSet.START - 1_000); assertEquals(Tune.SEARCHING, tune); assertEquals(1, starts); pass(2_600); assertEquals("Ein stiller Anfang", 2, starts)
+        radio.sign(Sign.SOUND); pass(5_000); radio.sign(Sign.WAITING); pass(RadioSet.STALL - 1_000); assertEquals("Ein kurzer Aussetzer", 2, starts); radio.sign(Sign.SOUND); pass(1_000); assertEquals(Tune.PLAYING, tune)
+        radio.sign(Sign.WAITING); pass(RadioSet.STALL + 1_000); assertEquals(Tune.ASLEEP, tune); pass(5_000); assertEquals(3, starts); assertEquals("Kommt es wieder, dann wieder sanft", 0f, loud.last())
+        radio.sign(Sign.SOUND); pass(RadioSet.STEADY + 6_000); assertEquals(Tune.PLAYING, tune); radio.sign(Sign.BROKEN); pass(1_100); assertEquals("Nach einer guten halben Minute zählt es von vorn", 4, starts); assertEquals("Ein einzelner Aussetzer zeigt noch nichts", Tune.PLAYING, tune)
+    }
+
+    @Test fun aCallEndsItForGood() {
+        on(); radio.sign(Sign.TAKEN); assertEquals(Tune.OFF, tune); assertNull(now); assertNull(radio.step()); pass(600_000); assertEquals(1, starts)
+        radio.sign(Sign.SOUND); assertEquals("Ein Nachzügler weckt nichts", Tune.OFF, tune)
+        radio.tap(STATIONS[0]); radio.sign(Sign.BROKEN); radio.off(); pass(600_000); assertEquals("Ausgeschaltet, während es auf den nächsten Versuch wartet", 2, starts)
+    }
+
+    @Test fun stepsBackWhenTheGameSpeaks() {
+        on(); radio.beside(talk = true, music = false); pass(100); assertTrue("Nicht auf einen Schlag", loud.last() > .7f); pass(400); assertEquals(RadioSet.TALK, loud.last(), .001f)
+        radio.beside(talk = false, music = false); pass(400); assertEquals("Zwischen zwei Sätzen bleibt es leise", RadioSet.TALK, loud.last(), .001f)
+        radio.beside(talk = true, music = false); pass(200); radio.beside(talk = false, music = true); pass(1_000); assertTrue(loud.last() < RadioSet.MUSIC); pass(1_500); assertEquals(RadioSet.MUSIC, loud.last(), .001f)
+        radio.beside(talk = false, music = false); pass(2_000); assertEquals(1f, loud.last()); assertTrue(loud.zipWithNext().all { (a, b) -> b - a <= .11f })
+        radio.off(); pass(1_000); radio.beside(talk = true, music = false); assertNull("Aus weckt auch das nichts", radio.step())
+        radio.tap(STATIONS[0]); radio.sign(Sign.SOUND); pass(2_000); assertEquals("Spricht es schon, beginnt es leise", RadioSet.TALK, loud.last(), .001f)
+    }
+
+    @Test fun eveningFadesSlowly() {
+        on(); radio.off(RadioSet.NIGHT); assertEquals(Tune.OFF, tune); pass(RadioSet.NIGHT / 2); assertEquals(.5f, loud.last(), .05f); assertEquals(STATIONS[0], now)
+        // Wer dabei hinausgeht oder tippt, wartet nicht so lange.
+        radio.off(RadioSet.NIGHT); assertEquals(STATIONS[0], now); pass(RadioSet.NIGHT / 2 + 100); assertNull(now)
+        on(); radio.off(RadioSet.NIGHT); pass(1_000); radio.off(); pass(500); assertNull(now)
+    }
+
+    @Test fun leavingTheAppStopsItButFoldingDoesNot() {
+        on(); radio.away(true); pass(600); assertTrue(loud.last() < .7f); radio.away(false); pass(1_000); assertEquals("Aufgeklappt spielt es weiter", 1f, loud.last()); assertEquals(1, starts); assertEquals(Tune.PLAYING, tune)
+        radio.away(true); pass(2_000); assertNull(now); assertEquals(Tune.OFF, tune); radio.away(false); pass(60_000); assertEquals("Von selbst kommt es nicht zurück", 1, starts)
+        radio.tap(STATIONS[0]); radio.sign(Sign.BROKEN); radio.away(true); pass(600_000); assertEquals("Und versucht auch nichts, solange niemand da ist", 2, starts)
+    }
+
+    @Test fun nobodyThereForAnHour() { on(); pass(RadioSet.ALONE - 10_000); assertEquals(Tune.PLAYING, tune); pass(20_000); assertEquals(Tune.OFF, tune); pass(RadioSet.NIGHT); assertNull(now) }
+
+    @Test fun rulesOfTheParents() {
+        val file = File(folder.root, "spielen/radio.json"); fun open() = RadioRules(file) { it() }
+        val r = open(); assertEquals("Ab Werk alles an", STATIONS, r.of("a").stations); assertFalse("Und keine Datei", file.exists())
+        r.change("a") { it.allow(STATIONS[0], false) }; assertEquals(listOf(STATIONS[1]), open().of("a").stations); assertEquals(STATIONS, open().of("b").stations); assertEquals(STATIONS[1], open().of("a").first)
+        r.change("a") { it.copy(on = false) }; assertTrue(open().of("a").stations.isEmpty()); assertNull(open().of("a").first)
+        r.rename(mapOf("a" to "neu")); assertFalse(open().of("neu").on); assertTrue(open().of("a").on)
+        file.writeText("kaputt"); assertEquals(RadioRule(), open().of("neu"))
+    }
+
+    /** Neue Sender sollen niemandem versehentlich etwas anderes unterschieben. */
+    @Test fun everyStationKeepsToItsHost() = STATIONS.forEach { s -> assertTrue(s.url, s.hosts.any { s.url.substringAfter("://").startsWith("$it/") }); assertFalse("Keine Zugangsdaten", '@' in s.url || '?' in s.url) }
+}

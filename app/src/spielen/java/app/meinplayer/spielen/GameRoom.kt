@@ -38,6 +38,9 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
     private val saves = File(context.filesDir, "spielen")
     val time = GameTime(File(saves, "zeit.json"), System::currentTimeMillis, ::sinceBoot, Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0), ZoneId.systemDefault(), ::netTime)
 
+    /** Das Kinderradio. Es gehört zu „Spielen“ und läuft auch neben einem Spiel weiter. */
+    val radio = KidsRadio(context, graph, this, saves)
+
     /** Ein weiteres Spiel ist ein weiterer Eintrag hier. */
     val games = listOf(
         Game("klotzhafen", "Klotzhafen", "Bau dir deinen eigenen Hafen.", "Der Hafen schläft. Morgen geht es weiter.", R.drawable.spiel_klotzhafen, R.drawable.spiel_klotzhafen_nacht, KlotzhafenActivity::class.java),
@@ -53,7 +56,7 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
     init {
         // Auch die Erinnerungen gehen beim Koppeln mit; beide müssen davon erfahren.
         val others = graph.user.renamed
-        graph.user.renamed = { ids -> others(ids); time.rename(ids); move(ids) }
+        graph.user.renamed = { ids -> others(ids); time.rename(ids); radio.rules.rename(ids); move(ids) }
         // Mit einem Profil gehen auch seine Spielstände, egal auf welchem Gerät es gelöscht wurde. Gelöscht wird nur, was eben noch da war: Eine unlesbare Datei beim Start darf nie alles mitnehmen.
         graph.scope.launch {
             var before = emptySet<String>()
@@ -70,8 +73,9 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
         val kid = graph.user.active.takeIf { it.child && shows(it.id) }?.id ?: return null
         time.enter(kid)
         if (game in time.of(kid).hidden) return null
-        if (game in time.of(kid).free) return Home(save(game, kid), game)
-        return Home(save(game, kid), game, { time.spend(kid, it) }) { time.of(kid).over }
+        val radio = radio.takeIf { radio.rules.of(kid).stations.isNotEmpty() }
+        if (game in time.of(kid).free) return Home(save(game, kid), game, radio = radio)
+        return Home(save(game, kid), game, { time.spend(kid, it) }, radio) { time.of(kid).over }
     }
 
     private fun forget(kid: String) { time.forget(kid); saves.listFiles().orEmpty().filter { "-$kid.txt" in it.name }.forEach { it.delete() } }

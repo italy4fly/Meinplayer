@@ -91,7 +91,8 @@ fun rememberClock(step: () -> Unit): State<Float> {
 
 /** Ein Tipp knapp daneben, zwischen zwei Knöpfe, darf dahinter nichts bauen. */
 fun Modifier.shield() = pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-fun Modifier.ring(on: Boolean, shape: androidx.compose.ui.graphics.Shape) = if (on) border(6.dp, Color(0xFFFFC93C), shape).border(9.dp, Navy, shape) else this
+fun Modifier.ring(on: Boolean, shape: androidx.compose.ui.graphics.Shape) = if (on && !atRadio) frame(shape) else this
+internal fun Modifier.frame(shape: androidx.compose.ui.graphics.Shape) = border(6.dp, Color(0xFFFFC93C), shape).border(9.dp, Navy, shape)
 fun Modifier.tap(name: String, act: () -> Unit) = focusProperties { canFocus = false }.clickable(null, null, role = Role.Button, onClick = act).semantics { contentDescription = name }
 
 /** Ein runder Knopf mit einem Zeichen. [on] ist aus, wenn er gerade nichts zu tun hätte. */

@@ -3,8 +3,10 @@ package app.meinplayer.spielen
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,11 +18,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,10 +43,13 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.KeepAwake
 import app.meinplayer.R
 import app.meinplayer.data.Profile
 import app.meinplayer.graph
@@ -59,9 +65,12 @@ import app.meinplayer.tv.RailWidth
 import app.meinplayer.tv.TvCard
 import app.meinplayer.tv.TvDialog
 import app.meinplayer.tv.TvEntry
+import app.meinplayer.tv.TvMenu
+import app.meinplayer.tv.TvToggle
 import app.meinplayer.tv.quiet
 import app.meinplayer.tv.rememberTvGate
 import app.meinplayer.ui.AppIcon
+import app.meinplayer.ui.whileSeen
 
 /** Je Spiel eine grosse Karte nebeneinander. Ein Druck auf OK genügt. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -74,10 +83,11 @@ internal fun GamePage(room: GameRoom) {
     // Zwei Karten sind ganz zu sehen und die nächste zur Hälfte, damit niemand ein Spiel suchen muss.
     val wide = if (room.games.size == 1) 560.dp else 316.dp
     Column(Modifier.fillMaxSize().padding(top = EdgeY, bottom = EdgeY), Arrangement.Center) {
+        RadioRow(room, context.graph.user.active.id, time.over)
         FocusArea(group) { area ->
             // Ein einzelnes Spiel steht in der Mitte, mehrere ziehen durch. Die gewählte Karte rückt zur Mitte, so ist auch die letzte samt Rahmen ganz zu sehen.
             CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) {
-                LazyRow(area.fillMaxWidth(), contentPadding = PaddingValues(start = RailWidth + 28.dp, end = EdgeX, top = 16.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
+                LazyRow(area.fillMaxWidth(), contentPadding = PaddingValues(start = RailWidth + 28.dp, end = EdgeX, top = 18.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
                     items(room.games, key = { it.id }) { game ->
                         Column(Modifier.width(wide)) {
                             TvCard("spiel/${game.id}", Modifier.size(wide, wide * 9 / 16).semantics { contentDescription = game.title }, onClick = { room.open(context, game) }) {
@@ -93,6 +103,40 @@ internal fun GamePage(room: GameRoom) {
     }
 }
 
+/** Das Radio über den Spielen: OK schaltet es ein und aus, die Bilder daneben wechseln den Sender. */
+@Composable
+private fun RadioRow(room: GameRoom, kid: String, night: Boolean) {
+    val rules by room.radio.rules.kids.whileSeen()
+    val stand by room.radio.stand.whileSeen()
+    val look = RadioLook(rules[kid].orDefault(), stand, night)
+    if (look.rule.stations.isEmpty()) return
+    // Geht der Bildschirm von selbst aus, ist die App nicht mehr zu sehen und das Radio still. Wer zuhört, tippt aber nichts an.
+    if (look.on) KeepAwake()
+    val group = remember { Group() }.apply { entry = "radio/an" }
+    FocusArea(group) { area ->
+        Row(area.fillMaxWidth().padding(start = RailWidth + 28.dp, end = EdgeX, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)) {
+            TvCard("radio/an", Modifier.size(210.dp, 104.dp).semantics { contentDescription = if (look.on) "Radio aus" else "Radio an" }, onClick = { room.radio.toggle() }) {
+                Meadow(look.station, night, Modifier.matchParentSize())
+                Row(Modifier.matchParentSize(), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    Box(Modifier.size(92.dp)) { RadioFace(look.tune, Modifier.matchParentSize()) }
+                    if (!night) Box(Modifier.size(48.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { AppIcon(if (look.on) R.drawable.ic_stop else R.drawable.ic_play, null, Modifier.size(28.dp), MaterialTheme.colorScheme.onPrimary) }
+                }
+            }
+            if (look.rule.stations.size > 1) look.rule.stations.forEach { s ->
+                val on = look.on && s == look.station
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    TvCard("radio/${s.id}", Modifier.size(104.dp).semantics { contentDescription = s.name }, onClick = { room.radio.tap(s) }) { Canvas(Modifier.matchParentSize()) { stationPicture(s, night) } }
+                    Text(s.name, Modifier.padding(top = 6.dp), if (on) MaterialTheme.colorScheme.primary else quiet, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+            Column(Modifier.size(230.dp, 104.dp).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
+                Text(look.title, style = MaterialTheme.typography.headlineSmall)
+                Text(look.line, Modifier.padding(top = 4.dp), color = quiet, style = MaterialTheme.typography.titleMedium)
+            }
+        }
+    }
+}
+
 /** Für Eltern. Ohne Kinderprofil gibt es hier nichts zu regeln, und darum auch nichts zu sehen. */
 @Composable
 internal fun GameSettings(room: GameRoom) {
@@ -100,13 +144,24 @@ internal fun GameSettings(room: GameRoom) {
     val family by graph.user.family.collectAsStateWithLifecycle()
     if (family.children.isEmpty() || family.active.child) return
     val gate = rememberTvGate()
+    val rules by room.radio.rules.kids.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<Profile?>(null) }
     var voice by remember { mutableStateOf(false) }
+    var tuning by remember { mutableStateOf<Profile?>(null) }
     Part("Spielen")
-    family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } } }
+    family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } }; TvEntry("radio/${kid.id}", "Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0)) { gate { tuning = kid } } }
     Text(RULES + if (family.pin == null) " $NO_PIN" else "", Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
     TvEntry("spielstimme", VOICE, VOICE_LINE) { gate { voice = true } }
     if (voice) VoiceDialog { voice = false }
+    tuning?.let { kid ->
+        val rule = rules[kid.id].orDefault()
+        TvDialog("radio", { tuning = null }) {
+            Text("Kinderradio für ${kid.name}", Modifier.padding(start = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
+            TvToggle("radio", "Kinderradio", RADIO_TEXT, rule.on) { on -> room.radio.rules.change(kid.id) { it.copy(on = on) } }
+            if (rule.on) STATIONS.forEach { s -> TvToggle("sender/${s.id}", s.name, null, s.id !in rule.off) { on -> room.radio.rules.change(kid.id) { it.allow(s, on) } } }
+            Text(RADIO_RULES, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
+        }
+    }
     open?.let { kid ->
         val time = room.allotment(kid.id)
         TvDialog("regler", { open = null }) {

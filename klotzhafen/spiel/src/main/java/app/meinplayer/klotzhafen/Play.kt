@@ -64,6 +64,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     override val ending get() = evening.ending
     override val place get() = phase.name
     override val greeting get() = phase == Phase.HELLO
+    override val quiet get() = phase == Phase.HELLO || phase == Phase.MENU
     private var nightFrom = 0
 
     /** Solange der Satz vom Feierabend dasteht, ist der Wunsch dahinter nicht zu sehen und darum auch nicht anzuwählen. */

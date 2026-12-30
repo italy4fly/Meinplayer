@@ -656,7 +656,9 @@ class PlaybackController(
     /** Hält fest, warum neu verbunden wird. Nur die Art des Fehlers: In den Meldungen selbst stehen Adresse und Zugang. */
     private fun broke(where: String, error: Throwable?, code: Int?) {
         val kinds = generateSequence(error) { it.cause }.take(4).joinToString(" < ") { it.javaClass.simpleName }
-        Log.i("MeinPlayer", "Unterbruch $where: $kinds ${code ?: ""}".trim())
+        // „Connection reset“ und Ähnliches sagt, wer aufgelegt hat. Alles mit Ziffern oder Punkten könnte eine Adresse sein.
+        val why = generateSequence(error) { it.cause }.lastOrNull()?.message?.takeIf { m -> m.all { it.isLetter() || it == ' ' } }
+        Log.i("MeinPlayer", listOfNotNull("Unterbruch $where:", kinds, code, why).joinToString(" "))
     }
 
     private fun startLocal(item: Playable, startMs: Long) {

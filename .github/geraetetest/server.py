@@ -42,7 +42,7 @@ class H(http.server.BaseHTTPRequestHandler):
                     s.wfile.write(d[n:n+18800]); n+=18800
                     w=n/rate-5-(time.time()-t)
                     if w>0: time.sleep(w)
-            except Exception: print('client closed',flush=True)
+            except Exception as e: print('client closed',time.strftime('%H:%M:%S'),type(e).__name__,f'nach {time.time()-t:.0f} s, {n*120//len(d)} s gesendet',flush=True)
             return
         p=D+'/movie.mkv' if '/movie/' in u.path else D+'/'+os.path.basename(u.path)
         if not os.path.isfile(p): s.send_response(404); s.send_header('Content-Length',0); s.end_headers(); return

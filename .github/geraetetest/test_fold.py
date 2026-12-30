@@ -7,6 +7,7 @@ def history():
     """Was Android mit der App gemacht hat: angehalten, wieder gestartet, abgestürzt?"""
     print("VERLAUF", *[l[6:] for l in adb("logcat", "-d", "-b", "events").splitlines() if re.search(r"wm_on_(start|stop|create|destroy|relaunch)\w*|wm_relaunch|power_screen|screen_toggled|device_state|am_crash|am_anr", l) and ("meinplayer" in l or "MainActivity" not in l and "wm_on" not in l)][-60:], sep="\n")
     print(adb("logcat", "-d", "-s", "MeinPlayer", "ExoPlayerImplInternal", "MediaCodecRenderer", "MediaCodec", "CCodec", "ExoPlayerImpl", "DeviceStateManagerService", "DisplayManagerService", "PowerManagerService")[-5000:])
+    print("NETZWERK", *[l[:260] for l in adb("logcat", "-d", "-s", "ConnectivityService", "NetworkAgent", "WifiService", "ActivityManager", "WifiClientModeImpl", "NetworkMonitor", "DnsManager", "Netd", "netd", "resolv", "TrafficController", "DataNetwork").splitlines() if re.search(r"(?i)linger|teardown|destroy|disconnect|validat|default|lost|freez|froz", l)][-70:], sep="\n")
 
 def open_app(): shell("am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n app.meinplayer/.MainActivity")
 def playing():

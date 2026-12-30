@@ -25,13 +25,14 @@ def tab(name):
     tap_node(max(hits, key=lambda n: int(re.findall(r"\d+", n.get("bounds"))[1])))
 def allow():
     """Beim ersten Mal fragt Android, ob die App Mitteilungen zeigen darf."""
-    if SDK >= 33: tap_node(until("Frage nach Mitteilungen", lambda: next((n for n in screen() if n.get("resource-id", "").endswith("permission_allow_button")), None)))
+    tap_node(until("Frage nach Mitteilungen", lambda: next((n for n in screen() if n.get("resource-id", "").endswith("permission_allow_button")), None)))
 def order(film, first=False):
     tab("Filme"); tap(film)
     tap_node(until("Knopf zum Laden", lambda: find("Film herunterladen") or find("Herunterladen")))
-    until("Erst fragen, dann laden", lambda: find(" frei", False) and find("Herunterladen")); shot(f"dl-1-{film.split()[-1]}")
-    tap("Herunterladen")
-    if first: allow()
+    # Kleine Filme lädt die App ohne Rückfrage, vor grossen nennt sie erst die Grösse.
+    before = len(requests("/movie/"))
+    if first and SDK >= 33: allow()
+    until("Der Film kommt", lambda: len(requests("/movie/")) > before); shot(f"dl-1-{film.split()[-1]}")
 def downloads():
     tab("Start"); scroll_to("Downloads"); tap("Downloads"); until("Bereich Downloads", lambda: find(" frei", False) or find("Noch nichts geladen"))
 
@@ -46,9 +47,8 @@ until("Nach dem Update noch angemeldet", lambda: find("Deine Startseite lernt di
 version = shell("dumpsys package app.meinplayer | grep versionName").strip(); print(version); assert "4.2 Probe" in version
 
 # Laden, langsam wie zu Hause, und einmal reisst die Leitung
-server(f"bremse?rate=700000&cut={SIZE // 3}")
+server(f"bremse?rate=400000&cut={SIZE // 3}")
 order("Das Boot", first=True)
-until("Der Film kommt", lambda: requests("/movie/"))
 until("Android weiss davon", lambda: "app.meinplayer" in shell("dumpsys activity services app.meinplayer") and "ownload" in shell("dumpsys activity services app.meinplayer"))
 print([l.strip() for l in shell("dumpsys activity services app.meinplayer").splitlines() if "ServiceRecord" in l])
 time.sleep(4); shell("input keyevent 3"); print("Dabei liegt die App im Hintergrund")
@@ -62,7 +62,7 @@ assert same[0] == same[1], "Die geladene Datei ist nicht dieselbe"; print(f"ok  
 until("Danach ruht der Dienst", lambda: not [l for l in shell("dumpsys activity services app.meinplayer").splitlines() if "ServiceRecord" in l and "ownload" in l], 60)
 
 # Zweiter Film: Solange hier jemand schaut, wartet er
-open_app(); order("Lola rennt"); until("Der zweite kommt", lambda: len(files()) > 1); time.sleep(6)
+open_app(); order("Lola rennt"); time.sleep(4)
 tab("Live-TV"); tap("Das Erste"); until("Sender läuft", playing)
 until("Der Download macht Platz", lambda: requests("Film abgebrochen"))
 time.sleep(8); held = files(); time.sleep(8); assert files() == held, "Es wird neben dem Schauen geladen"

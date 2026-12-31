@@ -5,6 +5,7 @@ import android.content.res.AssetFileDescriptor
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Handler
+import android.util.Log
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -115,7 +116,11 @@ internal class PoolClips(private val context: Context, private val main: Handler
         val id = try { Takes.folder?.let { pool.load(File(it, "$key.ogg").path, 1) } ?: Takes.fd(context, key).use { pool.load(it, 1) } } catch (_: IOException) { 0 }
         main.post { if (!closed) { val known = early.remove(id); if (mine != era) pool.unload(id) else if (id == 0) ready(null) else if (known != null) ready(id.takeIf { known }) else waiting[id] = ready } }
     } } catch (_: RejectedExecutionException) { } }
-    override fun play(clip: Int) { stream = pool.play(clip, 1f, 1f, 1, 0, 1f) }
+    override fun play(clip: Int) {
+        stream = pool.play(clip, 1f, 1f, 1, 0, 1f)
+        // Von aussen sieht man diesem Abspieler nicht an, ob er spielt; der Gerätetest liest es hier.
+        Log.i("MeinPlayer", if (stream != 0) "Erzählerin spricht" else "Erzählerin stumm")
+    }
     override fun stop() { era++; pool.stop(stream); stream = 0; waiting.keys.forEach(pool::unload); waiting.clear() }
     override fun drop(clip: Int) { if (!closed) pool.unload(clip) }
     override fun close() { closed = true; waiting.clear(); worker.shutdown(); pool.release() }

@@ -11,13 +11,23 @@ open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); ent
 scroll_to("Sternenreise"); before = len(open(LOG).readlines()); tap("Sternenreise")
 until("Die Sternenreise ist offen", lambda: any("SternenreiseActivity" in l for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l) and find("Zählen", False)); time.sleep(2); shot("st-1-start")
 tap("Zählen", False); tap("Los geht's"); until("Die Aufgabe steht da", lambda: find("Aufgabe nochmal anhören") and find("Zurück zur Übersicht")); time.sleep(2); shot("st-2-aufgabe")
-# Die Erzählerin ist der einzige Klang der App, den sie bei Android als Sprache anmeldet. Die Gerätestimme liefe unter einer fremden Nummer.
-speaks = lambda: next((l.strip() for l in playbacks() if "CONTENT_TYPE_SPEECH" in l and "state:started" in l and any(f"u/pid:{u}/" in l for u in uids())), None)
+# Android führt ihren Abspieler immer als „idle“. Darum sagt es die App selbst; zum Nachlesen stehen die Tonspuren des Systems daneben.
+told = lambda what: shell("logcat -d -s MeinPlayer:I").count(what)
+def tracks():
+    """Tonspuren unserer App, wie sie gerade gemischt werden."""
+    ours = shell("pidof app.meinplayer app.meinplayer.fold").split()
+    return [l.strip()[:200] for l in shell("dumpsys media.audio_flinger").splitlines() if re.search(r"\byes\b", l) and any(re.search(rf"\b{p}\b", l) for p in ours)]
+before_ear = told("Erzählerin spricht"); heard_tracks = []
 def heard():
     n = find("Aufgabe nochmal anhören")
     if n is not None: tap_node(n)
-    return next((l for _ in range(12) if (l := speaks()) or time.sleep(.3)), None)
-print(until("Die Erzählerin spricht", heard)[:200], "| Nummern der App:", uids())
+    for _ in range(8):
+        heard_tracks.extend(tracks())
+        if told("Erzählerin spricht") > before_ear: heard_tracks.extend(tracks()); return True
+        time.sleep(.3)
+try: until("Die Erzählerin spricht", heard)
+finally: print("Tonspuren:", *heard_tracks[:4], "Abspieler:", *playbacks(), "Protokoll:", shell("logcat -d -s MeinPlayer:I")[-900:], sep="\n", flush=True)
+assert not told("Erzählerin stumm"), "Eine Aufnahme liess sich nicht abspielen"
 # Eine Antwort nach der anderen: Falsche werden blass, nach der richtigen geht es weiter.
 seen = lambda: sorted(n.get("text") for n in screen() if (n.get("text") or "").isdigit() and n.get("clickable") == "true")
 first = until("Antworten zum Antippen", seen); print("Antworten:", first)

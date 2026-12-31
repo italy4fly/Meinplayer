@@ -152,7 +152,7 @@ class SearchIndexTest {
 
     @Test fun `Stimmungen lassen sich begründen und behaupten nichts Unbekanntes`() {
         fun hit(n: String) = index.search(n).hits(1)[0]
-        assertEquals("Steht beim Anbieter unter Komödie", index.reason(hit("fack ju göhte"), Mood.FUNNY)); assertNull(index.reason(hit("Das Boot"), Mood.FUNNY)); assertNull(index.reason(hit("Alien"), Mood.FUNNY))
+        assertEquals("Genre: Komödie", index.reason(hit("fack ju göhte"), Mood.FUNNY)); assertNull(index.reason(hit("Das Boot"), Mood.FUNNY)); assertNull(index.reason(hit("Alien"), Mood.FUNNY))
         assertEquals("Danach klingt die Beschreibung", index.reason(hit("systemsprenger"), Mood.TOUCHING)); assertEquals("Die Beschreibung spricht von einer wahren Geschichte", index.reason(hit("wunder von bern"), Mood.TRUE))
         assertTrue("Ohne Genre und Beschreibung keine Stimmung", index.moods(hit("krieg der knöpfe")).isEmpty())
         assertEquals(emptyList<String>(), Cues.of("Dies ist keine wahre Geschichte.")); assertEquals(emptyList<String>(), Cues.of("Er sagt die Wahrheit über seine Geschichte.")); assertEquals(listOf(Cues.TRUE), Cues.of("Der Film beruht auf wahren Begebenheiten."))

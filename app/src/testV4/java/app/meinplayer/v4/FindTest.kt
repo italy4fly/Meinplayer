@@ -88,6 +88,20 @@ class FindTest : FindRobot() {
         shows("Zum Lachen entfernen"); shows("Alle"); click("Zum Lachen entfernen"); shows("Wonach ist dir?")
     }
 
+    /** So war es bis 4.7: Nennt der Anbieter kein Genre, standen zu jeder Stimmung nur Serien da. */
+    @Test fun `auch ohne ein Genre vom Anbieter gibt es Filme zum Lachen, ohne ihn etwas zu fragen, und was fehlt, steht dabei`() {
+        server.rich = true; server.genreless = true; begin(); assertTrue(graph.repository.library.value!!.movies.all { it.genre == null })
+        val before = server.requests.size; toSearch(); shows("Wonach ist dir?"); clickFirst("Zum Lachen"); shows("Filme"); shows("Filmen kennt die App das Genre noch nicht"); shows("Sie fehlen darum hier.")
+        val found = nav.finds(); assertTrue("$found", found.size > 5 && "Der Schuh des Manitu" in found); settle()
+        assertEquals("Keine einzige Nachfrage", emptyList<String>(), server.requests.drop(before).filter { "get_vod_info" in it || "get_series_info" in it })
+        assertTrue("Am Film selbst bleibt es offen", graph.repository.library.value!!.movies.all { it.genre == null }); assertEquals(0, finder.known)
+        main { nav.wish = Selection(Filter(kinds = setOf(Kind.MOVIE))) }; shows("Filme  ·"); assertFalse("Ohne Genre im Filter fehlt nichts", seen("kennt die App das Genre"))
+        main { nav.wish = Selection(Filter(kinds = setOf(Kind.SERIES), genres = setOf(Genre.DRAMA))) }; shows("Serien  ·"); assertFalse("Bei Serien geht es nicht um Filme", seen("kennt die App das Genre"))
+        main { nav.wish = Selection(Filter(genres = setOf(Genre.REALITY))) }; shows("bleibt nichts übrig"); shows("kennt die App das Genre noch nicht")
+        // In der Filmliste steht es unter dem letzten Film.
+        main { nav.movieWish = Selection(Filter(genres = setOf(Genre.WESTERN)), Sort.NEW); nav.select(Tab.MOVIES) }; shows("Western entfernen"); reach("Filmen kennt die App das Genre noch nicht")
+    }
+
     @Test fun `Drehen, Aufklappen und ein Titel dazwischen ändern nichts an der Suche`() {
         server.rich = true; begin(); type("komödie"); shows("Alle"); main { nav.suggesting = false; nav.wish = Selection(Filter(kinds = setOf(Kind.MOVIE), genres = setOf(Genre.ROMANCE)), Sort.RATING) }
         shows("Filme  ·"); val wish = nav.wish; val first = nav.finds()
@@ -136,6 +150,7 @@ class FindTest : FindRobot() {
         fun clean(where: String) { settle(); words().forEach { w -> banned.forEach { assertFalse("$where: $w", it in w) } } }
         toSearch(); assertEquals("", nav.query); assertEquals(Selection(), nav.wish); clean("leere Suche"); assertFalse(seen("Zuletzt gesucht"))
         for (q in listOf("her", "herbig", "bar", "oppen", "dark", "tatort", "2023", "komödie", "gruseln")) { type(q); clean(q) }
+        type(""); main { nav.wish = Selection(Filter(genres = setOf(Genre.CRIME))) }; shows("bleibt nichts übrig"); assertFalse("Was die App nicht weiss, ist nichts für Kinder", seen("kennt die App das Genre")); main { nav.wish = Selection() }
         type("sams"); shows("Das Sams"); main { nav.suggesting = false }
         type(""); click("Filtern und sortieren"); shows("Titel zeigen"); assertTrue(words().toString(), await { finder.index(graph.repository.library.value!!) }.everything.size.let { n -> assertTrue(n <= graph.repository.library.value!!.movies.size); "$n Titel zeigen" } in words()); back()
         main { nav.open(Screen.Person("Michael Herbig")) }; shows("noch kein Titel bekannt"); assertFalse(seen("Manitu"))

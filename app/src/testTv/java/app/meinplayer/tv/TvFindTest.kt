@@ -98,6 +98,14 @@ class TvFindTest : TvRobot() {
         back(); focusOn("Suche")
     }
 
+    /** Nennt der Anbieter kein Genre, hilft das mitgelieferte Verzeichnis. Der Satz dazu steht nur da: Mit den Pfeilen bleibt niemand an ihm hängen. */
+    @Test fun moodsKnowFilmsOnTheirOwn() {
+        server.genreless = true; begin(); search(); see("Wonach ist dir?"); val before = server.requests.size; across(); focusOn("Zum Lachen"); ok(); see("Filme"); see("Filmen kennt die App das Genre noch nicht"); until("Fokus bleibt bei den Treffern") { focus().isNotEmpty() && focus() != "A A" }; pause(); shot("find-16-stimmung")
+        assertTrue(server.requests.drop(before).none { "get_vod_info" in it }); val was = focus(); down(); down(); up(); until("Fokus geht nicht verloren") { focus().isNotEmpty() }; assertTrue(was.isNotEmpty())
+        main { nav.wish = Selection(Filter(genres = setOf(Genre.REALITY))) }; see("Mit diesen Filtern bleibt nichts übrig"); see("Sie fehlen darum hier"); pause(); shot("find-17-nichts-uebrig")
+        main { nav.movieWish = Selection(Filter(genres = setOf(Genre.WESTERN)), Sort.NEW); nav.select(Tab.MOVIES) }; see("Filmen kennt die App das Genre noch nicht"); until("auf einem Film") { focus().isNotEmpty() }; pause(); shot("find-18-liste")
+    }
+
     @Test fun televisionStillWorks() {
         begin(); search("tatort"); see("Im Fernsehen"); across(); until("auf der Sendung") { if ("Jetzt" in focus()) true else { down(); false } }; ok(); until("Player") { graph.player.expanded.value }
         until("Player zu") { back(); !graph.player.expanded.value }; until("wieder auf der Karte") { "Jetzt" in focus() }

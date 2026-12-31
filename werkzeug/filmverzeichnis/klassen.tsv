@@ -1,0 +1,27 @@
+# Was bei Wikidata als Film gilt (P31), ob es ein Kurzfilm ist und welche Genres schon darin stecken.
+# Kennung	Name	lang oder kurz	Genres der App oder -
+Q11424	Film	lang	-
+Q24869	Langfilm	lang	-
+Q12912091	Spielfilm	lang	-
+Q517386	Realfilm	lang	-
+Q506240	Fernsehfilm	lang	-
+Q98701476	zweiteiliger Fernsehfilm	lang	-
+Q122914758	dreiteiliger Fernsehfilm	lang	-
+Q1261214	Fernsehspecial	lang	-
+Q18011172	Filmprojekt	lang	-
+Q226730	Stummfilm	lang	-
+Q20442589	LGBT-Film	lang	-
+Q202866	Animationsfilm	lang	ANIMATION
+Q29168811	abendfüllender Animationsfilm	lang	ANIMATION
+Q98807719	animierter Fernsehfilm	lang	ANIMATION
+Q123126551	animiertes Fernsehspecial	lang	ANIMATION
+Q20650540	Anime-Film	lang	ANIMATION,ANIME
+Q130232	Filmdrama	lang	DRAMA
+Q93204	Dokumentarfilm	lang	DOCU
+Q157443	Filmkomödie	lang	COMEDY
+Q200092	Horrorfilm	lang	HORROR
+Q1054574	Liebesfilm	lang	ROMANCE
+Q430525	Konzertfilm	lang	MUSIC
+Q24862	Kurzfilm	kurz	-
+Q20667187	Kurzstummfilm	kurz	-
+Q17517379	animierter Kurzfilm	kurz	ANIMATION

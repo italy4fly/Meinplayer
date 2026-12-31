@@ -37,6 +37,11 @@ class SearchSpeedTest {
         val build = List(3) { index = null; measureNanoTime { index = SearchIndex.of(content) } / 1e6 }.min()
         val memory = used() - before; val i = index!!
         println("Aufbau: ${build.toInt()} ms, Speicher: ${memory / 1_000_000.0} MB, ${i.size} Titel, ${i.t.titles.words.size} Titelwörter, ${i.people} Personen")
+        // Das Nachschlagen darf die Suche nicht spürbar später öffnen. Die Titel hier sind erfunden, darum fällt bei jedem jeder Versuch an.
+        val looked = Content(content.channels, content.movies.map { it.copy(genre = null) }, content.series, content.categories, emptyMap(), null, content.now, GenreDirectory(java.io.File("../app/src/verzeichnis/assets/filme.bin").readBytes()))
+        val plain = Content(looked.channels, looked.movies, looked.series, looked.categories, emptyMap(), null, looked.now); SearchIndex.of(looked)
+        val extra = List(4) { measureNanoTime { SearchIndex.of(looked) } / 1e6 }.min() - List(4) { measureNanoTime { SearchIndex.of(plain) } / 1e6 }.min()
+        println("Nachschlagen: ${extra.toInt()} ms für ${looked.movies.size} Filme"); assertTrue("Nachschlagen $extra ms", extra < 1_500)
         val typed = listOf("harry potter askaban", "hary poter", "krimi 90er", "lustig mit herbig", "schuhdesmanitu", "wehrwolfmondnacht", "neu 4k", "der grosse krieg", "michael her", "science fiction serien 2010er", "die sagenhafte reise zum mond", "qwertzuiop asdf")
         for (warm in 1..3) for (t in typed) for (n in 1..t.length) i.search(t.take(n))
         val all = ArrayList<Pair<Double, String>>(); val full = ArrayList<Pair<Double, String>>()

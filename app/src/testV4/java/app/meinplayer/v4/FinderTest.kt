@@ -13,6 +13,7 @@ import app.meinplayer.core.Grant
 import app.meinplayer.core.KidsAccess
 import app.meinplayer.core.search.Collector
 import app.meinplayer.core.search.FactStore
+import app.meinplayer.core.search.GenreDirectory
 import app.meinplayer.core.search.SearchIndex
 import app.meinplayer.core.search.complete
 import app.meinplayer.downloads.Net
@@ -95,6 +96,13 @@ class FinderTest : AppRobot() {
         ui.runOnUiThread { graph.repository.library.value!!.channels.let { graph.player.playLive(it[0], it) } }; net.value = Net(true, wifi = true, metered = false); settle(); assertEquals("Jemand schaut", 0, asked)
         ui.runOnUiThread { graph.player.stop() }; until { finder.known == 4 }; settle(); assertEquals("Für heute ist Schluss", 4, asked)
         assertEquals(4, index(fresh = true).search("herbig").size)
+    }
+
+    @Test fun `gefragt wird zuerst nach Filmen, von denen niemand das Genre weiss, und das Verzeichnis zählt mit`() {
+        server.rich = true; server.genreless = true; most = 3; login(); until { finder.known == 3 }; ui.runOnUiThread { finder.visible.value = false }; until { file.exists() && FactStore(file).open().size == 3 }
+        val c = graph.repository.catalog.value!!; val open = SearchIndex.unknown(c.movies, c.movieCategories, GenreDirectory(app.assets.open("filme.bin").use { it.readBytes() })); assertTrue("$open", open.size in 3..c.movies.size / 2)
+        val ids = FactStore(file).open().all().keys.map { it.substringAfter("movie:").toInt() }; assertEquals("$ids", 3, ids.size); assertTrue("$ids nicht in $open", open.containsAll(ids))
+        assertTrue("Nachgeschlagenes steht nie am Film selbst", c.movies.all { it.genre == null })
     }
 
     @Test fun `eine Ablehnung beendet das Sammeln`() {

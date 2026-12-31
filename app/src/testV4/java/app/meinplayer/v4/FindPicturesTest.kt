@@ -10,6 +10,7 @@ import app.meinplayer.BuildConfig
 import app.meinplayer.core.search.Filter
 import app.meinplayer.core.search.Genre
 import app.meinplayer.core.search.Kind
+import app.meinplayer.core.search.Mood
 import app.meinplayer.core.search.Sort
 import app.meinplayer.showCovers
 import app.meinplayer.ui.Screen
@@ -43,6 +44,15 @@ class FindPicturesTest : FindRobot() {
         clickFirst("Christian Tramitz"); shows("3 Titel bekannt"); pic("14-person-seite")
         main { nav.select(Tab.HOME) }; until { nav.themes != null }; settle(); reach("Neu und gut bewertet"); pic("15-start-reihen")
     }
+    /** Der Satz zu den Filmen, die fehlen: unter der Reihe, ohne einen einzigen Film, auf der leeren Seite und unter der Liste. */
+    private fun note(size: String, wide: Boolean = false) {
+        fun pic(name: String) { settle(); shot("suche-$name-$size"); fits(name) }
+        server.rich = true; server.genreless = true; server.scenes = true; server.showCovers(ui.activity); begin(wide); main { graph.user.dismiss("willkommen"); graph.user.introSeen() }
+        toSearch(); main { nav.wish = Selection(Filter(moods = setOf(Mood.FUNNY))) }; shows("kennt die App das Genre"); pic("16-stimmung")
+        main { nav.wish = Selection(Filter(kinds = setOf(Kind.MOVIE), genres = setOf(Genre.WESTERN))) }; shows("Filme  ·"); pic("17-raster")
+        main { nav.wish = Selection(Filter(genres = setOf(Genre.REALITY))) }; shows("bleibt nichts übrig"); pic("18-nichts-uebrig")
+        main { nav.movieWish = Selection(Filter(genres = setOf(Genre.WESTERN)), Sort.NEW); nav.select(Tab.MOVIES) }; shows("Western entfernen"); pic("19-liste")
+    }
     private fun fits(name: String) {
         val w = ui.onAllNodes(isRoot()).onFirst().getUnclippedBoundsInRoot().right
         val all = ui.onAllNodes(hasClickAction()); repeat(all.fetchSemanticsNodes().size) { i -> all[i].getUnclippedBoundsInRoot().let { b -> assertTrue("$name: $b ist breiter als $w", b.right - b.left <= w) } }
@@ -52,6 +62,9 @@ class FindPicturesTest : FindRobot() {
     @Test @Config(qualifiers = "w360dp-h640dp-320dpi") fun small() = tour("360x640")
     @Test @Config(qualifiers = "w360dp-h640dp-320dpi", fontScale = 1.5f) fun smallBig() = tour("360x640-gross")
     @Test @Config(qualifiers = "w430dp-h932dp-320dpi") fun large() = tour("430x932")
+    @Test @Config(qualifiers = "w360dp-h640dp-320dpi", fontScale = 1.5f) fun noteSmallBig() = note("360x640-gross")
+    @Test @Config(qualifiers = "w430dp-h932dp-320dpi") fun noteLarge() = note("430x932")
+    @Test @Config(qualifiers = INSIDE) fun noteInside() = note(if (BuildConfig.HINGE) "fold-offen" else "800x1280", wide = true)
     @Test @Config(qualifiers = INSIDE) fun inside() = tour(if (BuildConfig.HINGE) "fold-offen" else "800x1280", wide = true)
     @Test @Config(qualifiers = INSIDE, fontScale = 1.5f) fun insideBig() = tour(if (BuildConfig.HINGE) "fold-offen-gross" else "800x1280-gross", wide = true)
     @Test @Config(qualifiers = "w960dp-h600dp-land-240dpi") fun tablet() { handy(); tour("960x600", wide = true) }

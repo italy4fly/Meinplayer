@@ -8,7 +8,8 @@ data class Field(val u: Float, val x: Float, val y: Float)
 
 /** Wo was steht, in dp. Reine Rechnung, damit sie sich für jede Bildschirmgrösse prüfen lässt. Unten links bleibt frei für das [radio], wo es zu sehen ist. */
 class Layout(val w: Float, val h: Float, val tv: Boolean, val radio: RadioCorner? = null) {
-    val tall = h > w
+    /** Aufgeklappt ist ein Fold fast quadratisch: Dort ist nur nebeneinander Platz genug. */
+    val tall = h > w * 1.25f
     val low = !tall && h < 480
     /** Fernseher schneiden den Rand gerne ab. */
     private val m = if (tv) 26f else if (low) 8f else 14f
@@ -20,6 +21,8 @@ class Layout(val w: Float, val h: Float, val tv: Boolean, val radio: RadioCorner
     private fun belt(faces: Int, count: Int): List<Rect4> {
         val n = count + if (faces > 1) faces else 0; val extra = if (faces > 1) 10f else 0f
         if (tall) { val s = minOf(84f, h * .068f).coerceAtLeast(64f); val x = (w - 5 * s - 4 * gap) / 2; return List(n) { Rect4(x + it % 5 * (s + gap), w * .74f + 2 * m + round + it / 5 * (s + gap), s, s) } }
+        // Ist es für zwei Helfer eng, rücken die Kacheln zusammen, statt kleiner als ein Finger zu werden.
+        val tight = !low && (w - 2 * m - extra - (n - 1) * gap) / n < 64; val gap = if (tight) 2f else gap; val m = if (tight) 8f else m
         val s = minOf((w - 2 * m - extra - (n - 1) * gap) / n, if (low) 71f else 76f); val x = (w - n * s - (n - 1) * gap - extra) / 2
         val y = h - m - s
         return List(n) { Rect4(x + it * (s + gap) + if (faces > 1 && it >= faces) extra else 0f, y, s, s) }
@@ -32,7 +35,7 @@ class Layout(val w: Float, val h: Float, val tv: Boolean, val radio: RadioCorner
     init {
         val foot = belt(1, SLOTS)[SLOTS - 1]
         if (tall) { t = minOf(112f, (h - foot.bottom - 2 * m - 8 - 2 * gap) / 3); val pw = 3 * t + 2 * gap; val gw = minOf(200f, w - pw - 3 * m); board = Rect4((w - pw - m - gw) / 2, foot.bottom + m + 8, pw, pw); go = Rect4(board.right + m, board.y, gw, pw) }
-        else { val top = m + if (low) 0f else round + 12; val room = foot.y - gap * (if (low) 1 else 2) - top; val gh = if (low) 64f else maxOf(76f, h * .11f); t = minOf(maxOf(86f, w * .088f), (room - gh - gap * 3) / 3); val pw = 3 * t + 2 * gap; board = Rect4(w - m - pw, top, pw, pw); go = Rect4(board.x, board.bottom + gap, pw, gh) }
+        else { val top = m + if (low) 0f else round + 12; val room = foot.y - gap * (if (low) 1 else 2) - top; val gh = if (low) 64f else maxOf(76f, h * .11f); t = minOf(maxOf(if (w < 760) 80f else 86f, w * .088f), (room - gh - gap * 3) / 3); val pw = 3 * t + 2 * gap; board = Rect4(w - m - pw, top, pw, pw); go = Rect4(board.x, board.bottom + gap, pw, gh) }
     }
     /** Der ganze Platz rechts, wenn dort etwas anderes steht als das Steuerkreuz. */
     private val side get() = Rect4(board.x, board.y, go.right - board.x, go.bottom - board.y)

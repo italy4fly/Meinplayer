@@ -60,4 +60,4 @@ internal fun RadioRule.summary(plays: Boolean) = when {
     else -> stations.map { it.name }.let { if (it.size == 1) it[0] else it.dropLast(1).joinToString() + " und " + it.last() }
 }
 internal const val RADIO_TEXT = "Musik unter „Spielen“, auch neben einem Spiel"
-internal const val RADIO_RULES = "Das Radio kommt aus dem Internet und braucht etwa 60 MB in der Stunde, unterwegs von deinem Datenvolumen. Es zählt nicht zur Spielzeit. Ist sie um, bleibt auch das Radio bis zum nächsten Tag still. Diese Auswahl gilt nur auf diesem Gerät."
+internal const val RADIO_RULES = "Das Radio kommt aus dem Internet und braucht etwa 60 bis 90 MB in der Stunde, unterwegs von deinem Datenvolumen. Es zählt nicht zur Spielzeit. Ist sie um, bleibt auch das Radio bis zum nächsten Tag still. Diese Auswahl gilt nur auf diesem Gerät."

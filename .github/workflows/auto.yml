@@ -24,7 +24,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       # Beide aus einem Lauf: Nur mit gleicher Unterschrift reden sie miteinander.
       - run: ./gradlew :app:assembleHandyRelease :auto:assembleRelease
-      - run: mkdir apk && mv app/build/outputs/apk/handy/release/app-handy-release.apk apk/MeinPlayer.apk && mv auto/build/outputs/apk/release/MeinPlayer-Auto-*-release.apk apk/MeinPlayer-Auto.apk
+      - run: mkdir apk && mv app/build/outputs/apk/handy/release/app-handy-release.apk apk/MeinPlayer.apk && mv auto/build/outputs/apk/release/MeinPlayer_Auto_v*-release.apk apk/MeinPlayer-Auto.apk
       - uses: actions/upload-artifact@v4
         with: { name: Auto-Apps, path: apk }
 

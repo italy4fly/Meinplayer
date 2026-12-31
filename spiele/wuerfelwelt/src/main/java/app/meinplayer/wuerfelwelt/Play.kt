@@ -167,7 +167,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private var glowPlans by mutableStateOf(false)
     private var glowEnd = 0
     /** Den Weg zum Regal kann mit der Fernbedienung niemand erraten. Gesagt wird er, bis ihn das Kind einmal gegangen ist, höchstens dreimal, solange es spielt. */
-    private var shelfKnown = shelf.flag("regalKennt", false); private var shelfSaid = 0; private var shelfAt = -1
+    private var shelfSaid = 0; private var shelfAt = -1
     /** Bis dahin wippt das Zeichen der Zurück-Taste neben dem Regal. */
     var signEnd = -1; private set
 
@@ -229,7 +229,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         if (intro in 0..tick) { intro = -1; fresh = true }
         // Fehlt das Material noch, geht es zuerst in die Werkstatt: Dann kommt dieser Satz erst danach.
         if (tapSoon && plan != null && intro < 0 && dueAt < 0 && sheet == null && !large && stranger() == null) { tapSoon = false; say(if (keys) "Drück auf die runde Taste in der Mitte." else "Tipp auf die leuchtenden Plätze.", true) }
-        if (keys && sound && !shelfKnown && shelfSaid < 3 && s.lead >= Lead.FREE && focus.key == Btn.CELL && outside && intro < 0 && !tapSoon) { if (shelfAt < 0) shelfAt = tick + 60 else if (tick >= shelfAt && idle > 40) { shelfSaid++; shelfAt = tick + 60 * 180; signEnd = tick + 60 * 8; say("Mit der Zurück-Taste kommst du zum Regal.", true) } }
+        if (keys && sound && !s.way && shelfSaid < 3 && s.lead >= Lead.FREE && focus.key == Btn.CELL && outside && intro < 0 && !tapSoon) { if (shelfAt < 0) shelfAt = tick + 60 else if (tick >= shelfAt && idle > 40) { shelfSaid++; shelfAt = tick + 60 * 180; signEnd = tick + 60 * 8; say("Mit der Zurück-Taste kommst du zum Regal.", true) } }
         if (dueAt in 0..tick && !down && !large) { dueAt = -1; openSheet() }
         if (sheetEnd in 0..tick) closeSheet()
         if (plan?.help == Help.FRAME && !reveal && idle > PONDER) { reveal = true; fresh = true }
@@ -300,7 +300,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         if (k == Key.UP) { focus = Id(Btn.TURN); return }
         if (k != Key.LEFT && k != Key.RIGHT) return
         val all = layout.boxes(this).filterKeys { it.shelved }.entries.sortedWith(compareBy({ it.value.y }, { it.value.x })).map { it.key }
-        val n = all[(all.indexOf(focus) + if (k == Key.RIGHT) 1 else -1).coerceIn(0, all.lastIndex)]; if (n == focus) return; focus = n; if (!shelfKnown) { shelfKnown = true; signEnd = -1; shelf.flag("regalKennt", false, true) }
+        val n = all[(all.indexOf(focus) + if (k == Key.RIGHT) 1 else -1).coerceIn(0, all.lastIndex)]; if (n == focus) return; focus = n; if (!s.way) { s = s.copy(way = true); signEnd = -1; save() }
         if (n.key == Btn.SHOVEL) take(null) else if (n.key == Btn.MAT) mats[n.n].let { if (knows(it)) take(it) else tone(Tone.POP) } else tone(Tone.POP)
     }
     /** Im Plan springt der Rahmen von Platz zu Platz. */
@@ -374,7 +374,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     }
     private fun home() { if (lands) { lands = false; opened = tick; focus = entry() } else open(Page.WORLD) }
     private fun openMenu() { cancel(); menu = true; opened = tick; focus = entry(); tone(Tone.POP); say("Weiterbauen, oder fertig für heute?") }
-    private fun night() { cancel(); menu = false; large = false; if (sheet != null) closeSheet(); save(); page = Page.NIGHT; nightFrom = tick; opened = tick; evening.night(NIGHT_WORDS); folk.sleep(world, view.rot); focus = entry(); say(words ?: "Fertig für heute. Die Wollis kuscheln sich in deine Häuser. Gute Nacht.") }
+    private fun night() { cancel(); menu = false; large = false; if (sheet != null) closeSheet(); save(); page = Page.NIGHT; nightFrom = tick; opened = tick; evening.night(NIGHT_WORDS); folk.sleep(world, view.rot); focus = entry(); say(words ?: if (s.done.isEmpty()) "Fertig für heute. Was du gebaut hast, bleibt stehen. Gute Nacht." else "Fertig für heute. Die Wollis kuscheln sich in deine Häuser. Gute Nacht.") }
     fun heard() = evening.heard()
     override fun hidden() { cancel(); if (page != Page.HELLO && page != Page.NIGHT) save() }
     override fun morning() { evening.morning(); if (page == Page.NIGHT) focus = Id(Btn.WAKE) }
@@ -559,7 +559,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         folk.mumpel(MumpelAct.POINT, at(3, 6, world.top(3, 6).coerceAtMost(SIDE - 1))); tone(Tone.WHISTLE); say("Das ist Mumpel. Er gräbt gerne. Nimm die Schaufel. Da glitzert etwas im Berg."); if (view.rot != 0) view = view.copy(rot = 0); refresh()
         // Mit der Fernbedienung ist der Weg ins Regal noch unbekannt: Darum liegt die Schaufel schon in der Hand und zeigt auf den Stein.
         if (keys) { hold(null); focus = Id(Btn.CELL); walk = Step(treasure.cx, treasure.cy, 3, 3, 4) }
-        follow(treasure)
+        // Auf dem schmalen Bild steht er sonst halb daneben.
+        follow(treasure); follow(folk.place)
     }
     private fun cheer(cell: Int) { joy = 200; joyAt = cell }
     val spark get() = s.lead == Lead.SPARK && mumpelAt < 0
@@ -589,7 +590,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         say(p.start); intro = tick + INTRO; storeySaid = false; tapSoon = s.done.isEmpty(); open(Page.WORLD); near(); tone(Tone.PAGE)
     }
     /** Holt den Bauplatz in die Mitte und legt etwas in die Hand: Wer einen Plan aufschlägt, will bauen und nicht graben. */
-    private fun near() { val p = plan ?: return; if (hand == null) palette.firstOrNull(::knows)?.let { hold(it); refresh() }; val q = isle.site!!; glide = null; view = port.around(view, q.world(p, at(p.wide / 2, p.deep / 2, (p.high / 2).coerceAtMost(2)))); atPlace() }
+    private fun near() { val p = plan ?: return; if (hand == null) palette.firstOrNull(::knows)?.let { hold(it); refresh() }; val q = isle.site!!; glide = null; view = port.around(view, q.world(p, at(p.wide / 2, p.deep / 2, (p.high / 2).coerceAtMost(2)))); above(); atPlace() }
+    /** Auf niedrigen Handys rückt ein tiefer Bauplatz hinauf, bis auch seine vorderste Reihe über dem Regal steht. */
+    private fun above() { var low = 0f; for (i in 0 until plot.wants) low = maxOf(low, port.screenY(view, plot.want[i] and 4095) + .775f * port.cube(view)); val over = low - layout.free.bottom * port.density; if (over > 0) view = port.moved(view, 0f, -over, peak) }
 
     /** Kennt das Kind noch nichts davon und hält die Schaufel, steht der Rahmen trotzdem dort, wo es losgeht. */
     private fun atPlace() { if (hand == null && ahead >= 0) walk = world.settle(ahead, true, view.rot) }
@@ -640,9 +643,10 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         cancel(); sheet = Sheet(a); opened = tick; focus = entry(); counting = -9999; sheetEnd = -1; tone(Tone.PAGE); say(a.wants(), true); save()
     }
     private fun bundle(i: Int) {
-        val q = sheet ?: return; if (q.full) return; val n = q.offer.getOrNull(i) ?: return; val take = minOf(n, q.left); val a = q.ask
+        val q = sheet ?: return; if (q.full) return; val n = q.offer.getOrNull(i) ?: return; val take = minOf(n, q.left); val a = q.ask; val rest = n - take
+        if (rest > 0) s = s.copy(stock = s.stock + (a.block to ((s.stock[a.block] ?: 0) + rest).coerceAtMost(SHELF)))
         for (k in 0 until take) tunes.addLast(tick + k * 9 to Tone.entries[Tone.N1.ordinal + (q.got + k) % 5]); sheet = q.copy(got = q.got + take); opened = tick; counting = -9999
-        if (n < q.left) { say("Da fehlt noch etwas."); focus = Id(Btn.BUNDLE) } else { say(if (n > q.left) "Das reicht. Der Rest kommt ins Regal." else a.sum()); sheetEnd = tick + 150; focus = Id(Btn.MUMPEL) }
+        if (n < q.left) { say("Da fehlt noch etwas."); focus = Id(Btn.BUNDLE) } else { say(if (rest > 0) "Das reicht. Der Rest kommt ins Regal." else a.sum()); sheetEnd = tick + 150; focus = Id(Btn.MUMPEL) }
         save()
     }
     private fun closeSheet() { sheet = null; sheetEnd = -1; tunes.clear(); opened = tick; focus = Id(Btn.CELL); if (page == Page.WORLD) { refresh(); progress() } }

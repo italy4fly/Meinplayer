@@ -49,7 +49,7 @@ jobs:
           mv app/build/outputs/apk/fernbedienung/release/app-fernbedienung-release.apk Fernbedienung.apk
           mv app/build/outputs/apk/tv/release/app-tv-release.apk MeinPlayer-TV.apk
           # Muss aus demselben Lauf kommen wie die Haupt-App: Nur mit gleicher Unterschrift reden die beiden miteinander.
-          mv auto/build/outputs/apk/release/MeinPlayer-Auto-*-release.apk MeinPlayer-Auto.apk
+          mv auto/build/outputs/apk/release/MeinPlayer_Auto_v*-release.apk MeinPlayer-Auto.apk
           mv pc/build/libs/Gegenstelle.jar .
       - uses: actions/upload-artifact@v4
         with:
@@ -136,13 +136,12 @@ jobs:
           # Jede App zählt für sich.
           v=$(sed -n '/create("handy")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)')
           f=$(sed -n '/create("fernbedienung")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)')
-          # Aus „4.7 Fold“ wird „4.7-Fold“
-          p=$(sed -n '/create("fold")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)' | tr ' ' '-')
-          mv MeinPlayer.apk MeinPlayer-$v.apk; mv MeinPlayer-Fold.apk MeinPlayer-$p.apk; mv Fernbedienung.apk MeinPlayer-Fernbedienung-$f.apk
           tv=$(grep -A3 'applicationId = "app.meinplayer.tv"' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)')
-          mv MeinPlayer-TV.apk MeinPlayer-TV-$tv.apk
+          # Aus „4.7 Fold“ wird 4.7: Fold steht schon im Namen.
+          p=$(sed -n '/create("fold")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)' | cut -d' ' -f1)
           a=$(grep -oP '^val number = "\K[^"]+' quelle/auto/build.gradle.kts)
-          mv MeinPlayer-Auto.apk MeinPlayer-Auto-$a.apk
-          gh release create "v$v.${{ github.run_number }}" MeinPlayer-$v.apk MeinPlayer-$p.apk MeinPlayer-Fernbedienung-$f.apk MeinPlayer-TV-$tv.apk MeinPlayer-Auto-$a.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+          mv MeinPlayer-Auto.apk MeinPlayer_Auto_v$a.apk
+          mv MeinPlayer.apk MeinPlayer_Mobile_v$v.apk; mv MeinPlayer-Fold.apk MeinPlayer_Fold_v$p.apk; mv MeinPlayer-TV.apk MeinPlayer_TV_v$tv.apk; mv Fernbedienung.apk MeinPlayer_Fernbedienung_v$f.apk
+          gh release create "v$v.${{ github.run_number }}" MeinPlayer_*_v*.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

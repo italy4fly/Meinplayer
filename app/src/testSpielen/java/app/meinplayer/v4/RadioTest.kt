@@ -211,10 +211,11 @@ class RadioTest : GameRobot() {
     @Test fun inGamesOnTheTablet() = inGames("tablet", "w960dp-h600dp-land-213dpi")
     @Test fun inGamesUpright() = inGames("hochkant", "w800dp-h1280dp-port-hdpi")
     @Test fun inGamesUnfolded() = inGames("fold", "w841dp-h701dp-land-xhdpi")
+    @Test fun inGamesUnfoldedUpright() = inGames("foldhoch", "w852dp-h883dp-port-hdpi")
 
     @Test fun parentsDecideBehindThePin() {
         family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(app.meinplayer.ui.Screen.Settings) }; waitFor("Wiedergabe")
-        ui.onNodeWithText("Kinderradio für Mia").performScrollTo(); shot("radio-einstellungen"); tap("Kinderradio für Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("60 MB"); sheetShot("radio-eltern")
+        ui.onNodeWithText("Kinderradio für Mia").performScrollTo(); shot("radio-einstellungen"); tap("Kinderradio für Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("60 bis 90 MB"); sheetShot("radio-eltern")
         ui.onAllNodesWithText("Mini Flux").onLast().performClick(); until { radio.rules.of(kid).stations == listOf(STATIONS[1], STATIONS[2]) }; waitFor("Wolkenradio und Radio Pilatus")
         act { graph.switchProfile(kid) }; on(STATIONS[1]); act { radio.rules.change(kid) { it.copy(on = false) } }; until { ear.now == null }; assertEquals(Tune.OFF, tune)
         switchTo(kid); toPlay(); ui.onAllNodesWithText("Kinderradio").assertCountEquals(0); act { radio.toggle() }; assertEquals("Ausgeschaltet bleibt aus", 1, ear.starts)

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -112,7 +113,7 @@ fun Blocks(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
         else -> Canvas(Modifier.fillMaxSize()) { drawRect(Brush.verticalGradient(listOf(Color(0xFF8FDCE6), Color(0xFF5AB4D8)))) }
     }
     // Ein Tipp knapp neben das Radio oder zwischen seine Knöpfe baut darunter nichts.
-    if (radio != null && play.page == Page.WORLD && play.quiet) radio.box(h, layout.slim).let { r -> Box(Modifier.offset(0.dp, (r.y - 6).dp).size((r.right + 6).dp, (h - r.y + 6).dp).shield()) }
+    if (radio != null && play.page == Page.WORLD && play.quiet && !play.ending) radio.box(h, layout.slim).let { r -> Box(Modifier.offset(0.dp, (r.y - 6).dp).size((r.right + 6).dp, (h - r.y + 6).dp).shield()) }
     if (buttons) key(play.page) {
         // Die Karten einer Seite gehören nur ihr: Wer weitergeht, gibt ihren Speicher wieder frei.
         val cards = remember(w, h, d) { Baker() }; val cardModel = remember(w, h, d) { Model() }; DisposableEffect(cards) { onDispose { cards.close() } }
@@ -125,7 +126,7 @@ fun Blocks(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
     Canvas(Modifier.fillMaxSize().graphicsLayer()) { if (play.page != Page.NIGHT && play.page != Page.WORLD && play.ending) { clock.value; drawRect(Color(0xFF141034).copy(alpha = play.dark * .5f)) } }
     // Ein Tipp auf den Satz macht darunter wieder Platz.
     play.words?.let { Box(Modifier.align(if (play.page == Page.NIGHT) Alignment.BottomCenter else Alignment.TopCenter).padding(if (tv) 32.dp else 12.dp).then(if (play.page == Page.NIGHT) Modifier else Modifier.tap("Verstanden") { play.heard() })) { Spoken(it, play.page == Page.NIGHT, layout.low) { if (play.page == Page.NIGHT) asleep() else dusk() } } }
-    if (hint != null) ParentHint(hint)
+    if (hint != null) ParentHint(hint, top = true)
 }
 
 private fun DrawScope.native(paint: (android.graphics.Canvas) -> Unit) = drawIntoCanvas { paint(it.nativeCanvas) }
@@ -235,7 +236,7 @@ private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, model: Mo
             return Box(place.shadow(if (ringed) 10.dp else 5.dp, shape).background(if (play.large) Cream else Color(0xEEFFF3DC), shape).tap(name, act)) { Canvas(Modifier.fillMaxSize()) { slot.now?.let { m -> val q = w * .06f; native { it.drawBitmap(m, null, android.graphics.RectF(q, q, size.width - q, size.height - q), PICTURE) } } }; Box(Modifier.fillMaxSize().ring(ringed, shape)) } }
         Btn.BUNDLE -> { val q = play.sheet ?: return; val n = q.offer[id.n]; val s = r.w * .29f; val px = (s * d).toInt(); val b = baker.get(listOf(q.ask.block, px)) { model.cube(q.ask.block, px) }
             return Box(place.shadow(if (ringed) 10.dp else 5.dp, shape).background(Cream, shape).ring(ringed, shape).tap(name, act)) { Canvas(Modifier.fillMaxSize()) { b?.let { m -> native { c -> val rows = (n + 2) / 3; for (i in 0 until n) { val count = minOf(3, n - i / 3 * 3); c.drawBitmap(m, size.width / 2 + (i % 3 - count / 2f) * s * d, size.height * .35f + (i / 3 - rows / 2f) * s * d, null) } } } }
-                Text("$n", Modifier.align(Alignment.BottomCenter).padding(bottom = (r.h * .015f).dp), Navy, fontSize = with(LocalDensity.current) { (r.h * .24f).dp.toSp() }, lineHeight = with(LocalDensity.current) { (r.h * .28f).dp.toSp() }, fontWeight = FontWeight.Black) } }
+                Text("$n", Modifier.align(Alignment.BottomCenter).padding(bottom = (r.h * .06f).dp), Navy, fontSize = with(LocalDensity.current) { (r.h * .24f).dp.toSp() }, lineHeight = with(LocalDensity.current) { (r.h * .28f).dp.toSp() }, fontWeight = FontWeight.Black) } }
         else -> Unit
     }
     // Feiner als so sieht man eine Karte auch auf dem schärfsten Bildschirm nicht.
@@ -266,12 +267,14 @@ private fun Tile(play: Play, id: Id, r: Rect4, name: String, act: () -> Unit, ri
     val held = when (id.key) { Btn.SHOVEL -> play.hand == null; Btn.MAT -> play.hand == b; Btn.STUFF -> play.picked == b || play.work?.from?.contains(b) == true; else -> false }
     val shape = RoundedCornerShape((r.w * .24f).dp); val up = if (held) 5f else 0f; val s = (r.w * .80f * d).toInt(); val known = b == null || play.knows(b)
     val picture = b?.let { if (known) baker.get(listOf(it, s)) { model.cube(it, s) } else baker.get(listOf("zu", it, s)) { Tiles(s, s).locked(it, play.source(it), play.drops(it)) } }
-    Box(Modifier.offset(r.x.dp, (r.y - up).dp).size(r.w.dp, r.h.dp).shadow(if (ringed || held) 9.dp else 4.dp, shape).background(if (held) Color(0xFFFFD98A) else if (!known) Color(0xFFE9E4DC) else Cream, shape).semantics { selected = held }.tap(name, act), Alignment.Center) {
+    Box(Modifier.offset(r.x.dp, (r.y - up).dp).size(r.w.dp, r.h.dp).shadow(if (ringed || held) 9.dp else 4.dp, shape, clip = false).background(if (held) Color(0xFFFFD98A) else if (!known) Color(0xFFE9E4DC) else Cream, shape).semantics { selected = held }.tap(name, act), Alignment.Center) {
         if (b == null) Canvas(Modifier.size((r.w * .64f).dp)) { if (id.key == Btn.SHOVEL) shovel() else drawer(play.drawer) }
         else Canvas(Modifier.fillMaxSize()) { picture?.let { m -> native { it.drawBitmap(m, (size.width - m.width) / 2, if (id.key == Btn.MAT && play.plan == null && known) 0f else (size.height - m.height) / 2, null) } }; if (!known && b == Block.SPARK) drawContext.run { val q = size * .46f; val o = Offset(size.width * .50f, size.height * .50f); transform.translate(o.x, o.y); val old = this.size; this.size = q; this@Canvas.shovel(); this.size = old; transform.translate(-o.x, -o.y) }
             // Der Vorrat als Striche, je angefangene Fünf einer: Auch wer noch keine Zahlen kennt, sieht, ob es viel ist.
             if (id.key == Btn.MAT && play.plan == null && known) { val n = ((play.s.stock[b] ?: 0) + 4) / 5; for (i in 0 until n) drawRoundRect(Color(0xFFE0A23A), Offset(size.width * (.11f + i * .095f), size.height * .80f), Size(size.width * .055f, size.height * .12f), CornerRadius(size.width * .03f)) } }
-        if (id.key == Btn.MAT && play.plan == null && known) Text("${play.s.stock[b]}", Modifier.align(Alignment.BottomEnd).padding(end = (r.w * .10f).dp, bottom = 1.dp), Navy, fontSize = with(LocalDensity.current) { (r.w * .22f).dp.toSp() }, lineHeight = with(LocalDensity.current) { (r.w * .27f).dp.toSp() }, fontWeight = FontWeight.Black)
-        Box(Modifier.fillMaxSize().then(if (held) Modifier.border(4.dp, Amber, shape) else Modifier).ring(ringed, shape))
+        if (id.key == Btn.MAT && play.plan == null && known) Text("${play.s.stock[b]}", Modifier.align(Alignment.BottomEnd).padding(end = (r.w * .13f).dp, bottom = 1.dp), Navy, fontSize = with(LocalDensity.current) { (r.w * .22f).dp.toSp() }, lineHeight = with(LocalDensity.current) { (r.w * .27f).dp.toSp() }, fontWeight = FontWeight.Black)
+        if (held) Box(Modifier.fillMaxSize().border(4.dp, Amber, shape))
+        // Der Rahmen liegt halb neben der Kachel: Zahl und Striche bleiben lesbar, gerade dort, wo das Kind hinschaut.
+        Box(Modifier.requiredSize((r.w + 10).dp, (r.h + 10).dp).ring(ringed, RoundedCornerShape((r.w * .24f + 5).dp)))
     }
 }

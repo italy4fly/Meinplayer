@@ -75,3 +75,4 @@ Ein Bart. = Ein Bart!
 Nimm sechs weg. = Nimm sechs weg!
 Acht sind weniger. = Acht, das sind weniger.
 Zehn sind mehr. = Zehn, das sind mehr.
+Ein Wolli zieht ein. = Ein Wolli zieht ein!

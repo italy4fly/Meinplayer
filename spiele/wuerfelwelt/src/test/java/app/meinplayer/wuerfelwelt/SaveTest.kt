@@ -8,7 +8,7 @@ class SaveTest {
     private val site = Land.MEADOW.fresh.site(plan("burg")!!, Land.MEADOW, 1, at(8, 9, 3))!!.copy(asked = 5)
     private val last = listOf(Edit(at(8, 9, 3), Block.AIR, Block.RED, true), Edit(at(8, 9, 4), Block.AIR, Block.GLASS), Edit(at(8, 9, 4), Block.GLASS, Block.AIR))
     private fun built(e: List<Edit>) = e.fold(Land.PEAKS.fresh) { w, x -> w.with(x) }
-    private val full = State(listOf(Isle(1, Land.MEADOW, TOWN, site), Isle(3, Land.PEAKS, built(last))), listOf(Isle(2, Land.BAY)), 3, Page.WORLD, View(2, Zoom.FAR, 3.25f, 11.5f), Block.GLASS, true, Lead.FREE, LinkedHashMap(Mix.START.associateWith { 7 } + (Block.GLASS to 20)), linkedSetOf("turm", "burg"), mapOf(3 to last))
+    private val full = State(listOf(Isle(1, Land.MEADOW, TOWN, site), Isle(3, Land.PEAKS, built(last))), listOf(Isle(2, Land.BAY)), 3, Page.WORLD, View(2, Zoom.FAR, 3.25f, 11.5f), Block.GLASS, true, Lead.FREE, LinkedHashMap(Mix.START.associateWith { 7 } + (Block.GLASS to 20)), linkedSetOf("turm", "burg"), mapOf(3 to last), way = true)
 
     @Test fun thereAndBack() { assertEquals(full, read(write(full))); assertEquals(State(), read(write(State()))); println("Spielstand mit 3 Inseln: ${write(full).length} Zeichen") }
     @Test fun foreign() { assertNull(read("")); assertNull(read("inselretter 1\nseite:HOME")); assertNotNull(read("wuerfelwelt 7")) }

@@ -33,6 +33,10 @@ def until(what, probe, secs=40):
     shot("fehler"); print("\n".join(sorted({n.get("text") or n.get("content-desc") for n in screen()} - {""})))
     raise SystemExit("FEHLT: " + what)
 
+def chosen(nodes, n):
+    """Ist das gewählt? Compose meldet „selected“ nur bei Reitern unter diesem Namen, sonst als „checked“. Und liegt etwas in der Kachel, steht ihr Name in einem eigenen, gleich grossen Knoten darin."""
+    return any(m.get("bounds") == n.get("bounds") and m.get("checked") == "true" for m in nodes)
+
 def tap_node(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
     shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
@@ -175,6 +179,17 @@ def frames(app):
     m = re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {app}"))
     return int(m[1]) if m else 0
 
+def steps(n, app="app.meinplayer"):
+    """Wartet, bis in einem Spiel [n] Schritte vergangen sind; auf einem echten Gerät sind das 60 in der Sekunde. Ein Bild holt höchstens sechs nach (rememberClock): Auf einem langsamen Emulator dauert darum alles ein Vielfaches.
+    Eine ruhende Seite zeichnet gar nichts. Dann bremst auch kein Bild, und es zählt die Uhr, vorsichtig gerechnet."""
+    count = lambda: int((re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {app}")) or [0, 0])[1])
+    seen, at, end = count(), time.time(), time.time() + 180; moved = at
+    while n > 0:
+        if time.time() > end: shot("fehler"); raise SystemExit("FEHLT: Das Spiel steht still")
+        time.sleep(.5); now, t = count(), time.time()
+        if now != seen: moved = t
+        n -= min(6 * (now - seen), 60 * (t - at)) if t - moved < 4 else 20 * (t - at); seen, at = now, t
+
 def connect(app, peer, open_page):
     """Koppelt die App über die Einstellungen und prüft den Abgleich in beide Richtungen."""
     print(shell("ip -4 -o addr"))
@@ -190,9 +205,9 @@ def connect(app, peer, open_page):
     assert n < 40, f"Das Fenster zeichnet ohne Pause: {n} Bilder in 3 Sekunden"
     shell("input keyevent 66")
     def misled():
-        """Das Netz des Emulators schreibt in Antworten manchmal die Adresse seines Namensdienstes statt der des Rechners. Dort nimmt niemand ab, in echten Netzen gibt es das nicht."""
+        """Das Netz des Emulators schreibt in Antworten manchmal die Adresse eines seiner Namensdienste (10.0.2.3 bis 6) statt der des Rechners. Dort nimmt niemand ab, in echten Netzen gibt es das nicht."""
         tried = re.findall(r"Koppeln mit ([\d.]+):", adb("logcat", "-d", "-s", "MeinPlayer"))
-        return find("Verbindung ist abgebrochen", False) and tried and set(tried) == {"10.0.2.3"}
+        return find("Verbindung ist abgebrochen", False) and tried and set(tried) <= {"10.0.2.3", "10.0.2.4", "10.0.2.5", "10.0.2.6"}
     def asked():
         if misled(): return "umgekehrt"
         if find("Verbindung ist abgebrochen", False) or find("Kein Gerät gefunden", False): print("Netz:", shell("ip route; ip neigh"), adb("logcat", "-d", "-s", "MeinPlayer")[-2500:]); print("Protokoll:", open(peer.log).read()[-1500:]); shot("sync-fehler"); raise SystemExit("FEHLT: Verbindung zur Gegenstelle")

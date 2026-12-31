@@ -67,4 +67,6 @@ class PicturesTest {
     @Test @Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi") fun handy() = pages("handy", false)
     @Test @Config(sdk = [34], qualifiers = "w800dp-h1280dp-port-mdpi") fun hochkant() = pages("hochkant", false)
     @Test @Config(sdk = [34], qualifiers = "w841dp-h701dp-land-xhdpi") fun aufgeklappt() = pages("fold", false)
+    /** Aufgeklappt und aufrecht: fast quadratisch und eine Spur höher als breit. Daran ist die Anordnung schon einmal zerbrochen. */
+    @Test @Config(sdk = [34], qualifiers = "w852dp-h883dp-port-hdpi") fun aufgeklapptAufrecht() = pages("foldhoch", false)
 }

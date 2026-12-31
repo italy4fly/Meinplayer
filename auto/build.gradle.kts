@@ -10,7 +10,7 @@ plugins {
 val number = "4.7"
 
 // Die Version steht im Dateinamen, damit man auf dem Handy sieht, was man installiert.
-base.archivesName.set("MeinPlayer-Auto-$number")
+base.archivesName.set("MeinPlayer_Auto_v$number")
 
 android {
     namespace = "app.meinplayer.auto"

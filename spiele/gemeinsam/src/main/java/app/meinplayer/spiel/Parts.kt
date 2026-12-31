@@ -9,12 +9,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -132,8 +137,9 @@ fun Spoken(text: String, night: Boolean, low: Boolean, picture: DrawScope.() -> 
 @Composable
 private fun clear(): Modifier { val r = LocalRadio.current ?: return Modifier; return if (LocalConfiguration.current.screenWidthDp < 600) Modifier.padding(bottom = r.high(false).dp) else Modifier.padding(horizontal = r.wide(false).dp) }
 
+/** [top] stellt ihn nach oben, wo unten der grosse Knopf steht. */
 @Composable
-fun BoxScope.ParentHint(text: String) = Text(text, Modifier.align(Alignment.BottomCenter).padding(16.dp).then(clear()).background(Color(0xDD18243F), RoundedCornerShape(16.dp)).padding(16.dp, 10.dp), Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+fun BoxScope.ParentHint(text: String, top: Boolean = false) = Text(text, (if (top) Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top)).padding(16.dp) else Modifier.align(Alignment.BottomCenter).padding(16.dp).then(clear())).background(Color(0xDD18243F), RoundedCornerShape(16.dp)).padding(16.dp, 10.dp), Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
 
 // --- Zeichen statt Wörter ---
 

@@ -1,4 +1,4 @@
-"""„Spielen“ und die neue Suche am Fernseher, nur mit den Tasten der Fernbedienung: über die 4.0 installieren, Kinderprofil anlegen, bauen, neu starten. Aufruf wie test.py"""
+"""„Spielen“ und die neue Suche am Fernseher, nur mit den Tasten der Fernbedienung: über die 4.0 installieren, Kinderprofil anlegen, bauen, neu starten, dazu die Würfelwelt mit Regal und Werkstatt. Aufruf wie test.py"""
 from tasten import *
 
 PKG = "app.meinplayer.tv"
@@ -21,7 +21,7 @@ shell("settings put global hide_error_dialogs 1; settings put secure immersive_m
 adb("logcat", "-G", "8M"); adb("logcat", "-c")
 start_tv(); sign_in_by_phone(); until("4.0 angemeldet", lambda: find("Jetzt im Fernsehen"), 60)
 print(adb("install", "-r", APK)); start_tv(); until("Nach dem Update noch angemeldet", lambda: find("Jetzt im Fernsehen"), 60)
-version = shell(f"dumpsys package {PKG} | grep versionName").strip(); print(version); assert "4.5" in version
+version = shell(f"dumpsys package {PKG} | grep versionName").strip(); print(version); assert "4.6" in version
 assert not find("Spielen"), "Erwachsene sehen die Spiele"; shot("1-start")
 
 # Ein Kinderprofil anlegen
@@ -51,5 +51,31 @@ for name, title in (("HeldenkinoActivity", "Heldenkino"), ("InselretterActivity"
     again(); move("rechts", title); press("ok"); until(f"{title} ist offen", lambda: front(name)); time.sleep(5); shot(f"7-{title}-1")
     press("ok"); time.sleep(3); press("rechts", "ok"); time.sleep(3); shot(f"7-{title}-2"); assert front(name), f"{title} hat sich geschlossen"
     assert change(f"7-{title}-1", f"7-{title}-2") > 0.02, f"{title} nimmt die Tasten nicht an"
+# Würfelwelt: Hier zählt, was im Regal steht. Jeder gesetzte Würfel fehlt dort danach, jeder ausgegrabene kommt dazu.
+def shelf(name):
+    """Eine Kachel im Regal: wie viele noch da sind, und ob sie in der Hand liegt."""
+    nodes = screen(); n = next((n for n in nodes if n.get("content-desc") == name), None)
+    if n is None: return None, False
+    count = re.search(r"\d+", label(nodes, n)); return int(count[0]) if count else None, n.get("selected") == "true"
+def cubes(): again(); move("rechts", "Würfelwelt"); press("ok"); until("Würfelwelt ist offen", lambda: front("WuerfelweltActivity") and find("Los")); time.sleep(4)
+RED, PLANK = "Ein roter Würfel", "Glatte Bretter"
+cubes(); shot("8-welt-1-hallo"); press("ok"); until("Zehn rote liegen bereit", lambda: shelf(RED) == (10, True)); time.sleep(2); shot("8-welt-2-anfang")
+for _ in range(3): press("ok"); time.sleep(1.5)
+until("Die Treppe steht", lambda: shelf(RED)[0] == 7); until("Mumpel bringt die Schaufel", lambda: shelf("Schaufel")[1], 60); time.sleep(3); shot("8-welt-3-mumpel")
+press("ok"); time.sleep(2); shot("8-welt-4-funkelstein")
+press("zurueck", "rechts", "rechts"); until("Im Regal liegt der rote in der Hand", lambda: shelf(RED) == (7, True)); press("ok")
+for i in range(4): press(*["rechts"][:i], "ok"); time.sleep(1)
+until("Vier Würfel gesetzt", lambda: shelf(RED)[0] == 3); shot("8-welt-5-gebaut")
+press("zurueck", "links", "links"); until("Die Schaufel liegt in der Hand", lambda: shelf("Schaufel")[1]); press("ok", "ok"); until("Einen Würfel ausgegraben", lambda: shelf(RED)[0] == 4)
+# Vom Regal hinauf zu den Knöpfen und hinüber zur Werkstatt: Aus einem Stamm werden Bretter.
+press("zurueck", "hoch", "rechts", "ok"); until("Die Werkstatt ist offen", lambda: find("Säge")); time.sleep(3); press("rechts", "rechts", "rechts", "ok"); until("Der Stamm ist gewählt", lambda: shelf("Ein Stück Baumstamm")[1])
+press("hoch", "links", "ok"); time.sleep(6); shot("8-welt-6-werkstatt"); press("zurueck"); until("Fünf Bretter liegen im Regal", lambda: shelf(PLANK) == (5, True))
+press("ok", "rechts", "ok"); until("Zwei Bretter gesetzt", lambda: shelf(PLANK)[0] == 3); time.sleep(2); shot("8-welt-7-bretter")
+# Hinaus geht es über das Menü und die Nacht.
+press("zurueck", "zurueck"); until("Das Menü ist offen", lambda: find("Fertig")); time.sleep(1); press("rechts", "rechts", "rechts", "rechts", "ok"); until("Gute Nacht", lambda: find("Tschüss")); time.sleep(5); shot("8-welt-8-nacht")
+until("Zurück bei den Spielen", lambda: front("TvActivity") or press("ok") or time.sleep(4))
+cubes(); press("ok"); until("Nach dem Neustart liegt alles noch da", lambda: shelf(PLANK) == (3, True)); time.sleep(3); shot("8-welt-9-wieder"); print("Unterschied nach dem Neustart:", f"{change('8-welt-7-bretter', '8-welt-9-wieder'):.3f}")
+# Rückgängig kennt das Spiel nach einem Neustart nur, wenn auch die gespeicherte Insel dazu passt.
+press("zurueck", "hoch", "hoch", "ok"); until("Rückgängig holt ein Brett zurück", lambda: shelf(PLANK)[0] == 4); shot("8-welt-10-zurueck")
 assert not crashes(), "\n".join(crashes())
 print("ALLES OK")

@@ -33,6 +33,8 @@ interface Playing {
     val ending: Boolean
     fun key(k: Key)
     fun back()
+    /** Zurück, während der Rahmen auf dem Radio steht. */
+    fun backFromRadio() = back()
     fun greet()
     /** Es gibt wieder Spielzeit. */
     fun morning()

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="wuerfel_himmel">#6CC6DA</color>
+    <style name="WuerfelHimmel" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/wuerfel_himmel</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="27">shortEdges</item>
+    </style>
+</resources>

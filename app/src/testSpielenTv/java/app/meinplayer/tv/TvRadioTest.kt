@@ -86,6 +86,17 @@ class TvRadioTest : TvRobot() {
             // Beim Malen: von der untersten Reihe geht es gleich darunter weiter.
             s.onActivity { a -> a.play.press(app.meinplayer.inselretter.Id(app.meinplayer.inselretter.Btn.HOME)); a.play.press(app.meinplayer.inselretter.Id(app.meinplayer.inselretter.Btn.SHELF)); assertEquals(app.meinplayer.inselretter.Page.BUILD, a.play.page) }; frames(); s.press(left, left, down, down); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) }; s.press(down); s.onActivity { assertTrue(app.meinplayer.spiel.atRadio) }; s.press(right); s.look("insel-malen"); s.press(up); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio); assertEquals(app.meinplayer.inselretter.Btn.CELL, it.play.focus.key) }
         }
+        // Beim Bauen gehören die Pfeile den Würfeln. Zurück führt ins Regal, von dort geht es nach unten zum Radio, und Zurück ist man wieder beim Bauen.
+        ActivityScenario.launch(app.meinplayer.spielen.WuerfelweltActivity::class.java).use { s ->
+            fun back() { s.onActivity { it.onBackPressedDispatcher.onBackPressed() }; frames() }
+            fun away() = s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) }
+            frames(); s.press(down); s.onActivity { assertTrue(app.meinplayer.spiel.atRadio) }; s.look("wuerfel-1"); s.press(up, up); away(); s.press(ok); frames(); s.onActivity { assertEquals(app.meinplayer.wuerfelwelt.Page.WORLD, it.play.page); assertTrue(it.play.quiet) }; s.look("wuerfel-2-bauen")
+            s.press(down, down, down, down, down, down); away(); var w: app.meinplayer.wuerfelwelt.Cubes? = null; s.onActivity { w = it.play.world; assertEquals(app.meinplayer.wuerfelwelt.Btn.CELL, it.play.focus.key) }
+            back(); away(); s.look("wuerfel-3-regal"); s.press(down); s.onActivity { assertTrue(app.meinplayer.spiel.atRadio) }; s.look("wuerfel-4-radio"); val before = station(); s.press(up, ok); assertTrue(before != station()); assertEquals(Tune.PLAYING, tune()); s.look("wuerfel-5-sender")
+            back(); away(); s.onActivity { assertEquals("Gleich wieder bei den Würfeln", app.meinplayer.wuerfelwelt.Btn.CELL, it.play.focus.key); assertEquals(false, it.play.menu); assertEquals("Und nichts ist gebaut", w, it.play.world) }; s.look("wuerfel-6-zurueck"); s.press(ok); frames(); s.onActivity { assertTrue("Hier baut OK", w != it.play.world) }
+            // In der Werkstatt, bei den Plänen und bei den Inseln steht es unter der untersten Reihe.
+            for ((n, k) in listOf("werkstatt" to app.meinplayer.wuerfelwelt.Btn.SHOP, "plaene" to app.meinplayer.wuerfelwelt.Btn.PLANS, "inseln" to app.meinplayer.wuerfelwelt.Btn.ISLES)) { s.onActivity { it.play.press(app.meinplayer.wuerfelwelt.Id(k)) }; frames(); repeat(4) { s.press(down) }; s.onActivity { assertTrue(n, app.meinplayer.spiel.atRadio) }; s.look("wuerfel-7-$n"); s.press(right); away(); back() }
+        }
         // Nur ein Sender: Neben dem Radio kommt gleich wieder das Spiel.
         ui.runOnUiThread { room.radio.rules.change(kid) { it.copy(off = setOf(STATIONS[1].id, STATIONS[2].id)) } }
         ActivityScenario.launch(app.meinplayer.spielen.KlotzhafenActivity::class.java).use { s -> frames(); s.press(down); s.onActivity { assertTrue(app.meinplayer.spiel.atRadio) }; s.look("einer"); s.press(right); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) } }

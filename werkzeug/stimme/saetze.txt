@@ -48,6 +48,7 @@ Alle Fahnen werden bunt.
 Alle Kristalle funkeln.
 Alle Laternen wippen im Takt.
 Alle Plätze sind besetzt.
+Alle dürfen hindurch.
 Alle fahren nach Hause. Gute Nacht.
 Alle feiern das Laternenfest.
 Alle freuen sich.
@@ -124,16 +125,28 @@ Auf dem Dach plätschert ein Brunnen.
 Auf dem Mond wächst der erste Baum.
 Auf den Inseln schlafen schon alle.
 Auf schnellen Rädern.
+Aus Erde werden im heissen Ofen Ziegel.
+Aus Glas und Feuer wird eine Laterne.
+Aus Sand wird im heissen Ofen Glas.
+Aus Wasser wird Dampf, und aus Dampf eine Wolke.
+Aus dem Baumstamm werden Bretter.
 Aus dem Licht wird ein Mondregenbogen.
+Aus den Brettern wird ein Zaun.
+Aus den Ziegeln wird ein Dach.
 Bald ist Feierabend auf den Inseln.
 Bald ist Feierabend auf der Sternenreise.
 Bald ist Feierabend im Hafen.
 Bald ist Feierabend im Heldenkino.
+Bald ist Feierabend in der Würfelwelt.
 Bald wird es Abend.
+Bau ihm eine Treppe.
+Bau, was du magst.
 Beide Wege sind gut.
 Bemalte Backen.
 Bereit für einen Film?
+Bis hier reicht der Himmel.
 Bis hierher reicht der Weg.
+Bitte alle einsteigen.
 Blau.
 Blumenflitz baut eine Treppe aus Licht.
 Blumenflitz bringt eine warme Decke.
@@ -299,6 +312,8 @@ Blumentanz zeigt die Heldenkraft.
 Blumentanz.
 Breit und stark.
 Bring ihm eine Decke.
+Da fehlt noch etwas.
+Da glitzert etwas im Berg.
 Da ist er ja!
 Da ist es ja!
 Da ist sie ja!
@@ -363,6 +378,7 @@ Darauf schwebt es sanft hinunter.
 Darauf schwebt sie sanft hinunter.
 Daraus wird eine lange Eisrutsche.
 Das Band ist voll.
+Das Baumhaus ist fertig.
 Das Buch.
 Das Dach wird zu einem Garten.
 Das Ferkel freut sich.
@@ -374,6 +390,7 @@ Das Ferkel wartet auf dich.
 Das Ferkel wünscht sich etwas.
 Das Ferkel.
 Das Gesicht.
+Das Haus ist fertig.
 Das Huhn hat alles schön aufgeräumt.
 Das Huhn hat ein wenig Angst.
 Das Huhn ist froh.
@@ -420,6 +437,7 @@ Das Schaf sitzt ganz oben fest.
 Das Schaf staunt.
 Das Schaf sucht etwas.
 Das Schaf.
+Das Schiff ist fertig.
 Das Sternchen hat alles schön aufgeräumt.
 Das Sternchen hat ein wenig Angst.
 Das Sternchen ist froh.
@@ -431,6 +449,8 @@ Das Sternchen sitzt ganz oben fest.
 Das Sternchen staunt.
 Das Sternchen sucht etwas.
 Das Sternchen.
+Das Tor ist offen.
+Das Wasser ist schön kühl.
 Das Zeichen.
 Das bunte Ei.
 Das heisst: die grössere Zahl.
@@ -449,12 +469,14 @@ Das ist Funkelhupf!
 Das ist Funkelknopf!
 Das ist Funkelpfiff!
 Das ist Funkeltanz!
+Das ist Glimma.
 Das ist Mondenflitz!
 Das ist Mondenherz!
 Das ist Mondenhupf!
 Das ist Mondenknopf!
 Das ist Mondenpfiff!
 Das ist Mondentanz!
+Das ist Mumpel.
 Das ist Sonnenflitz!
 Das ist Sonnenherz!
 Das ist Sonnenhupf!
@@ -554,15 +576,20 @@ Das ist die Tomate.
 Das ist die Tür.
 Das ist die Uhr.
 Das ist die Wasserkraft.
+Das ist die Werkstatt.
 Das ist die Windkraft.
 Das ist die Wolke.
 Das ist die Zitrone.
 Das ist weit!
+Das kennen wir noch nicht.
+Das lässt sich nicht sägen.
+Das reicht. Der Rest kommt ins Regal.
 Das sind deine Filme.
 Das sind deine Inseln.
 Das tut gut.
 Das war dein Film.
 Das war es noch nicht.
+Das wird nur warm.
 Dein Hafen ist noch da.
 Dein Plan für heute ist geschafft.
 Dein Weg ist fertig. Fahr los.
@@ -576,6 +603,7 @@ Dem Kalb ist kalt.
 Der Anzug.
 Der Ball vom Ferkel ist weggerollt.
 Der Ball vom kleinen Fuchs liegt hinter den Hügeln.
+Der Brunnen ist fertig.
 Der Film ist weggelegt.
 Der Film ist wieder da.
 Der Frosch freut sich.
@@ -627,6 +655,7 @@ Der Kuddelmuddel staunt.
 Der Kuddelmuddel sucht etwas.
 Der Kuddelmuddel.
 Der Körper.
+Der Leuchtturm leuchtet.
 Der Meeresgrund.
 Der Mond.
 Der Moosriese hat alles schön aufgeräumt.
@@ -658,6 +687,8 @@ Der Pinguin sitzt ganz oben fest.
 Der Pinguin staunt.
 Der Pinguin sucht etwas.
 Der Pinguin.
+Der Plan wartet auf dich.
+Der Regenbogen leuchtet über der ganzen Insel.
 Der Regenbogen reicht fast bis zur Erde.
 Der Regenschirm.
 Der Roboter hat alles schön aufgeräumt.
@@ -671,12 +702,14 @@ Der Roboter sitzt ganz oben fest.
 Der Roboter staunt.
 Der Roboter sucht etwas.
 Der Roboter.
+Der Schatz ist gut bewacht.
 Der Schneeberg.
 Der Schneemann wippt im Takt.
 Der Sternenstaub wirbelt hoch und funkelt.
 Der Teddy.
 Der Tierfreund.
 Der Ton ist an.
+Der Turm steht.
 Der Umhang.
 Der Vorhang geht zu. Gute Nacht.
 Der Weg für Jorin.
@@ -685,10 +718,12 @@ Der Weg für Runa.
 Der Weg für Tamo.
 Der Wind bringt die Kristalle zum Klingen.
 Der Wind rollt den Schnee zu einem Schneemann.
+Der Wolli sieht jetzt weit übers Meer.
 Der alte Brunnen sprudelt wieder.
 Der bunte Ball.
 Der ganze Berg leuchtet warm.
 Der ganze Wald wird bunt.
+Der gehört jetzt dir.
 Der gelbe Kreis ist gross.
 Der gelbe Kreis ist klein.
 Der goldene Schlüssel.
@@ -721,14 +756,18 @@ Der kleine Krake sitzt ganz oben fest.
 Der kleine Krake staunt.
 Der kleine Krake sucht etwas.
 Der kleine Krake.
+Der kleine Wolli möchte herunter.
 Der rote Ballon.
 Die Apfelinseln.
+Die Berginsel mit den zwei Gipfeln.
 Die Blasen machen Musik.
 Die Blume.
 Die Blumen wiegen sich im Takt.
 Die Blumenkraft.
 Die Blätter tanzen im Kreis.
+Die Brücke hält.
 Die Brücke ist noch oben.
+Die Burg ist fertig.
 Die Dächerstadt.
 Die Ente freut sich.
 Die Ente möchte Besuch.
@@ -738,6 +777,7 @@ Die Ente wartet auf dich.
 Die Ente wünscht sich etwas.
 Die Ente.
 Die Fahnen tanzen.
+Die Farbe bleibt gleich.
 Die Felseninseln.
 Die Fähre hilft.
 Die Glitzerhöhle.
@@ -746,6 +786,8 @@ Die Heldenkraft zeigen.
 Die Heldenkraft.
 Die Insel ist weggelegt.
 Die Insel ist wieder da.
+Die Insel liegt jetzt in der Kiste.
+Die Katze ist fertig.
 Die Kristalle singen mit.
 Die Laterne.
 Die Lichtkraft.
@@ -765,6 +807,7 @@ Die Mühlenwiese.
 Die Nebelinseln.
 Die Pilze fangen an zu leuchten.
 Die Pilze tanzen mit.
+Die Rakete ist fertig.
 Die Rakete schläft schon.
 Die Regenbogenkraft.
 Die Robbe freut sich.
@@ -775,6 +818,7 @@ Die Robbe sitzt schon auf dem Wagen.
 Die Robbe wartet auf dich.
 Die Robbe wünscht sich etwas.
 Die Robbe.
+Die Schaufel.
 Die Schildkröte freut sich.
 Die Schildkröte möchte Besuch.
 Die Schildkröte möchte nach Hause.
@@ -785,10 +829,13 @@ Die Schildkröte wünscht sich etwas.
 Die Schildkröte.
 Die Sterne summen leise mit.
 Die Torte.
+Die Treppe ist fertig.
 Die Trompete.
 Die Wasserkraft.
+Die Wieseninsel mit dem kleinen Berg.
 Die Wieseninseln.
 Die Windkraft.
+Die Wollis kuscheln sich in deine Häuser. Gute Nacht.
 Die alte Burg ist wieder hell und warm.
 Die alte Burg.
 Die andere Seite malt sich von selbst.
@@ -836,10 +883,12 @@ Die kleine Wolke sitzt ganz oben fest.
 Die kleine Wolke staunt.
 Die kleine Wolke sucht etwas.
 Die kleine Wolke.
+Die stille Bucht mit dem hellen Strand.
 Drei Bälle, bitte.
 Drei Decken, bitte.
 Drei Laternen, bitte.
 Drei Tiere haben hier Platz, das erste ist heimgegangen.
+Drei hast du schon.
 Drei ist grösser.
 Drei ist kleiner.
 Drei minus eins ist zwei.
@@ -858,6 +907,7 @@ Drei sind mehr.
 Drei sind weniger.
 Drei und acht.
 Drei und drei.
+Drei und eins sind vier.
 Drei und eins.
 Drei und fünf.
 Drei und neun.
@@ -865,8 +915,11 @@ Drei und sechs.
 Drei und sieben.
 Drei und vier.
 Drei und zehn.
+Drei und zwei sind fünf.
 Drei und zwei.
 Drei Äpfel, bitte.
+Drei, zwei, eins, los!
+Drei, zwei, eins.
 Dreimal.
 Dreizehn ist grösser.
 Dreizehn ist kleiner.
@@ -879,6 +932,21 @@ Dreizehn minus sechs ist sieben.
 Dreizehn minus sieben ist sechs.
 Dreizehn minus vier ist neun.
 Dreizehn minus zwei ist elf.
+Drück auf die runde Taste in der Mitte.
+Du brauchst acht Bretter.
+Du brauchst acht Steine.
+Du brauchst acht Ziegel.
+Du brauchst drei Steine.
+Du brauchst fünf Würfel.
+Du brauchst fünfzehn Steine.
+Du brauchst sechs Würfel.
+Du brauchst sieben Bretter.
+Du brauchst sieben Würfel.
+Du brauchst vier Bretter.
+Du brauchst vier Würfel.
+Du brauchst zehn Bretter.
+Du brauchst zehn Würfel.
+Du brauchst zwölf Bretter.
 Du darfst noch spielen, wenn du möchtest.
 Du hast acht Sticker.
 Du hast achtundzwanzig Sticker.
@@ -942,10 +1010,13 @@ Ein Dach.
 Ein Eichhörnchen.
 Ein Erdhügel.
 Ein Felsen.
+Ein Fenster aus Glas.
 Ein Fenster.
 Ein Fest.
 Ein Fisch.
 Ein Frosch.
+Ein Funkelstein!
+Ein Funkelstein.
 Ein Hahnenkamm.
 Ein Hase.
 Ein Haus.
@@ -962,10 +1033,16 @@ Ein Pferdeschwanz.
 Ein Pilz.
 Ein Ringelanzug.
 Ein Schiff.
+Ein Stück Baumstamm.
 Ein Tier, das Hilfe braucht.
 Ein Tupfenanzug.
 Ein Vogel.
+Ein Wolli zieht ein.
+Ein Zaun aus Holz.
+Ein blauer Würfel.
 Ein freundliches Gesicht.
+Ein gelber Würfel.
+Ein grüner Würfel.
 Ein heller Tag.
 Ein kleiner Springbrunnen glitzert.
 Ein kurzer Umhang.
@@ -974,7 +1051,12 @@ Ein langer Schal.
 Ein langer Stein.
 Ein langer Umhang.
 Ein langer Weg über die Treppe.
+Ein lila Würfel.
 Ein neuer Sticker für dein Album.
+Ein oranger Würfel.
+Ein roter Würfel.
+Ein spitzes Dach.
+Ein weisser Würfel.
 Eine Augenmaske.
 Eine Blütenmaske.
 Eine Brille.
@@ -997,7 +1079,9 @@ Eine Wolke.
 Eine Zahnlücke.
 Eine bunte Brücke führt von Dach zu Dach.
 Eine bunte Rutsche führt den Berg hinunter.
+Eine helle Laterne.
 Eine neue Geschichte.
+Eine weiche Wolke.
 Einen Apfel, bitte.
 Einen Ball, bitte.
 Einmal.
@@ -1021,6 +1105,13 @@ Eins und sechs.
 Eins und sieben.
 Eins und vier.
 Eins und zwei.
+Eins, zwei, drei, vier, fünf, sechs, sieben, acht, neun, zehn.
+Eins, zwei, drei, vier, fünf, sechs, sieben, acht, neun, zehn. Elf, zwölf.
+Eins, zwei, drei, vier, fünf, sechs, sieben, acht.
+Eins, zwei, drei, vier, fünf, sechs, sieben.
+Eins, zwei, drei, vier, fünf, sechs.
+Eins, zwei, drei, vier, fünf.
+Eins, zwei, drei, vier.
 Eins, zwei, drei.
 Elf ist grösser.
 Elf ist kleiner.
@@ -1033,8 +1124,12 @@ Elf minus sechs ist fünf.
 Elf minus sieben ist vier.
 Elf minus vier ist sieben.
 Elf minus zwei ist neun.
+Elf, zwölf, dreizehn, vierzehn, fünfzehn.
 Ende gut, alles gut.
+Er gräbt gerne.
+Er hat rote und weisse Streifen.
 Er klettert über Felsen.
+Er steht auf zwei Wolken.
 Er trägt es hinunter.
 Er trägt ihn hinunter.
 Er trägt sie hinunter.
@@ -1098,6 +1193,7 @@ Fahr um den Teich zur Ente.
 Fahr zu ihm.
 Fahr zu ihrem Haus.
 Fahr zu seinem Haus.
+Feiner Sand.
 Fertig für heute.
 Film ab!
 Flügel.
@@ -1267,6 +1363,7 @@ Funkeltanz.
 Fünf Bälle, bitte.
 Fünf Decken, bitte.
 Fünf Laternen, bitte.
+Fünf hast du schon.
 Fünf ist grösser.
 Fünf ist kleiner.
 Fünf minus drei ist zwei.
@@ -1287,14 +1384,17 @@ Fünf plus zwei ist sieben.
 Fünf sind mehr.
 Fünf sind weniger.
 Fünf und acht.
+Fünf und drei sind acht.
 Fünf und drei.
 Fünf und eins.
+Fünf und fünf sind zehn.
 Fünf und fünf.
 Fünf und neun.
 Fünf und sechs.
 Fünf und sieben.
 Fünf und vier.
 Fünf und zehn.
+Fünf und zwei sind sieben.
 Fünf und zwei.
 Fünf Äpfel, bitte.
 Fünfmal.
@@ -1310,12 +1410,16 @@ Fünfzehn minus sieben ist acht.
 Fünfzehn minus vier ist elf.
 Fünfzehn minus zwei ist dreizehn.
 Für heute bist du fertig.
+Gebrannte Ziegel.
+Gelb und Blau werden zusammen Grün.
 Gelb.
 Genau richtig!
 Gerade richtig.
 Geschafft, Sternenkind!
+Glatte Bretter.
 Gross und schlank.
 Grün.
+Grünes Laub.
 Gut gemacht.
 Guten Morgen.
 Hallo Sternenkind!
@@ -1334,6 +1438,7 @@ Hallo, kleiner Drache!
 Hallo, kleiner Krake!
 Hallo. Schön, dass du da bist.
 Hallo. Wie soll dein Held aussehen?
+Harter Stein.
 Heute fahren zwei.
 Heute ist es noch eine Runde.
 Heute sind es noch acht Runden.
@@ -1362,18 +1467,24 @@ Heute sind es noch zwei Runden.
 Heute sind es noch zweiundzwanzig Runden.
 Heute sind es noch zwölf Runden.
 Heute wird gefeiert.
+Hier bauen wir weiter.
 Hier fährt das Inselboot los.
 Hier fährt eine Fähre.
 Hier geht dein Film weiter.
+Hier gehört etwas anderes hin.
 Hier hält Jorin an.
 Hier hält Nelja an.
 Hier hält Runa an.
 Hier hält Tamo an.
 Hier hört die Karte auf.
+Hier ist der Boden zu Ende.
 Hier ist dichter Nebel.
 Hier ist ein Erdhügel.
 Hier ist es neblig.
+Hier ist kein Platz mehr dafür.
 Hier kommen deine Sticker hin.
+Hier mischst du Farben.
+Hier oben hört man den Wind.
 Hier sind Erdhügel.
 Hier spielt Blumenflitz mit.
 Hier spielt Blumenherz mit.
@@ -1425,17 +1536,23 @@ Hier spielt Wolkenpfiff mit.
 Hier spielt Wolkentanz mit.
 Hier stehen bald deine Filme.
 Hol es ab und bring es zu seinem Haus.
+Hopp, hopp, hopp.
 Hui, da rutscht er hinunter.
 Hui, da rutscht es hinunter.
 Hui, da rutscht sie hinunter.
 Hui, was wirbelt denn da?
+Höher geht es nicht.
+Hörst du sie schnurren?
 Ihre Laterne vertreibt den Nebel.
 Im Burghof blüht es.
 Im Hafen sind gerade alle glücklich.
 Im Heldenkino schlafen schon alle.
 Im Spiel sagt dir der Lautsprecher die Aufgabe nochmal.
 Im Wasser leuchten lauter kleine Lichter.
+Immer einen Würfel auf den anderen.
 In der Glitzerhöhle tropft es leise.
+In der Werkstatt kannst du es machen.
+In der Würfelwelt schlafen schon alle.
 Irgendwo ist eine Kurbel.
 Ja, das stimmt!
 Jeder Kristall bekommt eine andere Farbe.
@@ -1443,29 +1560,39 @@ Jeder Ton wird zu einer Stufe.
 Jeder hilft einem Tier.
 Jeder möchte zwei Äpfel.
 Jemanden von oben herunterholen.
+Jetzt bist du dran.
 Jetzt fahren alle nach Hause und gehen schlafen.
 Jetzt gehen im Heldenkino die Lichter aus.
+Jetzt gehen in der Würfelwelt alle schlafen.
 Jetzt hat der Mond einen See.
 Jetzt ist Jorin dran.
 Jetzt ist Nelja dran.
 Jetzt ist Runa dran.
 Jetzt ist Tamo dran.
 Jetzt ist er ein Freund.
+Jetzt ist es Nacht.
 Jetzt ist es kuschelig warm.
+Jetzt ist es wieder Tag.
 Jetzt ist wieder Platz.
+Jetzt kommen alle trocken hinüber.
 Jetzt kommt das letzte Bild.
+Jetzt kommt das nächste Stockwerk.
+Jetzt kommt das oberste Stockwerk.
 Jetzt landet die Rakete.
 Jetzt schlafen alle im Hafen.
 Jorin, der Steinbock.
+Juhu, der Wolli ist unten.
 Kein Tier.
 Kein Umhang.
 Kein Zeichen.
 Keine Haare.
 Keine Maske.
 Kiro läuft los.
+Klares Wasser.
 Klein und flink.
 Kleine Blasen steigen am Meeresgrund auf.
 Kleine Leuchtpilze wachsen.
+Klopf, klopf, wer wohnt da?
 Komm, wir räumen zusammen auf.
 Kurze Haare.
 Lad ihn auf und bring ihn hin.
@@ -1482,6 +1609,7 @@ Leg zuerst einen Pfeil.
 Lies das Wort.
 Lies die Wörter.
 Lila.
+Magst du auf eine neue Insel gehen?
 Magst du drei Bäume nebeneinander pflanzen?
 Magst du eine Brücke über das Wasser bauen?
 Magst du eine Insel ändern oder weglegen?
@@ -1505,6 +1633,7 @@ Male dein Zeichen.
 Mehr oder weniger.
 Minus rechnen.
 Mit den drei Punkten gilt eine Kachel mehrmals.
+Mit der Zurück-Taste kommst du zum Regal.
 Mit welchem Bild möchtest du tauschen?
 Mitten im Schnee blühen Blumen.
 Mondenflitz baut eine Treppe aus Licht.
@@ -1671,6 +1800,9 @@ Mondentanz zeigt die Heldenkraft.
 Mondentanz.
 Morgen geht es weiter.
 Morgen geht es weiter. Gute Nacht.
+Mumpel bringt Nachschub.
+Mumpel hat auch Baupläne.
+Mumpel hat eine Säge.
 Müde.
 Nacht.
 Nebel.
@@ -1722,6 +1854,7 @@ Neunzehn minus sieben ist zwölf.
 Neunzehn minus vier ist fünfzehn.
 Neunzehn minus zwei ist siebzehn.
 Nimm acht weg.
+Nimm die Schaufel.
 Nimm die letzte Kachel weg.
 Nimm drei weg.
 Nimm einen weg.
@@ -1731,6 +1864,8 @@ Nimm sechs weg.
 Nimm sieben weg.
 Nimm vier weg.
 Nimm zehn weg.
+Nimm zwei Tropfen.
+Nimm zwei verschiedene.
 Nimm zwei weg.
 Noch drei Bälle, bitte.
 Noch drei Decken, bitte.
@@ -1748,6 +1883,7 @@ Noch zwei Bälle, bitte.
 Noch zwei Decken, bitte.
 Noch zwei Laternen, bitte.
 Noch zwei Äpfel, bitte.
+Nun findet jedes Boot nach Hause.
 Oh, das Buch ist kaputt.
 Oh, das bunte Ei ist kaputt.
 Oh, der Pfannkuchen ist kaputt.
@@ -1767,8 +1903,12 @@ Pfeil nach unten: Da liegen die Steine.
 Pling, pling, geht es hinunter.
 Plus rechnen.
 Prima gemacht!
+Probier etwas anderes.
 Regen.
 Rosa.
+Rot und Blau werden zusammen Lila.
+Rot und Gelb werden zusammen Orange.
+Rot, Weiss, Rot, Weiss.
 Rot.
 Ruh dich aus.
 Runa, die Dächsin.
@@ -1777,6 +1917,7 @@ Schau den Weg für Jorin an.
 Schau den Weg für Nelja an.
 Schau den Weg für Runa an.
 Schau den Weg für Tamo an.
+Schau noch einmal auf das Bild.
 Schau, da zieht jemand ein.
 Schau, das Buch ist für dich!
 Schau, das Buch ist riesengross.
@@ -1803,11 +1944,14 @@ Schau, die Torte ist riesengross.
 Schau, die Trompete ist für dich!
 Schau, die Trompete ist riesengross.
 Schau, die richtige Antwort leuchtet.
+Schau, so soll es aussehen.
+Schau, was alles leuchtet.
 Schlafen gehen.
 Schon ist er wieder ganz.
 Schon ist es wieder ganz.
 Schon ist sie wieder ganz.
 Schritt für Schritt geht es hinunter.
+Sechs hast du schon.
 Sechs ist grösser.
 Sechs ist kleiner.
 Sechs minus drei ist drei.
@@ -1837,6 +1981,7 @@ Sechs und sechs.
 Sechs und sieben.
 Sechs und vier.
 Sechs und zehn.
+Sechs und zwei sind acht.
 Sechs und zwei.
 Sechzehn ist grösser.
 Sechzehn ist kleiner.
@@ -1851,8 +1996,11 @@ Sechzehn minus vier ist zwölf.
 Sechzehn minus zwei ist vierzehn.
 Sein Wagen kann schwimmen.
 Setz ein Tier auf deine Insel.
+Sie fliegt bis zum Mond.
 Sie gräbt sich durch jeden Erdhügel.
 Sie kuscheln sich zusammen und machen die Augen zu. Gute Nacht.
+Sie passt auf den heissen Ofen auf.
+Sieben hast du schon.
 Sieben ist grösser.
 Sieben ist kleiner.
 Sieben minus drei ist vier.
@@ -1875,6 +2023,7 @@ Sieben plus zwei ist neun.
 Sieben sind mehr.
 Sieben sind weniger.
 Sieben und acht.
+Sieben und drei sind zehn.
 Sieben und drei.
 Sieben und eins.
 Sieben und fünf.
@@ -1895,6 +2044,7 @@ Siebzehn minus sechs ist elf.
 Siebzehn minus sieben ist zehn.
 Siebzehn minus vier ist dreizehn.
 Siebzehn minus zwei ist fünfzehn.
+So ein schöner bunter Zaun.
 So geht es.
 So viele Sterne!
 Soll hier ein Weg sein?
@@ -2226,10 +2376,14 @@ Sternentanz zeigt die Heldenkraft.
 Sternentanz.
 Sternschnuppen fallen auf den Mond.
 Stimmt genau!
+Such etwas aus und probier es aus.
 Such zuerst aus, was passiert.
 Super gemacht!
 Tamo dreht drüben an der Kurbel.
 Tamo, der Otter.
+Tipp an, was weg soll.
+Tipp auf den leuchtenden Würfel.
+Tipp auf die leuchtenden Plätze.
 Tippe auf das Bild, das zum Wort passt.
 Tippe auf das Feld, in dem mehr Sachen sind.
 Tippe auf das Feld, in dem weniger Sachen sind.
@@ -2254,6 +2408,7 @@ Und der kleine Drache macht auch mit.
 Und der kleine Krake macht auch mit.
 Und die kleine Schnecke macht auch mit.
 Und die kleine Wolke macht auch mit.
+Und noch ein Tropfen.
 Und was passiert dann?
 Und was passiert hier?
 Unter Wasser leuchten sieben Farben.
@@ -2269,6 +2424,7 @@ Vielleicht so?
 Vier Bälle, bitte.
 Vier Decken, bitte.
 Vier Laternen, bitte.
+Vier hast du schon.
 Vier ist grösser.
 Vier ist kleiner.
 Vier minus drei ist eins.
@@ -2294,6 +2450,7 @@ Vier und fünf.
 Vier und neun.
 Vier und sechs.
 Vier und sieben.
+Vier und vier sind acht.
 Vier und vier.
 Vier und zehn.
 Vier und zwei.
@@ -2310,6 +2467,7 @@ Vierzehn minus sechs ist acht.
 Vierzehn minus sieben ist sieben.
 Vierzehn minus vier ist zehn.
 Vierzehn minus zwei ist zwölf.
+Was du gebaut hast, bleibt stehen. Gute Nacht.
 Was kommt vor?
 Was machen wir heute?
 Was möchtest du heute bauen?
@@ -2320,11 +2478,16 @@ Was passiert?
 Was spielen wir heute?
 Wasser.
 Wegnehmen.
+Weiche Erde.
 Weiss.
 Weiterbauen, oder fertig für heute?
 Weiterspielen, oder fertig für heute?
+Welche Farbe kommt jetzt am Geländer?
+Welche Insel magst du besuchen?
 Welche Zahl ist grösser?
 Welche Zahl ist kleiner?
+Welchen Plan magst du bauen?
+Welcher Streifen kommt jetzt?
 Welches Bild passt?
 Welches Wort passt zum Bild?
 Wellenflitz baut eine Treppe aus Licht.
@@ -2491,6 +2654,7 @@ Wellentanz zeigt die Heldenkraft.
 Wellentanz.
 Wem möchtest du helfen?
 Wen möchtest du sehen?
+Wenn du magst, schau hinein.
 Wer braucht hier Hilfe?
 Wer fährt hin?
 Wer hat eine Laterne?
@@ -2500,16 +2664,33 @@ Wer kann graben?
 Wer kann klettern?
 Wer kann schwimmen?
 Wer soll fahren?
+Wie geht der bunte Zaun weiter?
 Wie geht es dem Gast?
 Wie geht es weiter?
 Wie ist das Wetter?
 Wie viele bleiben übrig?
+Wie viele fehlen noch?
 Wie viele sind das zusammen?
 Wie viele sind es?
 Wiese.
 Willkommen im Heldenkino.
 Willkommen zurück auf den Inseln.
 Willkommen zurück im Heldenkino.
+Willkommen zurück in der Würfelwelt.
+Wir bauen ein Baumhaus, hoch über dem Boden.
+Wir bauen ein Haus mit Fenster und Tür.
+Wir bauen ein Schiff mit einem weissen Segel.
+Wir bauen ein Tor.
+Wir bauen eine Brücke.
+Wir bauen eine Burg mit vier Türmen und einem Schatz.
+Wir bauen eine Rakete.
+Wir bauen eine Treppe.
+Wir bauen eine grosse Katze.
+Wir bauen einen Brunnen.
+Wir bauen einen Leuchtturm.
+Wir bauen einen Regenbogen.
+Wir bauen einen bunten Zaun.
+Wir bauen einen kleinen Turm.
 Wirbelflitz baut eine Treppe aus Licht.
 Wirbelflitz bringt eine warme Decke.
 Wirbelflitz flickt ganz sorgfältig.
@@ -2852,6 +3033,7 @@ Wolkentanz.
 Wuschelhaare.
 Wörter lesen.
 Wütend.
+Zehn hast du schon.
 Zehn ist grösser.
 Zehn ist kleiner.
 Zehn minus acht ist zwei.
@@ -2878,12 +3060,14 @@ Zehn sind mehr.
 Zehn und acht.
 Zehn und drei.
 Zehn und eins.
+Zehn und fünf sind fünfzehn.
 Zehn und fünf.
 Zehn und neun.
 Zehn und sechs.
 Zehn und sieben.
 Zehn und vier.
 Zehn und zehn.
+Zehn und zwei sind zwölf.
 Zehn und zwei.
 Zuerst an der Kurbel drehen, dann kommt die Brücke herunter.
 Zuerst braucht es einen Helden.
@@ -2892,6 +3076,8 @@ Zuerst fährt Nelja.
 Zuerst fährt Runa.
 Zuerst fährt Tamo.
 Zuerst gräbt Runa, dann klettert Jorin.
+Zuerst kommt der Bach.
+Zuerst kommt der Rand aus Ziegeln.
 Zusammen etwas Riesiges tragen.
 Zusammen fliegen sie eine grosse Runde.
 Zusammen fliegen.
@@ -2912,7 +3098,9 @@ Zwei Decken, bitte.
 Zwei Freunde haben Hunger.
 Zwei Haarknoten.
 Zwei Laternen, bitte.
+Zwei Pfosten, und ein Balken darüber.
 Zwei Zöpfe.
+Zwei hast du schon.
 Zwei ist grösser.
 Zwei ist kleiner.
 Zwei minus eins ist eins.
@@ -2929,14 +3117,18 @@ Zwei plus zwei ist vier.
 Zwei sind mehr.
 Zwei sind weniger.
 Zwei und acht.
+Zwei und drei sind fünf.
 Zwei und drei.
+Zwei und eins sind drei.
 Zwei und eins.
 Zwei und fünf.
 Zwei und neun.
 Zwei und sechs.
 Zwei und sieben.
+Zwei und vier sind sechs.
 Zwei und vier.
 Zwei und zehn.
+Zwei und zwei sind vier.
 Zwei und zwei.
 Zwei warten auf dich: die Ente im Wasser und der Frosch auf der kleinen Insel.
 Zwei Äpfel für das Kalb.

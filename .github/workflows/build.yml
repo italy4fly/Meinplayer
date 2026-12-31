@@ -132,7 +132,7 @@ jobs:
           # Jede App zählt für sich.
           v=$(sed -n '/create("handy")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)')
           f=$(sed -n '/create("fernbedienung")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)')
-          # Aus „4.5 Fold“ wird „4.5-Fold“
+          # Aus „4.6 Fold“ wird „4.6-Fold“
           p=$(sed -n '/create("fold")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)' | tr ' ' '-')
           mv MeinPlayer.apk MeinPlayer-$v.apk; mv MeinPlayer-Fold.apk MeinPlayer-$p.apk; mv Fernbedienung.apk MeinPlayer-Fernbedienung-$f.apk
           tv=$(grep -A3 'applicationId = "app.meinplayer.tv"' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)')

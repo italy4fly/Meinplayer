@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["app/src/**", "!app/src/test*/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/test_sternenreise.py", ".github/geraetetest/laden.py", ".github/geraetetest/tasten.py", ".github/geraetetest/test_tv_spiele.py", ".github/geraetetest/server.py", ".github/geraetetest/start.sh", ".github/workflows/update.yml"]
+    paths: ["app/src/**", "!app/src/test*/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/test_sternenreise.py", ".github/geraetetest/test_wuerfelwelt.py", ".github/geraetetest/handgriffe.py", ".github/geraetetest/laden.py", ".github/geraetetest/tasten.py", ".github/geraetetest/test_tv_spiele.py", ".github/geraetetest/server.py", ".github/geraetetest/start.sh", ".github/workflows/update.yml"]
 
 permissions:
   contents: read
@@ -53,6 +53,8 @@ jobs:
           - { api: 33, profile: pixel_5, app: handy, test: test_sternenreise.py, gpu: swangle_indirect }
           - { api: 35, profile: pixel_5, app: handy, test: test_sternenreise.py, gpu: guest, art: guest }
           - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_sternenreise.py, gpu: guest }
+          - { api: 35, profile: pixel_5, app: handy, test: test_wuerfelwelt.py }
+          - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_wuerfelwelt.py }
           - { api: 35, profile: pixel_5, app: handy, test: test_update.py }
           - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_update.py }
     steps:

@@ -40,8 +40,8 @@ android {
         create("handy") {
             isDefault = true
             // Über 32: Diese Nummer trug die Probe zu 4.2, die auf manchen Geräten liegt.
-            versionCode = defaultConfig.versionCode!! + 20
-            versionName = "4.5"
+            versionCode = defaultConfig.versionCode!! + 21
+            versionName = "4.6"
             buildConfigField("boolean", "DOWNLOADS", "$downloads")
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "false")
@@ -49,8 +49,8 @@ android {
         }
         // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
         create("fold") {
-            versionCode = defaultConfig.versionCode!! + 20
-            versionName = "4.5 Fold"
+            versionCode = defaultConfig.versionCode!! + 21
+            versionName = "4.6 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "V4", "true")
@@ -59,8 +59,8 @@ android {
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
-            versionCode = defaultConfig.versionCode!! + 20
-            versionName = "4.5"
+            versionCode = defaultConfig.versionCode!! + 21
+            versionName = "4.6"
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "true")
             buildConfigField("boolean", "GAMES", "false")
@@ -70,8 +70,8 @@ android {
         // Für Google TV: eigene Oberfläche fürs Steuerkreuz in src/tv, Wiedergabe und Daten wie auf dem Handy.
         create("tv") {
             applicationId = "app.meinplayer.tv"
-            versionCode = defaultConfig.versionCode!! + 20
-            versionName = "4.5"
+            versionCode = defaultConfig.versionCode!! + 21
+            versionName = "4.6"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "true")
         }
@@ -102,13 +102,14 @@ android {
             project.dependencies.add(implementationConfigurationName, project(":klotzhafen:spiel"))
             project.dependencies.add(implementationConfigurationName, project(":spiele:heldenkino"))
             project.dependencies.add(implementationConfigurationName, project(":spiele:inselretter"))
+            project.dependencies.add(implementationConfigurationName, project(":spiele:wuerfelwelt"))
             // Die Sternenreise bedient man mit dem Finger; in der App für den Fernseher ist sie gar nicht enthalten.
             if (look == "Touch") project.dependencies.add(implementationConfigurationName, project(":spiele:sternenreise"))
         }
         sourceSets.maybeCreate("test${app.replaceFirstChar(Char::uppercase)}Debug").java.apply {
             srcDir(if (look == "Tv") "src/testSpielenTv/java" else "src/testSpielen/java")
             // Hier kommen alle Spiele zusammen, darum entsteht hier die gemeinsame Satzliste für die Erzählerin.
-            if (look != "Tv") for (m in listOf("spiele/gemeinsam", "spiele/heldenkino", "spiele/inselretter", "klotzhafen/spiel")) srcDir(rootDir.resolve("$m/src/testTexte/java"))
+            if (look != "Tv") for (m in listOf("spiele/gemeinsam", "spiele/heldenkino", "spiele/inselretter", "spiele/wuerfelwelt", "klotzhafen/spiel")) srcDir(rootDir.resolve("$m/src/testTexte/java"))
         }
     }
 

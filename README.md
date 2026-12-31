@@ -6,7 +6,7 @@ IPTV-App für Android und Windows: Live-TV, Filme und Serien vom eigenen Xtream-
 
 ## Installieren
 
-1. `MeinPlayer-4.5.apk` auf dem Handy oder Tablet öffnen (für den Pixel Fold gibt es `MeinPlayer-Fold-4.5.apk`) und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
+1. `MeinPlayer-4.6.apk` auf dem Handy oder Tablet öffnen (für den Pixel Fold gibt es `MeinPlayer-Fold-4.6.apk`) und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
 2. Die Nachricht des Anbieters mit Benutzername, Passwort und Server kopieren.
 3. In der App auf **Einfügen und anmelden** tippen. Fertig.
 
@@ -14,7 +14,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert und nur auf au
 
 ## Fernbedienung für ein eigenes Gerät
 
-`MeinPlayer-Fernbedienung-4.5.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
+`MeinPlayer-Fernbedienung-4.6.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
 
 1. Installieren und einmal mit den Zugangsdaten anmelden.
 2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
@@ -32,7 +32,7 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 
 ## Für den Fernseher (Google TV Streamer)
 
-`MeinPlayer-TV-4.5.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
+`MeinPlayer-TV-4.6.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
 
 1. Auf der Box: Einstellungen → System → Info → siebenmal auf **Android TV OS-Build** drücken. Das schaltet die Entwickleroptionen frei.
 2. Die App **Send files to TV** auf Box und Handy installieren und die APK vom Handy an die Box schicken.
@@ -81,7 +81,7 @@ Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Pr
 - **„Schaust du noch?“** gibt nach vier Stunden ohne Tastendruck den Zugang für andere frei; abschaltbar. Zwei Wochen bevor ein Zugang abläuft, steht das auf der Startseite.
 - **Downloads (Handy, Tablet, Fold):** Filme und Folgen mit dem Pfeil laden und ohne Internet schauen. Geladen wird nur auf Wunsch über mobile Daten, und wer live schaut, hat immer Vorrang vor dem Laden. Kinder sehen nur, was für sie freigegeben ist.
 - **Suche, die mitdenkt:** verzeiht Tippfehler, ergänzt beim Schreiben und findet auch nach Schauspielern, Genre, Sprache oder Stimmung. Dazu Filter, Sortierung und zusammengestellte Reihen. Schauspieler und Handlung sammelt die App nach und nach; am Anfang fehlen darum noch welche.
-- **Spielen (Kinderprofile):** Klotzhafen, Heldenkino und Inselretter auf Handy, Tablet, Fold und am Fernseher, die Sternenreise zum Lesen und Rechnen auf Handy, Tablet und Fold. Ohne Werbung, ohne Punkte, ohne Verlieren und ohne Internet, vorgelesen von einer eigenen Erzählerin. Die Eltern stellen die Spielzeit je Kind hinter der PIN ein: von 0 bis 240 Minuten am Tag oder uneingeschränkt.
+- **Spielen (Kinderprofile):** Klotzhafen, Heldenkino, Inselretter und die Würfelwelt zum freien Bauen auf Handy, Tablet, Fold und am Fernseher, die Sternenreise zum Lesen und Rechnen auf Handy, Tablet und Fold. Ohne Werbung, ohne Punkte, ohne Verlieren und ohne Internet, vorgelesen von einer eigenen Erzählerin. Die Eltern stellen die Spielzeit je Kind hinter der PIN ein: von 0 bis 240 Minuten am Tag oder uneingeschränkt.
 - **Kinderradio (Kinderprofile):** Mini Flux, Wolkenradio und Radio Pilatus, auch neben einem Spiel; dort wechselt ein Knopf den Sender; spricht das Spiel, wird das Radio leiser. Eltern schalten Sender je Kind ein oder aus.
 - **Avatare:** Jedes Profil bekommt ein eigenes Gesicht: Mensch oder Tier, mit Frisur, Haar- und Hautfarbe, Ausdruck, Brille, Mütze und mehr.
 - **Farben aus dem Cover:** Seite, Player und Fernbedienung nehmen die Farben des Films oder Senders an, Leisten und Fenster sind durchscheinend.

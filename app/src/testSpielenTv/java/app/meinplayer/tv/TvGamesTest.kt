@@ -15,6 +15,7 @@ import app.meinplayer.spielen.GameRoom
 import app.meinplayer.spielen.HeldenkinoActivity
 import app.meinplayer.spielen.InselretterActivity
 import app.meinplayer.spielen.KlotzhafenActivity
+import app.meinplayer.spielen.WuerfelweltActivity
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Play
 import app.meinplayer.ui.Screen
@@ -50,7 +51,7 @@ class TvGamesTest : TvRobot() {
     @Test fun theChildFindsItInTheRailAndComesBack() {
         family(); toRail("Spielen"); shot("spielen-leiste"); ok(); focusOn("Klotzhafen"); pause(400); shot("spielen")
         repeat(4) { up(); down() }; assertTrue("Der Fokus bleibt auf der Karte", "Klotzhafen" in focus())
-        right(); focusOn("Heldenkino"); pause(300); shot("spielen-heldenkino"); right(); focusOn("Inselretter"); repeat(3) { right() }; assertTrue("Und auf der letzten auch", "Inselretter" in focus()); pause(300); shot("spielen-inselretter"); left(); focusOn("Heldenkino"); left(); focusOn("Klotzhafen")
+        right(); focusOn("Heldenkino"); pause(300); shot("spielen-heldenkino"); right(); focusOn("Inselretter"); pause(300); shot("spielen-inselretter"); right(); focusOn("Würfelwelt"); repeat(3) { right() }; assertTrue("Und auf der letzten auch", "Würfelwelt" in focus()); pause(300); shot("spielen-wuerfelwelt"); left(); focusOn("Inselretter"); left(); focusOn("Heldenkino"); left(); focusOn("Klotzhafen")
         // Was läuft, endet: Der Zugang erlaubt nur eine Wiedergabe.
         server.videoCode = 503; ui.runOnUiThread { graph.player.playMovie(graph.repository.library.value!!.movieById.getValue(52)); graph.player.collapse() }
         until("Spiel offen") { if (shadowOf(ui.activity).peekNextStartedActivity() == null) { if ("Klotzhafen" in focus()) ok(); false } else true }
@@ -102,7 +103,7 @@ class TvGamesTest : TvRobot() {
 
     /** Was man nur mit dem Finger bedienen kann, ist in dieser App gar nicht enthalten. */
     @Test fun theLearningGameIsNotHere() {
-        family(); assertEquals(listOf("klotzhafen", "heldenkino", "inselretter"), room.games.map { it.id })
+        family(); assertEquals(listOf("klotzhafen", "heldenkino", "inselretter", "wuerfelwelt"), room.games.map { it.id })
         assertTrue(try { Class.forName("app.meinplayer.sternenreise.JourneyActivity"); false } catch (_: ClassNotFoundException) { true })
     }
 
@@ -127,6 +128,17 @@ class TvGamesTest : TvRobot() {
             press(ok); assertEquals(app.meinplayer.inselretter.Mode.PLAN, a.play.mode); press(ok); press(ok); press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_DOWN); assertEquals(app.meinplayer.inselretter.Btn.GO, a.play.focus.key); press(ok)
             n = 0; while (a.play.mode == app.meinplayer.inselretter.Mode.DRIVE && n++ < 3000) a.play.step(); assertEquals(listOf(0), a.play.world.done)
             repeat(2) { a.onBackPressedDispatcher.onBackPressed(); repeat(20) { a.play.step() } }; assertEquals(app.meinplayer.inselretter.Page.HOME, a.play.page); a.onBackPressedDispatcher.onBackPressed(); assertTrue(a.play.menu); assertFalse(a.isFinishing)
+        } }
+    }
+
+    /** Die Treppe für den kleinen Wolli, der Funkelstein und der Weg ins Regal, nur mit den Tasten der Fernbedienung. */
+    @Test fun cubesByRemoteOnly() {
+        family(); ActivityScenario.launch(WuerfelweltActivity::class.java).use { s -> s.onActivity { a ->
+            fun press(code: Int, wait: Int = 20) { a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)); repeat(wait) { a.play.step() } }
+            val ok = KeyEvent.KEYCODE_DPAD_CENTER; repeat(20) { a.play.step() }; assertTrue(a.play.keys); press(ok); assertEquals(app.meinplayer.wuerfelwelt.Page.WORLD, a.play.page); repeat(3) { press(ok) }; assertEquals("Der Wolli ist unten", app.meinplayer.wuerfelwelt.Lead.SPARK, a.play.s.lead)
+            repeat(300) { a.play.step() }; press(ok); assertTrue(a.play.knows(app.meinplayer.wuerfelwelt.Block.SPARK))
+            a.onBackPressedDispatcher.onBackPressed(); assertEquals(app.meinplayer.wuerfelwelt.Btn.SHOVEL, a.play.focus.key); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(ok); val w = a.play.world; press(ok); assertTrue("Und weiter geht das Bauen", w != a.play.world)
+            repeat(2) { a.onBackPressedDispatcher.onBackPressed() }; assertTrue(a.play.menu); assertFalse(a.isFinishing)
         } }
     }
 

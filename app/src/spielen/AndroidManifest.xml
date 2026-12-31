@@ -26,5 +26,13 @@
             android:screenOrientation="sensorLandscape"
             android:theme="@style/InselMeer"
             tools:ignore="DiscouragedApi" />
+        <activity
+            android:name=".spielen.WuerfelweltActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/WuerfelHimmel"
+            tools:ignore="DiscouragedApi" />
     </application>
 </manifest>

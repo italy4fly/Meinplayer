@@ -21,6 +21,10 @@ import app.meinplayer.spielen.STATIONS
 import app.meinplayer.spielen.Sign
 import app.meinplayer.spielen.Station
 import app.meinplayer.spielen.SternenreiseActivity
+import app.meinplayer.spielen.WuerfelweltActivity
+import app.meinplayer.wuerfelwelt.Btn as CubeBtn
+import app.meinplayer.wuerfelwelt.Id as CubeId
+import app.meinplayer.wuerfelwelt.Page as CubePage
 import app.meinplayer.heldenkino.Btn
 import app.meinplayer.heldenkino.Id
 import app.meinplayer.klotzhafen.Phase
@@ -147,13 +151,31 @@ class RadioTest : GameRobot() {
 
     @Test fun theDialInTheGame() {
         family(); on(); ui.mainClock.autoAdvance = false
-        for (page in listOf(KlotzhafenActivity::class.java, HeldenkinoActivity::class.java, InselretterActivity::class.java, SternenreiseActivity::class.java)) ActivityScenario.launch(page).use { val next = radio.dial.value!!.next
+        for (page in listOf(KlotzhafenActivity::class.java, HeldenkinoActivity::class.java, InselretterActivity::class.java, WuerfelweltActivity::class.java, SternenreiseActivity::class.java)) ActivityScenario.launch(page).use { val next = radio.dial.value!!.next
             frames(); button(next).onLast().performClick(); frames { ear.now?.name == next && tune == Tune.PLAYING }; assertEquals(page.simpleName, next, ear.now?.name); frames(); button(radio.dial.value!!.next).onLast().assertIsDisplayed()
         }
         // Nur noch einer erlaubt: Das Radio bleibt, der Senderknopf nicht.
         ui.runOnUiThread { radio.rules.change(kid) { it.copy(off = STATIONS.drop(1).map { s -> s.id }.toSet()) } }
         ActivityScenario.launch(HeldenkinoActivity::class.java).use { frames(); button("Radio an").onLast().assertIsDisplayed(); assertNull(radio.dial.value) }
     }
+    /** Beim Bauen: Ein Tipp auf das Radio, daneben oder dazwischen baut darunter nichts, einer auf die Wiese schon. */
+    private fun whileBuilding(screen: String) {
+        family(); RuntimeEnvironment.setQualifiers("+$screen"); on(); ui.mainClock.autoAdvance = false
+        ActivityScenario.launch(WuerfelweltActivity::class.java).use { s ->
+            fun touch(x: Float, y: Float) { for (up in listOf(false, true)) { s.onActivity { a -> val t = android.os.SystemClock.uptimeMillis(); android.view.MotionEvent.obtain(t, t, if (up) android.view.MotionEvent.ACTION_UP else android.view.MotionEvent.ACTION_DOWN, x, y, 0).let { e -> a.dispatchTouchEvent(e); e.recycle() } }; frames() } }
+            frames(); s.onActivity { it.play.press(CubeId(CubeBtn.START)) }; frames(); val next = radio.dial.value!!.next
+            s.onActivity { a -> assertEquals(CubePage.WORLD, a.play.page); assertTrue("Auch beim Bauen ist es da", a.play.quiet); assertTrue(a.play.undoable.not()) }
+            val a = button("Radio aus").onLast().fetchSemanticsNode().boundsInRoot; val b = button(next).onLast().fetchSemanticsNode().boundsInRoot; assertFalse(a.overlaps(b))
+            touch((a.center.x + b.center.x) / 2, (a.center.y + b.center.y) / 2); assertEquals("Dazwischen", Tune.PLAYING, tune); touch(b.center.x, b.center.y); frames { ear.now?.name == next && tune == Tune.PLAYING }; assertEquals(next, ear.now?.name); touch(a.center.x, a.center.y); assertEquals(Tune.OFF, tune); touch(a.center.x, a.center.y); frames { tune == Tune.PLAYING }; assertEquals(Tune.PLAYING, tune)
+            var x = 0f; var y = 0f; s.onActivity { q -> assertFalse("Nichts ist gebaut", q.play.undoable); assertEquals(CubePage.WORLD, q.play.page); q.play.scene(0f).next.let { c -> x = q.play.port.screenX(q.play.view, c); y = q.play.port.screenY(q.play.view, c) } }
+            touch(x, y); s.onActivity { assertTrue("Und hier wird gebaut", it.play.undoable) }; assertEquals(Tune.PLAYING, tune)
+        }
+    }
+    @Test fun whileBuildingOnTheTablet() = whileBuilding("w960dp-h600dp-land-213dpi")
+    @Test fun whileBuildingOnThePhone() = whileBuilding("w800dp-h360dp-land-xhdpi")
+    @Test fun whileBuildingUnfolded() = whileBuilding("w841dp-h701dp-land-xhdpi")
+    @Test fun whileBuildingUpright() = whileBuilding("w800dp-h1280dp-port-hdpi")
+
     /** Mitten in der Runde: hochkant unter der Aufgabe, quer daneben. */
     @Test fun besideATaskOfTheJourney() {
         family(); on(); ui.mainClock.autoAdvance = false
@@ -176,6 +198,11 @@ class RadioTest : GameRobot() {
             s.look("insel-1"); go(app.meinplayer.inselretter.Btn.START); s.look("insel-2-heim"); go(app.meinplayer.inselretter.Btn.SEA); s.look("insel-3-karte"); go(app.meinplayer.inselretter.Btn.MISSION, 0)
             s.onActivity { assertFalse("Beim Planen ist kein Platz", it.play.quiet) }; s.look("insel-4-plan"); go(app.meinplayer.inselretter.Btn.HOME); s.onActivity { assertTrue("Ein Schritt weiter ist es da", it.play.quiet) }
             go(app.meinplayer.inselretter.Btn.HOME); go(app.meinplayer.inselretter.Btn.SHELF); s.look("insel-5-malen"); s.onActivity { assertTrue("Beim Malen, wo Platz ist", it.play.quiet || it.play.layout.low) }; go(app.meinplayer.inselretter.Btn.HOME); s.onActivity { assertTrue(it.play.quiet) }; s.look("insel-6")
+        }
+        ActivityScenario.launch(WuerfelweltActivity::class.java).use { s ->
+            // Auf dem kleinsten Handy ist es beim Bauen einen Tipp entfernt, im Menü. Überall sonst steht es immer da.
+            fun go(n: String, k: CubeBtn, i: Int = 0, here: Boolean = true) { s.onActivity { it.play.press(CubeId(k, i)) }; s.look("wuerfel-$n"); s.onActivity { assertEquals("$n $k", here, it.play.quiet) } }
+            val room = name != "klein"; s.look("wuerfel-1"); go("2-bauen", CubeBtn.START, here = room); go("3-werkstatt", CubeBtn.SHOP, here = room); go("4-insel", CubeBtn.HOME, here = room); go("5-plaene", CubeBtn.PLANS); go("6-plan", CubeBtn.CARD, 4, room); go("7-menue", CubeBtn.MOON); go("8-inseln", CubeBtn.ISLES); go("9-neu", CubeBtn.NEW)
         }
     }
     @Test fun inGamesOnThePhone() = inGames("handy", "w800dp-h360dp-land-xhdpi")

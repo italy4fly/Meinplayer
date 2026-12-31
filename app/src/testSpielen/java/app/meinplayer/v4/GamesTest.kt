@@ -34,6 +34,11 @@ import app.meinplayer.spielen.HeldenkinoActivity
 import app.meinplayer.spielen.InselretterActivity
 import app.meinplayer.spielen.KidsRadio
 import app.meinplayer.spielen.KlotzhafenActivity
+import app.meinplayer.spielen.WuerfelweltActivity
+import app.meinplayer.wuerfelwelt.Btn as CubeBtn
+import app.meinplayer.wuerfelwelt.Id as CubeId
+import app.meinplayer.wuerfelwelt.Land
+import app.meinplayer.wuerfelwelt.Page as CubePage
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Play
 import app.meinplayer.ui.Tab
@@ -77,6 +82,7 @@ abstract class GameRobot(private val games: Boolean = true) : AppRobot() {
     protected fun play(minutes: Int) = repeat(minutes * 60) { room.time.spend(kid, 1000) }
     protected fun cinema(block: (HeldenkinoActivity) -> Unit) = ActivityScenario.launch(HeldenkinoActivity::class.java).use { it.onActivity(block) }
     protected fun isles(block: (InselretterActivity) -> Unit) = ActivityScenario.launch(InselretterActivity::class.java).use { it.onActivity(block) }
+    protected fun cubes(block: (WuerfelweltActivity) -> Unit) = ActivityScenario.launch(WuerfelweltActivity::class.java).use { it.onActivity(block) }
     protected fun game(block: (KlotzhafenActivity) -> Unit) = ActivityScenario.launch(KlotzhafenActivity::class.java).use { it.onActivity(block) }
 }
 
@@ -216,6 +222,41 @@ class GamesTest : GameRobot() {
         }
     }
 
+    // --- Würfelwelt ---
+
+    /** Der erste Würfel der Treppe. Die erste Taste zeigt nur, wo der Rahmen steht. */
+    private fun WuerfelweltActivity.build() { rest(); play.press(CubeId(CubeBtn.START)); rest(); repeat(2) { play.key(app.meinplayer.spiel.Key.OK); rest() } }
+    private fun WuerfelweltActivity.rest() = repeat(20) { play.step() }
+
+    @Test fun theCubesOpenFromTheirCard() {
+        family(); assertEquals(listOf("klotzhafen", "heldenkino", "inselretter", "wuerfelwelt", "sternenreise"), room.games.map { it.id })
+        toPlay(); wipeTo("Würfelwelt"); shot("spielen-wuerfelwelt"); ui.onNodeWithText("Würfelwelt").performScrollTo().performClick(); ui.waitForIdle()
+        assertEquals(WuerfelweltActivity::class.java.name, shadowOf(ui.activity).nextStartedActivity.component!!.className)
+        assertFalse(ui.activity.packageManager.getActivityInfo(android.content.ComponentName(ui.activity, WuerfelweltActivity::class.java), 0).exported)
+    }
+    @Test fun everyChildHasItsOwnCubes() {
+        val dir = File(ui.activity.filesDir, "spielen"); family(); var built: app.meinplayer.wuerfelwelt.Cubes? = null; cubes { a -> assertEquals(Land.MEADOW.fresh, a.play.world); a.build(); built = a.play.world; assertTrue(built != Land.MEADOW.fresh) }
+        lateinit var other: String
+        ui.runOnUiThread { other = graph.user.addProfile("Ben", 4, child = true); graph.switchProfile(other) }
+        cubes { a -> assertEquals(Land.MEADOW.fresh, a.play.world); a.build() }; assertTrue("In keiner Datei steht ein Name", dir.listFiles()!!.none { "Mia" in it.readText() || "Ben" in it.readText() })
+        ui.runOnUiThread { graph.switchProfile(kid) }; cubes { a -> assertEquals(built, a.play.world) }
+        // Wird ein Kind gelöscht, gehen seine Inseln mit, und nur seine.
+        ui.runOnUiThread { graph.user.removeProfile(other) }; ui.waitForIdle(); until { dir.listFiles()!!.none { other in it.name } }; assertTrue(File(dir, "wuerfelwelt-$kid.txt").exists())
+        ui.runOnUiThread { graph.user.renamed(mapOf(kid to "neu")) }; assertTrue(File(dir, "wuerfelwelt-neu.txt").exists()); assertFalse(File(dir, "wuerfelwelt-$kid.txt").exists())
+    }
+    @Test fun processDeathKeepsTheCubes() {
+        family(); ActivityScenario.launch(WuerfelweltActivity::class.java).use { s -> var built: app.meinplayer.wuerfelwelt.Cubes? = null; s.onActivity { it.build(); built = it.play.world }; s.recreate(); s.onActivity { a -> assertEquals(CubePage.WORLD, a.play.page); assertEquals(built, a.play.world) } }
+    }
+    /** Auch beim freien Bauen zählt dieselbe Spielzeit, und danach schläft die Insel. */
+    @Test fun theCubesSleepToo() {
+        family(); play(20); ui.runOnUiThread { nav.reset() }; tap("Spielen"); waitFor("Der Hafen schläft"); wipeTo("Die Würfelwelt schläft. Morgen geht es weiter.")
+        ActivityScenario.launch(WuerfelweltActivity::class.java).use { s ->
+            s.onActivity { a -> assertEquals(CubePage.NIGHT, a.play.page); assertEquals(listOf(CubeBtn.CLOSE), a.play.spots().map { it.id.key }) }
+            s.moveToState(androidx.lifecycle.Lifecycle.State.CREATED); room.time.tenMore(kid); s.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+            s.onActivity { a -> assertFalse(a.play.over); a.play.tap(CubeId(CubeBtn.WAKE)); assertEquals(CubePage.WORLD, a.play.page); val left = room.time.of(kid).left; repeat(120) { a.play.step() }; assertTrue(room.time.of(kid).left < left) }
+        }
+    }
+
     /** Beide Spiele teilen sich dieselbe Zeit, und auch im Heldenkino wird es Abend. */
     @Test fun oneTimeForBothGames() {
         family(); play(20); ui.runOnUiThread { nav.reset() }; tap("Spielen"); waitFor("Die Helden schlafen. Morgen geht es weiter.")
@@ -231,6 +272,7 @@ class GamesTest : GameRobot() {
         family(child = false); ActivityScenario.launch(KlotzhafenActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
         ActivityScenario.launch(HeldenkinoActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
         ActivityScenario.launch(InselretterActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
+        ActivityScenario.launch(WuerfelweltActivity::class.java).use { assertEquals(androidx.lifecycle.Lifecycle.State.DESTROYED, it.state) }
         assertFalse("Und niemand sonst öffnet sie", ui.activity.packageManager.getActivityInfo(android.content.ComponentName(ui.activity, KlotzhafenActivity::class.java), 0).exported)
     }
 
@@ -265,6 +307,8 @@ class GamesTest : GameRobot() {
     private fun pages(name: String, screen: String, letters: Float = 1f) {
         family(); RuntimeEnvironment.setFontScale(letters); RuntimeEnvironment.setQualifiers("+$screen"); ui.activityRule.scenario.recreate(); ui.waitForIdle(); waitFor("Filme")
         tap("Spielen"); waitFor("Bau dir"); shot("spielen-$name"); ui.onNodeWithText("Klotzhafen").assertIsDisplayed()
+        // Bis zur letzten Karte lässt sich wischen, und die neue ist ganz zu sehen.
+        wipeTo("Würfelwelt"); shot("spielen-$name-wuerfelwelt"); ui.onNodeWithText("Würfelwelt").performScrollTo().assertIsDisplayed(); wipeTo("Sternenreise"); shot("spielen-$name-ende"); wipeTo("Klotzhafen")
         play(20); waitFor("Morgen geht es weiter"); shot("spielen-$name-schlaeft")
     }
     @Test fun smallPhone() = pages("handy-klein", "w360dp-h640dp-320dpi")

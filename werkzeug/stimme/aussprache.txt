@@ -56,6 +56,14 @@ Wirbelherz =
 Wirbeltanz =
 Wirbelpfiff =
 Wirbelknopf =
+Wolli = = Wolly, Woli, Volli, Wolley
+Wollis = = Wollys, Wollies, Wolis, Vollis
+Mumpel = = Mumpl, Mummpel, Mumbel, Mumpfel
+Glimma = = Glimmer, Glima, Glimmah, Klimma
+Würfelwelt =
+Funkelstein =
+Wieseninsel =
+Berginsel =
 # Diese Sätze gerieten undeutlich. Anders vorgelegt, spricht das Modell sie neu; verglichen wird dann mit dem, was es sagen soll.
 Ein Herz. = Das ist ein Herz.
 Ein Baum. = Ein Baum!

@@ -17,6 +17,8 @@ assert aehnlich("Mondenhupf ist wieder da.", "Mondenhopf ist wieder da.", worte)
 assert aehnlich("Danke, Nelja.", "Danke, Nelia!", worte) == 1 and aehnlich("Drei Äpfel, bitte.", "3 Äpfel bitte.", worte) == 1
 assert aehnlich("Danke, Nelja.", "Danke, Peter.", worte) < .9 and aehnlich("Die Ente ist froh.", "Die Tante ist froh.", worte) < 1
 assert aehnlich("Ein Herz.", "Ein Habs.", worte) < .9 and aehnlich("Runa, die Dächsin.", "Runa, die Dexin.", worte) == 1
+assert aehnlich("Das ist Glimma.", "Das ist Glimmer.", worte) == 1 and aehnlich("Ein Wolli zieht ein.", "Ein Wolly zieht ein.", worte) == 1 and aehnlich("Mumpel hat eine Säge.", "Der Onkel hat eine Säge.", worte) < .9
+assert aehnlich("Eins, zwei, drei, vier, fünf, sechs, sieben, acht, neun, zehn. Elf, zwölf.", "1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12.", worte) > .9
 assert aehnlich("Zwei plus drei ist fünf.", "2 + 3 = 5", worte) == 1 and aehnlich("Zwölf minus neun ist drei.", "12 - 9 ist 3.", worte) == 1
 assert aehnlich("Du hast einunddreissig Sticker.", "Du hast 31 Sticker.", worte) == 1 and aehnlich("Drei minus drei ist null.", "3 minus 3 ist 0.", worte) == 1
 assert aehnlich("Sieben plus acht ist fünfzehn.", "7 plus 8 ist 16.", worte) <= .8 and aehnlich("Fünf minus zwei ist drei.", "Fünf minus zwei ist dreizehn.", worte) <= .8

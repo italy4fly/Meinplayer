@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :spiele:gemeinsam:testDebugUnitTest :spiele:heldenkino:testDebugUnitTest :spiele:heldenkino:lintDebug :spiele:inselretter:testDebugUnitTest :spiele:inselretter:lintDebug :spiele:sternenreise:testDebugUnitTest :spiele:sternenreise:lintDebug :klotzhafen:spiel:testDebugUnitTest :klotzhafen:testDebugUnitTest :klotzhafen:lintDebug :klotzhafen:assembleRelease
+      - run: ./gradlew :spiele:gemeinsam:testDebugUnitTest :spiele:heldenkino:testDebugUnitTest :spiele:heldenkino:lintDebug :spiele:inselretter:testDebugUnitTest :spiele:inselretter:lintDebug :spiele:wuerfelwelt:testDebugUnitTest :spiele:wuerfelwelt:lintDebug :spiele:sternenreise:testDebugUnitTest :spiele:sternenreise:lintDebug :klotzhafen:spiel:testDebugUnitTest :klotzhafen:testDebugUnitTest :klotzhafen:lintDebug :klotzhafen:assembleRelease
       - run: mv klotzhafen/build/outputs/apk/release/*.apk Klotzhafen.apk
       - uses: actions/upload-artifact@v4
         with: { name: Klotzhafen, path: Klotzhafen.apk }

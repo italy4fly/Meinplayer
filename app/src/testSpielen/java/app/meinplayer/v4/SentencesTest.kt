@@ -9,16 +9,17 @@ import app.meinplayer.spiel.SAMPLE
 import app.meinplayer.spiel.key
 import app.meinplayer.spiel.units
 import app.meinplayer.sternenreise.journeyTexts
+import app.meinplayer.wuerfelwelt.cubeTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Die Satzliste für die Erzählerin: alles, was die drei Spiele sagen können, und was in der Sternenreise nicht von Buchstaben handelt. Mit -Psaetze schreibt dieser Test sie neu. */
+/** Die Satzliste für die Erzählerin: alles, was die vier Spiele sagen können, und was in der Sternenreise nicht von Buchstaben handelt. Mit -Psaetze schreibt dieser Test sie neu. */
 class SentencesTest {
     @Test fun theListIsUpToDate() {
         val journey = journeyTexts(File(ROOT, "spiele/sternenreise/src/main/assets/sternenreise/stimme.txt").readLines())
-        val games = (mapOf("Heldenkino" to cinemaTexts(), "Inselretter" to isleTexts(NAMES), "Klotzhafen" to harbourTexts(NAMES), "Hörprobe" to setOf(SAMPLE)) + journey.mapKeys { "Sternenreise ${it.key}" }).mapValues { (_, t) -> t.flatMap(::units).toSet() }
+        val games = (mapOf("Heldenkino" to cinemaTexts(), "Inselretter" to isleTexts(NAMES), "Klotzhafen" to harbourTexts(NAMES), "Würfelwelt" to cubeTexts(), "Hörprobe" to setOf(SAMPLE)) + journey.mapKeys { "Sternenreise ${it.key}" }).mapValues { (_, t) -> t.flatMap(::units).toSet() }
         val all = games.values.flatten().toSortedSet().toList(); val file = File(ROOT, "werkzeug/stimme/saetze.txt")
         println(games.map { (g, u) -> "$g ${u.size} Sätze, ${u.sumOf { it.length }} Zeichen" }.joinToString("; ") + "; zusammen ${all.size} Sätze, ${all.sumOf { it.length }} Zeichen")
         if (System.getProperty("saetze") != null) file.writeText(all.joinToString("\n", postfix = "\n"))

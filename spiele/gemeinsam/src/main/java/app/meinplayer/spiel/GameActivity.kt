@@ -69,7 +69,7 @@ abstract class GameActivity<P : Playing, S : Cupboard<*>, T : Any> : ComponentAc
         // Nach einem Neustart durch das System geht es ohne Begrüssung genau dort weiter.
         play = play(Start(!ValueAnimator.areAnimatorsEnabled(), savedInstanceState?.getString("phase"), tv, home), store, voice)
         // Zurück gilt immer dem Spiel, und was dort aufgeht, hat auch den Rahmen.
-        onBackPressedDispatcher.addCallback(this) { focus = Focus.GAME; play.back() }
+        onBackPressedDispatcher.addCallback(this) { val radio = atRadio; focus = Focus.GAME; if (radio) play.backFromRadio() else play.back() }
         setContent {
             LaunchedEffect(play.closed) { if (play.closed) leave() }
             val dial = home.radio?.dial?.collectAsStateWithLifecycle()?.value

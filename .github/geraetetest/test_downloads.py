@@ -7,7 +7,7 @@ FILM = os.path.join(os.path.dirname(LOG), "movie.mkv"); SIZE = os.path.getsize(F
 # So liegt die App heute auf den Geräten: 4.0, angemeldet
 print(adb("install", "-r", "Alt.apk")); prepare()
 open_app(); until("Vorspann der 4.0 vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("4.0 angemeldet")
-print(adb("install", "-r", APK)); open_app(); signed_in("Nach dem Update noch angemeldet"); assert "4.5" in version()
+print(adb("install", "-r", APK)); open_app(); signed_in("Nach dem Update noch angemeldet"); assert "4.6" in version()
 
 # Laden, langsam wie zu Hause, und einmal reisst die Leitung
 server(f"bremse?rate=400000&cut={SIZE // 3}")
@@ -70,7 +70,12 @@ tap("Wolkenradio"); until("Das Radio spielt", lambda: sounding() and len(request
 before = ended(); scroll_to("Klotzhafen", False); tap("Klotzhafen", False); until("Das Spiel ist offen", lambda: find("Los")); time.sleep(12); shot("ra-2-im-spiel")
 assert ended() == before and sounding(), "Das Spiel hat das Radio beendet"
 tap("Radio aus"); until("Der Knopf im Spiel schaltet es aus", lambda: ended() == before + 1); tap("Radio an"); until("und wieder ein", lambda: len(requests("stream128")) == radio + 2 and sounding())
-shell("input keyevent 3"); until("Ausserhalb der App ist es still", lambda: ended() == before + 2)
+# Der Knopf daneben heisst wie der nächste Sender und führt reihum. Die beiden mit https kann der Testrechner nicht spielen; dass die App sie dort verlangt, steht in seinem Protokoll.
+for name, host in (("Radio Pilatus", "chmedia.streamabc.net"), ("Mini Flux", "channels.fluxfm.de")):
+    asked = len(requests("CONNECT " + host)); tap(name); until(f"Im Spiel weiter zu {name}", lambda: len(requests("CONNECT " + host)) > asked and ended() == before + 2)
+shot("ra-2b-anderer-sender"); tap("Wolkenradio"); until("Nach dem letzten Sender kommt wieder der erste", lambda: len(requests("stream128")) == radio + 3 and sounding() and find("Radio Pilatus"))
+assert find("Los"), "Der Senderknopf hat das Spiel verändert"
+shell("input keyevent 3"); until("Ausserhalb der App ist es still", lambda: ended() == before + 3)
 shell("am force-stop app.meinplayer"); open_app(); tab("Spielen"); tap("Mini Flux"); until("Ein Sender, der weg ist, schläft", lambda: find("Das Radio schläft gerade."), 60); shot("ra-3-schlaeft")
 shell("settings put global http_proxy :0")
 

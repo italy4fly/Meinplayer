@@ -5,7 +5,7 @@ Die Stimme gehört keinem echten Menschen: Sie wurde mit Qwen3-TTS VoiceDesign (
 
 ## Was wo liegt
 
-- `saetze.txt`: jeder Satz, den die drei Spiele sagen können, und was die Sternenreise ausser den Buchstaben sagt, einer je Zeile. Die Datei entsteht aus den Spielen und wird nie von Hand geändert:
+- `saetze.txt`: jeder Satz, den die vier Spiele sagen können, und was die Sternenreise ausser den Buchstaben sagt, einer je Zeile. Die Datei entsteht aus den Spielen und wird nie von Hand geändert:
   `./gradlew :app:testHandyDebugUnitTest --tests '*SentencesTest' -Psaetze`. Ohne `-Psaetze` prüft derselbe Test, ob sie noch stimmt.
 - `aussprache.txt`: erfundene Wörter und Namen, wie das Modell sie lesen soll und wie die Spracherkennung sie schreiben darf.
 - `verzeichnis.py`: legt fertige Aufnahmen nach `spiele/gemeinsam/src/main/assets/stimme`, misst ihre Länge und schreibt `index.txt`.

@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.meinplayer.spiel.Allowance
 import app.meinplayer.spiel.Home
+import app.meinplayer.spiel.Takes
 import app.meinplayer.spiel.Time
 import app.meinplayer.spiel.tap
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -52,6 +53,8 @@ class TestJourney : JourneyActivity() {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w960dp-h600dp-land-213dpi")
 class DeviceTest {
+    // Hier spricht das Gerät; wie es mit den Aufnahmen klingt, prüft NarratorTest.
+    @get:Rule(order = -1) val device = object : ExternalResource() { override fun before() { Takes.folder = java.io.File("gibt-es-nicht") }; override fun after() { Takes.folder = null } }
     @get:Rule(order = 0) val known = object : ExternalResource() { override fun before() { val c = ApplicationProvider.getApplicationContext<android.app.Application>(); 
         // Wie in der App angemeldet: ohne Leiste, und Drehen und Aufklappen baut die Seite nicht neu.
         shadowOf(c.packageManager).addOrUpdateActivity(android.content.pm.ActivityInfo().apply { packageName = c.packageName; name = TestJourney::class.java.name; theme = R.style.ReiseNacht; configChanges = -1 }); TestJourney.over = false; TestJourney.spent = 0 } }

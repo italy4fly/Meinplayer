@@ -14,11 +14,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import app.meinplayer.spiel.Tune
 import app.meinplayer.spielen.HeldenkinoActivity
+import app.meinplayer.spielen.InselretterActivity
 import app.meinplayer.spielen.KlotzhafenActivity
 import app.meinplayer.spielen.Receiver
 import app.meinplayer.spielen.STATIONS
 import app.meinplayer.spielen.Sign
 import app.meinplayer.spielen.Station
+import app.meinplayer.spielen.SternenreiseActivity
 import app.meinplayer.heldenkino.Btn
 import app.meinplayer.heldenkino.Id
 import app.meinplayer.klotzhafen.Phase
@@ -57,6 +59,7 @@ class RadioTest : GameRobot() {
         family(); toPlay(); val asked = server.requests.size; val watched = graph.user.active.toString()
         ui.onNodeWithText("Musik für dich.", useUnmergedTree = true).performClick(); until { tune == Tune.PLAYING }; waitFor("Das Radio spielt."); assertEquals("Der erste in der Liste", STATIONS[0], ear.now)
         ui.onNodeWithContentDescription("Wolkenradio").performClick(); until { ear.now == STATIONS[1] && tune == Tune.PLAYING }; shot("radio-spielt")
+        ui.onNodeWithContentDescription("Radio Pilatus").performClick(); until { ear.now == STATIONS[2] && tune == Tune.PLAYING }; ui.onNodeWithContentDescription("Wolkenradio").performClick(); until { ear.now == STATIONS[1] && tune == Tune.PLAYING }
         // Nichts davon berührt Fernsehen, Filme, Zugang, Verlauf oder den Anbieter.
         assertNull(graph.player.state.value.item); assertFalse(graph.player.streaming); assertTrue(server.streams.isEmpty()); assertEquals(asked, server.requests.size); assertEquals(watched, graph.user.active.toString())
         ui.onNodeWithContentDescription("Wolkenradio").performClick(); until { ear.now == null }; assertEquals(Tune.OFF, tune)
@@ -129,22 +132,63 @@ class RadioTest : GameRobot() {
         }
     }
 
+    /** Reihum durch die erlaubten Sender, am Ende wieder von vorn. Das Bild wechselt sofort, auch wenn der alte Sender noch verklingt. */
+    @Test fun theDialGoesRoundWhatTheParentsAllow() {
+        family(); assertEquals("Wolkenradio", radio.dial.value!!.next); act { radio.turn() }; assertEquals("Aus dem Aus heraus beginnt es", STATIONS[1], radio.stand.value.station); until { tune == Tune.PLAYING && ear.loud == 1f }; assertEquals("Radio Pilatus", radio.dial.value!!.next)
+        act { radio.turn() }; assertEquals(STATIONS[2], radio.stand.value.station); assertEquals("Mini Flux", radio.dial.value!!.next); assertEquals("Der alte verklingt noch", STATIONS[1], ear.now); until { ear.now == STATIONS[2] && ear.loud == 1f }; assertEquals(0f, ear.quietest)
+        act { radio.turn() }; until { ear.now == STATIONS[0] && ear.loud == 1f }
+        // Ein Sender ist gesperrt: Er wird übersprungen, vorwärts und über das Ende hinweg.
+        act { radio.rules.change(kid) { it.allow(STATIONS[1], false) } }; assertEquals("Radio Pilatus", radio.dial.value!!.next); act { radio.turn() }; until { ear.now == STATIONS[2] && ear.loud == 1f }; act { radio.turn() }; until { ear.now == STATIONS[0] && ear.loud == 1f }
+        act { radio.rules.change(kid) { it.allow(STATIONS[2], false) } }; assertNull("Mit einem Sender gibt es nichts zu wechseln", radio.dial.value); act { radio.turn() }; assertEquals(Tune.PLAYING, tune); assertEquals(STATIONS[0], ear.now)
+        act { radio.rules.change(kid) { app.meinplayer.spielen.RadioRule() } }; play(20); act { radio.turn() }; assertEquals("Abends schläft auch dieser Knopf", Tune.OFF, tune)
+    }
+    /** Mehrmals schnell hintereinander: Es gilt der letzte Tipp, und dazwischen fängt keiner an. */
+    @Test fun quickTapsEndAtTheLastOne() { family(); on(); act { radio.turn(); radio.turn() }; until { ear.now == STATIONS[2] && ear.loud == 1f }; assertEquals(2, ear.starts) }
+
+    @Test fun theDialInTheGame() {
+        family(); on(); ui.mainClock.autoAdvance = false
+        for (page in listOf(KlotzhafenActivity::class.java, HeldenkinoActivity::class.java, InselretterActivity::class.java, SternenreiseActivity::class.java)) ActivityScenario.launch(page).use { val next = radio.dial.value!!.next
+            frames(); button(next).onLast().performClick(); frames { ear.now?.name == next && tune == Tune.PLAYING }; assertEquals(page.simpleName, next, ear.now?.name); frames(); button(radio.dial.value!!.next).onLast().assertIsDisplayed()
+        }
+        // Nur noch einer erlaubt: Das Radio bleibt, der Senderknopf nicht.
+        ui.runOnUiThread { radio.rules.change(kid) { it.copy(off = STATIONS.drop(1).map { s -> s.id }.toSet()) } }
+        ActivityScenario.launch(HeldenkinoActivity::class.java).use { frames(); button("Radio an").onLast().assertIsDisplayed(); assertNull(radio.dial.value) }
+    }
+    /** Mitten in der Runde: hochkant unter der Aufgabe, quer daneben. */
+    @Test fun besideATaskOfTheJourney() {
+        family(); on(); ui.mainClock.autoAdvance = false
+        for ((n, q) in listOf("hoch" to "w360dp-h800dp-port-320dpi", "quer" to "w800dp-h360dp-land-320dpi")) { RuntimeEnvironment.setQualifiers("+$q"); ActivityScenario.launch(SternenreiseActivity::class.java).use { s ->
+            s.onActivity { it.play.at("aufgabe") }; frames(); s.onActivity { assertEquals(n == "quer", it.play.slim); it.window.decorView.captureRoboImage("${System.getProperty("bilder")}/radio-spiel-reise-$n.png") }
+            val a = button("Radio aus").onLast().fetchSemanticsNode().boundsInRoot; val b = button(radio.dial.value!!.next).onLast().fetchSemanticsNode().boundsInRoot; assertFalse(a.overlaps(b)); assertEquals(n == "quer", b.bottom < a.top); s.onActivity { it.play.at("parents") }; frames(); button("Radio aus").assertCountEquals(0) } }
+    }
+
     /** Der Knopf auf allen ruhigen Seiten: Er darf dort nichts verdecken. */
-    private fun inGames(name: String, screen: String) {
+    private fun inGames(name: String, screen: String) { app.meinplayer.spiel.Baker.direct = true; try { pictures(name, screen) } finally { app.meinplayer.spiel.Baker.direct = false } }
+    private fun pictures(name: String, screen: String) {
         family(); RuntimeEnvironment.setQualifiers("+$screen"); on(); fun ActivityScenario<out android.app.Activity>.look(n: String) { frames(); onActivity { it.window.decorView.captureRoboImage("${System.getProperty("bilder")}/radio-spiel-$name-$n.png") } }
         ui.mainClock.autoAdvance = false
         ActivityScenario.launch(KlotzhafenActivity::class.java).use { s -> s.look("hafen-1"); s.onActivity { it.play.press(Tile.START) }; s.look("hafen-2"); s.onActivity { it.play.back() }; s.look("hafen-3") }
         ui.runOnUiThread { radio.toggle() }
-        ActivityScenario.launch(HeldenkinoActivity::class.java).use { s -> s.look("kino-1"); s.onActivity { a -> a.play.tap(Id(Btn.START)); a.play.tap(Id(Btn.OPTION, 2)); a.play.tap(Id(Btn.DONE)); a.play.back(); a.play.back() }; s.look("kino-2") }
+        ActivityScenario.launch(HeldenkinoActivity::class.java).use { s -> s.look("kino-1"); s.onActivity { a -> a.play.tap(Id(Btn.START)); a.play.tap(Id(Btn.OPTION, 2)); a.play.tap(Id(Btn.DONE)); a.play.back(); a.play.back() }; s.look("kino-2"); s.onActivity { a -> a.play.tap(Id(Btn.GO_ON)); assertTrue(a.play.quiet) }; s.look("kino-foyer")
+            s.onActivity { a -> a.play.press(Id(Btn.WORKSHOP)); a.play.press(Id(Btn.HERO)); a.play.press(Id(Btn.EDIT)); a.play.press(Id(Btn.AREA, app.meinplayer.heldenkino.Area.EMBLEM.ordinal)); a.play.press(Id(Btn.BRUSH)); assertEquals(app.meinplayer.heldenkino.Page.PAINT, a.play.page) }; s.look("kino-malen") }
+        ActivityScenario.launch(InselretterActivity::class.java).use { s ->
+            fun go(k: app.meinplayer.inselretter.Btn, n: Int = 0) = s.onActivity { it.play.press(app.meinplayer.inselretter.Id(k, n)) }
+            s.look("insel-1"); go(app.meinplayer.inselretter.Btn.START); s.look("insel-2-heim"); go(app.meinplayer.inselretter.Btn.SEA); s.look("insel-3-karte"); go(app.meinplayer.inselretter.Btn.MISSION, 0)
+            s.onActivity { assertFalse("Beim Planen ist kein Platz", it.play.quiet) }; s.look("insel-4-plan"); go(app.meinplayer.inselretter.Btn.HOME); s.onActivity { assertTrue("Ein Schritt weiter ist es da", it.play.quiet) }
+            go(app.meinplayer.inselretter.Btn.HOME); go(app.meinplayer.inselretter.Btn.SHELF); s.look("insel-5-malen"); s.onActivity { assertTrue("Beim Malen, wo Platz ist", it.play.quiet || it.play.layout.low) }; go(app.meinplayer.inselretter.Btn.HOME); s.onActivity { assertTrue(it.play.quiet) }; s.look("insel-6")
+        }
     }
     @Test fun inGamesOnThePhone() = inGames("handy", "w800dp-h360dp-land-xhdpi")
+    @Test fun inGamesOnASmallPhone() = inGames("klein", "w640dp-h360dp-land-xhdpi")
+    @Test fun inGamesOnABigTablet() = inGames("gross", "w1280dp-h800dp-land-hdpi")
     @Test fun inGamesOnTheTablet() = inGames("tablet", "w960dp-h600dp-land-213dpi")
+    @Test fun inGamesUpright() = inGames("hochkant", "w800dp-h1280dp-port-hdpi")
     @Test fun inGamesUnfolded() = inGames("fold", "w841dp-h701dp-land-xhdpi")
 
     @Test fun parentsDecideBehindThePin() {
         family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(app.meinplayer.ui.Screen.Settings) }; waitFor("Wiedergabe")
         ui.onNodeWithText("Kinderradio für Mia").performScrollTo(); shot("radio-einstellungen"); tap("Kinderradio für Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("60 MB"); sheetShot("radio-eltern")
-        ui.onAllNodesWithText("Mini Flux").onLast().performClick(); until { radio.rules.of(kid).stations == listOf(STATIONS[1]) }
+        ui.onAllNodesWithText("Mini Flux").onLast().performClick(); until { radio.rules.of(kid).stations == listOf(STATIONS[1], STATIONS[2]) }; waitFor("Wolkenradio und Radio Pilatus")
         act { graph.switchProfile(kid) }; on(STATIONS[1]); act { radio.rules.change(kid) { it.copy(on = false) } }; until { ear.now == null }; assertEquals(Tune.OFF, tune)
         switchTo(kid); toPlay(); ui.onAllNodesWithText("Kinderradio").assertCountEquals(0); act { radio.toggle() }; assertEquals("Ausgeschaltet bleibt aus", 1, ear.starts)
         ui.mainClock.autoAdvance = false; ActivityScenario.launch(KlotzhafenActivity::class.java).use { frames(); button("Radio an").assertCountEquals(0) }
@@ -159,6 +203,8 @@ class RadioTest : GameRobot() {
     }
     @Test fun phone() = pages("handy", "w360dp-h800dp-480dpi")
     @Test fun phoneBigLetters() = pages("handy-gross", "w360dp-h640dp-320dpi", 1.5f)
+    @Test fun phoneTiny() = pages("handy-schmal", "w320dp-h640dp-320dpi", 1.3f)
+    @Test fun tabletPortrait() = pages("tablet-hoch", "w600dp-h960dp-port-213dpi", 1.3f)
     @Test fun tablet() = pages("tablet", "w960dp-h600dp-land-213dpi")
     @Test fun unfolded() = pages("fold", "w852dp-h883dp-390dpi")
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -130,14 +131,16 @@ private fun RadioCard(room: GameRoom, kid: String, night: Boolean) {
     val touch = rememberTouch()
     val shape = RoundedCornerShape(RoundStage)
     BoxWithConstraints(Modifier.fillMaxWidth(), Alignment.TopCenter) {
-        val wide = maxWidth >= 560.dp
+        // Drei Bilder und das Radio brauchen mehr Platz als zwei. Auf schmalen Handys stehen sie darum unter ihm.
+        val count = look.rule.stations.size.let { if (it > 1) it else 0 }; val wide = maxWidth >= if (count > 2) 700.dp else 560.dp
+        val row = 118.dp + 88.dp * count; val under = !wide && maxWidth < row
         val scene: @Composable (Modifier) -> Unit = { m ->
             Box(m) {
                 Meadow(look.station, night, Modifier.matchParentSize())
-                Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-                    Box(Modifier.size(if (wide) 112.dp else 98.dp)) { RadioFace(look.tune, Modifier.matchParentSize()) }
-                    if (look.rule.stations.size > 1) Row(horizontalArrangement = Arrangement.spacedBy(if (wide) 10.dp else 4.dp)) { look.rule.stations.forEach { s -> StationButton(s, look.on && s == look.station, night) { if (!night) { touch(Feel.SNAP); room.radio.tap(s) } } } }
-                }
+                val face = @Composable { Box(Modifier.size(if (wide) 112.dp else 98.dp)) { RadioFace(look.tune, Modifier.matchParentSize()) } }
+                val signs = @Composable { m: Modifier, how: Arrangement.Horizontal -> if (count > 0) Row(m, how) { look.rule.stations.forEach { s -> StationButton(s, look.on && s == look.station, night) { if (!night) { touch(Feel.SNAP); room.radio.tap(s) } } } } }
+                if (under) Column(Modifier.fillMaxSize().padding(horizontal = 6.dp), Arrangement.SpaceEvenly, Alignment.CenterHorizontally) { face(); signs(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) }
+                else Row(Modifier.fillMaxSize().padding(horizontal = 14.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) { face(); signs(Modifier, Arrangement.spacedBy(if (wide) 10.dp else 4.dp)) }
             }
         }
         val words: @Composable (Modifier) -> Unit = { m ->
@@ -150,8 +153,8 @@ private fun RadioCard(room: GameRoom, kid: String, night: Boolean) {
             }
         }
         val card = Modifier.fillMaxWidth().pressable(shape) { if (!night) { touch(Feel.SNAP); room.radio.toggle() } }.background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, shape)
-        if (wide) Row(card.height(148.dp), verticalAlignment = Alignment.CenterVertically) { scene(Modifier.weight(1f).fillMaxHeight()); words(Modifier.weight(1f)) }
-        else Column(card) { scene(Modifier.fillMaxWidth().height(148.dp)); words(Modifier.fillMaxWidth()) }
+        if (wide) Row(card.heightIn(min = 148.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) { scene(Modifier.weight(if (count > 2) 1.4f else 1f).fillMaxHeight()); words(Modifier.weight(1f)) }
+        else Column(card) { scene(Modifier.fillMaxWidth().height(if (under) 226.dp else 148.dp)); words(Modifier.fillMaxWidth()) }
     }
 }
 

@@ -1,12 +1,13 @@
 package app.meinplayer.inselretter
 
+import app.meinplayer.spiel.RadioCorner
 import app.meinplayer.spiel.Rect4
 
 /** Wo die acht mal fünf Felder liegen: [u] ist die Breite eines Feldes, ([x], [y]) das linke obere Eck vom ersten, alles in dp. */
 data class Field(val u: Float, val x: Float, val y: Float)
 
-/** Wo was steht, in dp. Reine Rechnung, damit sie sich für jede Bildschirmgrösse prüfen lässt. */
-class Layout(val w: Float, val h: Float, val tv: Boolean) {
+/** Wo was steht, in dp. Reine Rechnung, damit sie sich für jede Bildschirmgrösse prüfen lässt. Unten links bleibt frei für das [radio], wo es zu sehen ist. */
+class Layout(val w: Float, val h: Float, val tv: Boolean, val radio: RadioCorner? = null) {
     val tall = h > w
     val low = !tall && h < 480
     /** Fernseher schneiden den Rand gerne ab. */
@@ -36,20 +37,30 @@ class Layout(val w: Float, val h: Float, val tv: Boolean) {
     /** Der ganze Platz rechts, wenn dort etwas anderes steht als das Steuerkreuz. */
     private val side get() = Rect4(board.x, board.y, go.right - board.x, go.bottom - board.y)
 
+    /** Links neben den Bildern ist im Querformat nur eine schmale Spalte frei. */
+    fun slim(p: Play) = !tall && !p.menu && (p.page == Page.HOME || p.page == Page.CHART || p.page == Page.ISLES || p.page == Page.CARD && low)
+
+    /** Beim Malen steht das Radio nur dort, wo es weder die Insel noch einen Knopf berührt. */
+    fun free(p: Play): Boolean {
+        val r = radio?.box(h, slim(p)) ?: return false; val f = field(p.page)
+        fun away(o: Rect4) = o.x >= r.right + 6 || o.right <= r.x - 6 || o.y >= r.bottom + 6 || o.bottom <= r.y - 6
+        return away(Rect4(f.x, f.y, COLS * f.u, ROWS * DEEP * f.u)) && boxes(p).values.all(::away)
+    }
+
     private fun corner(i: Int): Rect4 = if (low) Rect4(m, m + i * (round + 8), round, round) else if (tall) Rect4(m + i * (round + 12), m, round, round) else Rect4(board.x + i * (board.w - round) / 2, m, round, round)
     private fun plain(i: Int): Rect4 = Rect4(m + i * (round + 12), m, round, round)
 
     /** Der Platz für die Insel auf der jeweiligen Seite. */
     fun field(page: Page): Field {
         val foot = belt(1, SLOTS)[0]
-        val a = if (tall) Rect4(m, m + round + 4, w - 2 * m, if (page == Page.MAP) foot.y - m - round - 12 else w * .8f) else { val x = if (low) m + round + 8 else m; Rect4(x, m, board.x - x - 12, (if (page == Page.MAP) foot.y - 6 else h - m) - m) }
+        val a = if (tall) Rect4(m, m + round + 4, w - 2 * m, if (page == Page.MAP) foot.y - m - round - 12 else w * .8f) else { val own = radio.takeIf { page == Page.CARD || page == Page.BUILD && !low }; val x = if (low) own?.let { it.wide(true) + 6 } ?: (m + round + 8) else m; Rect4(x, m, board.x - x - 12, (if (page == Page.MAP) foot.y - 6 else if (own != null && !low) h - own.high(false) - 6 else h - m) - m) }
         val u = minOf(a.w / (COLS + .2f), a.h / (ROWS * DEEP + ABOVE + BELOW)); return Field(u, a.x + (a.w - COLS * u) / 2, a.y + (a.h - (ROWS * DEEP + ABOVE + BELOW) * u) / 2 + ABOVE * u)
     }
     /** Die Heimatinsel steht über den beiden Bildern. */
     val home: Field get() { val room = (if (tall) h * .50f else h - cards.h - m - 6) - if (low) 4f else 12f; val u = minOf(w / 8.8f, room / (3.6f * DEEP + 1.35f)); return Field(u, (w - COLS * u) / 2, (if (low) 4f else 12f) + 1.35f * u) }
-    private val cards get() = if (tall) Rect4(m, h * .56f, w - 2 * m, h * .40f) else { val cw = minOf(w * .36f, 360f); val ch = if (low) 112f else minOf(h * .33f, 190f); Rect4((w - 2 * cw - 24) / 2, h - m - ch, 2 * cw + 24, ch) }
+    private val cards get() = if (tall) Rect4(m, h * .56f, w - 2 * m, if (radio != null) h * .44f - radio.high(false) - 12 else h * .40f) else { val cw = minOf(w * .36f, 360f, if (radio != null) (w - 24) / 2 - radio.wide(true) - 12 else w); val ch = if (low) 112f else minOf(h * .33f, 190f); Rect4((w - 2 * cw - 24) / 2, h - m - ch, 2 * cw + 24, ch) }
 
-    private fun grid(n: Int): Rect4 { val rows = 6 / columns; val top = m + round + if (low) 0f else 8f; val x0 = if (tall) m else m + 78f; val a = Rect4(x0, if (low) m else top, w - 2 * x0, h - m - (if (low) m else top) - if (tall) 96f else 0f); val cw = (a.w - (columns - 1) * 10) / columns; val ch = (a.h - (rows - 1) * 6) / rows; val high = minOf(ch, cw * .78f); return Rect4(a.x + n % columns * (cw + 10), a.y + n / columns * (ch + 6) + (ch - high) / 2, cw, high) }
+    private fun grid(n: Int): Rect4 { val rows = 6 / columns; val top = m + round + if (low) 0f else 8f; val x0 = if (tall) m else maxOf(m + 78f, (radio?.wide(true) ?: 0f) + 12); val a = Rect4(x0, if (low) m else top, w - 2 * x0, h - m - (if (low) m else top) - if (tall) 96f else 0f); val cw = (a.w - (columns - 1) * 10) / columns; val ch = (a.h - (rows - 1) * 6) / rows; val high = minOf(ch, cw * .78f); return Rect4(a.x + n % columns * (cw + 10), a.y + n / columns * (ch + 6) + (ch - high) / 2, cw, high) }
 
     /** Der gestrichelte Seeweg von Insel zu Insel, von der ersten bis zur letzten. */
     fun route() = List(6) { grid(it) }
@@ -64,11 +75,12 @@ class Layout(val w: Float, val h: Float, val tv: Boolean) {
             Page.HOME -> { put(Btn.MOON, plain(0)); put(Btn.SOUND, plain(1)); val c = cards; if (tall) { val ch = (c.h - 20) / 2; put(Btn.SEA, Rect4(c.x, c.y, c.w, ch)); put(Btn.SHELF, Rect4(c.x, c.y + ch + 20, c.w, ch)) } else { val cw = (c.w - 24) / 2; put(Btn.SEA, Rect4(c.x, c.y, cw, c.h)); put(Btn.SHELF, Rect4(c.x + cw + 24, c.y, cw, c.h)) } }
             Page.CHART, Page.ISLES -> {
                 val a = if (low) Rect4(m, m, 64f, 64f) else plain(0); put(Btn.HOME, a); put(Btn.SOUND, if (low) Rect4(w - m - 64, m, 64f, 64f) else plain(1))
-                val s = 66f; val y = if (tall) h - m - 84 else if (low) h - m - s else h / 2 - s / 2
+                // Auf dem Handy steht unten links das Radio; der Pfeil liegt dann zwischen ihm und dem Haus.
+                val s = 66f; val y = if (tall) h - m - 84 else if (low) radio?.let { (a.bottom + h - it.high(true) - s) / 2 } ?: (h - m - s) else h / 2 - s / 2
                 if (p.page == Page.CHART) { p.onChart.forEachIndexed { i, n -> put(Btn.MISSION, grid(i), n) }; put(Btn.PREV, Rect4(if (tall) w / 2 - 100 else m, y, s, s + if (tall) 18 else 0)); put(Btn.NEXT, Rect4(if (tall) w / 2 + 34 else w - m - s, y, s, s + if (tall) 18 else 0)) }
-                else { if (p.undoable) put(Btn.UNDO, if (low) Rect4(m, h - m - 64, 64f, 64f) else plain(2)); p.onSheet.forEachIndexed { i, n -> put(if (n == 0) Btn.NEW else Btn.ISLE, grid(i), (n - 1).coerceAtLeast(0)) }; if (p.sheets > 1) put(Btn.MORE, Rect4(if (tall) w / 2 - s / 2 else w - m - s, y, s, s)) }
+                else { if (p.undoable) put(Btn.UNDO, if (low) Rect4(m, if (radio != null) y else h - m - 64, 64f, 64f) else plain(2)); p.onSheet.forEachIndexed { i, n -> put(if (n == 0) Btn.NEW else Btn.ISLE, grid(i), (n - 1).coerceAtLeast(0)) }; if (p.sheets > 1) put(Btn.MORE, Rect4(if (tall) w / 2 - s / 2 else w - m - s, y, s, s)) }
             }
-            Page.CARD -> { put(Btn.HOME, corner(0)); put(Btn.SOUND, corner(1)); val a = side; val s = (a.h - 12) * if (tall) .5f else .56f; put(Btn.PLAY, Rect4(a.x, a.y, a.w, s)); val q = (a.w - 12) / 2; val r = a.h - s - 12; put(Btn.EDIT, Rect4(a.x, a.y + s + 12, q, r)); put(Btn.AWAY, Rect4(a.x + q + 12, a.y + s + 12, q, r)) }
+            Page.CARD -> { put(Btn.HOME, corner(0)); put(Btn.SOUND, corner(1)); val a = if (tall && radio != null) side.let { it.copy(y = it.y - radio.high(false)) } else side; val s = (a.h - 12) * if (tall) .5f else .56f; put(Btn.PLAY, Rect4(a.x, a.y, a.w, s)); val q = (a.w - 12) / 2; val r = a.h - s - 12; put(Btn.EDIT, Rect4(a.x, a.y + s + 12, q, r)); put(Btn.AWAY, Rect4(a.x + q + 12, a.y + s + 12, q, r)) }
             Page.BUILD -> {
                 put(Btn.HOME, corner(0)); put(Btn.SOUND, corner(1)); put(Btn.UNDO, corner(2))
                 val top = if (tall) field(Page.BUILD).let { it.y + (ROWS * DEEP + BELOW) * it.u } + m else board.y; val bottom = h - m; val gh = if (low) 64f else if (tall) 96f else 76f; val cols = if (tall) 6 else 3; val rows = if (tall) 2 else 4

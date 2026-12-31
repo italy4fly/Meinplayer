@@ -60,6 +60,7 @@ import app.meinplayer.spiel.AMBER
 import app.meinplayer.spiel.Baker
 import app.meinplayer.spiel.CREAM
 import app.meinplayer.spiel.Glow
+import app.meinplayer.spiel.LocalRadio
 import app.meinplayer.spiel.NAVY
 import app.meinplayer.spiel.PALETTE
 import app.meinplayer.spiel.ParentHint
@@ -68,6 +69,7 @@ import app.meinplayer.spiel.RoundButton
 import app.meinplayer.spiel.Spoken
 import app.meinplayer.spiel.arrow
 import app.meinplayer.spiel.asleep
+import app.meinplayer.spiel.atRadio
 import app.meinplayer.spiel.check
 import app.meinplayer.spiel.crate
 import app.meinplayer.spiel.die
@@ -110,7 +112,7 @@ private class Scenery(baker: Baker) {
 fun Islands(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true, guest: Guest? = null) = BoxWithConstraints(Modifier.fillMaxSize().background(Color(tint(Land.MEADOW).sea)).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
     val d = LocalDensity.current.density; val w = maxWidth.value; val h = maxHeight.value
     val baker = remember { Baker() }; DisposableEffect(Unit) { onDispose { baker.close() } }
-    val layout = remember(w, h, tv) { Layout(w, h, tv) }; play.layout = layout
+    val radio = LocalRadio.current; val layout = remember(w, h, tv, radio) { Layout(w, h, tv, radio) }; play.layout = layout; play.slim = layout.slim(play); play.free = play.page == Page.BUILD && layout.free(play)
     val scenery = remember { Scenery(baker) }; val clock = rememberClock(play::step); val boxes = layout.boxes(play)
 
     val isle = when (play.page) { Page.MAP -> play.isle; Page.CARD, Page.BUILD -> play.own.isle; else -> null }
@@ -179,7 +181,7 @@ private fun Island(play: Play, isle: Isle, layout: Layout, d: Float, scenery: Sc
                 s.crew(crew); s.ground(c, scene, beat, k, t); if (steps != null && steps.size > 1) s.trail(c, steps, Stage.TRAIL[play.trip?.active ?: 0], t)
                 if (glad > 0 && guest != null) s.guest(c, guest, scene, t)
                 if (cars != null) s.actors(c, scene, crew, cars, beat, k, t, play.mode, play.stopped, glad, play.trip?.active ?: 0); s.gulls(c, size.width, t) }
-            else { s.crew(crew); s.ground(c, s.start, null, 0f, t); if (cars != null) s.actors(c, s.start, crew, cars, null, 0f, t, Mode.CREW, null, 0f, 0); play.mend?.let { s.ghost(c, it, t) }; play.calling.let { if (it >= 0 && !play.keys) s.call(c, it, t) }; if (play.page == Page.BUILD && play.keys && play.focus.key == Btn.CELL) s.cursor(c, play.focus.n) }
+            else { s.crew(crew); s.ground(c, s.start, null, 0f, t); if (cars != null) s.actors(c, s.start, crew, cars, null, 0f, t, Mode.CREW, null, 0f, 0); play.mend?.let { s.ghost(c, it, t) }; play.calling.let { if (it >= 0 && !play.keys) s.call(c, it, t) }; if (play.page == Page.BUILD && play.keys && !atRadio && play.focus.key == Btn.CELL) s.cursor(c, play.focus.n) }
         } }
     }
 }

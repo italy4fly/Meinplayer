@@ -9,6 +9,7 @@ import app.meinplayer.spielen.STATIONS
 import app.meinplayer.spielen.at
 import app.meinplayer.spielen.Sign
 import app.meinplayer.spielen.Station
+import app.meinplayer.spielen.summary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -113,10 +114,15 @@ class RadioSetTest {
     @Test fun rulesOfTheParents() {
         val file = File(folder.root, "spielen/radio.json"); fun open() = RadioRules(file) { it() }
         val r = open(); assertEquals("Ab Werk alles an", STATIONS, r.of("a").stations); assertFalse("Und keine Datei", file.exists())
-        r.change("a") { it.allow(STATIONS[0], false) }; assertEquals(listOf(STATIONS[1]), open().of("a").stations); assertEquals(STATIONS, open().of("b").stations); assertEquals(STATIONS[1], open().of("a").first)
+        r.change("a") { it.allow(STATIONS[0], false) }; assertEquals(STATIONS.drop(1), open().of("a").stations); assertEquals(STATIONS, open().of("b").stations); assertEquals(STATIONS[1], open().of("a").first)
         r.change("a") { it.copy(on = false) }; assertTrue(open().of("a").stations.isEmpty()); assertNull(open().of("a").first)
         r.rename(mapOf("a" to "neu")); assertFalse(open().of("neu").on); assertTrue(open().of("a").on)
         file.writeText("kaputt"); assertEquals(RadioRule(), open().of("neu"))
+    }
+
+    @Test fun theSummaryReadsNaturally() {
+        fun text(vararg off: Int) = RadioRule(off = off.map { STATIONS[it].id }.toSet()).summary(true)
+        assertEquals("Mini Flux, Wolkenradio und Radio Pilatus", text()); assertEquals("Mini Flux und Radio Pilatus", text(1)); assertEquals("Radio Pilatus", text(0, 1)); assertEquals("Kein Sender gewählt", text(0, 1, 2))
     }
 
     /** Neue Sender sollen niemandem versehentlich etwas anderes unterschieben. */

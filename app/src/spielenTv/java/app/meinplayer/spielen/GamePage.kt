@@ -136,6 +136,7 @@ private fun RadioRow(room: GameRoom, kid: String, night: Boolean) {
                     Text(s.name, Modifier.padding(top = 6.dp), if (on) MaterialTheme.colorScheme.primary else quiet, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
+            // Immer gleich breit: Sonst rutschten die Bilder bei jedem neuen Satz zur Seite.
             Column(Modifier.size(230.dp, 104.dp).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
                 Text(look.title, style = MaterialTheme.typography.headlineSmall)
                 Text(look.line, Modifier.padding(top = 4.dp), color = quiet, style = MaterialTheme.typography.titleMedium)

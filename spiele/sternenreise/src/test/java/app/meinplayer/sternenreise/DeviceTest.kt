@@ -114,6 +114,18 @@ class DeviceTest {
         bridge.at("home", ""); tick(); ui.activityRule.scenario.recreate(); tick(); loaded(); tick(); assertFalse("__again" in last.orEmpty())
     }
 
+    /** Fast quadratisch aufgeklappt entscheidet die Kamera am Rand, ob die Seite hoch oder quer ist. Das Radio richtet sich nach der Seite und nicht nach dem Bildschirm. */
+    @Test fun theRadioAsksThePageAndNotTheScreen() {
+        // Hier misst sich die Webansicht selbst nicht; ihr Platz ist der, den sie auf dem Gerät ganz füllt.
+        fun size() = (web.parent as android.view.View).let { it.width to it.height }
+        fun cut(left: Int, top: Int) {
+            val insets = androidx.core.view.WindowInsetsCompat.Builder().setInsets(androidx.core.view.WindowInsetsCompat.Type.displayCutout(), androidx.core.graphics.Insets.of(left, top, 0, 0)).build()
+            ui.runOnUiThread { val v = game.findViewById<android.view.View>(android.R.id.content); androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(v) { _, _ -> insets }; v.requestApplyInsets() }; tick(500); ui.waitForIdle(); tick(500)
+        }
+        turn("w852dp-h883dp-port-160dpi"); assertFalse(play.broad); cut(0, 47); assertEquals(852 to 836, size()); assertTrue(play.broad)
+        cut(0, 0); turn("w883dp-h852dp-land-160dpi"); assertTrue(play.broad); cut(47, 0); assertEquals(836 to 852, size()); assertFalse(play.broad)
+    }
+
     @Test fun aVeryOldWebViewSaysSo() { bridge.at("alt", ""); tick(); assertNull(game.web); ui.onNodeWithText(OLD_WORDS).assertIsDisplayed(); turn("w360dp-h800dp-port-320dpi"); shot("zu-alt-hoch"); ui.onNodeWithContentDescription("Fertig").assertIsDisplayed().assertHeightIsAtLeast(64.dp) }
 
     /** Die Seite räumt beim Einschlafen selbst noch auf, und das kommt erst nach dem Satz der App an. */

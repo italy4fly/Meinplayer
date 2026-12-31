@@ -61,6 +61,13 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     override val ending get() = evening.ending
     override val place get() = page.name
     override val greeting get() = page == Page.HELLO
+    /** Beim Planen ist kein Platz frei, beim Malen auf vielen Handys auch nicht; dort ist es ein Tipp auf das Haus. */
+    override val quiet get() = menu || when (page) { Page.MAP, Page.NIGHT -> false; Page.BUILD -> free; else -> true }
+    /** Beim Malen ist unten links Platz, siehe [Layout.free]. */
+    var free by mutableStateOf(false)
+    override var slim by mutableStateOf(false)
+    /** Unter der Insel liegt links gleich das Radio und nicht erst der Knopf ganz rechts. */
+    override fun edge(k: Key) = !menu && page == Page.BUILD && k == Key.DOWN && focus.key == Btn.CELL && focus.n.row == ROWS - 1 && focus.n.col < COLS / 2 || spots().next(focus, k) == focus
 
     // --- Die Insel, auf der gerade geplant wird ---
     var trip by mutableStateOf(start.trip); private set

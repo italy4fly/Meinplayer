@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -101,9 +102,9 @@ fun RoundButton(name: String, size: Dp, ringed: Boolean, on: Boolean, act: () ->
     Canvas(Modifier.size(size * .56f).graphicsLayer { alpha = if (on) 1f else .32f }) { draw() }
 }
 
-/** Ein warmer Schein um den Knopf, der als Nächstes dran ist. Er atmet, er blinkt nicht. [time] wird erst beim Zeichnen gelesen. */
+/** Ein warmer Schein um den Knopf, der als Nächstes dran ist. Er atmet, er blinkt nicht. Steht der Rahmen auf dem Radio, ist er weg, sonst sähe er aus wie ein zweiter. [time] wird erst beim Zeichnen gelesen. */
 @Composable
-fun Glow(r: Rect4, radius: Float, calm: Boolean, time: () -> Float) = Box(Modifier.offset((r.x - 8).dp, (r.y - 8).dp).size((r.w + 16).dp, (r.h + 16).dp).graphicsLayer { alpha = if (calm) .85f else .55f + .4f * sin(time() * .05f) }.border(8.dp, Color(0xFFFFE08A), RoundedCornerShape(radius.dp)))
+fun Glow(r: Rect4, radius: Float, calm: Boolean, time: () -> Float) { if (!atRadio) Box(Modifier.offset((r.x - 8).dp, (r.y - 8).dp).size((r.w + 16).dp, (r.h + 16).dp).graphicsLayer { alpha = if (calm) .85f else .55f + .4f * sin(time() * .05f) }.border(8.dp, Color(0xFFFFE08A), RoundedCornerShape(radius.dp))) }
 
 /** Eine grosse Kachel auf den ruhigen Seiten. [main] ist der eine Knopf, mit dem es losgeht; er braucht kein Wort. */
 @Composable
@@ -127,8 +128,12 @@ fun Spoken(text: String, night: Boolean, low: Boolean, picture: DrawScope.() -> 
     }
 }
 
+/** Unten links steht vielleicht das Radio. Ist neben ihm zu wenig Platz, steht der Hinweis darüber. */
 @Composable
-fun BoxScope.ParentHint(text: String) = Text(text, Modifier.align(Alignment.BottomCenter).padding(16.dp).background(Color(0xDD18243F), RoundedCornerShape(16.dp)).padding(16.dp, 10.dp), Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+private fun clear(): Modifier { val r = LocalRadio.current ?: return Modifier; return if (LocalConfiguration.current.screenWidthDp < 600) Modifier.padding(bottom = r.high(false).dp) else Modifier.padding(horizontal = r.wide(false).dp) }
+
+@Composable
+fun BoxScope.ParentHint(text: String) = Text(text, Modifier.align(Alignment.BottomCenter).padding(16.dp).then(clear()).background(Color(0xDD18243F), RoundedCornerShape(16.dp)).padding(16.dp, 10.dp), Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
 
 // --- Zeichen statt Wörter ---
 

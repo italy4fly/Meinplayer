@@ -26,7 +26,7 @@ class TvRadioTest : TvRobot() {
     private val before = KidsRadio.receiver
     @get:Rule(order = -1) val switch = object : ExternalResource() {
         override fun before() { Playroom.on = true; KidsRadio.receiver = { _, _, s -> sign = s; object : Receiver { override fun play(station: Station) { now = station; s(Sign.SOUND) }; override fun stop() { now = null }; override fun volume(to: Float) = Unit } } }
-        override fun after() { Playroom.on = false; KidsRadio.receiver = before }
+        override fun after() { app.meinplayer.spiel.Baker.direct = false; Playroom.on = false; KidsRadio.receiver = before }
     }
     private val room get() = graph.playroom as GameRoom
     private lateinit var kid: String
@@ -38,7 +38,7 @@ class TvRadioTest : TvRobot() {
 
     @Test fun playsByRemoteAndNeverLosesTheFocus() {
         family(); toPlay(); pause(300); shot("radio-1-aus"); up(); focusOn("Radio an"); pause(300); shot("radio-2-fokus"); ok(); until("spielt") { room.radio.tune.value == Tune.PLAYING }; focusOn("Radio aus"); assertEquals(STATIONS[0], now); pause(400); shot("radio-3-spielt")
-        right(); focusOn("Mini Flux"); right(); focusOn("Wolkenradio"); right(); up(2); focusOn("Wolkenradio"); ok(); until("anderer Sender") { now == STATIONS[1] }; see("Das Radio spielt."); pause(400); shot("radio-4-sender"); ok(); until("aus") { now == null }; assertTrue("Wolkenradio" in focus())
+        right(); focusOn("Mini Flux"); right(); focusOn("Wolkenradio"); right(); focusOn("Radio Pilatus"); right(); focusOn("Radio Pilatus"); left(); up(2); focusOn("Wolkenradio"); ok(); until("anderer Sender") { now == STATIONS[1] }; see("Das Radio spielt."); pause(400); shot("radio-4-sender"); ok(); until("aus") { now == null }; assertTrue("Wolkenradio" in focus())
         down(); focusOn("Klotzhafen"); repeat(4) { up(); down() }; focusOn("Klotzhafen"); up(); focusOn("Wolkenradio"); ok(); until("spielt wieder") { now != null }
         // Während man darauf steht, wird es Abend oder die Eltern schalten es aus.
         ui.runOnUiThread { repeat(20 * 60) { room.time.spend(kid, 1000) } }; see("Morgen spielt es wieder"); pause(300); shot("radio-5-abend"); assertTrue(focus().isNotEmpty()); ok(); assertEquals(Tune.OFF, room.radio.tune.value)
@@ -47,7 +47,7 @@ class TvRadioTest : TvRobot() {
 
     /** Im Spiel geht es mit dem Pfeil nach unten zum Radio und mit dem nach oben zurück. */
     @Test fun theButtonInTheGame() {
-        family(); ui.mainClock.autoAdvance = false; fun frames() = repeat(30) { ui.mainClock.advanceTimeByFrame() }
+        app.meinplayer.spiel.Baker.direct = true; family(); ui.mainClock.autoAdvance = false; fun frames() = repeat(30) { ui.mainClock.advanceTimeByFrame() }
         ActivityScenario.launch(HeldenkinoActivity::class.java).use { s ->
             fun look(n: String) { frames(); s.onActivity { it.window.decorView.captureRoboImage("build/outputs/roborazzi/tv-radio-spiel-$n.png") } }
             fun press(code: Int) { s.onActivity { it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); it.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) } }
@@ -56,9 +56,44 @@ class TvRadioTest : TvRobot() {
         }
     }
 
+    /** Immer steht genau ein Rahmen da: im Spiel, auf dem Radio oder auf dem Senderknopf. */
+    @Test fun theDialByRemote() {
+        app.meinplayer.spiel.Baker.direct = true; family(); ui.mainClock.autoAdvance = false; fun frames() = repeat(30) { ui.mainClock.advanceTimeByFrame() }
+        val down = KeyEvent.KEYCODE_DPAD_DOWN; val up = KeyEvent.KEYCODE_DPAD_UP; val left = KeyEvent.KEYCODE_DPAD_LEFT; val right = KeyEvent.KEYCODE_DPAD_RIGHT; val ok = KeyEvent.KEYCODE_DPAD_CENTER
+        fun <A : android.app.Activity> ActivityScenario<A>.press(vararg codes: Int) = onActivity { a -> for (c in codes) { a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, c)); a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, c)) } }
+        fun <A : android.app.Activity> ActivityScenario<A>.look(n: String) { frames(); onActivity { it.window.decorView.captureRoboImage("build/outputs/roborazzi/tv-radio-sender-$n.png") } }
+        fun station() = room.radio.stand.value.station
+        fun tune() = room.radio.tune.value
+        ActivityScenario.launch(HeldenkinoActivity::class.java).use { s ->
+            frames(); s.press(down, right); s.look("1"); s.press(ok); assertEquals("Aus dem Aus heraus", STATIONS[1], station()); assertEquals(Tune.PLAYING, tune()); s.look("2"); s.press(ok, ok, ok); assertEquals("Einmal reihum", STATIONS[1], station())
+            s.press(left, ok); assertEquals("Links ist wieder das Radio", Tune.OFF, tune()); s.press(ok); s.press(left, down); s.press(right, right); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) }
+            // Durchs Foyer: Ganz unten im Spiel geht es weiter zum Radio, davor nicht.
+            s.press(ok); s.onActivity { assertEquals(app.meinplayer.heldenkino.Page.WORKSHOP, it.play.page); it.play.back(); assertEquals(app.meinplayer.heldenkino.Page.FOYER, it.play.page) }; frames()
+            s.press(up); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) }; s.look("foyer-1"); s.press(down); s.onActivity { assertEquals("Erst die Bilder", false, app.meinplayer.spiel.atRadio) }; s.press(down); s.onActivity { assertTrue(app.meinplayer.spiel.atRadio) }; s.look("foyer-2")
+            s.press(right); s.look("foyer-3"); s.press(up); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) }
+            s.onActivity { a -> a.play.press(app.meinplayer.heldenkino.Id(app.meinplayer.heldenkino.Btn.WORKSHOP)); a.play.press(app.meinplayer.heldenkino.Id(app.meinplayer.heldenkino.Btn.AREA, app.meinplayer.heldenkino.Area.EMBLEM.ordinal)); a.play.press(app.meinplayer.heldenkino.Id(app.meinplayer.heldenkino.Btn.BRUSH)); assertEquals(app.meinplayer.heldenkino.Page.PAINT, a.play.page) }; frames(); s.look("malen-1"); s.press(down, down, down, down, down, down, down, down); s.onActivity { assertTrue(app.meinplayer.spiel.atRadio) }; s.look("malen-2")
+        }
+        // Zurück vom Radio aus: Was sich im Spiel öffnet, hat den Rahmen, und OK gilt ihm und nicht dem Radio.
+        ActivityScenario.launch(HeldenkinoActivity::class.java).use { s ->
+            frames(); s.press(ok); s.onActivity { it.onBackPressedDispatcher.onBackPressed(); assertEquals(app.meinplayer.heldenkino.Page.FOYER, it.play.page) }; frames()
+            for (way in listOf(intArrayOf(down, down), intArrayOf(down, down, right))) { s.press(*way); val before = tune() to station()
+                s.onActivity { assertTrue(app.meinplayer.spiel.atRadio); it.onBackPressedDispatcher.onBackPressed(); assertTrue(it.play.menu); assertEquals(false, app.meinplayer.spiel.atRadio) }; s.look("menu"); s.press(ok); s.onActivity { assertEquals(false, it.play.menu) }; assertEquals(before, tune() to station()); frames() }
+        }
+        // In der schmalen Spalte liegt der Senderknopf oben, und die Pfeile führen dorthin, wo man ihn sieht.
+        ActivityScenario.launch(app.meinplayer.spielen.InselretterActivity::class.java).use { s ->
+            repeat(4) { frames() }; s.press(ok); frames(); s.onActivity { a -> repeat(2) { a.play.press(app.meinplayer.inselretter.Id(app.meinplayer.inselretter.Btn.HOME)) } }; frames(); s.onActivity { assertEquals(app.meinplayer.inselretter.Page.HOME, it.play.page) }; s.look("insel-1"); s.press(down); s.onActivity { assertTrue(it.play.slim); assertTrue(app.meinplayer.spiel.atRadio) }; val before = station(); s.press(up, ok); assertTrue(before != station()); s.look("insel-2"); val t = tune(); s.press(down, ok); assertTrue(t != tune()); s.press(up, up); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) }
+            s.onActivity { it.play.press(app.meinplayer.inselretter.Id(app.meinplayer.inselretter.Btn.SEA)) }; frames(); s.look("insel-3"); s.press(down, down, down); s.onActivity { assertTrue(app.meinplayer.spiel.atRadio) }; s.press(right); s.look("insel-4"); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) }
+            // Beim Malen: von der untersten Reihe geht es gleich darunter weiter.
+            s.onActivity { a -> a.play.press(app.meinplayer.inselretter.Id(app.meinplayer.inselretter.Btn.HOME)); a.play.press(app.meinplayer.inselretter.Id(app.meinplayer.inselretter.Btn.SHELF)); assertEquals(app.meinplayer.inselretter.Page.BUILD, a.play.page) }; frames(); s.press(left, left, down, down); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) }; s.press(down); s.onActivity { assertTrue(app.meinplayer.spiel.atRadio) }; s.press(right); s.look("insel-malen"); s.press(up); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio); assertEquals(app.meinplayer.inselretter.Btn.CELL, it.play.focus.key) }
+        }
+        // Nur ein Sender: Neben dem Radio kommt gleich wieder das Spiel.
+        ui.runOnUiThread { room.radio.rules.change(kid) { it.copy(off = setOf(STATIONS[1].id, STATIONS[2].id)) } }
+        ActivityScenario.launch(app.meinplayer.spielen.KlotzhafenActivity::class.java).use { s -> frames(); s.press(down); s.onActivity { assertTrue(app.meinplayer.spiel.atRadio) }; s.look("einer"); s.press(right); s.onActivity { assertEquals(false, app.meinplayer.spiel.atRadio) } }
+    }
+
     @Test fun parentsDecideByRemote() {
         family(child = false); ui.runOnUiThread { graph.pin.lock(); androidx.lifecycle.ViewModelProvider(ui.activity)[app.meinplayer.ui.NavViewModel::class.java].open(app.meinplayer.ui.Screen.Settings) }; see("Kinderradio für Mia")
         until("Eintrag") { if ("Kinderradio" in focus()) true else { down(); false } }; pause(300); shot("radio-6-einstellungen"); ok(); see("Eltern-PIN"); type("2580"); see("60 MB"); pause(300); shot("radio-7-eltern")
-        down(); focusOn("Mini Flux"); ok(); until("Sender aus") { room.radio.rules.of(kid).stations == listOf(STATIONS[1]) }; up(); focusOn("Kinderradio"); ok(); until("alles aus") { !room.radio.rules.of(kid).on }; back(); focusOn("Kinderradio für Mia")
+        down(); focusOn("Mini Flux"); ok(); until("Sender aus") { room.radio.rules.of(kid).stations == listOf(STATIONS[1], STATIONS[2]) }; up(); focusOn("Kinderradio"); ok(); until("alles aus") { !room.radio.rules.of(kid).on }; back(); focusOn("Kinderradio für Mia")
     }
 }

@@ -4,7 +4,7 @@ const { chromium } = require("playwright"); const fs = require("fs"), path = req
 const dir = process.argv[2], out = process.argv[3]; fs.mkdirSync(out, { recursive: true });
 const MIME = { html: "text/html", css: "text/css", js: "text/javascript", ttf: "font/ttf", woff2: "font/woff2" };
 const headers = JSON.parse(fs.readFileSync(path.join(dir, "kopf.json"), "utf8"));
-const SIZES = { "handy-hoch": [360, 800], "handy-quer": [800, 360], "tablet-hoch": [800, 1280], "tablet-quer": [960, 600], "fold-zu": [411, 923], "fold-auf": [841, 701], "fold-auf-hoch": [701, 841] };
+const SIZES = { "handy-hoch": [360, 800], "handy-quer": [800, 360], "tablet-hoch": [800, 1280], "tablet-quer": [960, 600], "fold-zu": [411, 923], "fold-auf": [841, 701], "fold-auf-hoch": [701, 841], "fast-quadrat-hoch": [836, 852], "fast-quadrat-quer": [852, 836] };
 let bad = 0; const check = (ok, what) => { if (!ok) { bad++; console.log("FEHLER " + what); } };
 
 async function open(browser, size, { store = "", voice = "ready", narrator = [], old = false } = {}) {
@@ -53,6 +53,25 @@ const solve = p => p.evaluate(() => {
     await p.evaluate(() => { const e = document.createElement("script"); e.src = "selftest.js"; document.body.append(e); }); await p.waitForFunction(() => T.report, null, { timeout: 120000 });
     const report = await p.evaluate(() => T.report); console.log(name, report.slice(0, 700)); check(report.startsWith("OK"), `${name}: Selbsttest`);
     check(!o.outside.length, `${name}: nach draussen ${o.outside}`); check(!o.errors.length, `${name}: ${o.errors}`); await o.ctx.close();
+  }
+
+  // Mit dem Radio: Unten links liegen zwei Knöpfe der App, auf der Startseite und hochkant nebeneinander, quer neben der Aufgabe übereinander. Darunter ist nichts, und jede Aufgabe passt trotzdem.
+  for (const [name, size] of Object.entries(SIZES)) {
+    const o = await open(browser, size), p = o.page; await p.evaluate(() => document.body.classList.add("radio", "sender"));
+    const clear = async where => { await p.waitForTimeout(150); const hit = await p.evaluate(home => {
+      const long = 12 + 72 + 10 + 72, one = 12 + 72, slim = innerWidth > innerHeight && !home, w = slim ? one : long, h = innerHeight - (slim ? long : one);
+      let mark = document.getElementById("probe"); if (!mark) { mark = document.createElement("div"); mark.id = "probe"; document.body.append(mark); } mark.style.cssText = `position:fixed;z-index:9;left:12px;bottom:12px;width:${w - 12}px;height:${innerHeight - 12 - h}px;background:#e8604c99;border-radius:36px;pointer-events:none`;
+      return [...document.querySelectorAll(`#s-${current} button, #s-${current} p, #stage, #options`)].filter(b => b.offsetParent && b.textContent + b.innerHTML).filter(b => { const foot = document.querySelector(".home-foot").getBoundingClientRect(), r = b.getBoundingClientRect(); return r.width && r.left < w - 1 && r.bottom > h + 1 && !(home && !b.closest(".home-foot") && r.top < foot.top); }).map(b => b.id || b.className || b.textContent); }, where === "Start");
+      check(!hit.length, `${name} ${where}: unter dem Radio: ${hit}`); await p.screenshot({ path: `${out}/${name}-radio-${where}.png` }); };
+    await clear("Start"); await p.evaluate(() => startGame("plus")); await p.waitForTimeout(700); await clear("Erklärung"); await p.click("#btn-go"); await p.waitForTimeout(400); await clear("Aufgabe");
+    check(await p.evaluate(() => { const s = document.getElementById("s-game"); return s.scrollWidth <= s.clientWidth + 1; }), `${name}: Aufgabe mit Radio zu breit`);
+    // Dasselbe für jede Übung, denn die Antworten liegen überall anders. Die Erklärung kommt nur beim ersten Mal.
+    const begin = async id => { await p.evaluate(id => { goHome(); startGame(id); }, id); await p.waitForTimeout(700); if (await p.isVisible("#btn-go")) { await p.click("#btn-go"); await p.waitForTimeout(400); } };
+    for (const id of await p.evaluate(() => GAMES.map(g => g.id))) { await begin(id); await clear(`Aufgabe-${id}`); }
+    await begin("plus");
+    await p.evaluate(() => { runId++; round.done = round.len - 1; }); await solve(p); await p.waitForTimeout(3200); await clear("Geschafft"); await p.evaluate(() => __back());
+    await p.evaluate(() => { const e = document.createElement("script"); e.src = "selftest.js"; document.body.append(e); }); await p.waitForFunction(() => T.report, null, { timeout: 120000 });
+    const report = await p.evaluate(() => T.report); console.log(name, "mit Radio", report.slice(0, 700)); check(report.startsWith("OK"), `${name}: Selbsttest mit Radio`); await o.ctx.close();
   }
 
   // Aufklappen und Drehen mitten in der Aufgabe: Es bleibt dieselbe Aufgabe mit denselben Antworten.

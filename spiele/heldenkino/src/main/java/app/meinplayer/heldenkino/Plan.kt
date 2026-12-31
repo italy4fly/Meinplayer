@@ -1,12 +1,14 @@
 package app.meinplayer.heldenkino
 
+import app.meinplayer.spiel.RadioCorner
 import app.meinplayer.spiel.Rect4
 
 /**
  * Wo auf dieser Bildschirmgrösse was hingehört. Nur Rechnen, kein Bild: So lässt sich für jedes Gerät prüfen, dass alles Platz hat und gross genug für kleine Finger ist.
  * @param tv Fernseher schneiden den Rand oft ab, darum bleibt dort mehr frei
+ * @param radio steht im Foyer und am Maltisch unten links; dort bleibt ihm sein Platz
  */
-class Plan(val w: Float, val h: Float, tv: Boolean) {
+class Plan(val w: Float, val h: Float, tv: Boolean, val radio: RadioCorner? = null) {
     val low = h < 420f
     val tall = h > w
     private val ex = if (tv) 44f else if (low) 6f else 14f
@@ -15,6 +17,9 @@ class Plan(val w: Float, val h: Float, tv: Boolean) {
     private val g = if (low) 5f else 10f
     /** Bühne, Vorschau oder Maltisch der offenen Seite. */
     var view = Rect4(0f, 0f, w, h); private set
+
+    /** Am Maltisch zählt jeder Punkt Breite: Ist nicht viel da, steht der Senderknopf über dem Radio. */
+    fun slim(p: Play) = !tall && !p.menu && p.page == Page.PAINT && radio != null && (w - 2 * g - radio.wide(false) - ex - b - 3 * g) / (2 * HALF) < 43f
 
     fun boxes(p: Play): Map<Id, Rect4> = LinkedHashMap<Id, Rect4>().apply {
         fun put(k: Btn, x: Float, y: Float, w: Float, h: Float = w, n: Int = 0) { this[Id(k, n)] = Rect4(x, y, w, h) }
@@ -27,7 +32,7 @@ class Plan(val w: Float, val h: Float, tv: Boolean) {
             Page.NIGHT -> { val s = if (low) 104f else 128f; val keys = if (p.over) listOf(Btn.CLOSE) else listOf(Btn.WAKE, Btn.CLOSE); keys.forEachIndexed { i, k -> put(k, w - ex - 4 - (keys.size - i) * s - (keys.size - 1 - i) * 14, ey + 4, s) } }
             Page.SHOW -> if (p.paused) tiles(listOf(Btn.GO_ON, Btn.STOP), mid)
             Page.FOYER -> {
-                put(Btn.MOON, ex, ey, b); put(Btn.SOUND, ex + b + g, ey, b); val keys = listOf(Btn.WORKSHOP, Btn.FILM, Btn.SHELF); val y0 = ey + b + g; val room = h - ey - y0
+                put(Btn.MOON, ex, ey, b); put(Btn.SOUND, ex + b + g, ey, b); val keys = listOf(Btn.WORKSHOP, Btn.FILM, Btn.SHELF); val y0 = ey + b + g; val room = h - (radio?.let { it.high(false) + 12 } ?: ey) - y0
                 if (tall) { val ch = ((room - 4 * g) / 3).coerceAtMost(300f); val cw = minOf(w - 2 * ex, ch * 1.6f); keys.forEachIndexed { i, k -> put(k, (w - cw) / 2, y0 + (room - 3 * ch - 4 * g) / 2 + i * (ch + 2 * g), cw, ch) } }
                 else { val cw = (w - 2 * ex - 4 * g) / 3; val ch = minOf(room, cw * 1.42f); keys.forEachIndexed { i, k -> put(k, ex + i * (cw + 2 * g), y0 + (room - ch) / 2, cw, ch) } }
             }
@@ -57,8 +62,9 @@ class Plan(val w: Float, val h: Float, tv: Boolean) {
             }
             Page.PAINT -> {
                 val keys = listOf(Btn.UNDO, Btn.CLEAR, Btn.SOUND, Btn.DONE)
-                val d = if (tall) minOf((w - 2 * ex) / (2 * HALF), (h - 2 * ey - b - 3 * g) / LINES) else minOf((w - 2 * ex - 2 * (b + 3 * g)) / (2 * HALF), (h - 2 * ey) / LINES)
-                val x = (w - 2 * HALF * d) / 2; val y = if (tall) (h - b - 3 * g - LINES * d) / 2 else (h - LINES * d) / 2; view = Rect4(x, y, 2 * HALF * d, LINES * d)
+                val left = if (tall) 0f else radio?.wide(slim(p)) ?: 0f
+                val d = if (tall) minOf((w - 2 * ex) / (2 * HALF), (h - 2 * ey - b - 3 * g) / LINES) else if (left > 0) minOf((w - left - g - ex - b - 3 * g) / (2 * HALF), (h - 2 * ey) / LINES) else minOf((w - 2 * ex - 2 * (b + 3 * g)) / (2 * HALF), (h - 2 * ey) / LINES)
+                val x = if (left == 0f) (w - 2 * HALF * d) / 2 else maxOf((w - 2 * HALF * d) / 2, left + g); val y = if (tall) (h - b - 3 * g - LINES * d) / 2 else (h - LINES * d) / 2; view = Rect4(x, y, 2 * HALF * d, LINES * d)
                 for (l in 0 until LINES) for (c in 0 until 2 * HALF) put(Btn.CELL, x + c * d, y + l * d, d, d, l * 2 * HALF + c)
                 if (tall) keys.forEachIndexed { i, k -> put(k, (w - 4 * b - 6 * g) / 2 + i * (b + 2 * g), view.bottom + 2 * g, b) } else { val step = (h - 2 * ey - 4 * b) / 3; keys.forEachIndexed { i, k -> put(k, w - ex - b, ey + i * (b + step), b) } }
             }

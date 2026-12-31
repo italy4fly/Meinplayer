@@ -1,5 +1,6 @@
 package app.meinplayer.heldenkino
 
+import app.meinplayer.spiel.RadioCorner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,8 +11,8 @@ class PlanTest {
 
     @Test fun everyButtonFitsEverywhere() {
         val worlds = listOf(World(HEROES, FILMS), World(), World(List(14) { random(Hero.blank(it + 1), 3) }, List(9) { FILMS[it % 2].copy(id = it + 1) }))
-        for ((name, size) in screens) for (world in worlds) for (page in Page.entries) for (area in Area.entries.takeIf { page == Page.WORKSHOP } ?: listOf(Area.BODY)) for (tab in Tab.entries.takeIf { page == Page.COMIC } ?: listOf(Tab.PLACE)) for (hero in listOf(1, 4)) {
-            val tv = name == "Fernseher"; val plan = Plan(size.first, size.second, tv); val p = Play(FakeShelf(State(world, Desk(page, hero, 2, 1, area, tab))), FakeEars(), false, page.name, tv); p.low = plan.low
+        for ((name, size) in screens) for (radio in listOf(null, false, true)) for (world in worlds) for (page in Page.entries) for (area in Area.entries.takeIf { page == Page.WORKSHOP } ?: listOf(Area.BODY)) for (tab in Tab.entries.takeIf { page == Page.COMIC } ?: listOf(Tab.PLACE)) for (hero in listOf(1, 4)) {
+            val tv = name == "Fernseher"; val plan = Plan(size.first, size.second, tv, radio?.let { RadioCorner(tv, it) }); val p = Play(FakeShelf(State(world, Desk(page, hero, 2, 1, area, tab))), FakeEars(), false, page.name, tv); p.low = plan.low
             check("$name $page $area $tab", p, plan, tv)
             if (p.page == Page.FOYER) { p.press(Id(Btn.MOON)); check("$name Menü", p, plan, tv) }
             if (p.page == Page.POSTER) { p.press(Id(Btn.WATCH)); p.pause(); check("$name Pause", p, plan, tv) }
@@ -19,6 +20,8 @@ class PlanTest {
     }
     private fun check(what: String, p: Play, plan: Plan, tv: Boolean) {
         val boxes = plan.boxes(p); assertEquals("$what: Rahmen und Knöpfe sind dieselben", p.spots().map { it.id }.toSet(), boxes.keys)
+        // Wo das Radio steht, liegt nichts anderes, auch nicht mit dem Senderknopf daneben.
+        plan.radio?.takeIf { p.quiet }?.box(plan.h, plan.slim(p))?.let { r -> for ((id, b) in boxes) assertTrue("$what $id $b unter dem Radio $r", b.x >= r.right || b.y >= r.bottom || b.bottom <= r.y || b.right <= r.x) }
         for ((id, b) in boxes) {
             assertTrue("$what $id ragt hinaus: $b", b.x >= -.1f && b.y >= -.1f && b.right <= plan.w + .1f && b.bottom <= plan.h + .1f)
             if (tv) assertTrue("$what $id liegt im Rand, den Fernseher abschneiden: $b", b.x >= 38 && b.right <= plan.w - 38 && b.y >= 20 && b.bottom <= plan.h - 20)

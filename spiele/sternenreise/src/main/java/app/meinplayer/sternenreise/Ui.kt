@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -68,7 +69,7 @@ internal fun JourneyPage(play: Journey, web: WebView?, hint: String?, open: () -
     LaunchedEffect(play.night, play.trouble) { open() }
     val covered = play.night || play.trouble != null
     if (web != null) key(web) {
-        AndroidView({ web.also { (it.parent as? ViewGroup)?.removeView(it) } }, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout)) { it.visibility = if (covered) View.INVISIBLE else View.VISIBLE }
+        AndroidView({ web.also { (it.parent as? ViewGroup)?.removeView(it) } }, Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).onSizeChanged { play.broad = it.width > it.height }) { it.visibility = if (covered) View.INVISIBLE else View.VISIBLE }
     }
     if (!covered) {
         Canvas(Modifier.fillMaxSize()) { if (play.ending) drawRect(Color(0xFF0B0E24).copy(alpha = play.dark * .5f)) }

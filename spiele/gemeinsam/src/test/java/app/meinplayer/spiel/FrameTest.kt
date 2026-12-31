@@ -15,6 +15,12 @@ class FrameTest {
         assertEquals("Ein verschwundener Knopf führt zum ersten", "a", spots.next("weg", Key.DOWN)); assertEquals("x", emptyList<Spot<String>>().next("x", Key.DOWN))
     }
 
+    /** Ein Spiel hält genau den Platz frei, den Radio und Senderknopf wirklich brauchen. */
+    @Test fun theRadioStaysInItsCorner() {
+        for (tv in listOf(false, true)) for (two in listOf(false, true)) for (slim in listOf(false, true)) RadioCorner(tv, two).let { r -> val b = r.box(540f, slim)
+            assertEquals(r.edge, b.x); assertEquals(540f - r.edge, b.bottom); assertEquals(r.wide(slim), b.right); assertEquals(540f - r.high(slim), b.y); assertEquals(if (two) 2 * r.size + RadioCorner.GAP else r.size, maxOf(b.w, b.h)); assertEquals(r.size, minOf(b.w, b.h)) }
+    }
+
     private var time = Time.ENOUGH; private var spent = 0L
     private fun evening(over: Boolean = false) = Evening({ spent += it; time }, over, 100)
     private fun Evening.go(n: Int, held: Boolean = false, busy: Boolean = false, touch: Boolean = false): List<Turn> = (1..n).map { if (touch) touch(); step(true, true, held, busy, "bald") }.filter { it != Turn.NONE }

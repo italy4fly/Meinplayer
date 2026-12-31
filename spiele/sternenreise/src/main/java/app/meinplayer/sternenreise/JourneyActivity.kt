@@ -55,8 +55,8 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     private fun state(group: String) = if (!voice.settled) "loading" else if (narrates(group)) "ready" else when (voice.device) { null -> "loading"; true -> "ready"; false -> "missing" }
     /** Der Abend kündigt sich mit der Stimme der laufenden Übung an. Die Runde kommt von der Seite; ohne Runde ist man nicht in einer Übung. */
     private fun group() = if (play.night || play.round.isEmpty()) FRAME else try { JSONObject(play.round).optString("id") } catch (_: JSONException) { FRAME }
-    private var radio = false
-    override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), start.resume.orEmpty(), SystemClock::uptimeMillis).also { radio = start.home.radio != null }
+    private var radio: app.meinplayer.spiel.Radio? = null
+    override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), start.resume.orEmpty(), SystemClock::uptimeMillis).also { radio = start.home.radio }
     override fun store(home: app.meinplayer.spiel.Home) = Store(this, home.file, home.prefs)
 
     @Composable override fun Page(play: Journey, tv: Boolean, hint: String?) {
@@ -100,7 +100,7 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
             if (view !== web || loaded) return
             loaded = true
             // Unten links liegt dann der Knopf fürs Radio; die Seite lässt ihm Platz.
-            if (radio) run("document.body.classList.add('radio')")
+            radio?.let { run("document.body.classList.add('radio'${if (it.dial.value != null) ", 'sender'" else ""})") }
             run("window.__voiceReady && window.__voiceReady()")
             if (play.round.isNotEmpty()) run("window.__again && window.__again(JSON.parse(${JSONObject.quote(play.round)}))")
         }

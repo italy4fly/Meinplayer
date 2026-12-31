@@ -23,8 +23,12 @@ interface Playing {
     val place: String
     /** Noch bei der Begrüssung: Nur hier darf ein Hinweis für die Eltern stehen. */
     val greeting: Boolean
-    /** Eine Seite mit wenigen grossen Knöpfen in der Mitte. Nur hier steht unten links das Radio, und nach unten geht es dorthin. */
+    /** Auf dieser Seite ist unten links Platz für das Radio, siehe [RadioCorner]. Nur hier steht es. */
     val quiet: Boolean get() = greeting
+    /** Dort ist nur eine schmale Spalte frei. */
+    val slim: Boolean get() = false
+    /** In dieser Richtung kommt kein Knopf des Spiels mehr: Nach unten geht es dann zum Radio. */
+    fun edge(k: Key): Boolean = true
     /** Der letzte Abend von heute hat begonnen oder ist schon vorbei. */
     val ending: Boolean
     fun key(k: Key)

@@ -173,6 +173,8 @@ h2 { font-size: clamp(1.3rem, 3.6vmin, 1.9rem); }
 .home-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-top: auto; }
 /* the radio button of the app sits at the bottom left, so nothing else may be under it */
 body.radio .home-foot { flex: none; box-shadow: 0 28px 0 var(--night); position: sticky; bottom: 0; min-height: 84px; padding-left: 78px; background: linear-gradient(transparent, var(--night) 12px); }
+/* with more than one station a second button sits next to it, or above it beside a task */
+body.radio.sender .home-foot { padding-left: 160px; }
 .parent-btn { position: relative; overflow: hidden; font-size: 0.95rem; color: var(--muted); min-height: 52px; font-weight: 400; }
 .parent-btn .fill { position: absolute; inset: 0; background: var(--night-3); transform: scaleX(0); transform-origin: left; z-index: 0; }
 .parent-btn.holding .fill { transform: scaleX(1); transition: transform 1.2s linear; }
@@ -355,6 +357,9 @@ body.radio .home-foot { flex: none; box-shadow: 0 28px 0 var(--night); position:
   .track .dot { width: 9px; height: 9px; border-width: 2px; }
   .track > span { flex: none; }
 }
+
+@media (orientation: portrait) { body.radio #s-game, body.radio #s-intro, body.radio #s-done { padding-bottom: 94px; } }
+@media (orientation: landscape) { body.radio #s-game, body.radio #s-intro, body.radio #s-done { padding-left: 94px; } }
 
 /* ---------- how a game works ---------- */
 .intro-body { flex: 1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: clamp(12px, 3vmin, 28px); }

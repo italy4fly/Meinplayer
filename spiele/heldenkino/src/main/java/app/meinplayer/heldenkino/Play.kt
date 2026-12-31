@@ -81,7 +81,10 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     override val ending get() = evening.ending
     override val place get() = page.name
     override val greeting get() = page == Page.HELLO
-    override val quiet get() = page == Page.HELLO || menu || page == Page.SHOW && paused
+    /** Vom Foyer trennt jede andere Seite nur der Knopf mit dem Haus. */
+    override val quiet get() = page == Page.HELLO || menu || page == Page.SHOW && paused || page == Page.FOYER || page == Page.PAINT
+    override var slim by mutableStateOf(false)
+    override fun edge(k: Key) = spots().next(focus, k) == focus
 
     // --- Was sich bewegt ---
     var tick = 0; private set

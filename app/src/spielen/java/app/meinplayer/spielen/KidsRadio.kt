@@ -9,6 +9,7 @@ import app.meinplayer.data.SessionState
 import app.meinplayer.data.guarded
 import app.meinplayer.data.writeSafely
 import app.meinplayer.sinceBoot
+import app.meinplayer.spiel.Dial
 import app.meinplayer.spiel.GameActivity
 import app.meinplayer.spiel.Radio
 import app.meinplayer.spiel.Tune
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -62,6 +64,7 @@ class KidsRadio(context: Context, private val graph: Graph, private val room: Ga
     private val set: RadioSet = RadioSet(receiver(context, graph) { onSign(it) }, STATIONS.first(), ::sinceBoot)
     val stand get() = set.stand
     override val tune: StateFlow<Tune> = set.stand.map { it.tune }.stateIn(graph.scope, SharingStarted.Eagerly, Tune.OFF)
+    override val dial: StateFlow<Dial?> = combine(rules.kids, set.stand, graph.user.family) { _, _, _ -> around(graph.user.active.id)?.let { (now, next) -> Dial(next.name) { stationPicture(now, false) } } }.stateIn(graph.scope, SharingStarted.Eagerly, null)
 
     /** Weckt die Schleife unten. Sie ruht, solange nichts zu blenden und auf nichts zu warten ist. */
     private val bell = Channel<Unit>(Channel.CONFLATED)
@@ -113,6 +116,13 @@ class KidsRadio(context: Context, private val graph: Graph, private val room: Ga
     }
 
     override fun toggle() { val s = set.stand.value; val kid = kid() ?: return; (if (s.tune == Tune.OFF) rules.of(kid).first else s.station)?.let(::tap) }
+    override fun turn() { kid()?.let(::around)?.let { (_, next) -> tap(next) } }
+    /** Der Sender, der dran ist, und der danach. null, wenn höchstens einer erlaubt ist. */
+    private fun around(kid: String): Pair<Station, Station>? {
+        val rule = rules.of(kid); val all = rule.stations; val s = set.stand.value; if (all.size < 2) return null
+        val now = if (s.tune == Tune.OFF || s.station !in all) rule.first!! else s.station
+        return now to all[(all.indexOf(now) + 1) % all.size]
+    }
     override fun beside(talk: Boolean, music: Boolean) { set.beside(talk, music); poke() }
 
     companion object {

@@ -58,6 +58,7 @@ import app.meinplayer.spiel.AMBER
 import app.meinplayer.spiel.Baker
 import app.meinplayer.spiel.CREAM
 import app.meinplayer.spiel.Glow
+import app.meinplayer.spiel.LocalRadio
 import app.meinplayer.spiel.NAVY
 import app.meinplayer.spiel.PALETTE
 import app.meinplayer.spiel.ParentHint
@@ -66,6 +67,7 @@ import app.meinplayer.spiel.RoundButton
 import app.meinplayer.spiel.Spoken
 import app.meinplayer.spiel.arrow
 import app.meinplayer.spiel.asleep
+import app.meinplayer.spiel.atRadio
 import app.meinplayer.spiel.check
 import app.meinplayer.spiel.crate
 import app.meinplayer.spiel.die
@@ -93,8 +95,8 @@ private val Cream = Color(CREAM)
 fun Cinema(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true) = BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF2B1E40)).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
     val density = LocalDensity.current; val d = density.density; val w = maxWidth.value; val h = maxHeight.value
     val baker = remember { Baker() }; DisposableEffect(Unit) { onDispose { baker.close() } }
-    val plan = remember(w, h, tv) { Plan(w, h, tv) }
-    play.low = plan.low; val boxes = plan.boxes(play); val v = plan.view; val view = RectF(v.x * d, v.y * d, v.right * d, v.bottom * d)
+    val radio = LocalRadio.current; val plan = remember(w, h, tv, radio) { Plan(w, h, tv, radio) }
+    play.low = plan.low; play.slim = plan.slim(play); val boxes = plan.boxes(play); val v = plan.view; val view = RectF(v.x * d, v.y * d, v.right * d, v.bottom * d)
     val clock = rememberClock(play::step)
 
     val room = if (play.menu) Page.HELLO else when (play.page) { Page.HELLO, Page.NIGHT, Page.SHOW -> Page.HELLO; Page.FOYER, Page.HEROES, Page.FILMS -> Page.FOYER; else -> play.page }
@@ -134,9 +136,11 @@ private fun Front(play: Play, w: Float, h: Float, d: Float, baker: Baker, clock:
     val heroes = remember { play.world.heroes.takeLast(3) }
     val theatre = baker.get(listOf("theater", w, h)) { Theatre(w, h, d) }
     val company = baker.get(listOf("truppe", heroes, w, h)) { Company(heroes, if (heroes.isEmpty()) listOf(Guest.HEDGEHOG, Guest.PENGUIN, Guest.MUDDLE, Guest.HEN, Guest.SNAIL, Guest.ROBOT) else (heroes.map { it.pet }.filter { it != Pet.NONE } + listOf(Guest.HEDGEHOG, Guest.PENGUIN, Guest.STAR)).distinct().take(4), minOf(h * .062f, w * .046f) * big) }
+    // Unten links steht vielleicht das Radio. Ist es eng, rücken alle gerade so weit nach rechts, dass es niemanden verdeckt.
+    val left = (LocalRadio.current?.wide(false) ?: 0f) * d
     Canvas(Modifier.fillMaxSize().graphicsLayer()) { val t = play.tick + clock.value; native { c ->
-        val night = play.page == Page.NIGHT; theatre?.curtain(c, 0f); if (night) theatre?.moon(c, play.dark, if (play.calm) 0f else t) else theatre?.sign(c, if (play.calm) 0f else t); val floor = h * .95f
-        company?.let { q -> if (q.count > 0) { if (heroes.isEmpty()) q.draw(c, w / 2, floor, w * .92f, t, play.calm, night) { i -> if (i % 3 == 1 && !night) armL = 120f + if (play.calm) 0f else 12 * sin(t * .07f) } else q.draw(c, w / 2, floor, w * .92f, t, play.calm, night) { i -> if (i == 0 && !night) armR = 140f + if (play.calm) 0f else 14 * sin(t * .07f) } } }
+        val night = play.page == Page.NIGHT; val from = if (night) 0f else left; val wide = if (from == 0f) w * .92f else w * .98f - from; theatre?.curtain(c, 0f); if (night) theatre?.moon(c, play.dark, if (play.calm) 0f else t) else theatre?.sign(c, if (play.calm) 0f else t); val floor = h * .95f
+        company?.let { q -> if (q.count > 0) { val x = if (from == 0f) w / 2 else maxOf(w / 2, from + q.wide(wide) / 2); if (heroes.isEmpty()) q.draw(c, x, floor, wide, t, play.calm, night) { i -> if (i % 3 == 1 && !night) armL = 120f + if (play.calm) 0f else 12 * sin(t * .07f) } else q.draw(c, x, floor, wide, t, play.calm, night) { i -> if (i == 0 && !night) armR = 140f + if (play.calm) 0f else 14 * sin(t * .07f) } } }
         if (night) c.drawColor(((play.dark * 105).toInt() shl 24) or 0x120E30)
     } }
 }
@@ -227,7 +231,7 @@ private fun Paper(play: Play, v: Rect4, d: Float) {
         val q = size.width / (2 * HALF); drawRoundRect(Color.White, cornerRadius = CornerRadius(12 * d))
         for (l in 0 until LINES) for (c in 0 until 2 * HALF) { val on = play.hero.drawing.painted(c, l); drawRoundRect(if (on) col else if ((c + l) % 2 == 0) Color(0xFFF6F0E6) else Color(0xFFFCF8F0), Offset(c * q + 1.5f * d, l * q + 1.5f * d), Size(q - 3 * d, q - 3 * d), CornerRadius(q * .2f)) }
         for (i in 0..LINES * 2) drawCircle(Color(0xFFD9BFA0), 2 * d, Offset(size.width / 2, size.height * i / (LINES * 2)))
-        if (play.keys && play.focus.key == Btn.CELL) { val c = play.focus.n % (2 * HALF); val l = play.focus.n / (2 * HALF); drawRoundRect(Navy, Offset(c * q - d, l * q - d), Size(q + 2 * d, q + 2 * d), CornerRadius(q * .24f), style = Stroke(8 * d)); drawRoundRect(Color(0xFFFFC93C), Offset(c * q - d, l * q - d), Size(q + 2 * d, q + 2 * d), CornerRadius(q * .24f), style = Stroke(5 * d)) }
+        if (play.keys && play.focus.key == Btn.CELL && !atRadio) { val c = play.focus.n % (2 * HALF); val l = play.focus.n / (2 * HALF); drawRoundRect(Navy, Offset(c * q - d, l * q - d), Size(q + 2 * d, q + 2 * d), CornerRadius(q * .24f), style = Stroke(8 * d)); drawRoundRect(Color(0xFFFFC93C), Offset(c * q - d, l * q - d), Size(q + 2 * d, q + 2 * d), CornerRadius(q * .24f), style = Stroke(5 * d)) }
     }
 }
 

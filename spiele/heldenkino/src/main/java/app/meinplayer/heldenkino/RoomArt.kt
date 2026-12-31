@@ -122,9 +122,12 @@ class Theatre(private val w: Float, private val h: Float, private val d: Float) 
 class Company(private val heroes: List<Hero>, private val guests: List<Enum<*>>, private val u: Float) {
     private val troupe = Troupe(u); private val o = Actor()
     val count get() = heroes.size + guests.size
+    private fun step(wide: Float) = minOf(wide / count, 3.0f * u)
+    /** So breit stehen alle da, wenn [room] Platz ist. */
+    fun wide(room: Float) = count * step(room)
     fun draw(c: Canvas, x: Float, floor: Float, wide: Float, t: Float, calm: Boolean, sleep: Boolean = false, set: Actor.(Int) -> Unit = { }) {
         // Die Helden in die Mitte, die anderen abwechselnd links und rechts davon.
-        val n = count; val step = minOf(wide / n, 3.0f * u); var left = 0; var right = 0; troupe.fx.on(c)
+        val n = count; val step = step(wide); var left = 0; var right = 0; troupe.fx.on(c)
         for (i in guests.indices.reversed() + (guests.size until n)) {
             val hero = i - guests.size; val at = if (hero >= 0) (hero - (heroes.size - 1) / 2f) else if (i % 2 == 0) -(heroes.size + 1) / 2f - left++ else (heroes.size + 1) / 2f + right++
             o.reset(0f, if (hero >= 0) at <= 0 else at < 0); if (sleep) { o.sit = 1f; o.lids = true; o.mood = Mood.TIRED; o.tilt = if (at < 0) 4f else -4f }; o.set(if (hero >= 0) hero else heroes.size + i)

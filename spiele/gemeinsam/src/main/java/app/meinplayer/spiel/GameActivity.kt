@@ -10,13 +10,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -61,15 +65,24 @@ abstract class GameActivity<P : Playing, S : Cupboard<*>, T : Any> : ComponentAc
         val voice = ears { german -> if (german) play.greet() else silent() }
         ears = voice
         voice.beside = { talk, music -> home.radio?.beside(talk, music) }
-        atRadio = false
+        focus = Focus.GAME
         // Nach einem Neustart durch das System geht es ohne Begrüssung genau dort weiter.
         play = play(Start(!ValueAnimator.areAnimatorsEnabled(), savedInstanceState?.getString("phase"), tv, home), store, voice)
-        onBackPressedDispatcher.addCallback(this) { play.back() }
+        // Zurück gilt immer dem Spiel, und was dort aufgeht, hat auch den Rahmen.
+        onBackPressedDispatcher.addCallback(this) { focus = Focus.GAME; play.back() }
         setContent {
             LaunchedEffect(play.closed) { if (play.closed) leave() }
-            Page(play, tv, hint.takeIf { play.greeting })
-            home.radio?.let { r -> if (beside(r)) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout).padding(if (tv) 36.dp else 12.dp), Alignment.BottomStart) { RadioButton(r.tune.collectAsStateWithLifecycle().value, if (tv) 80.dp else 72.dp, atRadio, Modifier) { r.toggle() } } else SideEffect { atRadio = false } }
+            val dial = home.radio?.dial?.collectAsStateWithLifecycle()?.value
+            CompositionLocalProvider(LocalRadio provides home.radio?.let { RadioCorner(tv, dial != null) }) { Page(play, tv, hint.takeIf { play.greeting }) }
+            home.radio?.let { r -> if (beside(r)) Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout), Alignment.BottomStart) { Corner(r, dial, RadioCorner(tv, dial != null)) } else SideEffect { focus = Focus.GAME } }
         }
+    }
+
+    @Composable private fun Corner(r: Radio, dial: Dial?, at: RadioCorner) {
+        val radio = @Composable { RadioButton(r.tune.collectAsStateWithLifecycle().value, at.size.dp, focus == Focus.RADIO || focus == Focus.DIAL && dial == null, Modifier) { r.toggle() } }
+        val next = @Composable { if (dial != null) DialButton(dial, at.size.dp, focus == Focus.DIAL) { r.turn() } }
+        val place = Modifier.padding(at.edge.dp); val gap = Arrangement.spacedBy(RadioCorner.GAP.dp)
+        if (play.slim) Column(place, gap) { next(); radio() } else Row(place, gap) { radio(); next() }
     }
 
     /** Einmal für die Eltern, danach nie wieder: Das Spiel selbst braucht keine Stimme. */
@@ -85,9 +98,18 @@ abstract class GameActivity<P : Playing, S : Cupboard<*>, T : Any> : ComponentAc
     private fun beside(r: Radio?) = r != null && play.quiet && !play.ending
     /** @return true, wenn die Taste dem Radio galt und nicht dem Spiel */
     private fun toRadio(key: Key): Boolean {
-        if (!beside(home?.radio)) { atRadio = false; return false }
-        if (!atRadio) { atRadio = key == Key.DOWN; return atRadio }
-        when (key) { Key.OK -> home?.radio?.toggle(); Key.UP, Key.RIGHT -> atRadio = false; else -> Unit }
+        val radio = home?.radio.takeIf { beside(it) } ?: run { focus = Focus.GAME; return false }
+        if (focus == Focus.GAME) { if (key != Key.DOWN || !play.edge(key)) return false; focus = Focus.RADIO; return true }
+        val two = radio.dial.value != null; if (!two) focus = Focus.RADIO
+        val onDial = focus == Focus.DIAL
+        // Steht der Senderknopf über dem Radio, führen die Pfeile auch dorthin, wo man ihn sieht.
+        when (key) {
+            Key.OK -> if (onDial) radio.turn() else radio.toggle()
+            if (play.slim) Key.UP else Key.RIGHT -> focus = if (two && !onDial) Focus.DIAL else Focus.GAME
+            if (play.slim) Key.DOWN else Key.LEFT -> focus = Focus.RADIO
+            Key.UP, Key.RIGHT -> focus = Focus.GAME
+            else -> Unit
+        }
         return true
     }
 

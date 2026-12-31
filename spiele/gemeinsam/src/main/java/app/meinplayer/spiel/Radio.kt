@@ -9,8 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -31,13 +33,40 @@ enum class Tune { OFF, SEARCHING, PLAYING, ASLEEP }
 /** Ein Radio, das neben dem Spiel laufen darf. Woher es kommt und wer es hören darf, weiss das Spiel nicht. */
 interface Radio {
     val tune: StateFlow<Tune>
+    /** Der Knopf für den nächsten Sender. null, wenn es nichts zu wechseln gibt. */
+    val dial: StateFlow<Dial?>
     fun toggle()
+    /** Zum nächsten Sender, nach dem letzten wieder zum ersten. Ist das Radio aus, geht es damit an. */
+    fun turn()
     /** Das Spiel spricht oder macht Musik: So lange tritt das Radio zurück. */
     fun beside(talk: Boolean, music: Boolean)
 }
 
-/** Der Rahmen der Fernbedienung steht gerade auf dem Radio; so lange zeigt ihn das Spiel nirgends, sonst wären es zwei. */
-internal var atRadio by mutableStateOf(false)
+/** [sign] ist das Bild des Senders, der gerade dran ist: Daran erkennt ihn, wer noch nicht liest. [next] heisst der, zu dem ein Tipp führt. */
+class Dial(val next: String, val sign: DrawScope.() -> Unit)
+
+/**
+ * Wo das Radio in einem Spiel steht, in dp: immer unten links. Rahmen und Spiele rechnen mit demselben Platz.
+ * Hat es nur eine schmale Spalte („slim“), steht der Senderknopf über dem Radio statt daneben.
+ * @param two mit Senderknopf
+ */
+data class RadioCorner(val tv: Boolean, val two: Boolean) {
+    val edge = if (tv) 36f else 12f; val size = if (tv) 80f else 72f
+    private fun long(many: Boolean) = if (many) 2 * size + GAP else size
+    /** So weit reicht es vom linken und vom unteren Rand. */
+    fun wide(slim: Boolean) = edge + long(two && !slim)
+    fun high(slim: Boolean) = edge + long(two && slim)
+    fun box(h: Float, slim: Boolean) = Rect4(edge, h - high(slim), long(two && !slim), long(two && slim))
+    companion object { const val GAP = 10f }
+}
+/** Der Platz, den ein Spiel dem Radio freihält. null, wo es keines gibt. */
+val LocalRadio = staticCompositionLocalOf<RadioCorner?> { null }
+
+/** Wo der Rahmen der Fernbedienung gerade steht. */
+internal enum class Focus { GAME, RADIO, DIAL }
+internal var focus by mutableStateOf(Focus.GAME)
+/** So lange zeigt das Spiel den Rahmen nirgends, sonst wären es zwei. */
+val atRadio get() = focus != Focus.GAME
 
 private val Navy = Color(NAVY)
 private val Cream = Color(CREAM)
@@ -49,6 +78,15 @@ internal fun RadioButton(tune: Tune, size: Dp, ringed: Boolean, modifier: Modifi
     Box(modifier.size(size).shadow(5.dp, CircleShape).background(if (ringed) Color.White else Cream, CircleShape).then(if (ringed) Modifier.frame(CircleShape) else Modifier).tap(if (on) "Radio aus" else "Radio an", act), Alignment.Center) {
         Canvas(Modifier.size(size * .74f)) { radioSet(tune) }
     }
+}
+
+/** Der Senderknopf daneben: das Bild des Senders, und ein kleiner Pfeil sagt, dass es noch andere gibt. */
+@Composable
+internal fun DialButton(dial: Dial, size: Dp, ringed: Boolean, act: () -> Unit) = Box(Modifier.size(size).tap(dial.next, act), Alignment.Center) {
+    Box(Modifier.size(size).shadow(5.dp, CircleShape).background(if (ringed) Color.White else Cream, CircleShape).then(if (ringed) Modifier.frame(CircleShape) else Modifier))
+    Canvas(Modifier.size(size * .8f).clip(CircleShape)) { dial.sign(this) }
+    // Der Pfeil liegt über dem Rand und über dem Rahmen der Fernbedienung, sonst sähe man ihn nicht ganz.
+    Canvas(Modifier.align(Alignment.BottomEnd).size(size * .34f)) { drawCircle(Navy); drawCircle(Color(AMBER), this.size.width * .42f); drawPath(way(.42f, .3f, .62f, .5f, .42f, .7f), Navy, style = ink(.12f)) }
 }
 
 /** Das Radio mit Gesicht, überall dasselbe: Man sieht ihm an, wie es ihm geht. Gezeichnet ins ganze Quadrat. */

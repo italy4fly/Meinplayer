@@ -1,0 +1,9 @@
+inselretter 1
+seite:HOME,0,2
+geholfen:0,1,2,3,4,5,6,7,8,9,10,11,12,13
+farben:3,1,0,5
+fahrt:12|OTTER|RIGHT:2||0|false|
+insel:1|.##..T#..S#==##..##..#H..T#..##.........|KITTEN,29,HOME,1,22|MEADOW
+insel:2|..R......S##..##.#A#==##.###..T#....R...|PIG,15,APPLE,3,-1;DUCK,0,VISIT,1,-1|LAGOON
+insel:3|.##FF##..S#FF##..#T##T#..##EE##....EE...|FOX,14,VISIT,1,-1|MIST
+kiste:9|.##..T#..S#==##..##..#H..T#..##.........|KITTEN,29,HOME,1,22|MEADOW

@@ -9,3 +9,9 @@ interface SaveKind {
     /** Für die Eltern, etwa „14 Teile im Hafen“. */
     fun line(text: String): String
 }
+
+/** „1 Held“ und „3 Helden“; null, wenn es nichts zu zählen gibt. */
+fun count(n: Int, one: String, many: String) = when (n) { 0 -> null; 1 -> "1 $one"; else -> "$n $many" }
+/** Was da ist, mit Kommas dazwischen; null, wenn gar nichts da ist. */
+fun listing(vararg parts: String?) = parts.filterNotNull().joinToString(", ").ifEmpty { null }
+const val NOTHING_YET = "Noch nichts gebaut"

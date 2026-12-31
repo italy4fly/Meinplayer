@@ -3,6 +3,10 @@ package app.meinplayer.inselretter
 import android.content.Context
 import app.meinplayer.spiel.Cupboard
 import app.meinplayer.spiel.Flags
+import app.meinplayer.spiel.NOTHING_YET
+import app.meinplayer.spiel.SaveKind
+import app.meinplayer.spiel.count
+import app.meinplayer.spiel.listing
 
 private const val HEAD = "inselretter 1"
 /** So viele eigene Inseln haben Platz, und so viele weggelegte werden aufgehoben. */
@@ -67,6 +71,13 @@ fun read(text: String): State? {
 }
 
 fun slots(helpers: Int) = if (helpers == 1) SLOTS else SLOTS_TWO
+
+/** Alles ausser der offenen Seite und der Fahrt, die gerade geplant wird. In welcher Reihenfolge den Tieren geholfen wurde, ist gleich. */
+object RescueSaves : SaveKind {
+    override val form = 1
+    override fun core(text: String) = read(text)?.world?.let { if (it == World()) "" else write(State(it.copy(done = it.done.sorted()))) }
+    override fun line(text: String) = read(text)?.world?.run { listing(count(own.size, "eigene Insel", "eigene Inseln"), count(done.size, "Tier geholfen", "Tieren geholfen")) ?: count(away.size, "weggelegte Insel", "weggelegte Inseln") } ?: NOTHING_YET
+}
 
 interface Shelf : Flags { fun load(): State?; fun save(state: State) }
 

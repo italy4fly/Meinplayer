@@ -56,7 +56,7 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
     /** Der Abend kündigt sich mit der Stimme der laufenden Übung an. Die Runde kommt von der Seite; ohne Runde ist man nicht in einer Übung. */
     private fun group() = if (play.night || play.round.isEmpty()) FRAME else try { JSONObject(play.round).optString("id") } catch (_: JSONException) { FRAME }
     private var radio: app.meinplayer.spiel.Radio? = null
-    override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), start.resume.orEmpty(), SystemClock::uptimeMillis).also { radio = start.home.radio }
+    override fun play(start: Start, store: Store, ears: DeviceEars<Unit>) = Journey(this, start.home.allowance, start.home.over(), start.resume ?: store.round, SystemClock::uptimeMillis).also { radio = start.home.radio }
     override fun store(home: app.meinplayer.spiel.Home) = Store(this, home.file, home.prefs)
 
     @Composable override fun Page(play: Journey, tv: Boolean, hint: String?) {
@@ -137,7 +137,7 @@ abstract class JourneyActivity : GameActivity<Journey, Store, Unit>(), Stage {
         /** Kommt die Seite damit erst nach dem Einschlafen, schnitte sie sonst die Gutenacht ab. */
         @JavascriptInterface fun stopSpeaking() = main { if (!play.night) voice.quiet(); speech.stop() }
         /** Bis die Seite fertig geladen ist, weiss sie noch nichts von der Runde, die sie gleich zurückbekommt. */
-        @JavascriptInterface fun at(place: String, round: String) = main { if (place == "alt") { drop(); play.fails(Trouble.OLD) } else play.at(place, if (loaded) round else play.round) }
+        @JavascriptInterface fun at(place: String, round: String) = main { if (place == "alt") { drop(); play.fails(Trouble.OLD) } else { play.at(place, if (loaded) round else play.round); store.round = play.round } }
         @JavascriptInterface fun parents() = main { play.askParents() }
         @JavascriptInterface fun leave() = main { play.leave() }
     }

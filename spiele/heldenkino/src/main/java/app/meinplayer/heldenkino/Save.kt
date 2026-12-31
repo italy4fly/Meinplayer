@@ -3,6 +3,10 @@ package app.meinplayer.heldenkino
 import android.content.Context
 import app.meinplayer.spiel.Cupboard
 import app.meinplayer.spiel.Flags
+import app.meinplayer.spiel.NOTHING_YET
+import app.meinplayer.spiel.SaveKind
+import app.meinplayer.spiel.count
+import app.meinplayer.spiel.listing
 
 private const val HEAD = "heldenkino 1"
 /** So viele Helden und Filme passen ins Regal. */
@@ -48,6 +52,13 @@ fun read(text: String): State? {
     val f = all("seite").firstOrNull().orEmpty().split(',')
     fun n(i: Int) = f.getOrNull(i)?.trim()?.toIntOrNull() ?: 0
     return State(world, Desk(Page.entries.firstOrNull { it.name == f[0] } ?: Page.FOYER, n(1), n(2), n(3), Area.entries.firstOrNull { it.name == f.getOrNull(4) } ?: Area.BODY, Tab.entries.firstOrNull { it.name == f.getOrNull(5) } ?: Tab.PLACE))
+}
+
+/** Alles ausser der offenen Seite. */
+object CinemaSaves : SaveKind {
+    override val form = 1
+    override fun core(text: String) = read(text)?.let { if (it.world == World()) "" else write(State(it.world, Desk())) }
+    override fun line(text: String) = read(text)?.world?.run { listing(count(heroes.size, "Held", "Helden"), count(films.size, "Film", "Filme")) ?: count(away.size + stored.size, "Weggelegtes", "Weggelegte") } ?: NOTHING_YET
 }
 
 interface Shelf : Flags { fun load(): State?; fun save(state: State) }

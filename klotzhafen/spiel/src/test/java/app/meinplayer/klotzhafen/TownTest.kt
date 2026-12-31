@@ -62,18 +62,18 @@ class TownTest {
 
     @Test fun saveAndLoad() = repeat(60) {
         val states = listOf(Town.EMPTY, wild(it, 20), wild(it))
-        assertEquals(states.map { t -> t.pieces }, read(write(states))!!.map { t -> t.pieces })
+        assertEquals(states.map { t -> t.pieces }, read(write(State(states)))!!.states.map { t -> t.pieces })
     }
 
     @Test fun brokenFilesNeverHurt() {
         assertNull(read("")); assertNull(read("irgendwas")); assertNull(read("klotzhafen 1")); assertNull(read("\u0000\u0000"))
-        val good = write(listOf(VILLAGE)); val r = Random(3)
-        for (cut in 14 until good.length) assertNotNull(read(good.take(cut))!!.last().also { it.sound() })
+        val good = write(State(listOf(VILLAGE))); val r = Random(3)
+        for (cut in 14 until good.length) assertNotNull(read(good.take(cut))!!.town.also { it.sound() })
         repeat(500) {
             val chars = good.toCharArray(); repeat(12) { chars[13 + r.nextInt(chars.size - 13)] = "0123456789,;x-\n"[r.nextInt(15)] }
-            read(String(chars))!!.forEach { t -> t.sound() }
+            read(String(chars))!!.states.forEach { t -> t.sound() }
         }
-        assertEquals(listOf(5), read("klotzhafen 1\n1,s,0,99;2,s,77,3;3,z,0,3;4;5,s,1,3;5,s,1,4;,,,")!!.last().pieces.map { it.id })
+        assertEquals(listOf(5), read("klotzhafen 1\n1,s,0,99;2,s,77,3;3,z,0,3;4;5,s,1,3;5,s,1,4;,,,")!!.town.pieces.map { it.id })
     }
 
     @Test fun kiroNeverGetsStuck() = repeat(300) { seed ->

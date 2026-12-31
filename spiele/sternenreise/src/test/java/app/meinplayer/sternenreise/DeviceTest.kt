@@ -9,12 +9,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -43,9 +46,9 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowTextToSpeech
 
 class TestJourney : JourneyActivity() {
-    override fun home() = Home("spielen/sternenreise-test.txt", "sternenreise", Allowance { spent += it; if (over) Time.OVER else Time.ENOUGH }) { over }
+    override fun home() = Home("spielen/sternenreise-test.txt", "sternenreise", Allowance { spent += it; if (over) Time.OVER else if (soon) Time.SOON.also { soon = false } else Time.ENOUGH }) { over }
     @Composable override fun Gate(onClose: () -> Unit, onOpen: () -> Unit) = Text("PIN", Modifier.tap("Richtige PIN", onOpen))
-    companion object { var over = false; var spent = 0L }
+    companion object { var over = false; var soon = false; var spent = 0L }
 }
 
 /** Der Rahmen um die Seite auf dem Gerät. Die Seite selbst prüft pruefe.js im Browser. */
@@ -57,7 +60,7 @@ class DeviceTest {
     @get:Rule(order = -1) val device = object : ExternalResource() { override fun before() { Takes.folder = java.io.File("gibt-es-nicht") }; override fun after() { Takes.folder = null } }
     @get:Rule(order = 0) val known = object : ExternalResource() { override fun before() { val c = ApplicationProvider.getApplicationContext<android.app.Application>(); 
         // Wie in der App angemeldet: ohne Leiste, und Drehen und Aufklappen baut die Seite nicht neu.
-        shadowOf(c.packageManager).addOrUpdateActivity(android.content.pm.ActivityInfo().apply { packageName = c.packageName; name = TestJourney::class.java.name; theme = R.style.ReiseNacht; configChanges = -1 }); TestJourney.over = false; TestJourney.spent = 0 } }
+        shadowOf(c.packageManager).addOrUpdateActivity(android.content.pm.ActivityInfo().apply { packageName = c.packageName; name = TestJourney::class.java.name; theme = R.style.ReiseNacht; configChanges = -1 }); TestJourney.over = false; TestJourney.soon = false; TestJourney.spent = 0 } }
     @get:Rule(order = 1) val ui = createAndroidComposeRule<TestJourney>()
     private val game get() = ui.activity; private val play get() = game.play; private val web get() = game.web!!
     private val bridge get() = game.Bridge()
@@ -168,6 +171,26 @@ class DeviceTest {
         assertEquals(0, ui.onAllNodesWithContentDescription("Weiterspielen").fetchSemanticsNodes().size)
         ui.activityRule.scenario.moveToState(Lifecycle.State.CREATED); TestJourney.over = false; ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); tick(); shot("geweckt-handy-hoch")
         ui.onNodeWithContentDescription("Weiterspielen").performClick(); tick(); assertFalse(play.night); assertEquals(android.view.View.VISIBLE, web.visibility)
+    }
+
+    /** Der Satz am Abend liegt über den Knöpfen der Seite. Ein Tipp räumt ihn weg, aber nicht, bevor ihn jemand sehen konnte. */
+    @Test fun aTapMakesRoomAgain() {
+        for ((name, size) in listOf("hoch" to "w360dp-h800dp-port-320dpi", "quer" to "w800dp-h360dp-land-320dpi")) {
+            turn(size); loaded(); bridge.at("aufgabe", ""); tick(); val touched = mutableListOf<Int>(); 
+            // Hier misst sich die Webansicht selbst nicht, darum hört ihr Platz zu.
+            ui.runOnUiThread { (web.parent as android.view.View).setOnTouchListener { _, e -> touched += e.actionMasked; true } }
+            assertEquals(0, ui.onAllNodesWithContentDescription("Verstanden").fetchSemanticsNodes().size); TestJourney.soon = true; ui.runOnUiThread { play.second() }; tick(); ui.onNodeWithText(SOON_WORDS).assertIsDisplayed(); shot("ansage-$name")
+            val at = ui.onNodeWithContentDescription("Verstanden").fetchSemanticsNode().boundsInRoot.center; fun touch() { ui.onNode(isRoot()).performTouchInput { click(at) }; tick() }
+            touch(); ui.onNodeWithText(SOON_WORDS).assertIsDisplayed(); assertTrue("Der Tipp gilt dem Satz und nicht der Seite darunter", touched.isEmpty())
+            ui.runOnUiThread { repeat(3) { play.second() } }; touch(); assertEquals(0, ui.onAllNodesWithText(SOON_WORDS).fetchSemanticsNodes().size); assertTrue(touched.isEmpty())
+            touch(); assertEquals("Jetzt gehört die Stelle wieder der Seite", android.view.MotionEvent.ACTION_DOWN, touched.firstOrNull()); assertEquals("aufgabe", play.where); assertFalse(play.ending)
+        }
+    }
+
+    @Test fun parentsReadTheHintOnlyOnce() {
+        fun mute() { ui.runOnUiThread { shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()).onInitListener.onInit(android.speech.tts.TextToSpeech.ERROR) }; tick() }
+        fun hints() = ui.onAllNodesWithText("Für die Eltern", substring = true).fetchSemanticsNodes().size
+        mute(); assertEquals(1, hints()); ui.activityRule.scenario.recreate(); tick(); mute(); assertEquals(0, hints()); assertTrue(play.greeting); assertEquals("missing", bridge.voice("letters"))
     }
 
     @Test fun theAnnouncementAndTheHint() {

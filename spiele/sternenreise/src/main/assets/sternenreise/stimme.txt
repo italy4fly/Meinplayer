@@ -1,5 +1,5 @@
 # Was die Erzählerin in der Sternenreise vorliest, je Übung. Entsteht aus der Seite, nie von Hand ändern: node spiele/sternenreise/src/test/seite/texte.js neu
-# Seite f9c43d0e467ba004fbe2c001da7616470dec75c3
+# Seite 58d67a0fc13d972b675ec73bce523173eace2983
 [rahmen]
 Atme langsam aus.
 Atme langsam ein.

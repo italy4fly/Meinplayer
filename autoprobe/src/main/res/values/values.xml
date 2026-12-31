@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">MeinPlayer Auto Probe</string>
-    <color name="grund">#0B0F17</color>
-    <style name="Theme.Probe" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/grund</item>
-        <item name="android:colorAccent">#F5B84B</item>
-    </style>
-</resources>

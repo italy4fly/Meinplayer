@@ -91,6 +91,7 @@ class Others(
     /** Hier ist Schluss. Die Stelle ist gemerkt und gesichert, bevor das andere Gerät die Antwort bekommt. */
     private suspend fun stepAside(ask: Ask, from: Device) {
         val s = player.state.value
+        if (s.item == null) return player.showOut(Guest.Leave.ELSEWHERE)
         // Ein Kind nimmt niemandem etwas weg, auch nicht zurück.
         _handed.value = Handed(from.id, ask.place.line().ifEmpty { "„${short(from.name)}“" }, s.item?.takeIf { it !is Playable.External && !user.active.child }, s.positionMs)
         // „Schaust du noch?“ wäre jetzt die falsche Frage.
@@ -105,7 +106,7 @@ class Others(
 
     private fun playing(child: Boolean): Now? {
         val s = player.state.value
-        val item = s.item ?: return null
+        val item = s.item ?: return driving()
         if (s.status == Status.ERROR || s.status == Status.ENDED || s.status == Status.IDLE) return null
         val streaming = player.streaming
         val profile = user.active
@@ -123,6 +124,9 @@ class Others(
             position = if (item.isLive) 0 else s.positionMs, on = s.device,
         )
     }
+
+    /** Im Auto: Es belegt den Zugang, mehr erfährt niemand. */
+    private fun driving(): Now? = player.guest.value?.takeIf { it.streaming }?.let { Now(HomeLink.digest("$salt Auto ${it.item.key}".toByteArray()).take(16), live = it.item.isLive, streaming = true, line = player.line) }
 
     // ---- Fragen ----
 

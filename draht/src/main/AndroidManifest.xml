@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Steht dadurch gleich lautend in beiden Apps: Es ist egal, welche zuerst installiert wird. Bekommen kann sie nur, wer gleich unterschrieben ist. -->
+    <permission android:name="app.meinplayer.permission.AUTO" android:protectionLevel="signature" />
+</manifest>

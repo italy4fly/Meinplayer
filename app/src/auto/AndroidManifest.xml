@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nur auf Handy und Fold. MeinPlayer selbst ist kein Spiel und erscheint nie im Auto; dort zu sehen ist die eigene App „MeinPlayer Auto“. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Die Berechtigung hält Fremde fern, und der Dienst prüft jeden Aufruf nochmals selbst. -->
+        <service
+            android:name=".car.CarService"
+            android:exported="true"
+            android:permission="app.meinplayer.permission.AUTO" />
+    </application>
+</manifest>

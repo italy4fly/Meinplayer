@@ -21,7 +21,7 @@ shell("settings put global hide_error_dialogs 1; settings put secure immersive_m
 adb("logcat", "-G", "8M"); adb("logcat", "-c")
 start_tv(); sign_in_by_phone(); until("4.0 angemeldet", lambda: find("Jetzt im Fernsehen"), 60)
 print(adb("install", "-r", APK)); start_tv(); until("Nach dem Update noch angemeldet", lambda: find("Jetzt im Fernsehen"), 60)
-version = shell(f"dumpsys package {PKG} | grep versionName").strip(); print(version); assert "4.6" in version
+version = shell(f"dumpsys package {PKG} | grep versionName").strip(); print(version); assert "4.7" in version
 assert not find("Spielen"), "Erwachsene sehen die Spiele"; shot("1-start")
 
 # Ein Kinderprofil anlegen

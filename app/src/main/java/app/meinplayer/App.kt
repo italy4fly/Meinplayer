@@ -24,6 +24,7 @@ import app.meinplayer.downloads.Net
 import app.meinplayer.downloads.nets
 import app.meinplayer.playback.CastManager
 import app.meinplayer.playback.CastTarget
+import app.meinplayer.playback.Guest
 import app.meinplayer.playback.HomeTvLinks
 import app.meinplayer.playback.NoCast
 import app.meinplayer.playback.PlaybackController
@@ -172,7 +173,7 @@ class Graph(context: Context, val box: BlackBox) {
         playroom = Playroom.of(context, this)
         // Fernbedienung und PC sagen weiterhin nichts darüber und werden auch nicht gefragt.
         if (PLAYS_HERE || BuildConfig.TV) sync.watch = others
-        repository.awake = { sync.seen && player.state.value.item == null }
+        repository.awake = { sync.seen && player.state.value.item == null && player.guest.value == null }
         DeadLinks.onNetwork(context, deadLinks::clear)
         repository.load.map { it.loading }.distinctUntilChanged().filter { it }.onEach { deadLinks.clear() }.launchIn(scope)
     }
@@ -180,6 +181,7 @@ class Graph(context: Context, val box: BlackBox) {
     /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */
     fun switchProfile(id: String) {
         if (id == user.active.id) return
+        player.showOut(Guest.Leave.PROFILE)
         player.stop()
         others.forget()
         user.activate(id)

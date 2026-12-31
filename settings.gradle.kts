@@ -18,8 +18,8 @@ dependencyResolutionManagement {
 }
 rootProject.name = "MeinPlayer"
 include(":core", ":app", ":pc")
-// Kleine private Probe-App: Läuft ein Film auf der Anzeige im geparkten Auto? Sie hängt von keinem anderen Modul ab.
-include(":autoprobe")
+// MeinPlayer Auto: Filme, Serien und Sender auf der Anzeige im geparkten Auto. Von der Haupt-App kennt es nur den Draht dazwischen.
+include(":auto", ":draht")
 // Die Spiele für Kinder. Gemeinsam ist ihnen nur der Rahmen; von MeinPlayer weiss keines etwas. Klotzhafen läuft auch allein, als Probe-App.
 include(":spiele:gemeinsam", ":spiele:heldenkino", ":spiele:inselretter")
 include(":spiele:sternenreise", ":spiele:wuerfelwelt")

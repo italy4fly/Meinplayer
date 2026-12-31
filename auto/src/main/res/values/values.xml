@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MeinPlayer Auto</string>
+    <color name="grund">#0B0F17</color>
+    <style name="Theme.Auto" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/grund</item>
+        <item name="android:colorAccent">#F5B84B</item>
+    </style>
+</resources>

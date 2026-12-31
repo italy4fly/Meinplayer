@@ -7,13 +7,15 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
-// Seit 4.5 ist alles dabei. Zum Suchen eines Fehlers lässt sich jeder Teil einzeln weglassen: -Pspiele=false, -Psuche=false, -Pdownloads=false.
+// Seit 4.5 ist alles dabei. Zum Suchen eines Fehlers lässt sich jeder Teil einzeln weglassen: -Pspiele=false, -Psuche=false, -Pdownloads=false, -Pauto=false.
 fun with(part: String) = providers.gradleProperty(part).orNull != "false"
 val games = with("spiele")
 // Ohne die neue Suche sucht die App wie in 4.0 und sammelt auch nichts.
 val suche = with("suche")
 // Ohne Downloads fehlen auch ihr Dienst und ihre Berechtigungen.
 val downloads = with("downloads")
+// Der Dienst für MeinPlayer Auto. Es gibt ihn nur auf dem Handy und dem Fold.
+val auto = with("auto")
 
 android {
     namespace = "app.meinplayer"
@@ -40,8 +42,8 @@ android {
         create("handy") {
             isDefault = true
             // Über 32: Diese Nummer trug die Probe zu 4.2, die auf manchen Geräten liegt.
-            versionCode = defaultConfig.versionCode!! + 21
-            versionName = "4.6"
+            versionCode = defaultConfig.versionCode!! + 22
+            versionName = "4.7"
             buildConfigField("boolean", "DOWNLOADS", "$downloads")
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "false")
@@ -49,8 +51,8 @@ android {
         }
         // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
         create("fold") {
-            versionCode = defaultConfig.versionCode!! + 21
-            versionName = "4.6 Fold"
+            versionCode = defaultConfig.versionCode!! + 22
+            versionName = "4.7 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "V4", "true")
@@ -59,8 +61,8 @@ android {
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
-            versionCode = defaultConfig.versionCode!! + 21
-            versionName = "4.6"
+            versionCode = defaultConfig.versionCode!! + 22
+            versionName = "4.7"
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "true")
             buildConfigField("boolean", "GAMES", "false")
@@ -70,8 +72,8 @@ android {
         // Für Google TV: eigene Oberfläche fürs Steuerkreuz in src/tv, Wiedergabe und Daten wie auf dem Handy.
         create("tv") {
             applicationId = "app.meinplayer.tv"
-            versionCode = defaultConfig.versionCode!! + 21
-            versionName = "4.6"
+            versionCode = defaultConfig.versionCode!! + 22
+            versionName = "4.7"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "true")
         }
@@ -92,6 +94,11 @@ android {
     // Was seit 4.0 auf dem Handy und auf dem Fold gleich ist, prüfen dieselben Tests, jede App auf ihren eigenen Bildschirmgrössen (Sizes.kt).
     for (app in listOf("Handy", "Fold")) sourceSets["test$app"].java.srcDir("src/testV4/java")
     if (downloads) for (app in listOf("handy", "fold")) sourceSets[app].res.srcDir("src/downloads/res")
+    if (auto) for (app in listOf("handy", "fold")) {
+        sourceSets[app].java.srcDir("src/auto/java")
+        sourceSets["test" + app.replaceFirstChar(Char::uppercase)].apply { java.srcDirs("src/testAuto/java", "../draht/src/testFakes/java"); resources.srcDir("../draht/src/testFakes/resources") }
+        project.dependencies.add("${app}Implementation", project(":draht"))
+    }
 
     // Die Spiele liegen für sich: nie in der Fernbedienung, und mit -Pspiele=false auch in keiner App, die ausgeliefert wird. Zum Prüfen sind sie immer dabei.
     for ((app, look) in listOf("handy" to "Touch", "fold" to "Touch", "tv" to "Tv")) {
@@ -149,6 +156,7 @@ android {
 }
 
 if (downloads) androidComponents.onVariants { v -> if (v.flavorName == "handy" || v.flavorName == "fold") v.sources.manifests.addStaticManifestFile("src/downloads/AndroidManifest.xml") }
+if (auto) androidComponents.onVariants { v -> if (v.flavorName == "handy" || v.flavorName == "fold") v.sources.manifests.addStaticManifestFile("src/auto/AndroidManifest.xml") }
 androidComponents.onVariants { v -> if ((v.flavorName == "handy" || v.flavorName == "fold") && (games || v.buildType == "debug")) v.sources.manifests.addStaticManifestFile("src/spielenTouch/AndroidManifest.xml") }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }

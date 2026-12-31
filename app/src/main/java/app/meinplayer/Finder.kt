@@ -158,7 +158,7 @@ class Finder(private val dir: File, private val repository: Repository, private 
 
         /** Kostenloses Netz, niemand schaut, nichts lädt. */
         fun quiet(graph: Graph, net: StateFlow<Net>): Flow<Boolean> = combine(
-            net.map { it.online && !it.metered && !it.roaming }, graph.player.state.map { it.item == null }, graph.repository.load.map { !it.loading },
+            net.map { it.online && !it.metered && !it.roaming }, combine(graph.player.state, graph.player.guest) { s, g -> s.item == null && g?.streaming != true }, graph.repository.load.map { !it.loading },
             // Schaut jemand auf einem anderen eigenen Gerät über denselben Anbieter, hat das Vorrang, soweit es bekannt ist.
             graph.others.seen.map { l -> l.none { it.now.streaming } },
             graph.repository.programGuide.state.map { !it.loading }, graph.downloads?.need?.map { it == Need.NONE || it == Need.LATER } ?: flowOf(true),

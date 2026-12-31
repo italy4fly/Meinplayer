@@ -6,7 +6,7 @@ IPTV-App für Android und Windows: Live-TV, Filme und Serien vom eigenen Xtream-
 
 ## Installieren
 
-1. `MeinPlayer-4.6.apk` auf dem Handy oder Tablet öffnen (für den Pixel Fold gibt es `MeinPlayer-Fold-4.6.apk`) und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
+1. `MeinPlayer-4.7.apk` auf dem Handy oder Tablet öffnen (für den Pixel Fold gibt es `MeinPlayer-Fold-4.7.apk`) und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
 2. Die Nachricht des Anbieters mit Benutzername, Passwort und Server kopieren.
 3. In der App auf **Einfügen und anmelden** tippen. Fertig.
 
@@ -14,7 +14,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert und nur auf au
 
 ## Fernbedienung für ein eigenes Gerät
 
-`MeinPlayer-Fernbedienung-4.6.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
+`MeinPlayer-Fernbedienung-4.7.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
 
 1. Installieren und einmal mit den Zugangsdaten anmelden.
 2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
@@ -32,7 +32,7 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 
 ## Für den Fernseher (Google TV Streamer)
 
-`MeinPlayer-TV-4.6.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
+`MeinPlayer-TV-4.7.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
 
 1. Auf der Box: Einstellungen → System → Info → siebenmal auf **Android TV OS-Build** drücken. Das schaltet die Entwickleroptionen frei.
 2. Die App **Send files to TV** auf Box und Handy installieren und die APK vom Handy an die Box schicken.
@@ -48,6 +48,16 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 | Zurück | schliessen |
 
 Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK die Optionen. Profile und Favoriten lassen sich mit den anderen Geräten abgleichen (siehe unten).
+
+## Im geparkten Auto (Android Auto)
+
+`MeinPlayer-Auto-4.7.apk` ist eine kleine zweite App fürs Handy. Sie zeigt Filme, Serien und Live-TV auf der Anzeige im Auto, aber nur, solange es steht: Beim Losfahren schliesst Android Auto die Seite, und zusätzlich sperrt die App selbst, sobald das GPS Tempo meldet. Sie braucht MeinPlayer ab 4.7 auf demselben Handy (nicht auf der Fernbedienung), Android 15 oder neuer und beide APKs aus demselben Release.
+
+1. Beide APKs installieren und in MeinPlayer angemeldet sein.
+2. MeinPlayer Auto am Handy öffnen und der Anleitung folgen. In Android Auto müssen „Unbekannte Quellen“ erlaubt sein, weil die App nicht aus dem Play Store kommt.
+3. Auto auf P stellen und MeinPlayer Auto auf der Anzeige im Auto öffnen.
+
+Die App hat keine Berechtigung fürs Internet und kennt weder Zugang noch Adressen. Beides bleibt in MeinPlayer; von dort bekommt sie Listen, Bilder und das laufende Video. Auch Profile, Freigaben für Kinder und „Weiterschauen“ gelten von dort.
 
 ## Für den Windows-PC
 
@@ -110,12 +120,13 @@ Codecs, die das Gerät nicht kennt (z. B. HEVC auf älteren Chromecasts, AC-3-To
 
 ```
 ./gradlew :core:test :app:testHandyDebugUnitTest :app:testTvDebugUnitTest   # Tests, Bildschirmfotos in app/build/outputs/roborazzi
-./gradlew :app:assembleRelease                     # alle vier APKs
+./gradlew :app:assembleRelease :auto:assembleRelease   # alle fünf APKs
 ```
 
 - `core/` – reines Kotlin: Xtream-Client, Deutsch-Filter, Sendergruppierung, Cast-Relay
 - `app/` – Oberfläche (Compose), Wiedergabe (Media3/ExoPlayer), Google Cast
 - `app/src/fernbedienung/` – was die Fernbedienung anders macht: Name, Symbol, Startbildschirm. Der Rest hängt an `Graph.remote`.
+- `auto/` – MeinPlayer Auto, `draht/` die Schnittstelle zur Haupt-App, `app/src/auto/` deren Gegenstück
 - `spiele/`, `klotzhafen/` – die Spiele der Kinder, `werkzeug/stimme/` die Aufnahmen der Erzählerin
 - `app/src/tv/` – Oberfläche für Google TV; Daten und Wiedergabe kommen aus `app/src/main/`.
 

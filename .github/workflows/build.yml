@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main, "claude/**"]
-    paths-ignore: ["werkzeug/**", ".github/workflows/stimme.yml", ".github/workflows/einsammeln.yml", ".github/workflows/radio.yml", ".github/geraetetest/radio.py", ".github/workflows/update.yml", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/laden.py", ".github/geraetetest/test_sternenreise.py", ".github/geraetetest/test_tv_spiele.py", "lernspiel/**", "**.md", "pc/**", ".github/pctest/**", ".github/workflows/pc.yml", "klotzhafen/src/**", "klotzhafen/build.gradle.kts", ".github/geraetetest/klotzhafen.py", ".github/workflows/klotzhafen.yml"]
+    paths-ignore: ["werkzeug/**", ".github/workflows/stimme.yml", ".github/workflows/einsammeln.yml", ".github/workflows/radio.yml", ".github/geraetetest/radio.py", ".github/workflows/update.yml", ".github/workflows/auto.yml", ".github/geraetetest/test_auto.py", ".github/geraetetest/autoanzeige.py", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/laden.py", ".github/geraetetest/test_sternenreise.py", ".github/geraetetest/test_tv_spiele.py", "lernspiel/**", "**.md", "pc/**", ".github/pctest/**", ".github/workflows/pc.yml", "klotzhafen/src/**", "klotzhafen/build.gradle.kts", ".github/geraetetest/klotzhafen.py", ".github/workflows/klotzhafen.yml"]
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew --continue :core:test :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:testTvDebugUnitTest :app:testFernbedienungDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug :app:lintFernbedienungDebug :app:lintTvDebug :app:assembleRelease :pc:gegenstelle
+      - run: ./gradlew --continue :core:test :draht:testDebugUnitTest :auto:testDebugUnitTest :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:testTvDebugUnitTest :app:testFernbedienungDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug :app:lintFernbedienungDebug :app:lintTvDebug :draht:lintDebug :auto:lintDebug :app:assembleRelease :auto:assembleRelease :pc:gegenstelle
       # Version 3.2, wie sie auf den Geräten liegt: Der Gerätetest spielt die neue darüber.
       - run: |
           git fetch -q --depth 1 origin dc008035962c1dbc080d0b049706e7c7bc5351d2
@@ -48,6 +48,8 @@ jobs:
           mv app/build/outputs/apk/fold/release/app-fold-release.apk MeinPlayer-Fold.apk
           mv app/build/outputs/apk/fernbedienung/release/app-fernbedienung-release.apk Fernbedienung.apk
           mv app/build/outputs/apk/tv/release/app-tv-release.apk MeinPlayer-TV.apk
+          # Muss aus demselben Lauf kommen wie die Haupt-App: Nur mit gleicher Unterschrift reden die beiden miteinander.
+          mv auto/build/outputs/apk/release/MeinPlayer-Auto-*-release.apk MeinPlayer-Auto.apk
           mv pc/build/libs/Gegenstelle.jar .
       - uses: actions/upload-artifact@v4
         with:
@@ -61,7 +63,9 @@ jobs:
         if: always()
         with:
           name: Bildschirmfotos
-          path: app/build/outputs/roborazzi
+          path: |
+            app/build/outputs/roborazzi
+            auto/build/outputs/roborazzi
           if-no-files-found: ignore
 
   # Die fertige APK auf dem ältesten unterstützten und einem aktuellen Android bedienen.
@@ -132,11 +136,13 @@ jobs:
           # Jede App zählt für sich.
           v=$(sed -n '/create("handy")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)')
           f=$(sed -n '/create("fernbedienung")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)')
-          # Aus „4.6 Fold“ wird „4.6-Fold“
+          # Aus „4.7 Fold“ wird „4.7-Fold“
           p=$(sed -n '/create("fold")/,/^        }/p' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)' | tr ' ' '-')
           mv MeinPlayer.apk MeinPlayer-$v.apk; mv MeinPlayer-Fold.apk MeinPlayer-$p.apk; mv Fernbedienung.apk MeinPlayer-Fernbedienung-$f.apk
           tv=$(grep -A3 'applicationId = "app.meinplayer.tv"' quelle/app/build.gradle.kts | grep -oP 'versionName = .*"\K[^"]+(?="$)')
           mv MeinPlayer-TV.apk MeinPlayer-TV-$tv.apk
-          gh release create "v$v.${{ github.run_number }}" MeinPlayer-$v.apk MeinPlayer-$p.apk MeinPlayer-Fernbedienung-$f.apk MeinPlayer-TV-$tv.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
+          a=$(grep -oP '^val number = "\K[^"]+' quelle/auto/build.gradle.kts)
+          mv MeinPlayer-Auto.apk MeinPlayer-Auto-$a.apk
+          gh release create "v$v.${{ github.run_number }}" MeinPlayer-$v.apk MeinPlayer-$p.apk MeinPlayer-Fernbedienung-$f.apk MeinPlayer-TV-$tv.apk MeinPlayer-Auto-$a.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

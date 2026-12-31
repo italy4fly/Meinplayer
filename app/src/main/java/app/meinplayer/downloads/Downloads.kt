@@ -147,12 +147,13 @@ class Downloads(
         player.offline = this
         player.state.map { busy(it) to it.item?.key }.distinctUntilChanged().onEach { poke() }.launchIn(scope)
         player.expanded.onEach { poke() }.launchIn(scope)
+        player.guest.onEach { poke() }.launchIn(scope)
     }
 
     /** Belegt der Player den Zugang? Auch wer vor der Meldung „belegt“ sitzt, will gerade schauen und nicht laden. */
     private fun busy(s: PlayState? = player?.state?.value) = player?.let { it.streaming || s?.status == Status.ERROR && !it.fromFile && it.expanded.value } == true
     /** Schaut das gerade jemand? Auch über eine andere Fassung desselben Titels: Die spielt dieselbe Datei. */
-    private fun using(d: Download) = player?.state?.value?.item?.let { it.key == d.key || d.matches(it) } == true
+    private fun using(d: Download) = player?.let { p -> listOfNotNull(p.state.value.item, p.guest.value?.item) }.orEmpty().any { it.key == d.key || d.matches(it) }
 
     override val waiting get() = need.value != Need.NONE
     override val freeNet get() = net.value.let { it.online && !it.metered }

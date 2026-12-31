@@ -72,7 +72,7 @@ class PlaybackController(
     private val cast: CastTarget,
     private val scope: CoroutineScope,
     private val remote: Boolean = false,
-    private val online: StateFlow<Boolean> = online(context),
+    internal val online: StateFlow<Boolean> = online(context),
     private val moves: StateFlow<Int> = moves(context),
 ) : CastTarget.Listener {
 
@@ -110,6 +110,9 @@ class PlaybackController(
     /** Über welchen Zugang geschaut wird. */
     private val lines = Lines(repository)
     val line get() = lines.current
+    private val _guest = MutableStateFlow<Guest?>(null)
+    /** Es läuft etwas im Auto, über dieses Handy. */
+    val guest: StateFlow<Guest?> = _guest.asStateFlow()
     /** "Schaust du noch?" */
     val still = StillThere({ user.family.value.stillThere })
     /** Bild im Bild: Man schaut, während man das Handy für anderes benutzt. */
@@ -176,7 +179,7 @@ class PlaybackController(
             if (library != null && media != null && _state.value.item is Playable.External) { _state.update { it.copy(item = restore(media)) }; recognise(media) }
         } }.launchIn(scope)
         // Klein läuft es weiter, während man in den Einstellungen den letzten Zugang löscht, oder am Fernseher verschwindet er durch den Abgleich: Danach gibt es kein Fenster mehr, in dem man es beenden könnte.
-        if (PLAYS_HERE || BuildConfig.TV) repository.session.onEach { s -> guarded { if (s == SessionState.LoggedOut && _state.value.item != null) stop() } }.launchIn(scope)
+        if (PLAYS_HERE || BuildConfig.TV) repository.session.onEach { s -> guarded { if (s == SessionState.LoggedOut) { showOut(Guest.Leave.LOGGED_OUT); if (_state.value.item != null) stop() } } }.launchIn(scope)
         scope.launch {
             while (true) {
                 delay(500)
@@ -244,6 +247,7 @@ class PlaybackController(
         unresolved = null
         previous = null
         barred(item)?.let { return block(item, it) }
+        takeOver()
         fileOf(item)?.let { return startFile(item, it, startMs) }
         if (fromFile) { fromFile = false; stopLocal() }
         if (kids.needsGenre(item)) return check(item, startMs)
@@ -410,11 +414,12 @@ class PlaybackController(
     fun live(channel: LiveChannel) = Playable.Live(channel, variantOf(channel), repository.library.value?.channels.orEmpty().ifEmpty { listOf(channel) })
 
     /** Belegt dieses Gerät gerade einen Zugang, auch pausiert oder am Fernseher? */
-    val streaming get() = _state.value.let { s -> s.item != null && s.status != Status.ERROR && s.status != Status.ENDED && !fromFile && (s.casting || s.status == Status.LOADING || _local.value?.let { it.mediaItemCount > 0 } == true) }
+    val streaming get() = _state.value.let { s -> s.item != null && s.status != Status.ERROR && s.status != Status.ENDED && !fromFile && (s.casting || s.status == Status.LOADING || _local.value?.let { it.mediaItemCount > 0 } == true) } || _guest.value?.streaming == true
 
     /** Ein anderes Gerät hat eben für uns aufgehört. Der Anbieter braucht einen Moment, bis er das merkt; so lange steht schon da, worauf man wartet. @param line Zugang, der dort frei wird */
     fun playInstead(item: Playable, startMs: Long, line: String?) {
         val holding = streaming
+        takeOver()
         saveProgress()
         listOf(startJob, zapJob, checkJob).forEach { it?.cancel() }
         stopLocal()
@@ -426,6 +431,26 @@ class PlaybackController(
         _state.value = PlayState(item, Status.LOADING, cast.device.value, startMs, notice = FREEING)
         zapJob = work { delay(if (holding || lines.several) 800 else 2_000); zapJob = null; begin(item, startMs) }
     }
+
+    // ---- Im Auto ----
+
+    /** Leiht dem Auto den Zugang: Verbucht wird er weiterhin nur hier. Was am Handy läuft, hört dafür auf; eine Datei stört eine Übertragung nicht. */
+    internal fun lend(to: Guest): Lines {
+        if (_state.value.item != null && (to.streaming || !_state.value.casting)) stop()
+        // Lädt gerade etwas, macht es dem Auto Platz wie sonst dem Handy.
+        if (to.streaming) offline?.giveWay()?.let(lines::handed)
+        _guest.value = to
+        return lines
+    }
+    /** Der Gast ist fertig und seine Verbindung zu. @param ran falsch, wenn der Anbieter sie abgelehnt hat */
+    internal fun giveBack(from: Guest, ran: Boolean) {
+        if (from.streaming) lines.release(ran)
+        if (_guest.value === from) _guest.value = null
+    }
+    /** Hier beginnt etwas. Geht es an den Fernseher, darf im Auto eine Datei weiterlaufen, siehe [lend]. */
+    private fun takeOver() { if (_guest.value?.streaming == true || cast.device.value == null) showOut(Guest.Leave.PHONE) }
+    /** Im Auto ist Schluss. Danach ist der Zugang frei. */
+    fun showOut(why: Guest.Leave) { _guest.value?.end?.invoke(why) }
 
     // ---- Zapping / Folgen ----
 
@@ -887,20 +912,18 @@ class PlaybackController(
         broke(if (error == null) "weil nichts mehr kam" else "beim Abspielen", error, http)
         val position = if (item.isLive) 0 else _state.value.positionMs
         if (everWorked && lostAt == 0L) lostAt = now
-        // Ohne Netz hilft kein Versuch, auch keine andere Qualität.
-        if (http == null && !format && !online.value) return awaitNet(position)
-        // Eben erst von einem anderen Gerät übernommen: Der Anbieter merkt gleich, dass dort Schluss ist. Mit mehreren Zugängen wartet schon das Wechseln.
-        if (refuses(http) && !lines.several && !sourceWorked && lines.awaiting) {
+        val way = Detour.of(Break(
+            item.isLive, http, format, error == null, online.value, sourceWorked, everWorked, retries, sourceIndex + 1 < sources.size, now - startedAt, now - lostAt, lines.several, lines.exhausted, lines.awaiting, moved,
+        ))
+        if (way == Detour.NET) return awaitNet(position)
+        if (way == Detour.HANDED) {
             _state.update { it.copy(status = Status.LOADING, notice = FREEING) }
             retryJob = work { delay(2_000); fromTheTop(position) }
             return
         }
-        if (refuses(http) && lines.several && !lines.exhausted && (!sourceWorked || retries > 0)) return changeLine(position)
-
-        val sameSource = !format && retries < 3 && (sourceWorked || moved || !item.isLive && http == null)
-        // Ein toter Sender mit vielen Varianten soll nicht minutenlang laden.
-        val givenUp = item.isLive && !everWorked && now - startedAt > 40_000
-        if (!givenUp && (sameSource || sourceIndex + 1 < sources.size)) {
+        if (way == Detour.LINE) return changeLine(position)
+        val sameSource = way == Detour.SAME
+        if (sameSource || way == Detour.NEXT) {
             if (sameSource) retries++ else { sourceIndex++; retries = 0; sourceWorked = false }
             val source = sources[sourceIndex]
             _state.update { s ->
@@ -919,8 +942,7 @@ class PlaybackController(
             }
             return
         }
-        // Lief es eben noch und antwortet nun niemand, ist meist das Internet weg, obwohl das WLAN noch steht.
-        if (http == null && !format && error != null && everWorked && now - lostAt < PATIENT_MS) return later(position)
+        if (way == Detour.LATER) return later(position)
         player.stop()
         _state.update { it.copy(status = Status.ERROR, notice = null, error = trouble(item, http, format, lines.account), busy = refuses(http)) }
         if (http == 401 || http == 403) scope.launch {
@@ -943,7 +965,7 @@ class PlaybackController(
         _state.update { it.copy(status = Status.LOADING, notice = OFFLINE, error = null) }
         _local.value?.stop()
         retryJob = work {
-            val back = withTimeoutOrNull(PATIENT_MS) { online.first { it } } != null
+            val back = withTimeoutOrNull(Detour.PATIENT_MS) { online.first { it } } != null
             if (!back) {
                 _state.update { it.copy(status = Status.ERROR, notice = null, error = "Kein Internet. Prüfe die Verbindung und versuche es erneut.") }
                 // Auch danach noch von selbst weiter, aber nur, solange die Meldung dasteht.
@@ -1067,6 +1089,7 @@ class PlaybackController(
     override fun onConnected(running: RemoteMedia?) {
         // Übertragen hat seine eigene Leiste, auch nachdem der Fernseher wieder getrennt ist.
         _docked.value = false
+        if (_guest.value?.streaming == true) showOut(Guest.Leave.PHONE)
         // Von selbst wieder verbunden: übernehmen, was am Fernseher läuft, statt es neu zu starten.
         if (remote && !connecting) { saveProgress(); previous = _state.value.item; _state.value = PlayState() }
         val s = _state.value
@@ -1190,7 +1213,5 @@ class PlaybackController(
         private const val FIRST_ZAP_MS = 180L
         /** So kurz hält Android die App an, wenn sie nur den Bildschirm wechselt. */
         private const val FOLD_MS = 2_500L
-        /** So lange lohnt sich das Warten auf ein verlorenes Netz. Danach sagt die App, was los ist. */
-        private const val PATIENT_MS = 5 * 60_000L
     }
 }

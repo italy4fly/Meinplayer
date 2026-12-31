@@ -43,7 +43,8 @@ class Lines(private val repository: Repository, private val clock: () -> Long = 
     val name get() = repository.nameOf(current)
     /** Fürs Übertragen: die Kennung, wenn es Ausweichmöglichkeiten gibt. */
     val id get() = current?.takeIf { several }
-    private val ours get() = clock() < oursUntil
+    /** Der Platz gehört gerade uns, auch wenn der Anbieter ihn noch als belegt zählt. */
+    val ours get() = clock() < oursUntil
     private fun known(id: String?) = repository.logins.any { it.id == id }
 
     /** Ein neuer Start. @return true, wenn es ohne Nachfrage losgehen kann, etwa beim Zappen auf dem eigenen Zugang */

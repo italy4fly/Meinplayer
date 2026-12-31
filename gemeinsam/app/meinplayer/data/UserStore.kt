@@ -139,6 +139,8 @@ data class Family(
     val expirySeen: Long = 0,
     /** Fernseher: Steht im Wohnzimmer, also braucht auch das Öffnen eines Erwachsenen-Profils die PIN. */
     val lockAdults: Boolean = true,
+    /** Handy, Fold und Tablet: beim Öffnen und nach einer längeren Pause fragen, wer schaut. Gilt nur für dieses Gerät. */
+    val askWho: Boolean = false,
     /** Gelöschte Profile mit Zeitpunkt, damit kein anderes Gerät sie zurückbringt. */
     val removed: Map<String, Long> = emptyMap(),
     val ruleMarks: Map<String, Long> = emptyMap(),
@@ -311,6 +313,7 @@ class UserStore(
     fun bigScreen(uhd: Boolean = family.value.uhd, matchRate: Boolean = family.value.matchRate, lockAdults: Boolean = family.value.lockAdults, plainSound: Boolean = family.value.plainSound) =
         commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults, plainSound = plainSound) }
     fun stillThere(on: Boolean) = commit { it.copy(stillThere = on) }
+    fun askWho(on: Boolean) = commit { it.copy(askWho = on) }
     fun tellOthers(on: Boolean) = commit { it.copy(tellOthers = on) }
     fun expirySeen(at: Long) = commit { it.copy(expirySeen = at) }
     fun introSeen() = commit { it.copy(introSeen = true) }
@@ -399,7 +402,7 @@ class UserStore(
     }
 
     /** Was aus einem älteren Stand nie zurückkommen darf: gelöschte Profile, eine alte PIN, frühere Freigaben, eine beendete Kopplung. */
-    private fun Family.settled() = listOf(profiles.associate { it.id to (it.child to it.access) }, removed.keys, pin, link, lockAdults)
+    private fun Family.settled() = listOf(profiles.associate { it.id to (it.child to it.access) }, removed.keys, pin, link, lockAdults, askWho)
 
     /** Legt den eben gesicherten Stand zusätzlich als älteren ab: einmal je Start und danach einmal am Tag. */
     private fun keep(family: Family, bytes: ByteArray) {

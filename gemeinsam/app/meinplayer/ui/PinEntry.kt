@@ -44,6 +44,9 @@ internal class PinEntry(change: Boolean, private val graph: Graph, private val s
         else -> "Vier Ziffern"
     }
 
+    /** Zum Vorlesen: Die Wartezeit zählt dort in Schritten von zehn Sekunden, sonst käme jede Sekunde eine neue Ansage. */
+    val spoken get() = if (wait > 0 && (step == PinStep.ENTER || step == PinStep.PASSWORD)) "Bitte warte noch etwa ${(wait + 9_999) / 10_000 * 10} Sekunden." else hint
+
     fun heading(title: String) = when (step) { PinStep.ENTER -> title; PinStep.PASSWORD -> "PIN vergessen?"; PinStep.CREATE -> "Eltern-PIN festlegen"; PinStep.REPEAT -> "PIN wiederholen" }
 
     private fun wrong(text: String) {

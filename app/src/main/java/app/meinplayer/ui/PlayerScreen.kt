@@ -823,7 +823,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
             }
             if (state.status == Status.ERROR) Column(Modifier.padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (!(BuildConfig.V4 && state.busy && BusyElsewhere(state, false) { controller.retry() })) {
-                    Text(state.error.orEmpty(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                    Text(state.error.orEmpty(), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                     Button({ controller.retry() }) { Text("Nochmal versuchen") }
                 }
                 FilledTonalButton({ cast.disconnect() }, colors = ButtonDefaults.filledTonalButtonColors(GlassStrong, Color.White)) { AppIcon(R.drawable.ic_phone, null); Spacer(Modifier.width(8.dp)); Text("Auf dem Handy ansehen") }

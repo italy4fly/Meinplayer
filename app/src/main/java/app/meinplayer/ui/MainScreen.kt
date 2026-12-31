@@ -57,6 +57,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -111,11 +113,12 @@ fun Root(inPip: Boolean) {
     val play by graph.player.state.rememberPart { it.calm() }
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
     val docked by graph.player.docked.collectAsStateWithLifecycle()
+    val asks: WhoAsks = viewModel()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (session) {
             SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { PoweredBy() }
             SessionState.LoggedOut -> LoginScreen()
-            is SessionState.LoggedIn -> if (graph.remote) RemoteRoot(play) else {
+            is SessionState.LoggedIn -> if (graph.remote) RemoteRoot(play) else if (asks.open) WhoScreen(asks, viewModel()) else {
                 val showPlayer = expanded && play.item != null
                 // Bleibt auch unter dem Player bestehen, sonst wären alle Listen danach wieder oben.
                 val small = docked && !showPlayer && play.item != null && !play.casting
@@ -534,6 +537,8 @@ private fun Detail(screen: Screen, library: Library, nav: NavViewModel) {
 @Composable
 private fun EmptyLibrary(load: LoadState, ready: Boolean, nav: NavViewModel) {
     val graph = LocalContext.current.graph
+    // In einem kleinen Fenster mit grosser Schrift läge der Knopf sonst unter dem Rand.
+    val all = Modifier.padding(bottom = LocalBelow.current).verticalScroll(rememberScrollState())
     Box(Modifier.fillMaxSize(), Alignment.Center) {
         when {
             load.loading || load.error == null && !ready -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -541,10 +546,10 @@ private fun EmptyLibrary(load: LoadState, ready: Boolean, nav: NavViewModel) {
                 Text(load.step ?: "Inhalte werden vorbereitet …", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
                 if (load.loading) Text("Beim ersten Mal kann das eine Minute dauern.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            load.error != null -> Message(R.drawable.ic_error, "Laden hat nicht geklappt", load.error, action = "Nochmal versuchen") { graph.repository.refresh() }
+            load.error != null -> Message(R.drawable.ic_error, "Laden hat nicht geklappt", load.error, all, action = "Nochmal versuchen") { graph.repository.refresh() }
             else -> Message(
                 R.drawable.ic_filter, "Keine deutschen Inhalte erkannt",
-                "Dein Anbieter benennt sie vielleicht ungewöhnlich. Schalte die passenden Kategorien selbst frei.", action = "Kategorien öffnen",
+                "Dein Anbieter benennt sie vielleicht ungewöhnlich. Schalte die passenden Kategorien selbst frei.", all, action = "Kategorien öffnen",
             ) { nav.open(Screen.Categories(ContentType.LIVE)) }
         }
     }

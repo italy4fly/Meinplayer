@@ -84,6 +84,9 @@ fun SettingsScreen(nav: NavViewModel) {
 
         Group("Profile")
         Entry("Geräte abgleichen", syncSummary()) { nav.open(Screen.Devices) }
+        // Mit nur einem Profil gäbe es nichts zu fragen.
+        if (!ON_PC && !graph.remote && (family.profiles.size > 1 || family.askWho))
+            Toggle(ASK_TITLE, (if (family.pin != null) "Für Erwachsene braucht es dann die Eltern-PIN. " else "") + "Auch, wenn ein Erwachsener zehn Minuten weg war, aber nie, solange etwas läuft. Gilt nur für dieses Gerät.", family.askWho) { graph.user.askWho(it) }
 
         PlatformSettings()
 
@@ -110,6 +113,8 @@ fun SettingsScreen(nav: NavViewModel) {
         Entry("Quellcode & Lizenz", "GPL-3.0 · github.com/italy4fly/Meinplayer") {
             runCatching { browser.openUri("https://github.com/italy4fly/Meinplayer") }
         }
+        // Das Verzeichnis dazu haben nur die Geräte mit der neuen Suche.
+        if (!ON_PC && !graph.remote) Info("Filmgenres", "Wikidata (CC0)")
         PoweredBy(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp))
     }
 
@@ -120,6 +125,8 @@ fun SettingsScreen(nav: NavViewModel) {
         dismissButton = { TextButton({ confirmLogout = false }) { Text("Abbrechen") } },
     )
 }
+
+internal const val ASK_TITLE = "Beim Öffnen fragen, wer schaut"
 
 @Composable
 private fun CastModes(selected: CastMode, onSelect: (CastMode) -> Unit) {

@@ -7,5 +7,5 @@ import app.meinplayer.heldenkino.CinemaActivity
 class HeldenkinoActivity : CinemaActivity() {
     private val room get() = graph.playroom as? GameRoom
     override fun home() = room?.home("heldenkino")
-    override fun onStop() { super.onStop(); room?.time?.flush() }
+    override fun onStop() { super.onStop(); room?.left(this) }
 }

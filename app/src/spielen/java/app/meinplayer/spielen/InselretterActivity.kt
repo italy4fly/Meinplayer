@@ -10,5 +10,5 @@ class InselretterActivity : RescueActivity() {
     override fun home() = room?.home("inselretter")
     /** Wer im Heldenkino einen Helden hat, bekommt ihn auch hier zu Besuch. */
     override fun guest(): Guest? = room?.save("heldenkino", graph.user.active.id)?.let { visitor(this, it) }
-    override fun onStop() { super.onStop(); room?.time?.flush() }
+    override fun onStop() { super.onStop(); room?.left(this) }
 }

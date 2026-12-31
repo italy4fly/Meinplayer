@@ -5,6 +5,7 @@ Kuddelmuddel = = Kuddel Muddel, Kudelmudel, Kuddelmudel
 Kiro = = Kyro, Kiroh, Quiro, Cairo
 Tamo = = Tammo, Tahmo, Thamo
 Runa = = Ruhna, Luna, Rhuna
+Dächsin = = Dexin, Dexen, Dechsin
 Jorin = = Jorien, Yorin, Jurin, Jorinn
 Nelja = = Nelia, Nelya, Nellja, Melja
 Sonnenflitz =
@@ -55,16 +56,13 @@ Wirbelherz =
 Wirbeltanz =
 Wirbelpfiff =
 Wirbelknopf =
-# Diese Sätze gerieten undeutlich. Anders vorgelegt, spricht das Modell sie neu.
-Ein Herz. = Ein Herz!
+# Diese Sätze gerieten undeutlich. Anders vorgelegt, spricht das Modell sie neu; verglichen wird dann mit dem, was es sagen soll.
+Ein Herz. = Das ist ein Herz.
 Ein Baum. = Ein Baum!
-Runa, die Dächsin. = Runa, die Dächsin!
-Hallo, Huhn! = Hallo Huhn.
+Hallo, Huhn! = Hallo, liebes Huhn!
 Im Burghof blüht es. = Im Burghof blüht es!
-Mondenpfiff. = Monden-Pfiff!
-Mondenpfiff staunt mit. = Monden-Pfiff staunt mit.
-Mondenpfiff macht es hell. = Monden-Pfiff macht es hell.
-Trösten. = Trösten!
+Mondenpfiff. = Das ist Mondenpfiff.
+Trösten. = Jemanden trösten.
 Ein Bart. = Ein Bart!
 Nimm sechs weg. = Nimm sechs weg!
-Acht sind weniger. = Acht sind weniger!
+Acht sind weniger. = Acht, das sind weniger.

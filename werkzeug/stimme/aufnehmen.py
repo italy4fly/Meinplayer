@@ -56,14 +56,14 @@ def main():
         if time.time() - start > frist: print("Die Zeit ist um, der Rest kommt beim nächsten Mal", flush=True); break
         datei = f"{ziel}/{schluessel(satz)}.ogg"
         if os.path.exists(datei): continue
-        bester = None; gesprochen = sprich(satz, worte)
+        bester = None; gesprochen = sprich(satz, worte); soll = worte[satz][0] if satz in worte else satz
         for versuch in range(4):
             torch.manual_seed(100 + versuch); a = time.time()
-            w, r = m.generate_voice_clone(text=gesprochen, language="German", voice_clone_prompt=vorlage, max_new_tokens=60 + 3 * len(satz))
+            w, r = m.generate_voice_clone(text=gesprochen, language="German", voice_clone_prompt=vorlage, max_new_tokens=60 + 3 * len(soll))
             dauer.append(time.time() - a)
             if not len(w[0]): continue
             w = beschneiden(np.asarray(w[0], "f4"), r); text = gehoert(ohr, w, r); h = hoehe(w, r)
-            gleich = aehnlich(satz, text, worte); tempo = len(w) / r / max(8, len(satz))
+            gleich = aehnlich(soll, text, worte); tempo = len(w) / r / max(8, len(soll))
             # Verständlich, nicht gehetzt und nicht gedehnt, und in der Stimmlage der Erzählerin.
             note = gleich - (0 if .04 < tempo < .13 else .2) - (0 if .8 < h / mitte < 1.25 else .1)
             # Mehr als zehn Sekunden kann die App nicht halten, der Schluss fehlte.

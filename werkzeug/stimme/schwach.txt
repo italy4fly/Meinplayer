@@ -1,6 +1,0 @@
-0.61	s79ebff646a64	Ein Herz.	Ein hat!
-0.67	s8eba9c52435e	Mondenpfiff.	Monten 5.
-0.77	sa49c732f8024	Runa, die Dächsin.	Runa, die Dexin.
-0.78	s5327c286cbc0	Hallo, Huhn!	Hallo hoon.
-0.80	scb6f52b65cc1	Acht sind weniger.	18 weniger.
-0.86	sb756c0983d0c	Trösten.	Trüsten!

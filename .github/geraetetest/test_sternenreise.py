@@ -11,6 +11,13 @@ open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); ent
 scroll_to("Sternenreise"); before = len(open(LOG).readlines()); tap("Sternenreise")
 until("Die Sternenreise ist offen", lambda: any("SternenreiseActivity" in l for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l) and find("Zählen", False)); time.sleep(2); shot("st-1-start")
 tap("Zählen", False); tap("Los geht's"); until("Die Aufgabe steht da", lambda: find("Aufgabe nochmal anhören") and find("Zurück zur Übersicht")); time.sleep(2); shot("st-2-aufgabe")
+# Die Erzählerin ist der einzige Klang der App, den sie bei Android als Sprache anmeldet. Die Gerätestimme liefe unter einer fremden Nummer.
+speaks = lambda: any("CONTENT_TYPE_SPEECH" in l and "state:started" in l and any(f"u/pid:{u}/" in l for u in uids()) for l in playbacks())
+def heard():
+    n = find("Aufgabe nochmal anhören")
+    if n is not None: tap_node(n)
+    return any(speaks() or time.sleep(.3) for _ in range(12))
+until("Die Erzählerin spricht", heard); print(*[l.strip()[:220] for l in playbacks() if "SPEECH" in l], sep="\n")
 # Eine Antwort nach der anderen: Falsche werden blass, nach der richtigen geht es weiter.
 seen = lambda: sorted(n.get("text") for n in screen() if (n.get("text") or "").isdigit() and n.get("clickable") == "true")
 first = until("Antworten zum Antippen", seen); print("Antworten:", first)

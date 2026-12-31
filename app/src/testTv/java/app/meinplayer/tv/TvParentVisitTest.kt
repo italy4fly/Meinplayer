@@ -15,6 +15,7 @@ class TvParentVisitTest : TvRobot() {
         see("noch nichts freigegeben"); focusOn("Für Eltern"); ok()
         see("Eltern-PIN"); type("2580"); until("Besuch") { !graph.user.active.child }
         assertEquals(kid, UserStore(ui.activity.filesDir, CoroutineScope(Dispatchers.Unconfined)).active.id)
-        focusOn("Freigeben"); back(); until("wieder beim Kind") { graph.user.active.id == kid }
+        focusOn("Freigeben"); back()
+        see("Noch nicht freigegeben"); right(2); focusOn("Verwerfen"); ok(); until("wieder beim Kind") { graph.user.active.id == kid }
     }
 }

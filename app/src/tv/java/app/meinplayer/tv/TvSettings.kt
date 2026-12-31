@@ -122,6 +122,7 @@ fun TvSettings(nav: NavViewModel) {
             load.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Spacer(Modifier.weight(1f))
             Fact("Version", BuildConfig.VERSION_NAME)
+            Text("Filmgenres: Wikidata (CC0)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             PoweredBy()
         }
     }

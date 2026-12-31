@@ -112,10 +112,10 @@ AT_ROWS = ((245, 385), NOT(RAISED)), (POSTER, NOT(NIGHT))
 AT_FILM = ((262, 378), GOLD),
 AT_EPISODES = ((500, 262), RAISED), ((245, 385), NOT(GOLD))
 # Von einer Serie steht unter „Auf dem Handy“ nur die eine geladene Folge.
-AT_SAVED = ((630, 190), RAISED), ((500, 262), NIGHT)
+AT_SAVED = ((560, 170), EDGE), ((500, 250), NIGHT)
 AT_LIVE = ((745, 118), RAISED), ((245, 385), NIGHT)
 AT_WHO = ((325, 232), RAISED),
-AT_END = ((226, 283), GOLD),
+AT_END = ((240, 252), GOLD),
 
 # ---- Tippen ----
 
@@ -130,13 +130,16 @@ def controls(*points):
 
 def dock():
     """Das Auto ist verbunden: Es gibt eine zweite Anzeige."""
-    print(shell("cmd wallpaper set-dim-amount 1.0; input -d 0 keyevent 3").strip())  # Schwarzer Startbildschirm: Das Fenster ist leicht durchsichtig
+    print(shell("cmd wallpaper set-dim-amount 1.0").strip()); home()  # Schwarzer Startbildschirm: Das Fenster ist leicht durchsichtig
     shell(f"settings put global overlay_display_devices {WIDE}x{HIGH}/{DPI}")
     m = wait("Zweite Anzeige", lambda: re.search(r'DisplayInfo\{"Overlay #1[^"]*", displayId (\d+)', shell("dumpsys display")))
     Car.number = int(m[1]); time.sleep(2)
     f = re.search(r"Window\{\w+ \w+ Overlay #1.*?Frames:.*? frame=\[(-?\d+),(-?\d+)\]\[(\d+),(\d+)\]", shell("dumpsys window windows"), re.S)
     if f: Car.frame = tuple(map(int, f.groups()))
     print("Anzeige", Car.number, "zu sehen bei", Car.frame)
+def home():
+    """Der Startbildschirm, ohne Taste geholt: Nach einer Taste rahmt er etwas ein, und der Rahmen scheint durch."""
+    shell("am start --display 0 -a android.intent.action.MAIN -c android.intent.category.HOME")
 def undock(): shell("settings delete global overlay_display_devices")
 
 def page():

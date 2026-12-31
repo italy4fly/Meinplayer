@@ -32,13 +32,13 @@ if SDK >= 33: allow()
 until("Die Folge ist ganz da", done, 180); assert requests("/series/anna/geheim/701.mkv"); shot("au-2-geladen")
 
 # Während ein Download läuft, startet im Auto ein Sender: Der Download macht Platz.
-server(f"bremse?rate={SIZE // 150}&cut=0"); open_app(); order("Lola rennt"); shell("input keyevent 3"); dock()
+server(f"bremse?rate={SIZE // 150}&cut=0"); open_app(); order("Lola rennt"); home(); dock()
 visit("Senderliste", (LIVE, AT_LIVE)); picture("au-3-sender"); assert open_streams(), "Der Download lief gar nicht mehr"
 now = Since(); touch(ROWS[0]); runs(now, "Sender neben einem Download"); assert now.asked("Film abgebrochen"); picture("au-4-sender-laeuft"); single()
 held = files(); time.sleep(6); assert files() == held, "Es wird neben dem Schauen geladen"
 server("bremse?rate=0&cut=0"); controls(QUIT); wait("Beendet: still", lambda: not loud()); wait("Danach lädt er fertig", lambda: len(done()) == 2, 240); wait("Download zu", lambda: not open_streams()); single()
 # Weg damit: Sonst stünde bei den Filmen zuerst dieser, und der käme vom Handy.
-open_app(); downloads(); tap("Lola rennt löschen"); wait("Der Film ist gelöscht", lambda: len(done()) == 1, 60); shell("input -d 0 keyevent 3")
+open_app(); downloads(); tap("Lola rennt löschen"); wait("Der Film ist gelöscht", lambda: len(done()) == 1, 60); home()
 
 # Unterwegs ohne Netz: die geladene Folge
 flight(True); shell(f"am force-stop {CAR}"); time.sleep(3); now = Since()
@@ -73,7 +73,7 @@ now = Since(); touch(PLAY); runs(now, "Film"); assert now.asked("GET /movie/"); 
 now = Since(); open_app(); tab("Live-TV"); tap("Das Erste"); time.sleep(2)
 if not playing() and find("Live ansehen"): tap("Live ansehen")
 until("Am Handy läuft der Sender", playing); wait("Im Auto ist es still", lambda: not loud()); wait("Die Auto-App weiss warum", lambda: now.said("Geht nicht: am Handy läuft etwas anderes")); wait("Nur der Sender ist offen", lambda: len(open_streams()) == 1 and "live" in open_streams()[0]); picture("au-13-handy-uebernimmt"); single()
-Car.dark = False; visit("Sender statt Handy", (LIVE, AT_LIVE)); Car.dark = True; now = Since(); touch(ROWS[0]); runs(now, "Das Auto übernimmt"); assert not playing() and not loud("app.meinplayer"), "Das Handy spielt weiter"; single(); shell("input -d 0 keyevent 3")
+Car.dark = False; visit("Sender statt Handy", (LIVE, AT_LIVE)); Car.dark = True; now = Since(); touch(ROWS[0]); runs(now, "Das Auto übernimmt"); assert not playing() and not loud("app.meinplayer"), "Das Handy spielt weiter"; single(); home()
 
 # Sender umschalten: einmal, dann viermal schnell. Zuerst „Alle Sender“, unter „Meine Sender“ steht erst einer.
 visit("Alle Sender", (LIVE, AT_LIVE)); touch((130, 233)); time.sleep(3); picture("au-14-alle-sender")
@@ -97,11 +97,11 @@ over("Seite verdeckt", 5); assert now.said("Angehalten"); picture("au-17-verdeck
 # Kinderprofil: hinein im Auto, hinaus nur am Handy. Zu sehen ist nur, was die Eltern freigaben.
 visit("Wer schaut?", (FACE, AT_WHO)); picture("au-18-wer"); touch(KID); time.sleep(4)
 def is_child(): open_app(); time.sleep(3); return find("Spielen")
-until("Auch das Handy ist im Kinderprofil", is_child, 60); shell("input -d 0 keyevent 3")
+until("Auch das Handy ist im Kinderprofil", is_child, 60); home()
 now = Since(); visit("Film im Kinderprofil", (FILMS, AT_ROWS), (POSTER, AT_FILM)); picture("au-19-kind-film"); touch(PLAY); runs(now, "Kinderfilm"); controls(QUIT); over("Kinderfilm beendet")
 visit("Sender im Kinderprofil", (LIVE, AT_LIVE)); picture("au-20-kind-sender"); touch(ROWS[0]); wait("KiKA gestartet", lambda: now.said("Sender gestartet"), 40); wait("KiKA: Ton", loud); controls(QUIT); over("KiKA beendet")
 asked = {l.split()[2].split("/")[-1] for l in now.asked("GET /(live|movie|series)/")}; print("Im Kinderprofil gefragt:", asked); assert asked and asked <= {"50.mkv", "150.ts", "151.ts"}, "Das Kind bekam etwas, das nicht freigegeben ist"
-fresh(); touch(FACE); time.sleep(3); picture("au-21-kind-wer"); touch(KID); time.sleep(4); until("Hinaus geht es im Auto nicht", is_child, 60); shell("input -d 0 keyevent 3")
+fresh(); touch(FACE); time.sleep(3); picture("au-21-kind-wer"); touch(KID); time.sleep(4); until("Hinaus geht es im Auto nicht", is_child, 60); home()
 
 # Das Auto wird getrennt: Die Seite verschwindet mit der Anzeige, und das Handy bleibt still.
 visit("Sender vor dem Trennen", (LIVE, AT_LIVE)); now = Since(); touch(ROWS[0]); wait("Sender läuft", lambda: now.said("Ton läuft") and loud(), 40)

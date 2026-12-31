@@ -120,6 +120,14 @@ class RadioSetTest {
         file.writeText("kaputt"); assertEquals(RadioRule(), open().of("neu"))
     }
 
+    /** Ein Sender, der mit einem Update dazukommt, schaltet sich bei niemandem ein, der schon ausgewählt hat. */
+    @Test fun aNewStationAsksTheParentsFirst() {
+        val file = File(folder.root, "radio.json"); fun open() = RadioRules(file) { it() }
+        file.writeText("""{"alle":{"last":"miniflux"},"keiner":{"off":["miniflux","wolkenradio"]},"einer":{"off":["wolkenradio"]},"aus":{"on":false}}""")
+        val r = open(); assertEquals(STATIONS, r.of("alle").stations); assertTrue(r.of("keiner").stations.isEmpty()); assertEquals(STATIONS.take(1), r.of("einer").stations); assertTrue(r.of("aus").stations.isEmpty())
+        r.change("einer") { it.allow(STATIONS[2], true) }; assertEquals("Eingeschaltet bleibt er", listOf(STATIONS[0], STATIONS[2]), open().of("einer").stations); r.change("neu") { it.allow(STATIONS[0], false) }; assertEquals(STATIONS.drop(1), open().of("neu").stations)
+    }
+
     @Test fun theSummaryReadsNaturally() {
         fun text(vararg off: Int) = RadioRule(off = off.map { STATIONS[it].id }.toSet()).summary(true)
         assertEquals("Mini Flux, Wolkenradio und Radio Pilatus", text()); assertEquals("Mini Flux und Radio Pilatus", text(1)); assertEquals("Radio Pilatus", text(0, 1)); assertEquals("Kein Sender gewählt", text(0, 1, 2))

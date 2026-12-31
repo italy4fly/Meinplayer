@@ -47,6 +47,8 @@ class Scene {
     fun showOdd() { val n = IntArray(Block.ALL.size); for (i in 0 until wants) n[want[i] shr 12 and 255]++; var most = 0; for (i in n.indices) if (n[i] > n[most]) most = i; for (i in 0 until wants) if (want[i] and OPEN == 0 && want[i] shr 12 and 255 != most) want[i] = want[i] or SHOWN }
     /** Dieser Platz leuchtet stärker. */
     var next = -1
+    /** Das Kind zeigt selbst irgendwohin: Dann gibt es nur seinen Rahmen, zwei gleiche verwirren. */
+    val aimed get() = ghost >= 0 || lift >= 0 || cursor >= 0
     companion object { const val OPEN = 1 shl 20; const val DONE = 1 shl 21; const val SHOWN = 1 shl 22; fun want(cell: Int, b: Block, open: Boolean = false, done: Boolean = false) = cell or (b.ordinal shl 12) or (if (open) OPEN else 0) or if (done) DONE else 0 }
 }
 
@@ -199,10 +201,10 @@ class Stage(private val baker: Baker, private val calm: Boolean) {
         if (scene.wants > 0 && scene.help == Help.FRAME) return frame(c, s, u, scene, breath)
         // Zwischen zwei Geistern nebeneinander braucht es keine Flächen.
         round++; for (i in 0 until scene.wants) if (scene.want[i] and Scene.DONE == 0) near[s.turn(scene.want[i] and 4095)] = round
-        for (i in 0 until scene.wants) { val e = scene.want[i]; if (e and Scene.DONE != 0) continue; val k = e and 4095; val b = Block.ALL[e shr 12 and 255]; val v = s.turn(k); val x = ox + s.px(v.cx, v.cy); val y = oy + s.py(v.cx, v.cy, v.cz); val far = w.hidden(s, k); val dim = if (far) .45f else 1f
+        for (i in 0 until scene.wants) { val e = scene.want[i]; val k = e and 4095; if (e and Scene.DONE != 0 || k == scene.lift) continue; val b = Block.ALL[e shr 12 and 255]; val v = s.turn(k); val x = ox + s.px(v.cx, v.cy); val y = oy + s.py(v.cx, v.cy, v.cz); val far = w.hidden(s, k); val dim = if (far) .45f else 1f
             if (e and Scene.OPEN != 0) { q.alpha = ((200 + 50 * breath) * dim).toInt(); put(c, g.f.open, x, y) }
             else { if (e and Scene.SHOWN != 0) { q.alpha = (175 * dim).toInt(); g.single(c, b, x, y, q); q.alpha = (240 * dim).toInt(); put(c, g.f.ring(Ring.PLACE), x, y) } else if (scene.help == Help.COLOR) { q.alpha = ((150 + 45 * breath) * dim).toInt(); g.single(c, b, x, y, q, up = !(v.cz < 15 && near[v + 256] == round), fore = !(v.cy < 15 && near[v + 16] == round), side = !(v.cx < 15 && near[v + 1] == round)) } else { q.alpha = (240 * dim).toInt(); put(c, g.f.ring(Ring.PLACE), x, y) } }
-            if (k == scene.next && k != scene.cursor) { q.alpha = ((150 + 105 * breath) * dim).toInt(); put(c, g.f.ring(Ring.PUT), x, y) } }
+            if (k == scene.next && !scene.aimed) { q.alpha = ((150 + 105 * breath) * dim).toInt(); put(c, g.f.ring(Ring.PUT), x, y) } }
         q.alpha = 255
     }
     /** Der Rahmen der ganzen Schicht. Was hineingehört, zeigt nur das Vorbild. */

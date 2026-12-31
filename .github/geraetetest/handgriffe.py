@@ -33,6 +33,10 @@ def until(what, probe, secs=40):
     shot("fehler"); print("\n".join(sorted({n.get("text") or n.get("content-desc") for n in screen()} - {""})))
     raise SystemExit("FEHLT: " + what)
 
+def chosen(nodes, n):
+    """Ist das gewählt? Compose meldet „selected“ nur bei Reitern unter diesem Namen, sonst als „checked“. Und liegt etwas in der Kachel, steht ihr Name in einem eigenen, gleich grossen Knoten darin."""
+    return any(m.get("bounds") == n.get("bounds") and m.get("checked") == "true" for m in nodes)
+
 def tap_node(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))
     shell(f"input tap {(x1 + x2) // 2} {(y1 + y2) // 2}")
@@ -174,6 +178,14 @@ def frames(app):
     shell(f"dumpsys gfxinfo {app} reset"); time.sleep(3)
     m = re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {app}"))
     return int(m[1]) if m else 0
+
+def steps(n, app="app.meinplayer"):
+    """Wartet, bis in einem Spiel [n] Schritte vergangen sind; auf einem echten Gerät sind das 60 in der Sekunde. Ein Bild holt höchstens sechs nach (rememberClock): Auf einem langsamen Emulator dauert darum alles ein Vielfaches."""
+    count = lambda: int((re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {app}")) or [0, 0])[1])
+    seen, at, end = count(), time.time(), time.time() + 180
+    while n > 0:
+        if time.time() > end: shot("fehler"); raise SystemExit("FEHLT: Das Spiel steht still")
+        time.sleep(.5); now, t = count(), time.time(); n -= min(6 * (now - seen), 60 * (t - at)); seen, at = now, t
 
 def connect(app, peer, open_page):
     """Koppelt die App über die Einstellungen und prüft den Abgleich in beide Richtungen."""

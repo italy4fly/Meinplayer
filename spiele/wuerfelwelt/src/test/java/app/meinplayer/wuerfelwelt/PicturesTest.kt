@@ -6,14 +6,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import app.meinplayer.spiel.Allowance
 import app.meinplayer.spiel.Baker
 import app.meinplayer.spiel.Key
+import app.meinplayer.spiel.LocalRadio
+import app.meinplayer.spiel.RadioCorner
+import app.meinplayer.spiel.Time
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.After
 import org.junit.Before
@@ -88,6 +95,15 @@ class PicturesTest {
     @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi") fun cardByDay() = card("karte-tag") { run(330) }
     @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-xhdpi") fun cardByNight() = card("karte-nacht") { play.back(); run(400) }
     private fun card(name: String, then: () -> Unit) { open(false, FULL, buttons = false); then(); shot(name) }
+    /** Auf dem niedrigsten Handy: Der Bauplatz der Burg liegt ganz über dem Regal. */
+    @Test @Config(sdk = [34], qualifiers = "w640dp-h360dp-land-xhdpi") fun burgKlein() { open(false, FULL.copy(isles = listOf(Isle(1, Land.BAY)))); press(Btn.START); press(Btn.PLANS); card("burg"); run(INTRO + 30); shot("klein-burg-rahmen"); repeat(4) { next(false) }; shot("klein-burg") }
+    /** Wird es dunkel, geht das Radio, und mit ihm der Schutz darunter: In der Ecke lässt sich wieder bauen. */
+    @Test @Config(sdk = [34], qualifiers = "w960dp-h600dp-land-213dpi") fun theCornerAfterTheRadio() {
+        ui.mainClock.autoAdvance = false; shelf.state = FULL; var time = Time.ENOUGH; play = Play(shelf, FakeEars(), false, allowance = Allowance { time }); val radio = RadioCorner(false, true)
+        ui.setContent { view = androidx.compose.ui.platform.LocalView.current; CompositionLocalProvider(LocalRadio provides radio) { Blocks(play, false) } }; ui.mainClock.advanceTimeBy(64); press(Btn.START); ui.mainClock.advanceTimeBy(600)
+        val r = radio.box(600f, true); val k = 213 / 160f; fun aims(): Boolean { ui.onNode(isRoot()).performTouchInput { down(Offset((r.x + r.w / 2) * k, (r.y + r.h / 2) * k)); moveBy(Offset(120 * k, 0f)) }; val v = play.view; ui.onNode(isRoot()).performTouchInput { moveBy(Offset(60 * k, 0f)); up() }; ui.mainClock.advanceTimeBy(64); return play.view != v }
+        org.junit.Assert.assertTrue(play.quiet); org.junit.Assert.assertFalse("Neben dem Radio geschieht nichts", aims()); time = Time.OVER; run(300); check("Es wird dunkel", play.ending && play.page == Page.WORLD); ui.mainClock.advanceTimeBy(64); org.junit.Assert.assertTrue("Danach gehört die Ecke wieder dem Kind", aims())
+    }
     @Test @Config(sdk = [34], qualifiers = "w960dp-h600dp-land-213dpi") fun evening() { open(false, FULL, over = true); play.greet(); run(400); shot("abend") }
 
     @Test @Config(sdk = [34], qualifiers = "w900dp-h420dp-land-xhdpi") fun zeichen() {

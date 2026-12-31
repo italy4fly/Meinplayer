@@ -56,25 +56,28 @@ def shelf(name):
     """Eine Kachel im Regal: wie viele noch da sind, und ob sie in der Hand liegt."""
     nodes = screen(); n = next((n for n in nodes if n.get("content-desc") == name), None)
     if n is None: return None, False
-    count = re.search(r"\d+", label(nodes, n)); return int(count[0]) if count else None, n.get("selected") == "true"
+    count = re.search(r"\d+", label(nodes, n)); return int(count[0]) if count else None, chosen(nodes, n)
+def wait(n): steps(n, PKG)
 def cubes(): again(); move("rechts", "Würfelwelt"); press("ok"); until("Würfelwelt ist offen", lambda: front("WuerfelweltActivity") and find("Los")); time.sleep(4)
 RED, PLANK = "Ein roter Würfel", "Glatte Bretter"
-cubes(); shot("8-welt-1-hallo"); press("ok"); until("Zehn rote liegen bereit", lambda: shelf(RED) == (10, True)); time.sleep(2); shot("8-welt-2-anfang")
-for _ in range(3): press("ok"); time.sleep(1.5)
-until("Die Treppe steht", lambda: shelf(RED)[0] == 7); until("Mumpel bringt die Schaufel", lambda: shelf("Schaufel")[1], 60); time.sleep(3); shot("8-welt-3-mumpel")
-press("ok"); time.sleep(2); shot("8-welt-4-funkelstein")
+cubes(); shot("8-welt-1-hallo"); press("ok"); until("Zehn rote liegen bereit", lambda: shelf(RED) == (10, True)); wait(30); shot("8-welt-2-anfang")
+# Eine neue Seite nimmt OK erst nach 15 Schritten an, und Mumpel kommt 200 nach der letzten Stufe: Gewartet wird in Schritten des Spiels.
+for n in (9, 8, 7): press("ok"); until(f"Noch {n} rote", lambda: shelf(RED)[0] == n)
+until("Mumpel bringt die Schaufel", lambda: shelf("Schaufel")[1], 120); wait(60); shot("8-welt-3-mumpel")
+press("ok"); wait(30); shot("8-welt-4-funkelstein")
 press("zurueck", "rechts", "rechts"); until("Im Regal liegt der rote in der Hand", lambda: shelf(RED) == (7, True)); press("ok")
-for i in range(4): press(*["rechts"][:i], "ok"); time.sleep(1)
-until("Vier Würfel gesetzt", lambda: shelf(RED)[0] == 3); shot("8-welt-5-gebaut")
+for i in range(4): press(*["rechts"][:i], "ok"); until(f"Noch {6 - i} rote", lambda: shelf(RED)[0] == 6 - i)
+wait(30); shot("8-welt-5-gebaut")
 press("zurueck", "links", "links"); until("Die Schaufel liegt in der Hand", lambda: shelf("Schaufel")[1]); press("ok", "ok"); until("Einen Würfel ausgegraben", lambda: shelf(RED)[0] == 4)
 # Vom Regal hinauf zu den Knöpfen und hinüber zur Werkstatt: Aus einem Stamm werden Bretter.
-press("zurueck", "hoch", "rechts", "ok"); until("Die Werkstatt ist offen", lambda: find("Säge")); time.sleep(3); press("rechts", "rechts", "rechts", "ok"); until("Der Stamm ist gewählt", lambda: shelf("Ein Stück Baumstamm")[1])
-press("hoch", "links", "ok"); time.sleep(6); shot("8-welt-6-werkstatt"); press("zurueck"); until("Fünf Bretter liegen im Regal", lambda: shelf(PLANK) == (5, True))
-press("ok", "rechts", "ok"); until("Zwei Bretter gesetzt", lambda: shelf(PLANK)[0] == 3); time.sleep(2); shot("8-welt-7-bretter")
+press("zurueck", "hoch", "rechts", "ok"); until("Die Werkstatt ist offen", lambda: find("Säge")); wait(30); press("rechts", "rechts", "rechts", "ok"); until("Der Stamm ist gewählt", lambda: shelf("Ein Stück Baumstamm")[1])
+press("hoch", "links", "ok"); wait(120); shot("8-welt-6-werkstatt"); press("zurueck"); until("Fünf Bretter liegen im Regal", lambda: shelf(PLANK) == (5, True))
+wait(30); press("ok", "rechts", "ok"); until("Zwei Bretter gesetzt", lambda: shelf(PLANK)[0] == 3); wait(30); shot("8-welt-7-bretter")
 # Hinaus geht es über das Menü und die Nacht.
-press("zurueck", "zurueck"); until("Das Menü ist offen", lambda: find("Fertig")); time.sleep(1); press("rechts", "rechts", "rechts", "rechts", "ok"); until("Gute Nacht", lambda: find("Tschüss")); time.sleep(5); shot("8-welt-8-nacht")
-until("Zurück bei den Spielen", lambda: front("TvActivity") or press("ok") or time.sleep(4))
-cubes(); press("ok"); until("Nach dem Neustart liegt alles noch da", lambda: shelf(PLANK) == (3, True)); time.sleep(3); shot("8-welt-9-wieder"); print("Unterschied nach dem Neustart:", f"{change('8-welt-7-bretter', '8-welt-9-wieder'):.3f}")
+press("zurueck", "zurueck"); until("Das Menü ist offen", lambda: find("Fertig")); wait(30); press("rechts", "rechts", "rechts", "rechts", "ok"); until("Gute Nacht", lambda: find("Tschüss")); wait(120); shot("8-welt-8-nacht")
+# Verabschiedet wird erst 90 Schritte nach dem Gute Nacht, und nur einmal: Ein zweites OK öffnete die Karte dahinter.
+press("ok"); until("Zurück bei den Spielen", lambda: front("TvActivity"))
+cubes(); press("ok"); until("Nach dem Neustart liegt alles noch da", lambda: shelf(PLANK) == (3, True)); wait(60); shot("8-welt-9-wieder"); print("Unterschied nach dem Neustart:", f"{change('8-welt-7-bretter', '8-welt-9-wieder'):.3f}")
 # Rückgängig kennt das Spiel nach einem Neustart nur, wenn auch die gespeicherte Insel dazu passt.
 press("zurueck", "hoch", "hoch", "ok"); until("Rückgängig holt ein Brett zurück", lambda: shelf(PLANK)[0] == 4); shot("8-welt-10-zurueck")
 assert not crashes(), "\n".join(crashes())

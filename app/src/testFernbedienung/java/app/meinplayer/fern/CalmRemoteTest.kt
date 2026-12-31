@@ -168,7 +168,7 @@ class CalmRemoteTest : AppRobot() {
         hits[first].performClick(); waitFor("Live ansehen"); noBell(); untouched()
         assertTrue((nav.stack.last() as Screen.Guide).at!! > System.currentTimeMillis() / 1000)
         shot("f08-suche-sender")
-        leave(); assertTrue("Die Suche steht noch da", exists("Jetzt, noch"))
+        leave(); waitFor("Jetzt, noch")
         press("Das Erste einschalten"); waitFor("Verbinde mit Wohnzimmer TV")
         assertEquals(listOf(tv), cast.selected); assertEquals("daserste", (graph.player.state.value.item as Playable.Live).channel.key)
         // Zuletzt Gesuchtes merkt sich auch die Fernbedienung, je Profil.

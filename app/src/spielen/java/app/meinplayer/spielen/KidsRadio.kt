@@ -33,11 +33,16 @@ import java.io.File
 import java.io.IOException
 import kotlin.concurrent.thread
 
-/** @param off Sender, die die Eltern ausgeschaltet haben; so sind neue von selbst dabei. [last] ist der zuletzt gehörte. */
+/** Diese Sender gab es, bevor sich eine Auswahl merkte, welche sie schon kennt. */
+private val FIRST = setOf("miniflux", "wolkenradio")
+
+/** @param off Sender, die die Eltern ausgeschaltet haben. [last] ist der zuletzt gehörte, [known] sind alle, die es bei der letzten Änderung gab. */
 @Serializable
-data class RadioRule(val on: Boolean = true, val off: Set<String> = emptySet(), val last: String = "") {
+data class RadioRule(val on: Boolean = true, val off: Set<String> = emptySet(), val last: String = "", val known: Set<String> = FIRST) {
     val stations get() = if (on) STATIONS.filter { it.id !in off } else emptyList()
     fun allow(s: Station, yes: Boolean) = copy(off = if (yes) off - s.id else off + s.id)
+    /** Neue Sender sind von selbst dabei, ausser die Eltern haben schon einmal ausgewählt: Dann entscheiden sie auch über den neuen. */
+    fun current(): RadioRule { val all = STATIONS.map { it.id }.toSet(); return copy(off = if (off.isEmpty()) off else off + (all - known), known = all) }
     /** Der Sender, mit dem es losgeht. */
     val first get() = stations.firstOrNull { it.id == last } ?: stations.firstOrNull()
 }
@@ -47,10 +52,10 @@ fun RadioRule?.orDefault() = this ?: RadioRule()
 /** Was die Eltern je Kind erlaubt haben, wie die Spielzeit nur auf diesem Gerät. */
 class RadioRules(private val file: File, private val aside: (() -> Unit) -> Unit = { thread(name = "Kinderradio", isDaemon = true, block = it) }) {
     private val json = Json { ignoreUnknownKeys = true }
-    private val _kids = MutableStateFlow(try { json.decodeFromString<Map<String, RadioRule>>(file.readText()) } catch (_: IOException) { emptyMap() } catch (_: IllegalArgumentException) { emptyMap() })
+    private val _kids = MutableStateFlow(try { json.decodeFromString<Map<String, RadioRule>>(file.readText()).mapValues { it.value.current() } } catch (_: IOException) { emptyMap() } catch (_: IllegalArgumentException) { emptyMap() })
     val kids: StateFlow<Map<String, RadioRule>> = _kids.asStateFlow()
     fun of(kid: String) = _kids.value[kid].orDefault()
-    fun change(kid: String, by: (RadioRule) -> RadioRule) = keep(_kids.value + (kid to by(of(kid))))
+    fun change(kid: String, by: (RadioRule) -> RadioRule) = keep(_kids.value + (kid to by(of(kid).current())))
     /** Das Profil gibt es nicht mehr. */
     fun forget(kid: String) = keep(_kids.value - kid)
     fun rename(ids: Map<String, String>) = keep(_kids.value.mapKeys { ids[it.key] ?: it.key })

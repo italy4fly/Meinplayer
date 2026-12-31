@@ -104,7 +104,7 @@ class TvRadioTest : TvRobot() {
 
     @Test fun parentsDecideByRemote() {
         family(child = false); ui.runOnUiThread { graph.pin.lock(); androidx.lifecycle.ViewModelProvider(ui.activity)[app.meinplayer.ui.NavViewModel::class.java].open(app.meinplayer.ui.Screen.Settings) }; see("Kinderradio für Mia")
-        until("Eintrag") { if ("Kinderradio" in focus()) true else { down(); false } }; pause(300); shot("radio-6-einstellungen"); ok(); see("Eltern-PIN"); type("2580"); see("60 MB"); pause(300); shot("radio-7-eltern")
+        until("Eintrag") { if ("Kinderradio" in focus()) true else { down(); false } }; pause(300); shot("radio-6-einstellungen"); ok(); see("Eltern-PIN"); type("2580"); see("60 bis 90 MB"); pause(300); shot("radio-7-eltern")
         down(); focusOn("Mini Flux"); ok(); until("Sender aus") { room.radio.rules.of(kid).stations == listOf(STATIONS[1], STATIONS[2]) }; up(); focusOn("Kinderradio"); ok(); until("alles aus") { !room.radio.rules.of(kid).on }; back(); focusOn("Kinderradio für Mia")
     }
 }

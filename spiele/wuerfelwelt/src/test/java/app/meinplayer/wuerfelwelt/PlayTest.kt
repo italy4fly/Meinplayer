@@ -123,7 +123,20 @@ class PlayTest {
     /** Den Weg zum Regal hört man, sooft es nötig ist, nie mitten in einem anderen Satz, und nicht mehr, sobald man ihn einmal gegangen ist. */
     @Test fun theWayToTheShelf() { val shelf = FakeShelf(State(lead = Lead.FREE)); val c = Child(shelf, true); with(c) { wait(30); press(Btn.START); val cuts = ears.cuts; wait(200); assertTrue(way in ears.said); assertEquals("Und nichts schneidet ihn ab", cuts, ears.cuts); assertTrue(p.signEnd > p.tick); assertNotNull(p.layout.sign(p)); wait(60 * 181); assertEquals(2, ears.said.count { it == way }); wait(60 * 1000); assertEquals(3, ears.said.count { it == way }) }
         val again = Child(shelf, true); with(again) { wait(30); press(Btn.START); wait(200); assertTrue("Beim nächsten Mal wieder", way in ears.said); back(); key(Key.RIGHT) }; val known = Child(shelf, true); with(known) { wait(30); press(Btn.START); wait(60 * 200); assertFalse(way in ears.said) }
+        val sister = FakeShelf(State(lead = Lead.FREE)).also { it.flags += shelf.flags }; with(Child(sister, true)) { wait(30); press(Btn.START); wait(200); assertTrue("Ein anderes Kind am selben Gerät hört ihn noch", way in ears.said) }
         with(Child(FakeShelf(State(lead = Lead.FREE)))) { wait(30); tap(Btn.START); wait(400); assertFalse("Mit dem Finger braucht es ihn nicht", way in ears.said) } }
+
+    /** Ein tiefer Bauplatz auf dem niedrigsten Handy: Auch die vorderste Reihe steht über dem Regal, und die hinterste ist noch im Bild. */
+    @Test fun everyPlaceIsAboveTheShelf() { for ((w, h) in screens + listOf(640f to 360f, 740f to 360f)) for (q in PLANS) for (radio in listOf(null, RadioCorner(false, true))) with(Child(FakeShelf(State(lead = Lead.DONE, hand = Block.STONE, stock = Block.ALL.filter { it.mine }.associateWith { 9 })), w = w, h = h, radio = radio)) {
+        wait(30); tap(Btn.START); val i = PLANS.indexOf(q); tap(Btn.PLANS); while (Id(Btn.CARD, i) !in p.layout.boxes(p)) tap(Btn.NEXT); tap(Btn.CARD, i); wait(INTRO + 20); val half = .775f * p.port.cube(p.view)
+        for (e in wants()) { val y = p.port.screenY(p.view, cellOf(e)); assertTrue("${q.id} $w x $h ${Child.xyz(cellOf(e))} unten bei ${y + half}, frei ist ${p.layout.free}", y + half <= p.layout.free.bottom + 2); assertTrue("${q.id} $w x $h ${Child.xyz(cellOf(e))} oben bei ${y - half}", y - half >= 0) } } }
+    /** Wer Mumpel zum ersten Mal sieht, sieht ihn ganz, und den Funkelstein daneben auch. */
+    @Test fun mumpelIsInThePicture() { for ((w, h) in screens + (360f to 740f)) for (tv in listOf(false, true)) with(Child(tv = tv, w = w, h = h)) { wait(30); press(Btn.START); wait(30); while (p.s.lead == Lead.STAIR) if (tv) key(Key.OK) else touch(p.scene(0f).next); wait(500); assertEquals(MumpelAct.POINT, p.folk.act)
+        for (c in listOf(p.folk.place, Land.MEADOW.treasure[0])) { val x = p.port.screenX(p.view, c); val u = p.port.cube(p.view); assertTrue("$w x $h ${Child.xyz(c)} bei $x", x - u >= 0 && x + u <= w) } } }
+    /** Zwei gleiche Rahmen gibt es nie: Sobald das Kind selbst zeigt, führt nur noch seiner. */
+    @Test fun onlyOneFrame() { with(begin(true)) { assertTrue(p.scene(0f).aimed); back(); assertTrue(p.focus.shelved); assertFalse(p.scene(0f).aimed) }; with(begin()) { assertFalse(p.scene(0f).aimed); val c = p.scene(0f).next; p.down(p.port.screenX(p.view, c), p.port.screenY(p.view, c)); assertTrue(p.scene(0f).aimed) } }
+    /** Gute Nacht sagt nur, was stimmt: Ohne fertigen Plan gibt es noch kein Haus. */
+    @Test fun goodNightIsTrue() { val none = "Fertig für heute. Was du gebaut hast, bleibt stehen. Gute Nacht."; for ((shelf, words) in listOf(FakeShelf() to none, FakeShelf(FULL) to "Fertig für heute. Die Wollis kuscheln sich in deine Häuser. Gute Nacht.")) with(Child(shelf)) { wait(30); tap(Btn.START); tap(Btn.MOON); tap(Btn.FINISH); assertEquals(words, ears.said.last()) } }
 
     @Test fun wrongColorIsNoDisaster() = with(town()) {
         val i = PLANS.indexOfFirst { it.id == "zaun" }; p.press(Id(Btn.MOON)); wait(); tap(Btn.ISLES); tap(Btn.NEW); tap(Btn.LAND, 0); wait(); tap(Btn.PLANS); tap(Btn.CARD, i); wait(INTRO + 20)
@@ -136,6 +149,10 @@ class PlayTest {
         val s = p.sheet!!; assertEquals(s.ask.have, s.ask.need - s.left); val few = s.offer.indexOfFirst { it < s.left }; if (few >= 0) { tap(Btn.BUNDLE, few); assertEquals("Da fehlt noch etwas.", ears.said.last()); assertEquals(s.offer.let { s.left - it[few] }, p.sheet!!.left) }
         tap(Btn.PLACES); assertEquals(s.ask.count(), ears.said.last()); tap(Btn.MUMPEL); assertNull("Mumpel hilft auch so", p.sheet); wait(100); assertNull("Und fragt nicht nochmals", p.sheet)
     }
+    /** „Der Rest kommt ins Regal“: Dort liegt er danach auch, und das Regal läuft nicht über. */
+    @Test fun theRestGoesToTheShelf() { for ((had, has) in listOf(3 to 5, 19 to SHELF)) with(Child(FakeShelf(State(lead = Lead.DONE, hand = Block.STONE, stock = Mix.START.associateWith { had })))) {
+        wait(30); tap(Btn.START); tap(Btn.PLANS); tap(Btn.CARD, 1); wait(INTRO + 20); var n = 0; while (p.sheet == null && n++ < 9) { touch(p.scene(0f).next); wait(30) }; val s = p.sheet!!; assertEquals(1, s.left); val w = p.world
+        tap(Btn.BUNDLE, s.offer.indexOf(3)); assertEquals("Das reicht. Der Rest kommt ins Regal.", ears.said.last()); assertEquals(has, p.s.stock[s.ask.block]); assertEquals(w, p.world); assertEquals(has, shelf.state!!.stock[s.ask.block]) } }
     @Test fun theBack() { for (tv in listOf(false, true)) with(town(tv)) {
         for (b in listOf(Btn.PLANS, Btn.SHOP)) { press(b); assertNotEquals(Page.WORLD, p.page); back(); assertEquals(Page.WORLD, p.page) }
         press(Btn.MOON); assertTrue(p.menu); assertTrue(p.quiet); back(); assertFalse(p.menu); assertFalse(p.quiet); press(Btn.MOON); press(Btn.ISLES); press(Btn.NEW); assertTrue(p.lands); back(); assertFalse(p.lands); back(); assertEquals(Page.WORLD, p.page)

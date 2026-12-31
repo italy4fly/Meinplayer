@@ -25,9 +25,10 @@ data class Isle(val id: Int, val land: Land, val world: Cubes = land.fresh, val 
  * @param done die fertigen Pläne
  * @param undo je Insel die letzten Schritte, der neuste zuletzt
  * @param busy am offenen Plan der Insel wird gerade gebaut; sonst wartet er
+ * @param way den Weg zum Regal mit der Fernbedienung ist dieses Kind schon gegangen
  */
 data class State(val isles: List<Isle> = listOf(Isle(1, Land.MEADOW)), val away: List<Isle> = emptyList(), val open: Int = 1, val page: Page = Page.HELLO, val view: View = View(), val hand: Block? = Block.RED, val night: Boolean = false, val lead: Lead = Lead.STAIR,
-    val stock: Map<Block, Int> = Mix.START.associateWith { 10 }, val done: Set<String> = emptySet(), val undo: Map<Int, List<Edit>> = emptyMap(), val busy: Boolean = false) {
+    val stock: Map<Block, Int> = Mix.START.associateWith { 10 }, val done: Set<String> = emptySet(), val undo: Map<Int, List<Edit>> = emptyMap(), val busy: Boolean = false, val way: Boolean = false) {
     val isle get() = isles.firstOrNull { it.id == open } ?: isles[0]
 }
 
@@ -36,7 +37,7 @@ private const val HEAD = "wuerfelwelt"
 /** Je Zeile eine Sache, damit eine beschädigte Zeile höchstens sich selbst kostet. */
 fun write(s: State) = buildString {
     append(HEAD).append(" 1\nseite:${s.page},${s.open}${if (s.busy) ",plan" else ""}\nblick:${s.view.rot},${s.view.zoom},${s.view.x},${s.view.y}\nhand:${s.hand?.key ?: '-'}\nnacht:${s.night}\nanfang:${s.lead}")
-    append("\nvorrat:").append(s.stock.entries.joinToString(",") { "${it.key.key}${it.value}" }); append("\nfertig:").append(s.done.joinToString(","))
+    if (s.way) append("\nregal:true"); append("\nvorrat:").append(s.stock.entries.joinToString(",") { "${it.key.key}${it.value}" }); append("\nfertig:").append(s.done.joinToString(","))
     fun isle(kind: String, i: Isle) { append("\n$kind:${i.id}|${i.land}|"); i.site?.run { append("$plan,$x,$y,$z,$rot,$asked") }; for (z in 0 until SIDE) append("\nlage:${i.id}|$z|").append(i.world.layer(z)) }
     for (i in s.isles) isle("insel", i); for (i in s.away) isle("kiste", i)
     for ((id, steps) in s.undo) if (steps.isNotEmpty()) append("\nzurueck:$id|").append(steps.takeLast(KEPT).joinToString(" ") { "${it.cell}${it.old.key}${it.new.key}${if (it.paid) 1 else 0}" })
@@ -61,7 +62,7 @@ fun read(text: String): State? {
         View(v[0].toIntOrNull()?.and(3) ?: 0, Zoom.entries.firstOrNull { it.name == v.getOrNull(1) } ?: Zoom.NEAR, near(2), near(3)),
         // Ohne lesbare Zeile und bei etwas Unbekanntem liegt die Schaufel in der Hand; die kennt jedes Kind.
         one("hand").firstOrNull()?.let { Block.of(it) }?.takeIf { it in stock }, one("nacht") == "true", Lead.entries.firstOrNull { it.name == one("anfang") } ?: Lead.DONE,
-        stock, one("fertig").split(',').filterTo(LinkedHashSet()) { plan(it) != null }, undo, page.getOrNull(2) == "plan" && isles.first { it.id == open }.site != null)
+        stock, one("fertig").split(',').filterTo(LinkedHashSet()) { plan(it) != null }, undo, page.getOrNull(2) == "plan" && isles.first { it.id == open }.site != null, one("regal") == "true")
 }
 private fun site(text: String): Site? { val q = text.split(','); val p = plan(q[0]) ?: return null; val n = q.drop(1).map { it.toIntOrNull() ?: return null }; if (n.size != 5) return null
     return Site(p.id, n[0], n[1], n[2], n[3], n[4]).takeIf { it.rot in 0..3 && it.x in 0..SIDE - p.wide && it.y in 0..SIDE - p.deep && it.z - p.ground >= 0 && it.z >= 1 && it.z + p.high - p.ground <= SIDE } }

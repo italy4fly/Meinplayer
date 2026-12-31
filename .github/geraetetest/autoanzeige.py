@@ -106,13 +106,14 @@ def picture(name):
     print(f"BILD {name}-auto {base64.b64encode(small).decode()}", flush=True)
 
 NOT = lambda c: ("!", *c)
+# Links oben (bis 720 × 95 und 260 × 195) liegt die Schrift des Fensters, rechts davon scheint die Leiste des Handys durch: dort nichts prüfen.
 AT_START = ((45, 385), RAISED), ((245, 385), RAISED)
 AT_ROWS = ((245, 385), NOT(RAISED)), (POSTER, NOT(NIGHT))
 AT_FILM = ((262, 378), GOLD),
 AT_EPISODES = ((500, 262), RAISED), ((245, 385), NOT(GOLD))
 # Von einer Serie steht unter „Auf dem Handy“ nur die eine geladene Folge.
-AT_SAVED = ((500, 180), RAISED), ((500, 262), NIGHT)
-AT_LIVE = ((210, 165), EDGE), ((245, 385), NIGHT)
+AT_SAVED = ((630, 190), RAISED), ((500, 262), NIGHT)
+AT_LIVE = ((745, 118), RAISED), ((245, 385), NIGHT)
 AT_WHO = ((325, 232), RAISED),
 AT_END = ((226, 283), GOLD),
 

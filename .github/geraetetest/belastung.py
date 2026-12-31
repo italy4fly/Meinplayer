@@ -17,6 +17,8 @@ def healthy(app, what):
         shot("fehler")
         print("\n".join(adb("logcat", "-d", "-b", "crash").splitlines()[-80:]))
         print("\n".join(adb("logcat", "-d", "-s", "ActivityManager:E").splitlines()[-60:]))
+        # Wo der Hauptfaden stand, als die App nicht antwortete: Ohne das bleibt offen, ob sie hing oder Android.
+        if any("am_anr" in l for l in bad): print(*[m[:4000] for m in re.findall(r'(?s)"main".*?(?=\n\n|\Z)', shell("su 0 sh -c 'cat $(ls -t /data/anr/* | head -1)'"))[:1]])
         raise SystemExit(f"FEHLT: stabil bei: {what}\n" + "\n".join(bad[:10]))
     print("ok  ", what, f"({memory(app)} MB)", flush=True)
 

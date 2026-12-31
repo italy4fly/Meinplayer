@@ -10,9 +10,11 @@ import android.os.SystemClock
 import app.meinplayer.core.Downloader
 import app.meinplayer.core.HomeLink
 import app.meinplayer.data.SessionState
+import app.meinplayer.data.SpielbuchStore
 import app.meinplayer.data.Sync
 import app.meinplayer.core.ProgramGuide
 import app.meinplayer.core.StreamRelay
+import app.meinplayer.core.search.GenreDirectory
 import app.meinplayer.data.LoginStore
 import app.meinplayer.data.PinLock
 import app.meinplayer.data.Repository
@@ -138,11 +140,13 @@ class Graph(context: Context, val box: BlackBox) {
     val pin = PinLock(user)
 
     private val radio = context.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock("abgleich")?.apply { setReferenceCounted(false) }
+    /** Spielstände, Spielzeit und Kinderradio aller Geräte. Auch die Fernbedienung hat eines: Sie versteht es nicht, gibt es aber weiter. */
+    val spielbuch = SpielbuchStore(context.filesDir) { android.util.Log.i("MeinPlayer", it) }.also { it.follow(user, scope) }
     /** Hält die Profile mit den anderen Geräten gleich. */
     val sync = Sync(
         context.filesDir, user, scope, deviceName(context, remote), canHost = true, always = remote, port = syncPort,
         radio = { on -> runCatching { if (on) radio?.acquire() else radio?.release() } }, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } },
-        log = { android.util.Log.i("MeinPlayer", it) }, logins = logins, version = BuildConfig.VERSION_NAME,
+        log = { android.util.Log.i("MeinPlayer", it) }, logins = logins, version = BuildConfig.VERSION_NAME, book = spielbuch,
     )
 
     /** Was auf den anderen eigenen Geräten läuft. */
@@ -166,7 +170,7 @@ class Graph(context: Context, val box: BlackBox) {
     val keeper = downloads?.let { DownloadKeeper(context.applicationContext, it, user, scope) { sync.seen } }
 
     /** Die neue Suche. Null, solange sie ausgeschaltet ist: Dann wird weder etwas gemerkt noch gesammelt. */
-    val finder: Finder? = if (!withSearch) null else Finder(File(context.filesDir, "suche"), repository, user, scope, if (remote) null else Finder.quiet(this, net))
+    val finder: Finder? = if (!withSearch) null else Finder(File(context.filesDir, "suche"), repository, user, scope, if (remote) null else Finder.quiet(this, net)) { directory(context) }
 
     init {
         if (BuildConfig.V4 || withSearch) reminders.follow(this)
@@ -204,6 +208,9 @@ class Graph(context: Context, val box: BlackBox) {
             val model = android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)?.ifBlank { null } ?: Build.MODEL ?: "Android"
             return (if (remote) "Fernbedienung" else if (BuildConfig.TV) "Fernseher" else "Handy") + " ($model)"
         }
+
+        /** Zu gross, um immer dazuliegen: gelesen wird es, wenn das Verzeichnis der Suche entsteht. */
+        private fun directory(context: Context): GenreDirectory? = try { GenreDirectory(context.assets.open("filme.bin").use { it.readBytes() }) } catch (_: java.io.IOException) { null }
 
         private const val USER_AGENT = "MeinPlayer/${BuildConfig.VERSION_NAME} (Android)"
     }

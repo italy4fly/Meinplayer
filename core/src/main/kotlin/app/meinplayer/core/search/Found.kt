@@ -50,8 +50,9 @@ class Counts internal constructor(
  * @param total so viele sind es insgesamt; [hits] zeigt höchstens so viele wie verlangt
  * @param sorts nur, wonach sich hier wirklich ordnen lässt
  * @param relaxed ist die Seite leer: So viele wären es ohne diesen einen Knopf
+ * @param open so viele Filme passen zu allen übrigen Knöpfen, nur kennt die App ihr Genre nicht: Sie fehlen darum
  */
-class View internal constructor(val hits: List<Hit>, val total: Int, val counts: Counts, val sorts: List<Sort>, val relaxed: Map<Facet, Int>)
+class View internal constructor(val hits: List<Hit>, val total: Int, val counts: Counts, val sorts: List<Sort>, val relaxed: Map<Facet, Int>, val open: Int = 0)
 
 /** Was zu einem Text gefunden wurde. @param meant so wäre es wohl richtig geschrieben: „Meintest du …“; null, wenn nichts zu berichtigen war */
 class Found internal constructor(internal val index: SearchIndex, val query: String, internal val docs: IntArray, private val scores: IntArray?, val meant: String?, private val typos: Set<Int> = emptySet()) {

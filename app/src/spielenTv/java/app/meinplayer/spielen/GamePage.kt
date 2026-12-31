@@ -158,7 +158,7 @@ internal fun GameSettings(room: GameRoom) {
     var tuning by remember { mutableStateOf<Profile?>(null) }
     Part("Spielen")
     family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } }; TvEntry("radio/${kid.id}", "Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0)) { gate { tuning = kid } } }
-    Text(RULES + if (family.pin == null) " $NO_PIN" else "", Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
+    Text(rules(family.link != null) + if (family.pin == null) " $NO_PIN" else "", Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
     TvEntry("spielstimme", VOICE, VOICE_LINE) { gate { voice = true } }
     if (voice) VoiceDialog { voice = false }
     tuning?.let { kid ->
@@ -167,7 +167,7 @@ internal fun GameSettings(room: GameRoom) {
             Text("Kinderradio für ${kid.name}", Modifier.padding(start = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
             TvToggle("radio", "Kinderradio", RADIO_TEXT, rule.on) { on -> room.radio.rules.change(kid.id) { it.copy(on = on) } }
             if (rule.on) STATIONS.forEach { s -> TvToggle("sender/${s.id}", s.name, null, s.id !in rule.off) { on -> room.radio.rules.change(kid.id) { it.allow(s, on) } } }
-            Text(RADIO_RULES, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
+            Text(radioRules(family.link != null), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
         }
     }
     open?.let { kid ->

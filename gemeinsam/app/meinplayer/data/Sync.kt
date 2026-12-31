@@ -30,9 +30,9 @@ import java.io.IOException
 import java.util.Base64
 import java.util.UUID
 
-/** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden  @param version leer bis 3.1, dort lassen sich noch keine Zugänge teilen  @param watch versteht Fragen danach, was dort läuft */
+/** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden  @param version leer bis 3.1, dort lassen sich noch keine Zugänge teilen  @param watch versteht Fragen danach, was dort läuft  @param book gleicht das [Spielbuch] ab; vor 4.8 und am PC 0 */
 @Serializable
-data class Peer(val id: String, val name: String, val host: String, val port: Int, val at: Long, val version: String = "", val watch: Int = 0)
+data class Peer(val id: String, val name: String, val host: String, val port: Int, val at: Long, val version: String = "", val watch: Int = 0, val book: Int = 0)
 
 @Serializable
 private data class Book(val id: String = UUID.randomUUID().toString().take(12), val peers: List<Peer> = emptyList())
@@ -46,6 +46,8 @@ private data class Hello(
     val watch: Int = 0,
     /** Statt eines Abgleichs nur eine kurze Frage. */
     val ask: Ask? = null,
+    /** Stand des [Spielbuch]s; null, wenn dieses Gerät keines hat. Ältere überlesen es. */
+    val book: String? = null,
 )
 
 @Serializable
@@ -67,15 +69,17 @@ class Sync(
     private val log: (String) -> Unit = { },
     private val logins: LoginStore? = null,
     private val version: String = "",
+    /** Spielstände, Spielzeit und was sonst seit 4.8 mitgeht. Der PC hat keines. */
+    private val book: SpielbuchStore? = null,
 ) {
     private val file = File(dir, "geraete.json")
     private val json = Json { ignoreUnknownKeys = true }
-    private var book = try { json.decodeFromString<Book>(file.readPatiently()) } catch (_: IOException) { Book() } catch (_: IllegalArgumentException) {
+    private var own = try { json.decodeFromString<Book>(file.readPatiently()) } catch (_: IOException) { Book() } catch (_: IllegalArgumentException) {
         // Beiseite damit: So wird die neue Kennung gleich gesichert, statt bei jedem Start wieder eine andere zu sein.
         runCatching { file.replace(File(file.path + ".defekt")) }
         Book()
     }
-    private val _peers = MutableStateFlow(book.peers)
+    private val _peers = MutableStateFlow(own.peers)
     val peers: StateFlow<List<Peer>> = _peers.asStateFlow()
 
     /** Der gerade gezeigte Code. */
@@ -144,6 +148,13 @@ class Sync(
     /** Vor dem Beenden. Wartet höchstens so lange, auch wenn eine Verbindung hängt. */
     suspend fun last(timeoutMs: Long) { if (linked) { val work = scope.launch(Dispatchers.IO) { round() }; withTimeoutOrNull(timeoutMs) { work.join() } } }
 
+    @Volatile private var playing = false
+    /** Ein Spiel ist offen: Die App selbst ist dann nicht zu sehen, abgeglichen werden soll trotzdem. [seen] bleibt dabei false. */
+    fun playing(on: Boolean) { playing = on }
+
+    /** Wartet auf eine Runde, die gerade läuft, höchstens so lange. Eine neue beginnt dafür nicht. */
+    suspend fun settle(timeoutMs: Long) { withTimeoutOrNull(timeoutMs) { round.withLock { } } }
+
     @Volatile private var listening = false
     /** Fragen anderer Geräte auch dann beantworten, wenn die App nicht zu sehen ist. Abgeglichen wird dabei nichts. */
     fun listen(on: Boolean) { if (listening == on) return; listening = on; scope.launch(Dispatchers.IO) { tend() } }
@@ -153,12 +164,12 @@ class Sync(
     private fun tend() {
         val wanted = canHost && (_code.value != null || linked && (visible || always || listening))
         if (wanted && server == null) server = try {
-            HomeLink.Server(book.id, { key }, { _code.value }, ::wrongCode, ::answer, ::welcome, port)
+            HomeLink.Server(own.id, { key }, { _code.value }, ::wrongCode, ::answer, ::welcome, port)
         } catch (_: IOException) { null }
         if (!wanted) { server?.close(); server = null }
     }
 
-    private fun me() = Device(book.id, name, server?.port ?: 0, version)
+    private fun me() = Device(own.id, name, server?.port ?: 0, version)
 
     // ---- Abgleichen ----
 
@@ -173,7 +184,7 @@ class Sync(
             if (!HomeLink.online() && port == HomeLink.PORT) return@withLock emptyList()
             // Beim Schauen ändert sich die Stelle ständig. Dann reichen die bekannten Adressen, gerufen wird einmal pro Minute.
             val fresh = !seek && _peers.value.any { it.port > 0 } && System.nanoTime() - soughtAt < 55_000_000_000
-            val found = if (fresh) emptyList() else HomeLink.find(HomeLink.tag(key), book.id, if (seek) 2_200 else 900, knock = seek, port = port).also { soughtAt = System.nanoTime() }
+            val found = if (fresh) emptyList() else HomeLink.find(HomeLink.tag(key), own.id, if (seek) 2_200 else 900, knock = seek, port = port).also { soughtAt = System.nanoTime() }
             // Schläft das Funkmodul eines Geräts, hört es Rundrufe nicht, an seiner letzten Adresse antwortet es trotzdem.
             val asleep = _peers.value.filter { p -> p.port > 0 && found.none { it.id == p.id } }.map { HomeLink.Found(it.host, it.port, it.id) }
             suspend fun reach(all: List<HomeLink.Found>) = coroutineScope { all.groupBy { it.id }.values.map { ways -> async { ways.firstNotNullOfOrNull { call(it, key) } } }.awaitAll() }.filterNotNull()
@@ -181,7 +192,7 @@ class Sync(
             // Niemand an der alten Adresse, und auf Rundrufe kommt nichts: Vielleicht lässt der Router sie nicht durch. Dann ab und zu überall einzeln anklopfen.
             if (reached.isNotEmpty() || seek || !visible || asleep.isEmpty() || System.nanoTime() - knockedAt < KNOCK) return@withLock reached
             knockedAt = System.nanoTime()
-            reach(HomeLink.find(HomeLink.tag(key), book.id, 2_200, knock = true, port = port))
+            reach(HomeLink.find(HomeLink.tag(key), own.id, 2_200, knock = true, port = port))
         }
     }
 
@@ -202,7 +213,7 @@ class Sync(
                 line.write(keys.bytes())
                 takeLogins(line.read() ?: throw IOException("aufgelegt"), key)
             }
-            met(hello.device, f.host, hello.watch)
+            met(hello.device, f.host, hello.watch, hello.book != null)
             name = hello.device.name
         }
         name
@@ -243,7 +254,7 @@ class Sync(
             line.write(json.encodeToString(greeting).toByteArray())
             if (hello.digest != greeting.digest) line.read()?.let { take(Shared.of(it), key); line.write(user.family.value.shared().bytes()) }
             if (sharing(greeting, hello, key)) line.read()?.let { takeLogins(it, key); logins?.shared()?.let { k -> if (valid(key)) line.write(k.bytes()) } }
-            met(hello.device, host, hello.watch)
+            met(hello.device, host, hello.watch, hello.book != null)
         } catch (e: IllegalArgumentException) { log("Anruf von $host: unverständlich (${e.javaClass.simpleName})") }
     }
 
@@ -262,9 +273,9 @@ class Sync(
     /** Kurz und ohne Abgleich. Antwortet die Oberfläche nicht rechtzeitig, legt das Gerät einfach auf. */
     private fun reply(line: HomeLink.Line, ask: Ask, from: Device, key: ByteArray) {
         val watch = watch ?: return
-        if (ask.to != book.id) return
+        if (ask.to != own.id) return
         val answer = runBlocking { withTimeoutOrNull(3_000) { watch.answer(ask, from) } } ?: return
-        if (valid(key)) line.write(json.encodeToString(answer.copy(known = WATCH, id = book.id)).toByteArray())
+        if (valid(key)) line.write(json.encodeToString(answer.copy(known = WATCH, id = own.id)).toByteArray())
     }
 
     /** @return null, wenn dort niemand antwortet */
@@ -295,7 +306,7 @@ class Sync(
         val first = all(peers)
         val lost = first.filter { it.second == null }.map { it.first }
         val moved = if (!seek || lost.isEmpty()) emptyList() else {
-            val found = HomeLink.find(HomeLink.tag(key), book.id, 700, port = port)
+            val found = HomeLink.find(HomeLink.tag(key), own.id, 700, port = port)
             all(lost.mapNotNull { p -> found.firstOrNull { it.id == p.id && (it.host != p.host || it.port != p.port) }?.let { p.copy(host = it.host, port = it.port) } })
         }
         (first + moved).mapNotNull { (p, r) -> r?.now?.let { Elsewhere(p.id, p.name, it) } }
@@ -307,24 +318,24 @@ class Sync(
         val peer = askable().firstOrNull { it.id == id } ?: return@withContext Handover.Silent
         val wish = Ask(id, token, place = place)
         val r = ask(peer.host, peer.port, wish, key)
-            ?: HomeLink.find(HomeLink.tag(key), book.id, 700, port = port).firstOrNull { it.id == id }.let { ask(it?.host ?: peer.host, it?.port ?: peer.port, wish, key) }
+            ?: HomeLink.find(HomeLink.tag(key), own.id, 700, port = port).firstOrNull { it.id == id }.let { ask(it?.host ?: peer.host, it?.port ?: peer.port, wish, key) }
             ?: return@withContext Handover.Silent
         val now = r.now
         if (r.done || now == null) Handover.Free(now) else Handover.Changed(now)
     }
 
     @Synchronized
-    private fun met(d: Device, host: String, watch: Int = 0) {
-        if (d.id == book.id || !linked) return
+    private fun met(d: Device, host: String, watch: Int = 0, book: Boolean = false) {
+        if (d.id == own.id || !linked) return
         val now = System.currentTimeMillis()
-        book = book.copy(peers = (book.peers.filter { it.id != d.id && now - it.at < 90L * 86_400_000 } + Peer(d.id, d.name, host, d.port, now, d.version, watch)).sortedBy { it.name })
-        _peers.value = book.peers
+        own = own.copy(peers = (own.peers.filter { it.id != d.id && now - it.at < 90L * 86_400_000 } + Peer(d.id, d.name, host, d.port, now, d.version, watch, if (book) 1 else 0)).sortedBy { it.name })
+        _peers.value = own.peers
         save()
     }
 
     @Synchronized
     private fun save() = try {
-        file.writeSafely(json.encodeToString(book).toByteArray())
+        file.writeSafely(json.encodeToString(own).toByteArray())
     } catch (_: IOException) { }
 
     // ---- Koppeln ----
@@ -358,7 +369,7 @@ class Sync(
         line.write(user.family.value.shared().bytes())
         val guest = try { json.decodeFromString<Device>(String(line.read() ?: return)) } catch (_: IllegalArgumentException) { return }
         // Verbunden ist es erst, wenn dort alle Fragen beantwortet sind und es zum ersten Mal anruft.
-        synchronized(this) { book = book.copy(peers = book.peers.filter { it.id != guest.id }); _peers.value = book.peers; save() }
+        synchronized(this) { own = own.copy(peers = own.peers.filter { it.id != guest.id }); _peers.value = own.peers; save() }
         _joined.value = guest
         expiry?.cancel()
         // Bricht dort jemand ab, erfährt es dieses Gerät nicht. Es wartet darum nur eine Weile.
@@ -375,7 +386,7 @@ class Sync(
 
     suspend fun knock(code: String): Invitation = withContext(Dispatchers.IO) {
         if (!HomeLink.online() && port == HomeLink.PORT) throw JoinException("Dieses Gerät ist gerade nicht im WLAN.")
-        val found = HomeLink.find(HomeLink.PAIRING, book.id, 3_000, knock = true, hurry = true, port = port)
+        val found = HomeLink.find(HomeLink.PAIRING, own.id, 3_000, knock = true, hurry = true, port = port)
         if (found.isEmpty()) throw JoinException("Kein Gerät gefunden, das einen Code zeigt. Sind beide im selben WLAN?")
         var wrong = false
         for (f in found) try {
@@ -409,7 +420,7 @@ class Sync(
     /** Dieses Gerät macht wieder für sich weiter. Was da ist, bleibt da. */
     fun leave() {
         user.unlink()
-        synchronized(this) { book = book.copy(peers = emptyList()); _peers.value = emptyList(); save() }
+        synchronized(this) { own = own.copy(peers = emptyList()); _peers.value = emptyList(); save() }
         stopHosting()
         scope.launch(Dispatchers.IO) { if (!linked) logins?.fresh(); tend() }
     }

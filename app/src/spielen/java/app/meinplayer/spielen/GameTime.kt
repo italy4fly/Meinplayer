@@ -42,9 +42,9 @@ data class Allotment(val limit: Int = START, val day: Long = 0, val used: Long =
     }
 }
 
-/** @param at wann es war, als das Gerät seit [elapsed] Millisekunden lief, und zwar nach dem Einschalten Nummer [boot] */
+/** @param at wann es war, als das Gerät seit [elapsed] Millisekunden lief, und zwar nach dem Einschalten Nummer [boot]  @param away Kinder, für die es „Spielen“ nur auf diesem Gerät nicht gibt */
 @Serializable
-internal data class Book(val kids: Map<String, Allotment> = emptyMap(), val at: Long = 0, val elapsed: Long = 0, val boot: Int = -1, val zone: String = "UTC")
+internal data class Book(val kids: Map<String, Allotment> = emptyMap(), val at: Long = 0, val elapsed: Long = 0, val boot: Int = -1, val zone: String = "UTC", val away: Set<String> = emptySet())
 
 /**
  * Die Spielzeit je Kind, nur für dieses Gerät und für alle Spiele zusammen. Ein neuer Tag beginnt um 4 Uhr früh.
@@ -107,14 +107,20 @@ class GameTime(private val file: File, private val wall: () -> Long, private val
 
     fun show(kid: String, game: String, on: Boolean) { change(kid) { it.copy(hidden = if (on) it.hidden - game else it.hidden + game) }; flush() }
     fun count(kid: String, game: String, on: Boolean) { change(kid) { it.copy(free = if (on) it.free - game else it.free + game) }; flush() }
+
+    /** „Spielen auf diesem Gerät“. Gilt nur hier und geht nie zu den anderen Geräten. */
+    fun here(kid: String) = kid !in _book.value.away
+    fun here(kid: String, on: Boolean) { val b = _book.value; _book.value = b.copy(away = if (on) b.away - kid else b.away + kid); flush() }
+
     /** Das Profil gibt es nicht mehr. */
-    fun forget(kid: String) { val b = _book.value; if (kid in b.kids) { _book.value = b.copy(kids = b.kids - kid); flush() } }
+    fun forget(kid: String) { val b = _book.value; if (kid in b.kids || kid in b.away) { _book.value = b.copy(kids = b.kids - kid, away = b.away - kid); flush() } }
 
     /** Beim Koppeln bekommen Profile neue Kennungen. Hatten beide schon gespielt, zählt der grössere Verbrauch. */
     fun rename(ids: Map<String, String>) {
         val b = _book.value
         val kids = b.kids.entries.groupBy({ ids[it.key] ?: it.key }, { it.value }).mapValues { (_, all) -> all.maxWith(compareBy({ it.day }, { it.used })) }
-        if (kids != b.kids) { _book.value = b.copy(kids = kids); flush() }
+        val away = b.away.mapTo(HashSet()) { ids[it] ?: it }
+        if (kids != b.kids || away != b.away) { _book.value = b.copy(kids = kids, away = away); flush() }
     }
 
     @Synchronized

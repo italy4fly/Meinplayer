@@ -94,6 +94,8 @@ android {
     // Was seit 4.0 auf dem Handy und auf dem Fold gleich ist, prüfen dieselben Tests, jede App auf ihren eigenen Bildschirmgrössen (Sizes.kt).
     for (app in listOf("Handy", "Fold")) sourceSets["test$app"].java.srcDir("src/testV4/java")
     if (downloads) for (app in listOf("handy", "fold")) sourceSets[app].res.srcDir("src/downloads/res")
+    // Das Genreverzeichnis für die Suche. Ohne die Datei darin sucht die App nur mit dem, was der Anbieter nennt.
+    if (suche) for (app in listOf("handy", "fold", "tv")) sourceSets[app].assets.srcDir("src/verzeichnis/assets")
     if (auto) for (app in listOf("handy", "fold")) {
         sourceSets[app].java.srcDir("src/auto/java")
         sourceSets["test" + app.replaceFirstChar(Char::uppercase)].apply { java.srcDirs("src/testAuto/java", "../draht/src/testFakes/java"); resources.srcDir("../draht/src/testFakes/resources") }

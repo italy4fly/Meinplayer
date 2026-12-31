@@ -18,6 +18,7 @@ import app.meinplayer.R
 import app.meinplayer.sinceBoot
 import app.meinplayer.data.guarded
 import app.meinplayer.spiel.Home
+import app.meinplayer.spiel.SaveKind
 import app.meinplayer.ui.rememberNow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -30,8 +31,9 @@ import java.time.ZoneId
  * @param line sagt mit wenigen Wörtern, was man dort tut
  * @param asleep steht da, wenn für heute genug gespielt ist; dazu gehört das Bild [night]
  * @param choosable Eltern entscheiden je Kind, ob es zu sehen ist und ob es zur Spielzeit zählt
+ * @param kind woran sich zwei Spielstände unterscheiden; null = seine Spielstände bleiben auf dem Gerät
  */
-class Game(val id: String, val title: String, val line: String, val asleep: String, @param:DrawableRes val day: Int, @param:DrawableRes val night: Int, val page: Class<out Activity>, val choosable: Boolean = false)
+class Game(val id: String, val title: String, val line: String, val asleep: String, @param:DrawableRes val day: Int, @param:DrawableRes val night: Int, val page: Class<out Activity>, val choosable: Boolean = false, val kind: SaveKind? = null)
 
 @Keep // Wird über seinen Namen gefunden, siehe Playroom.
 class GameRoom(context: Context, private val graph: Graph) : Playroom {
@@ -40,6 +42,10 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
 
     /** Das Kinderradio. Es gehört zu „Spielen“ und läuft auch neben einem Spiel weiter. */
     val radio = KidsRadio(context, graph, this, saves)
+
+    /** Die Spielstände aller Geräte, für die Eltern. */
+    var desk: SaveDesk = EmptyDesk
+        internal set
 
     /** Ein weiteres Spiel ist ein weiterer Eintrag hier. */
     val games = listOf(
@@ -50,7 +56,7 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
     ) + moreGames
 
     override val icon get() = R.drawable.ic_spielen
-    override fun shows(kid: String) = time.of(kid).limit > 0
+    override fun shows(kid: String) = time.of(kid).limit > 0 && time.here(kid)
     @Composable override fun Page() = GamePage(this)
     @Composable override fun Settings() = GameSettings(this)
 
@@ -131,7 +137,6 @@ internal const val OFF_TEXT = "„Spielen“ ist in diesem Profil nicht zu sehen
 internal const val LIMITLESS_TEXT = "Keine Grenze: Das Spiel wird nie von selbst beendet"
 internal const val TEN = "Heute noch 10 Minuten"
 internal const val TEN_TEXT = "Ab jetzt gerechnet, auch wenn die Zeit schon um ist"
-internal const val RULES = "Gilt für alle Spiele zusammen und nur auf diesem Gerät. Kurz vor Schluss sagt es das Spiel, dann wird es dort Abend. Um 4 Uhr früh beginnt ein neuer Tag."
 internal const val NO_PIN = "Ohne Eltern-PIN kann jeder, der MeinPlayer öffnet, die Spielzeit ändern, auch dein Kind."
 internal fun shown(game: Game) = "${game.title} anzeigen"
 internal fun counted(game: Game) = "${game.title} zählt zur Spielzeit"

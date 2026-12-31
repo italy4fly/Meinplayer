@@ -209,6 +209,10 @@ private fun VoiceRow(name: String, chosen: Boolean, onChoose: () -> Unit) = Row(
     RadioButton(chosen, null); Text(name, style = MaterialTheme.typography.bodyLarge)
 }
 
+/** Mit anderen Geräten verbunden? */
+@Composable
+private fun linked() = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.link != null
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = GlassSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -233,7 +237,7 @@ private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Glass
                 if (on) Toggle(counted(game), FREE_TEXT, game.id !in time.free) { room.time.count(kid.id, game.id, it) }
             }
         }
-        Text(RULES, Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
+        Text(rules(linked()), Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
     }
 }
 
@@ -268,6 +272,6 @@ private fun RadioSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Glas
             Toggle("Kinderradio", RADIO_TEXT, rule.on) { on -> room.radio.rules.change(kid.id) { it.copy(on = on) } }
             if (rule.on) STATIONS.forEach { s -> Toggle(s.name, null, s.id !in rule.off) { on -> room.radio.rules.change(kid.id) { it.allow(s, on) } } }
         }
-        Text(RADIO_RULES, Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(radioRules(linked()), Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

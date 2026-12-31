@@ -566,9 +566,6 @@ fun KidsEmpty(nav: NavViewModel) {
     Message(R.drawable.ic_star, "Hier ist noch nichts freigegeben.", "Frag Mama oder Papa.", action = "Für Eltern") { asking = true }
     if (asking) PinSheet("Eltern-PIN", { asking = false }) {
         asking = false
-        val kid = graph.user.active.id
-        val parent = graph.user.family.value.profiles.firstOrNull { !it.child } ?: return@PinSheet
-        nav.reset(Screen.Access(kid, fromChild = true))
-        graph.switchProfile(parent.id)
+        nav.letParentsIn(graph)
     }
 }

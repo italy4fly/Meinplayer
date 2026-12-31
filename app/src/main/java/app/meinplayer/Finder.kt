@@ -12,6 +12,7 @@ import app.meinplayer.core.search.Collector
 import app.meinplayer.core.search.Content
 import app.meinplayer.core.search.Fact
 import app.meinplayer.core.search.FactStore
+import app.meinplayer.core.search.GenreDirectory
 import app.meinplayer.core.search.SearchIndex
 import app.meinplayer.core.search.Shelf
 import app.meinplayer.core.search.Shelves
@@ -47,8 +48,12 @@ import java.time.LocalDate
  * Bringt die neue Suche mit dem zusammen, was die App weiss: Katalog, Profil und was über einzelne Titel schon bekannt ist.
  * Das Bekannte bleibt auf dem Gerät und gehört zum Anbieter, nicht zu einem Profil. Wer sich abmeldet, nimmt es mit.
  * @param quiet darf gerade gesammelt werden? null = hier nie; siehe [Finder.quiet]
+ * @param directory Genres zum Nachschlagen; liest jedes Mal die Datei, null = es gibt keine
  */
-class Finder(private val dir: File, private val repository: Repository, private val user: UserStore, private val scope: CoroutineScope, quiet: Flow<Boolean>?) {
+class Finder(
+    private val dir: File, private val repository: Repository, private val user: UserStore, private val scope: CoroutineScope, quiet: Flow<Boolean>?,
+    private val directory: () -> GenreDirectory? = { null },
+) {
     /** Ist die App zu sehen? */
     val visible = MutableStateFlow(false)
 

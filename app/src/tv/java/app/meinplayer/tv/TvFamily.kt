@@ -427,10 +427,7 @@ fun TvKidsEmpty(nav: NavViewModel, hub: TvHub) {
     TvMessage(R.drawable.ic_star, "Hier ist noch nichts freigegeben.", "Frag Mama oder Papa.", "Für Eltern") { asking = true }
     if (asking) TvPin("Eltern-PIN", { asking = false }) {
         asking = false
-        val kid = graph.user.active.id
-        val parent = graph.user.family.value.profiles.firstOrNull { !it.child } ?: return@TvPin
         hub.forget()
-        nav.reset(Screen.Access(kid, fromChild = true))
-        graph.switchProfile(parent.id)
+        nav.letParentsIn(graph)
     }
 }

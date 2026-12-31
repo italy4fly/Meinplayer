@@ -7,7 +7,7 @@ from sprache import aussprache, aehnlich, offen, schluessel, sprich
 HIER = os.path.dirname(os.path.abspath(__file__))
 VORLAGE = "Hallo! Schön, dass du da bist. Das kleine Schaf ist traurig. Mia nimmt das Schaf in den Arm. Das tut gut."
 
-LANGSAM = 180
+LANGSAM = 60
 
 def gehoert(ohr, ton, rate):
     # Die Spracherkennung will 16 kHz.
@@ -51,7 +51,7 @@ def main():
     print(f"bereit nach {time.time() - start:.0f} s, Tonhöhe der Vorlage {mitte:.0f} Hz", flush=True)
     dauer = []
     for satz in dran:
-        # Manche der geliehenen Rechner brauchen zehn Minuten für einen Satz statt einer halben. Dann ist ein neuer Lauf schneller.
+        # Manche der geliehenen Rechner brauchen zehn Minuten für einen Satz statt zehn Sekunden. Dann ist ein neuer Lauf schneller.
         if len(dauer) >= 4 and sum(dauer) / len(dauer) > LANGSAM: print("Dieser Rechner ist zu langsam, der Rest kommt beim nächsten Mal", flush=True); break
         if time.time() - start > frist: print("Die Zeit ist um, der Rest kommt beim nächsten Mal", flush=True); break
         datei = f"{ziel}/{schluessel(satz)}.ogg"

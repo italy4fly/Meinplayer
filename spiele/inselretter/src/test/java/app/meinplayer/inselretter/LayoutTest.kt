@@ -23,7 +23,7 @@ class LayoutTest {
         if (p.page == Page.MAP || p.page == Page.BUILD || p.page == Page.CARD) { val f = l.field(p.page); val map = Rect4(f.x, f.y, f.u * COLS, f.u * DEEP * ROWS); assertTrue("$at Felder ${f.u}", f.u >= 48); assertTrue(map.x >= 0 && map.right <= w && map.bottom <= h); for ((id, r) in all) assertTrue("$at $id liegt auf der Insel", !hits(r, map)) }
     }
     @Test fun everyPageOnEveryScreen() {
-        for ((w, h, tv) in listOf(Triple(960f, 600f, false), Triple(1280f, 800f, false), Triple(960f, 540f, true), Triple(800f, 360f, false), Triple(740f, 360f, false), Triple(780f, 360f, false), Triple(841f, 701f, false), Triple(800f, 1280f, false), Triple(600f, 960f, false))) for (radio in listOf(null, RadioCorner(tv, false), RadioCorner(tv, true))) {
+        for ((w, h, tv) in listOf(Triple(960f, 600f, false), Triple(1280f, 800f, false), Triple(960f, 540f, true), Triple(800f, 360f, false), Triple(740f, 360f, false), Triple(780f, 360f, false), Triple(841f, 701f, false), Triple(852f, 883f, false), Triple(883f, 852f, false), Triple(852f, 830f, false), Triple(852f, 1000f, false), Triple(701f, 841f, false), Triple(800f, 1280f, false), Triple(600f, 960f, false))) for (radio in listOf(null, RadioCorner(tv, false), RadioCorner(tv, true))) {
             val p = Play(FakeShelf(FULL), FakeEars(), false, tv = tv)
             fun c() = check(w, h, tv, p, radio)
             fun go(k: Btn, n: Int = 0) = p.press(Id(k, n))

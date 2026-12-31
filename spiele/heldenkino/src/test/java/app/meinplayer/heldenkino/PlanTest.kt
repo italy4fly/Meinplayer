@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** Auf jedem Gerät hat alles Platz, ist gross genug für kleine Finger, und nichts liegt übereinander. */
 class PlanTest {
-    private val screens = listOf("Tablet" to (960f to 600f), "Fernseher" to (960f to 540f), "gross" to (1280f to 800f), "Handy" to (800f to 360f), "kleines Handy" to (640f to 360f), "langes Handy" to (915f to 412f), "Fold offen" to (841f to 701f), "hochkant" to (800f to 1280f), "hochkant klein" to (600f to 960f), "Fold hochkant" to (701f to 841f))
+    private val screens = listOf("Tablet" to (960f to 600f), "Fernseher" to (960f to 540f), "gross" to (1280f to 800f), "Handy" to (800f to 360f), "kleines Handy" to (640f to 360f), "langes Handy" to (915f to 412f), "Fold offen" to (841f to 701f), "hochkant" to (800f to 1280f), "hochkant klein" to (600f to 960f), "Fold hochkant" to (701f to 841f), "Fold fast quadratisch" to (852f to 883f), "Fold gedreht" to (883f to 852f))
 
     @Test fun everyButtonFitsEverywhere() {
         val worlds = listOf(World(HEROES, FILMS), World(), World(List(14) { random(Hero.blank(it + 1), 3) }, List(9) { FILMS[it % 2].copy(id = it + 1) }))

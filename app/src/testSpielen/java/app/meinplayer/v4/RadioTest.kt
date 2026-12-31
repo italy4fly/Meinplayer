@@ -211,6 +211,7 @@ class RadioTest : GameRobot() {
     @Test fun inGamesOnTheTablet() = inGames("tablet", "w960dp-h600dp-land-213dpi")
     @Test fun inGamesUpright() = inGames("hochkant", "w800dp-h1280dp-port-hdpi")
     @Test fun inGamesUnfolded() = inGames("fold", "w841dp-h701dp-land-xhdpi")
+    @Test fun inGamesUnfoldedUpright() = inGames("foldhoch", "w852dp-h883dp-port-hdpi")
 
     @Test fun parentsDecideBehindThePin() {
         family(child = false); ui.runOnUiThread { graph.pin.lock(); nav.open(app.meinplayer.ui.Screen.Settings) }; waitFor("Wiedergabe")

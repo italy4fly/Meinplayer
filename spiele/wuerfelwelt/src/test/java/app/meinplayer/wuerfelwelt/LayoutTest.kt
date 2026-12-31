@@ -29,7 +29,7 @@ class LayoutTest {
         if (p.keys && p.page == Page.WORLD && !p.menu && p.sheet == null && !p.large && p.focus.key == Btn.CELL) for (k in Key.entries) assertFalse(at, p.edge(k))
     }
     @Test fun everyPageOnEveryScreen() {
-        for ((w, h, tv) in listOf(Triple(960f, 600f, false), Triple(1280f, 800f, false), Triple(960f, 540f, true), Triple(800f, 360f, false), Triple(740f, 360f, false), Triple(915f, 412f, false), Triple(841f, 701f, false), Triple(701f, 841f, false), Triple(800f, 1280f, false), Triple(600f, 960f, false), Triple(390f, 844f, false), Triple(360f, 740f, false), Triple(640f, 360f, false), Triple(667f, 375f, false))) for (radio in listOf(null, RadioCorner(tv, false), RadioCorner(tv, true))) {
+        for ((w, h, tv) in listOf(Triple(960f, 600f, false), Triple(1280f, 800f, false), Triple(960f, 540f, true), Triple(800f, 360f, false), Triple(740f, 360f, false), Triple(915f, 412f, false), Triple(841f, 701f, false), Triple(701f, 841f, false), Triple(852f, 883f, false), Triple(883f, 852f, false), Triple(800f, 1280f, false), Triple(600f, 960f, false), Triple(390f, 844f, false), Triple(360f, 740f, false), Triple(640f, 360f, false), Triple(667f, 375f, false))) for (radio in listOf(null, RadioCorner(tv, false), RadioCorner(tv, true))) {
             val c = Child(FakeShelf(FULL), tv, w, h, radio = radio); val p = c.p
             fun c() = check(w, h, tv, p)
             fun go(k: Btn, n: Int = 0) { p.press(Id(k, n)); c.wait() }

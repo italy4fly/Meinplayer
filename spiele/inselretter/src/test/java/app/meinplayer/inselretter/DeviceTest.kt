@@ -78,6 +78,7 @@ class DeviceTest {
     @Test fun targetsOnTheTablet() = targets()
     @Test @Config(qualifiers = "w800dp-h360dp-land-xhdpi") fun targetsOnThePhone() = targets()
     @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun targetsUpright() = targets()
+    @Test @Config(qualifiers = "w852dp-h883dp-port-mdpi") fun targetsUnfolded() = targets()
 
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun televisionWithRemote() {
         val ok = KeyEvent.KEYCODE_DPAD_CENTER; assertTrue("Der Rahmen ist von Anfang an da", play.keys); press(ok); assertEquals(Page.MAP, play.page); press(KeyEvent.KEYCODE_DPAD_DOWN, 4); assertTrue(play.focus.key in setOf(Btn.CHECK, Btn.COLOR)); press(KeyEvent.KEYCODE_DPAD_RIGHT); assertEquals(Btn.CHECK, play.focus.key); press(ok); assertEquals(Mode.PLAN, play.mode)

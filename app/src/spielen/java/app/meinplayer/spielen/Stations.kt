@@ -28,6 +28,7 @@ internal fun at(host: String, hosts: Set<String>) = hosts.any { host == it || it
 internal var STATIONS = listOf(
     Station("miniflux", "Mini Flux", "https://channels.fluxfm.de/mini-flux/externalembedflxhp/stream.mp3", Color(0xFF2F6F73) to Color(0xFF7CC0A2), Color(0xFF2B5A4C), DrawScope::bird, hosts = setOf(".radiosphere.io")),
     Station("wolkenradio", "Wolkenradio", "http://de.wolkenradio.net/stream128", Color(0xFF3F6FB5) to Color(0xFF9CC8EC), Color(0xFF41679C), DrawScope::cloud, hosts = setOf("wolkenradio.spcast.eu")),
+    Station("pilatus", "Radio Pilatus", "https://chmedia.streamabc.net/79-pilatus-mp3-192-4664468", Color(0xFFD9694F) to Color(0xFFF7C27A), Color(0xFF3E6B57), DrawScope::mountain, hosts = setOf(".streamabc.net")),
 )
 
 private val Navy = Color(0xFF1B2A47)
@@ -60,6 +61,18 @@ private fun DrawScope.cloud() {
     for (x in listOf(.40f, .58f)) drawCircle(Navy, size.width * .032f, p(x, .55f))
     for (x in listOf(.32f, .66f)) drawCircle(Color(0x66F193B4), size.width * .04f, p(x, .63f))
     drawArc(Navy, 20f, 140f, false, p(.43f, .54f), Size(size.width * .12f, size.height * .12f), style = stroke(.026f))
+}
+
+/** Ein freundlicher Berg mit Schnee auf dem Gipfel. */
+private fun DrawScope.mountain() {
+    drawCircle(Color(0x44FFF0B8), size.width * .22f, p(.78f, .26f)); drawCircle(Color(0xFFFFE08A), size.width * .14f, p(.78f, .26f))
+    fun peak(vararg at: Pair<Float, Float>) = Path().apply { at.forEachIndexed { i, (x, y) -> if (i == 0) moveTo(size.width * x, size.height * y) else lineTo(size.width * x, size.height * y) }; close() }
+    val back = peak(.46f to .84f, .74f to .44f, .95f to .84f); drawPath(back, Color(0xFF5E7291)); drawPath(back, Color(0xFF5E7291), style = stroke(.05f))
+    val front = peak(.07f to .84f, .42f to .17f, .78f to .84f); drawPath(front, Color(0xFF7F95B5)); drawPath(front, Color(0xFF7F95B5), style = stroke(.06f))
+    val snow = peak(.42f to .17f, .285f to .43f, .355f to .39f, .42f to .46f, .49f to .39f, .56f to .43f); drawPath(snow, Color.White); drawPath(snow, Color.White, style = stroke(.045f))
+    for (x in listOf(.34f, .50f)) drawCircle(Navy, size.width * .032f, p(x, .58f))
+    for (x in listOf(.27f, .57f)) drawCircle(Color(0x88F193B4), size.width * .04f, p(x, .66f))
+    drawArc(Navy, 20f, 140f, false, p(.36f, .57f), Size(size.width * .12f, size.height * .12f), style = stroke(.026f))
 }
 
 /** Himmel und Hügel eines Senders. Am Abend gehört derselbe Ort der Nacht. */

@@ -112,7 +112,7 @@ AT_ROWS = ((245, 385), NOT(RAISED)), (POSTER, NOT(NIGHT))
 AT_FILM = ((262, 378), GOLD),
 AT_EPISODES = ((500, 262), RAISED), ((245, 385), NOT(GOLD))
 # Von einer Serie steht unter „Auf dem Handy“ nur die eine geladene Folge.
-AT_SAVED = ((560, 170), EDGE), ((500, 250), NIGHT)
+AT_SAVED = ((320, 150), EDGE), ((500, 250), NIGHT)
 AT_LIVE = ((745, 118), RAISED), ((245, 385), NIGHT)
 AT_WHO = ((325, 232), RAISED),
 AT_END = ((240, 252), GOLD),
@@ -124,7 +124,7 @@ def touch(*points):
     shell("; ".join(f"input -d {Car.number} tap {x} {y}" for x, y in points))
 def controls(*points):
     """Nach sechs Sekunden ohne Tipp sind die Knöpfe weg, und der erste Tipp holt sie nur zurück. Stehen sie schon da, werden sie neu geholt, sonst gehen sie mitten im Tippen aus."""
-    there = lambda: seen(((250, 346), GOLD))
+    there = lambda: seen(((235, 405), GOLD))
     if there(): touch((392, 200)); time.sleep(1)
     wait("Knöpfe da", lambda: there() or touch((392, 200))); touch(*points)
 
@@ -138,8 +138,8 @@ def dock():
     if f: Car.frame = tuple(map(int, f.groups()))
     print("Anzeige", Car.number, "zu sehen bei", Car.frame)
 def home():
-    """Der Startbildschirm, ohne Taste geholt: Nach einer Taste rahmt er etwas ein, und der Rahmen scheint durch."""
-    shell("am start --display 0 -a android.intent.action.MAIN -c android.intent.category.HOME")
+    """Der Startbildschirm. Nach einer Taste rahmt er etwas ein, und der Rahmen scheint durch: Der Tipp ins Leere nimmt ihn weg."""
+    shell("am start --display 0 -a android.intent.action.MAIN -c android.intent.category.HOME"); time.sleep(2); shell("input -d 0 tap 540 1050")
 def undock(): shell("settings delete global overlay_display_devices")
 
 def page():

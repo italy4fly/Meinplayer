@@ -129,14 +129,15 @@
   const resume0 = window.__resume;
   window.__resume = () => { resume0(); if (current === "intro") speak(forVoice($("intro-text").textContent)); };
 
-  // Mit einer Tastatur: Verschwindet die Antwort, auf der der Rahmen steht, geht er auf die nächste und nicht verloren.
+  // Mit einer Tastatur: Verschwindet, worauf der Rahmen steht, geht er auf „Weiter“ oder die erste Antwort und nicht verloren. Nach einem Wort ist das erst bei der nächsten Aufgabe so weit.
   let keys = false;
   window.addEventListener("keydown", () => { keys = true; }, true); window.addEventListener("pointerdown", () => { keys = false; }, true);
+  const lost = () => { const e = document.activeElement; return !e || e === document.body || e.disabled || !e.offsetParent; };
   const hold = act => (...a) => {
-    const held = keys && $("options").contains(document.activeElement); act(...a);
-    if (held && current === "game" && !task.solved && !(document.activeElement.closest("#options") && !document.activeElement.disabled)) { const b = $("options").querySelector("button:not(:disabled)"); if (b) b.focus(); }
+    act(...a); if (!keys || current !== "game" || !task || !lost()) return;
+    const b = !$("btn-next").hidden ? $("btn-next") : task.solved ? null : $("options").querySelector("button:not(:disabled)"); if (b) b.focus();
   };
-  nextTask = hold(nextTask); choose = hold(choose); placeLetter = hold(placeLetter);
+  nextTask = hold(nextTask); choose = hold(choose); placeLetter = hold(placeLetter); show = hold(show);
 
   // Der Elternbereich öffnet sich erst, wenn die App nach der PIN gefragt hat.
   const parents0 = openParents;

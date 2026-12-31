@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,10 +66,11 @@ import app.meinplayer.tv.Group
 import app.meinplayer.tv.Middle
 import app.meinplayer.tv.Part
 import app.meinplayer.tv.RailWidth
+import app.meinplayer.tv.TvButton
 import app.meinplayer.tv.TvCard
 import app.meinplayer.tv.TvDialog
 import app.meinplayer.tv.TvEntry
-import app.meinplayer.tv.TvMenu
+import app.meinplayer.tv.TvPin
 import app.meinplayer.tv.TvToggle
 import app.meinplayer.tv.quiet
 import app.meinplayer.tv.rememberTvGate
@@ -80,13 +83,23 @@ import app.meinplayer.ui.whileSeen
 @Composable
 internal fun GamePage(room: GameRoom) {
     val context = LocalContext.current
-    val time = room.allotment(context.graph.user.active.id)
+    val family by context.graph.user.family.collectAsStateWithLifecycle()
+    val kid = family.active
+    val time = room.allotment(kid.id)
+    val twice by room.desk.open.collectAsStateWithLifecycle()
+    val second = twice.filter { c -> c.kid == kid.id && room.games.any { it.id == c.game } }.map { it.game }
+    // Ohne PIN gäbe sich das Kind die Zeit selbst.
+    val parents = time.over && family.pin != null
+    var asking by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     val group = remember { Group() }.apply { entry = "spiel/${room.games.first().id}" }
     Entry(group.entry)
     // Zwei Karten sind ganz zu sehen und die nächste zur Hälfte, damit niemand ein Spiel suchen muss.
-    val wide = if (room.games.size == 1) 560.dp else 316.dp
-    Column(Modifier.fillMaxSize().padding(top = EdgeY, bottom = EdgeY), Arrangement.Center) {
-        RadioRow(room, context.graph.user.active.id, time.over)
+    val below = parents || second.isNotEmpty()
+    val wide = if (room.games.size == 1) 560.dp else if (below) 230.dp else 316.dp
+    // Mit grosser Schrift passt nicht immer alles darunter. Dann schiebt es sich hinein, sobald man dort steht.
+    Column(Modifier.fillMaxSize().then(if (below) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(top = EdgeY, bottom = EdgeY), Arrangement.Center) {
+        RadioRow(room, kid.id, time.over)
         FocusArea(group) { area ->
             // Ein einzelnes Spiel steht in der Mitte, mehrere ziehen durch. Die gewählte Karte rückt zur Mitte, so ist auch die letzte samt Rahmen ganz zu sehen.
             CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) {
@@ -96,14 +109,25 @@ internal fun GamePage(room: GameRoom) {
                             TvCard("spiel/${game.id}", Modifier.size(wide, wide * 9 / 16).semantics { contentDescription = game.title }, onClick = { room.open(context, game) }) {
                                 Image(painterResource(if (time.over) game.night else game.day), null, Modifier.matchParentSize(), Alignment.Center, ContentScale.Crop)
                             }
-                            Text(game.title, Modifier.padding(start = 4.dp, top = 26.dp), style = MaterialTheme.typography.headlineMedium)
+                            Text(game.title, Modifier.padding(start = 4.dp, top = if (below) 16.dp else 26.dp), style = MaterialTheme.typography.headlineMedium)
                             Text(if (time.over) game.asleep else game.line, Modifier.padding(start = 4.dp, top = 4.dp), style = MaterialTheme.typography.titleMedium, color = quiet)
                         }
                     }
                 }
             }
         }
+        if (below) {
+            val last = remember { Group() }.apply { entry = "eltern" }
+            FocusArea(last) { area ->
+                Row(area.fillMaxWidth().padding(start = RailWidth + 28.dp, end = EdgeX, top = 14.dp), Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+                    if (parents) TvButton(PARENTS, "eltern", icon = R.drawable.ic_timer) { asking = true }
+                    if (second.isNotEmpty()) Text(second(second), Modifier.weight(1f, false), style = MaterialTheme.typography.bodyLarge, color = quiet)
+                }
+            }
+        }
     }
+    if (asking) TvPin("Eltern-PIN", { asking = false }) { asking = false; more = true }
+    if (more) MoreDialog(room, kid) { more = false }
 }
 
 /** Das Radio über den Spielen: OK schaltet es ein und aus, die Bilder daneben wechseln den Sender. */
@@ -156,11 +180,26 @@ internal fun GameSettings(room: GameRoom) {
     var open by remember { mutableStateOf<Profile?>(null) }
     var voice by remember { mutableStateOf(false) }
     var tuning by remember { mutableStateOf<Profile?>(null) }
+    val desk = room.desk
+    val book by room.time.book.collectAsStateWithLifecycle()
+    val choices by desk.open.collectAsStateWithLifecycle(); val kept by desk.kept.collectAsStateWithLifecycle()
+    val lagging by desk.lagging.collectAsStateWithLifecycle(); val stuck by desk.stuck.collectAsStateWithLifecycle()
+    var choosing by remember { mutableStateOf<Pair<Profile, String>?>(null) }
+    var keeping by remember { mutableStateOf(false) }
+    var together by remember { mutableStateOf<Profile?>(null) }
+    fun kid(id: String) = family.children.firstOrNull { it.id == id }
     Part("Spielen")
-    family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } }; TvEntry("radio/${kid.id}", "Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0)) { gate { tuning = kid } } }
-    Text(rules(family.link != null) + if (family.pin == null) " $NO_PIN" else "", Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
+    // Was auf eine Antwort wartet, steht zuoberst.
+    if (family.link != null) family.children.filter { it.id in book.ask }.forEach { kid -> TvEntry("zusammen/${kid.id}", "Spielzeit für ${kid.name}: ${choice(room.allotment(kid.id).limit)}", NOW_TOGETHER) { gate { together = kid } } }
+    choices.forEach { c -> kid(c.kid)?.let { kid -> TvEntry("wahl/${kid.id}/${c.game}", openTitle(kid.name, c.cards.size), openText(c.game, c.cards.size)) { gate { choosing = kid to c.game } } } }
+    family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; TvEntry("radio/${kid.id}", "Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0 && kid.id !in book.away)) { gate { tuning = kid } } }
+    if (kept.isNotEmpty()) TvEntry("aufgehoben", KEPT, keptLine(kept.sumOf { it.cards.size })) { gate { keeping = true } }
+    Text((listOf(rules(family.link != null), if (family.pin == null) NO_PIN else null, lagging(lagging).takeIf { family.link != null && it.isNotEmpty() }) + stuck.map { s -> kid(s.kid)?.let { s.text(it.name) } }).filterNotNull().joinToString(" "), Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
     TvEntry("spielstimme", VOICE, VOICE_LINE) { gate { voice = true } }
     if (voice) VoiceDialog { voice = false }
+    choosing?.let { (kid, game) -> ChoiceDialog(desk, kid, game) { choosing = null } }
+    if (keeping) KeptDialog(desk, family.children) { keeping = false }
+    together?.let { kid -> TogetherDialog(kid, room.allotment(kid.id).limit, { together = null }, { room.time.agree(kid.id) }) { open = kid } }
     tuning?.let { kid ->
         val rule = rules[kid.id].orDefault()
         TvDialog("radio", { tuning = null }) {
@@ -176,6 +215,9 @@ internal fun GameSettings(room: GameRoom) {
             Text("Spielzeit für ${kid.name}", Modifier.padding(start = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
             if (time.limit > 0) TvEntry("zugabe", TEN, TEN_TEXT, icon = R.drawable.ic_timer) { open = null; room.time.tenMore(kid.id) }
             TimeSlider(time.limit, { room.time.limit(kid.id, it) }) { open = null }
+            // Für ein einzelnes Gerät sagt der Regler schon alles.
+            val here = kid.id !in book.away
+            if (time.limit > 0 && (family.link != null || !here)) TvToggle("hier", HERE, if (family.link != null) HERE_TEXT else null, here) { room.time.here(kid.id, it) }
         }
     }
 }

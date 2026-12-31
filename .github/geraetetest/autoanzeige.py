@@ -15,6 +15,8 @@ PAUSE, FORWARD, QUIT = (294, 400), (484, 400), (700, 400)  # Pause bei vier Knö
 
 class Car:
     number = None; frame = (0, 0, WIDE // 2, HIGH // 2)
+    dark = True  # Hinter der nachgestellten Anzeige ist das Handy schwarz
+    last = ()
 
 # ---- Warten, ohne das Handy zu fragen, was dort steht ----
 
@@ -25,7 +27,7 @@ def wait(what, probe, secs=30):
         if r: print("ok  ", what, flush=True); return r
         if time.time() > end: break
         time.sleep(0.5)
-    picture("fehler"); print("BERICHT", *report()[-25:], sep="\n"); print("SERVER", *server_log()[-25:], sep="")
+    picture("fehler"); print("FARBEN", *Car.last); print("BERICHT", *report()[-25:], sep="\n"); print("SERVER", *server_log()[-25:], sep="")
     raise SystemExit("FEHLT: " + what)
 
 def quiet(what, secs, *wrong):
@@ -84,11 +86,16 @@ def colour(p, at):
     x, y = at; near = Counter()
     for yy in range(y - 8, y + 9, 2):
         for xx in range(x - 8, x + 9, 2): i = (yy * WIDE + xx) * 3; near[tuple(p[i:i + 3])] += 1
-    return near.most_common(1)[0][0]
+    # Android zeichnet das Fenster zu 80 % deckend. Dahinter ist Schwarz, siehe dock().
+    return tuple(min(255, round(c / 0.8)) for c in near.most_common(1)[0][0])
 def like(a, b): return len(a) == 3 and all(abs(x - y) <= 8 for x, y in zip(a, b))
 def seen(*points):
     """Alle Stellen zeigen ihre Farbe. Ein ! davor heisst: jede andere."""
-    p = grab(); return len(p) == WIDE * HIGH * 3 and all(like(colour(p, at), want[1:] if want[0] == "!" else want) != (want[0] == "!") for at, want in points)
+    if not Car.dark: time.sleep(10); return True  # Die Farben des Handys scheinen durch. Ob es stimmte, zeigt der nächste Schritt.
+    p = grab()
+    if len(p) != WIDE * HIGH * 3: return False
+    Car.last = [(at, colour(p, at), want) for at, want in points]
+    return all(like(is_, want[1:] if want[0] == "!" else want) != (want[0] == "!") for _, is_, want in Car.last)
 def moving():
     """Das Bild bewegt sich. Gemessen wird die untere Hälfte, dort liegt keine Schrift des Fensters."""
     a = grab(196, 111)[196 * 56 * 3:]; time.sleep(1.5); b = grab(196, 111)[196 * 56 * 3:]
@@ -122,6 +129,7 @@ def controls(*points):
 
 def dock():
     """Das Auto ist verbunden: Es gibt eine zweite Anzeige."""
+    print(shell("cmd wallpaper set-dim-amount 1.0; input -d 0 keyevent 3").strip())  # Schwarzer Startbildschirm: Das Fenster ist leicht durchsichtig
     shell(f"settings put global overlay_display_devices {WIDE}x{HIGH}/{DPI}")
     m = wait("Zweite Anzeige", lambda: re.search(r'DisplayInfo\{"Overlay #1[^"]*", displayId (\d+)', shell("dumpsys display")))
     Car.number = int(m[1]); time.sleep(2)

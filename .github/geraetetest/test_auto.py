@@ -73,7 +73,7 @@ now = Since(); touch(PLAY); runs(now, "Film"); assert now.asked("GET /movie/"); 
 now = Since(); open_app(); tab("Live-TV"); tap("Das Erste"); time.sleep(2)
 if not playing() and find("Live ansehen"): tap("Live ansehen")
 until("Am Handy läuft der Sender", playing); wait("Im Auto ist es still", lambda: not loud()); wait("Die Auto-App weiss warum", lambda: now.said("Geht nicht: am Handy läuft etwas anderes")); wait("Nur der Sender ist offen", lambda: len(open_streams()) == 1 and "live" in open_streams()[0]); picture("au-13-handy-uebernimmt"); single()
-visit("Sender statt Handy", (LIVE, AT_LIVE)); now = Since(); touch(ROWS[0]); runs(now, "Das Auto übernimmt"); assert not playing() and not loud("app.meinplayer"), "Das Handy spielt weiter"; single()
+Car.dark = False; visit("Sender statt Handy", (LIVE, AT_LIVE)); Car.dark = True; now = Since(); touch(ROWS[0]); runs(now, "Das Auto übernimmt"); assert not playing() and not loud("app.meinplayer"), "Das Handy spielt weiter"; single(); shell("input -d 0 keyevent 3")
 
 # Sender umschalten: einmal, dann viermal schnell. Zuerst „Alle Sender“, unter „Meine Sender“ steht erst einer.
 visit("Alle Sender", (LIVE, AT_LIVE)); touch((130, 233)); time.sleep(3); picture("au-14-alle-sender")

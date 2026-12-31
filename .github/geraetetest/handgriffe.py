@@ -180,12 +180,15 @@ def frames(app):
     return int(m[1]) if m else 0
 
 def steps(n, app="app.meinplayer"):
-    """Wartet, bis in einem Spiel [n] Schritte vergangen sind; auf einem echten Gerät sind das 60 in der Sekunde. Ein Bild holt höchstens sechs nach (rememberClock): Auf einem langsamen Emulator dauert darum alles ein Vielfaches."""
+    """Wartet, bis in einem Spiel [n] Schritte vergangen sind; auf einem echten Gerät sind das 60 in der Sekunde. Ein Bild holt höchstens sechs nach (rememberClock): Auf einem langsamen Emulator dauert darum alles ein Vielfaches.
+    Eine ruhende Seite zeichnet gar nichts. Dann bremst auch kein Bild, und es zählt die Uhr, vorsichtig gerechnet."""
     count = lambda: int((re.search(r"Total frames rendered: (\d+)", shell(f"dumpsys gfxinfo {app}")) or [0, 0])[1])
-    seen, at, end = count(), time.time(), time.time() + 180
+    seen, at, end = count(), time.time(), time.time() + 180; moved = at
     while n > 0:
         if time.time() > end: shot("fehler"); raise SystemExit("FEHLT: Das Spiel steht still")
-        time.sleep(.5); now, t = count(), time.time(); n -= min(6 * (now - seen), 60 * (t - at)); seen, at = now, t
+        time.sleep(.5); now, t = count(), time.time()
+        if now != seen: moved = t
+        n -= min(6 * (now - seen), 60 * (t - at)) if t - moved < 4 else 20 * (t - at); seen, at = now, t
 
 def connect(app, peer, open_page):
     """Koppelt die App über die Einstellungen und prüft den Abgleich in beide Richtungen."""

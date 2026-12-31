@@ -144,7 +144,7 @@ class PlayTest {
 
     /** Eine beschädigte Datei mit unmöglichen Nummern: Das Vorbild unter dem Finger darf sie nicht mit einem Stein verwechseln. */
     @Test fun impossibleNumbersInAFileDoNotConfuseTheGame() {
-        shelf.states = read("klotzhafen 1\n-1,r,3,9;2147483647,s,0,4;5,s,1,4"); val p = play(); p.hover(6); assertEquals(6, p.ghost!!.x); p.touch(6, 0); p.touch(6, 0)
+        shelf.states = read("klotzhafen 1\n-1,r,3,9;2147483647,s,0,4;5,s,1,4")!!.states; val p = play(); p.hover(6); assertEquals(6, p.ghost!!.x); p.touch(6, 0); p.touch(6, 0)
         assertEquals(p.town.pieces.size, p.town.pieces.map { it.id }.toSet().size); assertTrue(p.town.pieces.all { it.id > 0 })
     }
 }

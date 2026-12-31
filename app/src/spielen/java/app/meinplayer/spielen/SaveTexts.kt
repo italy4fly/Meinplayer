@@ -33,17 +33,21 @@ internal fun lagging(devices: List<String>) = when (devices.size) {
 internal fun nowTogether(kid: String, limit: Int) = "Neu gilt die Spielzeit für alle Geräte zusammen: " + (if (limit >= Allotment.ALL) "uneingeschränkt" else if (limit == 0) "aus" else "$limit Minuten am Tag") + " für $kid. Stimmt das so?"
 internal const val FITS = "Passt"
 internal const val CHANGE = "Ändern"
+internal const val NOW_TOGETHER = "Gilt neu für alle Geräte zusammen. Stimmt das so?"
 
 // ---- Getrennt gebaut ----
 
-/** „Im Klotzhafen“, aber „In der Würfelwelt“. */
-internal fun inside(game: Game) = (if (game.id == "wuerfelwelt" || game.id == "sternenreise") "in der " else "im ") + game.title
+/** Alle Spiele, auch jene, die es auf diesem Gerät nicht gibt: Am Fernseher lässt sich auch über die Sternenreise entscheiden. */
+internal val TITLES = linkedMapOf("klotzhafen" to "Klotzhafen", "heldenkino" to "Heldenkino", "inselretter" to "Inselretter", "wuerfelwelt" to "Würfelwelt", "sternenreise" to "Sternenreise")
+private fun she(game: String) = game == "wuerfelwelt" || game == "sternenreise"
+/** „Im Klotzhafen“, aber „In der Würfelwelt“; Inselretter sind mehrere, darum „Im Spiel Inselretter“. */
+internal fun inside(game: String) = (if (she(game)) "in der " else if (game == "inselretter") "im Spiel " else "im ") + TITLES[game]
 private fun count(n: Int) = when (n) { 2 -> "Zwei"; 3 -> "Drei"; 4 -> "Vier"; else -> "$n" }
 
 internal fun openTitle(kid: String, n: Int) = "${count(n)} Spielstände von $kid"
-internal fun openText(game: Game, n: Int) = "${inside(game).replaceFirstChar(Char::uppercase)} wurde auf ${if (n == 2) "zwei" else "mehreren"} Geräten gebaut. ${if (n == 2) "Beide" else "Alle"} sind noch da."
+internal fun openText(game: String, n: Int) = "${inside(game).replaceFirstChar(Char::uppercase)} wurde auf ${if (n == 2) "zwei" else "mehreren"} Geräten gebaut. ${if (n == 2) "Beide" else "Alle"} sind noch da."
 internal const val WHICH = "Welcher Stand soll weitergehen?"
-internal fun whichText(kid: String, game: Game, n: Int) = "$kid hat ${inside(game)} auf mehreren Geräten gebaut, ohne dass sie sich dazwischen abgleichen konnten. Wählt am besten gemeinsam. " +
+internal fun whichText(kid: String, game: String, n: Int) = "$kid hat ${inside(game)} auf mehreren Geräten gebaut, ohne dass sie sich dazwischen abgleichen konnten. Wählt am besten gemeinsam. " +
     if (n == 2) "Der andere Stand wird aufgehoben, ihr könnt ihn jederzeit zurückholen." else "Die anderen werden aufgehoben, ihr könnt sie jederzeit zurückholen."
 internal fun from(device: String) = "Vom $device"
 internal fun built(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
@@ -61,12 +65,15 @@ internal fun sureText(n: Int) = "Er gilt dann auf allen Geräten. ${if (n == 2) 
 internal const val GO = "Weiterspielen"
 internal const val CANCEL = "Abbrechen"
 internal const val DONE = "Erledigt. Auf den anderen Geräten gilt es, sobald sie sich abgleichen."
+internal const val READY = "Fertig"
 internal const val STILL_OPEN = "Das Spiel ist noch offen. Es wird gespeichert und geschlossen."
 
 // ---- Aufgehoben ----
 
 internal const val KEPT = "Aufgehobene Spielstände"
 internal const val KEPT_TEXT = "Nichts davon verschwindet von selbst."
+internal const val NOTHING_KEPT = "Gerade liegt hier nichts."
+internal fun keptLine(n: Int) = if (n == 1) "Ein Stand zum Zurückholen" else "$n Stände zum Zurückholen"
 internal const val FETCH_BACK = "Zurückholen"
 internal const val FETCH_BACK_TEXT = "Der jetzige Stand wird dafür aufgehoben."
 internal const val DROP = "Löschen"
@@ -74,11 +81,14 @@ internal const val DROP_TEXT = "Diesen Stand endgültig löschen? Das gilt für 
 
 // ---- Wenn etwas nicht geht ----
 
+internal fun tooNew(kid: String, game: String) = "Der Spielstand von $kid ${inside(game)} kommt aus einer neueren Version von MeinPlayer. Bis zum Update geht hier der eigene weiter."
 internal const val TOO_NEW = "Dieser Stand kommt aus einer neueren Version von MeinPlayer. Um damit weiterzuspielen, braucht dieses Gerät das Update."
-internal fun tooBig(kid: String, game: Game) = "Der Spielstand von $kid ${inside(game)} ist zu gross geworden und bleibt nur auf diesem Gerät."
+internal fun tooBig(kid: String, game: String) = "Der Spielstand von $kid ${inside(game)} ist zu gross geworden und bleibt nur auf diesem Gerät."
 
 // ---- Fürs Kind ----
 
 /** Steht auf der Seite „Spielen“, wenn die Zeit um ist, und führt über die PIN zu [TEN]. */
 internal const val PARENTS = "Für Eltern"
 internal const val SECOND = "Von diesem Spiel gibt es noch einen zweiten Stand. Du kannst einfach weiterspielen. Sag es deinen Eltern, dann sucht ihr zusammen aus, welcher weitergeht."
+/** Am Fernseher ist unter der Karte kein Platz dafür: Dort steht unter allen Spielen eine einzige Zeile. */
+internal fun second(games: List<String>) = (games.singleOrNull()?.let { (if (she(it)) "Von der " else if (it == "inselretter") "Vom Spiel " else "Vom ") + TITLES[it] } ?: "Von ${games.size} Spielen") + " gibt es noch einen zweiten Stand. Sag es deinen Eltern."

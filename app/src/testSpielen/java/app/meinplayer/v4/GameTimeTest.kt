@@ -1,5 +1,8 @@
 package app.meinplayer.v4
 
+import app.meinplayer.data.SpielbuchStore
+import app.meinplayer.data.kid
+import app.meinplayer.data.merge
 import app.meinplayer.spiel.Time
 import app.meinplayer.spielen.Allotment
 import app.meinplayer.spielen.GameTime
@@ -109,4 +112,93 @@ class GameTimeTest {
     }
 
     @Test fun rubbishInTheFileIsNoReasonToCrash() { file.parentFile!!.mkdirs(); file.writeText("Unsinn"); assertEquals(20, open().of("a").limit) }
+
+    // ---- Mehrere Geräte ----
+
+    /** Ein Gerät mit eigener Uhr, eigener Datei und eigenem Spielbuch. [ahead] geht seine Uhr vor. */
+    private inner class Device(name: String, var ahead: Long = 0) {
+        val dir = File(folder.root, name).apply { mkdirs() }; val store = SpielbuchStore(dir) { }
+        private fun new() = GameTime(File(dir, "zeit.json"), { clock + ahead }, { up }, boot, zone, { null }, store) { it() }
+        var time = new()
+        fun restart() { time.flush(); time = new(); time.enrol(KIDS); hear() }
+        fun hear() = time.hear(store.book.value, KIDS)
+        fun play(minutes: Int) = time.play(minutes)
+        val left get() = time.of("a").left / 60_000
+    }
+    private val KIDS = setOf("a", "b")
+    /** Abgleich, wie ihn die App macht: eintragen, tauschen, zuhören. */
+    private fun sync(vararg all: Device) { all.forEach { it.time.report(KIDS) }; val b = all.map { it.store.book.value }.reduce(::merge); all.forEach { d -> d.store.change { merge(it, b) }; d.hear() } }
+
+    @Test fun theTimeCountsOnAllDevicesTogether() {
+        val tv = Device("tv"); val tab = Device("tab"); tv.play(12); sync(tv, tab); assertEquals(8, tab.left); assertEquals("20 Minuten am Tag, heute noch 8 Minuten", tab.time.of("a").summary())
+        val said = tab.play(8); assertEquals(1, said.count { it == Time.SOON }); assertEquals(Time.OVER, said.last()); assertEquals("Der Fernseher weiss es noch nicht", 8, tv.left)
+        sync(tv, tab); assertTrue(tv.time.of("a").over); assertFalse(tv.time.of("b").over)
+        pass(24 * 60); assertEquals(20, tv.left); assertEquals("Der gestrige Bericht zählt heute nicht mehr", 20, tab.left)
+    }
+
+    /** Beide ohne WLAN: Jedes zählt für sich, danach zählt beides. Mehr als zweimal die Zeit gibt es nie, und niemand bekommt sie abgezogen. */
+    @Test fun bothOfflineAndALateReport() {
+        val tv = Device("tv"); val tab = Device("tab"); tv.play(15); tab.play(15); sync(tv, tab); assertTrue(tv.time.of("a").over); assertTrue(tab.time.of("a").over)
+        set(5, 9); up += 18 * 3_600_000L; assertEquals(20, tv.left)
+        // Das Tablet meldet erst heute, was es gestern noch gespielt hat. Das nimmt von heute nichts weg.
+        val old = tab.store.book.value; sync(tv, tab); assertEquals(20, tv.left); tv.store.change { merge(it, old) }; tv.hear(); assertEquals(20, tv.left)
+        tab.play(5); sync(tv, tab); assertEquals(15, tv.left); assertEquals(15, tab.left)
+    }
+
+    /** Eine alte Meldung zählt nicht doppelt und dreht nichts zurück. */
+    @Test fun reportsOnlyGrow() {
+        val tv = Device("tv"); val tab = Device("tab"); tv.play(5); sync(tv, tab); val old = tv.store.book.value; tv.play(5); sync(tv, tab); tab.store.change { merge(it, old) }; tab.hear(); assertEquals(10, tab.left)
+        repeat(3) { sync(tv, tab) }; val b = tv.store.book.value; tv.time.report(KIDS); assertEquals("Wer nichts spielt, meldet nichts Neues", b, tv.store.book.value)
+        tv.restart(); tv.play(1); sync(tv, tab); assertEquals("Auch nach einem Neustart geht es weiter", 9, tab.left)
+    }
+
+    /** Das Handy der Eltern hat noch nie von der heutigen Spielzeit gehört. Es gibt trotzdem genau zehn Minuten, zusammen auf allen Geräten. */
+    @Test fun tenMinutesFromAPhoneThatKnowsNothingYet() {
+        val tv = Device("tv"); val tab = Device("tab"); val phone = Device("handy"); tv.play(12); tab.play(9); sync(tv, tab); assertTrue(tv.time.of("a").over)
+        phone.time.tenMore("a"); assertEquals(10, phone.left); sync(phone, tv); assertEquals(10, tv.left); assertEquals("Heute noch 10 Minuten, sonst 20 Minuten am Tag", tv.time.of("a").summary())
+        sync(tv, tab); assertEquals(10, tab.left); tv.play(4); sync(tv, tab); assertEquals(6, tab.left); assertEquals(6, tv.left)
+        val said = tab.play(6); assertEquals(1, said.count { it == Time.SOON }); assertEquals(Time.OVER, said.last()); sync(tv, tab, phone); assertEquals(listOf(0L, 0L, 0L), listOf(tv.left, tab.left, phone.left))
+        // Dieselbe Zugabe gilt nur einmal, auch nach einem Neustart. Eine zweite gilt wieder.
+        tv.restart(); sync(tv, tab); assertEquals(0, tv.left); tab.time.tenMore("a"); sync(tv, tab); assertEquals(10, tv.left); assertEquals(10, tab.left)
+        // Eine neue Grenze beendet sie überall.
+        phone.time.limit("a", 40); sync(tv, tab, phone); assertEquals(listOf(40L - 31, 40L - 31, 40L - 31), listOf(tv.left, tab.left, phone.left))
+        phone.time.tenMore("a"); sync(tv, tab, phone); pass(24 * 60); sync(tv, tab, phone); assertEquals("Morgen gilt sie nicht mehr", listOf(40L, 40L, 40L), listOf(tv.left, tab.left, phone.left))
+    }
+
+    @Test fun aClockThatIsADayOrYearsAhead() {
+        for ((n, days) in listOf(1L, 3 * 365L).withIndex()) {
+            val tv = Device("tv$n", days * 24 * 3_600_000L); val tab = Device("tab$n"); tv.play(15); sync(tv, tab)
+            if (days == 1L) assertEquals("Einen Tag vor: zählt mit", 5, tab.left) else assertEquals("Ein Unsinnsdatum sperrt niemanden", 20, tab.left)
+            // Sobald die Uhr stimmt, zählt es wieder richtig, und das falsche Datum ist weg.
+            tv.ahead = 0; boot++; up += 1000; tv.restart(); tv.play(1); sync(tv, tab); assertEquals(4, tab.left)
+        }
+    }
+
+    @Test fun fourInTheMorningOnAllDevices() {
+        set(4, 23, 30); val tv = Device("tv"); val tab = Device("tab"); tv.play(20); sync(tv, tab); pass(4 * 60 + 9); sync(tv, tab); assertTrue("3.59 Uhr", tab.time.of("a").over); pass(1); assertFalse(tab.time.of("a").over); tab.play(5); sync(tv, tab); assertEquals(15, tv.left)
+    }
+
+    /** 4.7 zählte je Gerät. Aus „Aus“ hier wird nicht „Aus“ überall, und bei verschiedenen Zeiten gilt die kleinere, bis die Eltern entscheiden. */
+    @Test fun theUpdateKeepsWhatWasSet() {
+        fun device(name: String, limit: Int) = File(folder.root, name).apply { mkdirs() }.let { File(it, "zeit.json").writeText("""{"kids":{"a":{"limit":$limit,"day":0,"used":0,"hidden":["wuerfelwelt"]}}}""") }.let { Device(name).also { d -> d.time.enrol(KIDS); d.hear() } }
+        val off = device("aus", 0); assertEquals(20, off.time.of("a").limit); assertFalse(off.time.here("a")); assertTrue("Das andere Kind gab es noch nicht", off.time.here("b"))
+        assertEquals("Die Voreinstellung sagt den anderen nichts", null, off.store.book.value.kid("a").limit)
+        val twenty = device("zwanzig", 20); val more = device("mehr", 45); assertEquals(45, more.time.of("a").limit); sync(off, twenty, more)
+        for (d in listOf(off, twenty, more)) { assertEquals(45, d.time.of("a").limit); assertTrue("wuerfelwelt" in d.time.of("a").hidden); assertTrue("Die Eltern sehen es noch", "a" in d.time.book.value.ask) }; assertFalse(off.time.here("a")); assertTrue(more.time.here("a"))
+        val less = device("weniger", 30); sync(less, more); assertEquals(30, more.time.of("a").limit)
+        // Einmal „Passt“ genügt für alle Geräte.
+        twenty.time.agree("a"); sync(off, twenty, more, less); for (d in listOf(off, twenty, more, less)) assertTrue(d.time.book.value.ask.isEmpty()); assertEquals(1, setOf(off, twenty, more, less).map { it.time.of("a").limit }.toSet().size)
+        off.restart(); assertFalse("Und fragt nie wieder", "a" in off.time.book.value.ask); assertFalse(off.time.here("a"))
+        // Jede wirkliche Entscheidung geht vor.
+        val late = device("spaet", 10); less.time.limit("a", 60); sync(less, late); assertEquals(60, late.time.of("a").limit)
+    }
+
+    @Test fun whatParentsDecideReachesEveryDevice() {
+        val tv = Device("tv"); val tab = Device("tab"); tv.time.limit("a", 60); tv.time.show("a", "heldenkino", false); tv.time.count("a", "sternenreise", false); sync(tv, tab)
+        tab.time.of("a").let { assertEquals(60, it.limit); assertEquals(setOf("heldenkino"), it.hidden); assertEquals(setOf("sternenreise"), it.free) }
+        tab.time.show("a", "heldenkino", true); tab.time.count("a", "sternenreise", true); sync(tv, tab); assertTrue(tv.time.of("a").run { hidden.isEmpty() && free.isEmpty() })
+        tv.time.here("a", false); sync(tv, tab); assertTrue("Ein Schalter nur für dieses Gerät", tab.time.here("a"))
+        // Geht das Spielbuch verloren, bleibt hier gültig, was zuletzt galt.
+        assertEquals(60, GameTime(File(tab.dir, "zeit.json"), { clock }, { up }, boot, zone) { it() }.of("a").limit)
+    }
 }

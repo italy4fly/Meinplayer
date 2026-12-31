@@ -6,9 +6,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import app.meinplayer.spiel.Key
 import com.github.takahirom.roborazzi.captureRoboImage
 import androidx.compose.ui.test.isRoot
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,6 +43,8 @@ class PicturesTest {
         run(180); shot("$name-6-kiro")
         play.choose(TAKE); if (tv) { play.key(Key.UP); play.key(Key.DOWN) }; shot("$name-7-wegnehmen")
         play.press(Top.MOON); shot("$name-8-pause"); play.press(Tile.GO_ON)
+        // Neu angefangen: Die alte Stadt liegt in der Kiste, im Menü ist sie als kleines Bild zu sehen.
+        play.press(Top.MOON); play.press(Tile.NEW); run(60); play.press(Top.MOON); if (tv) while (play.tileAt < play.tiles.lastIndex) play.key(Key.RIGHT); shot("$name-8-alte-stadt"); play.press(Tile.OLD); run(200)
         run(DAY + FADE / 2 - 900); shot("$name-9-abendrot")
         run(FADE); shot("$name-10-abend")
         play.press(Top.MOON); play.press(Tile.DONE); run(1300); shot("$name-11-nacht")
@@ -80,6 +84,14 @@ class PicturesTest {
     @Test @Config(sdk = [34], qualifiers = "w1280dp-h800dp-land-mdpi") fun gross() = pages("gross", false)
     @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") fun fernseher() = pages("tv", true)
     @Test @Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi") fun handy() = pages("handy", false)
+    /** Hochkant auf dem Tablet und sehr schmal in einem geteilten Bildschirm: Alle fünf Kacheln sind ganz da. */
+    @Test @Config(sdk = [34], qualifiers = "w701dp-h841dp-port-hdpi") fun menuHoch() = menu("menu-hoch")
+    @Test @Config(sdk = [34], qualifiers = "w411dp-h600dp-port-hdpi") fun menuSchmal() = menu("menu-schmal")
+    @Test @Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi") fun menuGrosseSchrift() { org.robolectric.RuntimeEnvironment.setFontScale(1.5f); menu("menu-grosse-schrift") }
+    private fun menu(name: String) {
+        ui.mainClock.autoAdvance = false; shelf.states = listOf(build(Kind.STONE at (0 to 5))); shelf.away = listOf(VILLAGE); play = Play(shelf, FakeEars(), calm = true); play.press(Tile.START); play.press(Top.MOON); ui.setContent { Harbour(play, false) }; shot(name)
+        val wide = ui.onNode(isRoot()).fetchSemanticsNode().boundsInRoot; for (t in listOf("Weiterbauen", "Fertig für heute", "Wellen an", "Neu anfangen", "Alte Stadt")) { val b = ui.onNodeWithContentDescription(t).fetchSemanticsNode().let { it.positionInRoot.x to it.positionInRoot.x + it.size.width }; assertTrue("$t $b", b.first >= 0 && b.second <= wide.right) }
+    }
     /** Aufgeklappt und aufrecht: fast quadratisch und eine Spur höher als breit. Daran ist die Anordnung schon einmal zerbrochen. */
     @Test @Config(sdk = [34], qualifiers = "w852dp-h883dp-port-hdpi") fun aufgeklapptAufrecht() = pages("foldhoch", false)
 }

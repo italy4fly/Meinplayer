@@ -1,9 +1,9 @@
 package app.meinplayer.klotzhafen
 
-class FakeShelf(var states: List<Town>? = null) : Shelf {
+class FakeShelf(var states: List<Town>? = null, var away: List<Town> = emptyList()) : Shelf {
     val flags = HashMap<String, Boolean>()
-    override fun load() = states
-    override fun save(states: List<Town>) { this.states = states }
+    override fun load() = states?.let { State(it, away) }
+    override fun save(state: State) { states = state.states; away = state.away }
     override fun flag(name: String, start: Boolean) = flags[name] ?: start
     override fun flag(name: String, start: Boolean, now: Boolean) { flags[name] = now }
 }

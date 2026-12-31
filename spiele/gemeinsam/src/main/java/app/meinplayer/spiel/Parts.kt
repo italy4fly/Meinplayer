@@ -117,7 +117,8 @@ fun BigTile(name: String, size: Dp, ringed: Boolean, main: Boolean, act: () -> U
     val shape = RoundedCornerShape(size * .26f)
     Column(Modifier.width(size).shadow(if (ringed) 12.dp else 5.dp, shape).background(if (main) Amber else Cream, shape).ring(ringed, shape).tap(name, act).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Canvas(Modifier.size(size * .5f)) { draw() }
-        if (!main) Text(name, Modifier.padding(top = 6.dp), Navy, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+        // Bei sehr grosser Schrift bleibt das Wort nur so gross, wie es ganz auf die Kachel passt.
+        if (!main) Text(name, Modifier.padding(top = 6.dp), Navy, fontSize = 15.sp * minOf(1f, maxOf(1f, size / 124.dp) / LocalDensity.current.fontScale), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
     }
 }
 

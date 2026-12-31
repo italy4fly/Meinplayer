@@ -276,7 +276,8 @@ class Reminders(
     /** Solange die App läuft, hält sie sich an Profile, Freigaben und neues Programm. */
     fun follow(graph: Graph) {
         visible = { graph.sync.seen && !graph.player.inPip && graph.repository.session.value is SessionState.LoggedIn }
-        graph.user.renamed = ::rename
+        val others = graph.user.renamed
+        graph.user.renamed = { ids -> others(ids); rename(ids) }
         people(graph.user.family.value)
         graph.scope.launch { graph.user.family.map { f -> f.active.id to f.profiles.map { Triple(it.id, it.name, it.child) } }.distinctUntilChanged().collect { guarded { people(graph.user.family.value) } } }
         // Die Fernbedienung erinnert an nichts: Sie stellt darum auch keine Wecker. Am Fernseher geht es hier nur um die letzten Suchen.

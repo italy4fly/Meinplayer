@@ -23,7 +23,7 @@ interface Stage { fun run(script: String); fun say(text: String, after: Boolean 
 
 /**
  * Der Rahmen um die Seite, ohne Bild und Ton: wo das Kind gerade ist, Spielzeit, Abend und der Weg hinaus.
- * @param round die Runde, die vor einem Neustart durch das System lief, so wie die Seite sie gemeldet hat; sonst leer
+ * @param round die Runde, die beim letzten Mal noch lief, so wie die Seite sie gemeldet hat; sonst leer
  */
 class Journey(private val stage: Stage, allowance: Allowance?, over: Boolean, round: String = "", private val clock: () -> Long) : Playing {
     /** Die laufende Runde. Was darin steht, versteht nur die Seite. */

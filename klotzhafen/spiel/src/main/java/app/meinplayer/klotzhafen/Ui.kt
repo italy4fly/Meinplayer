@@ -113,7 +113,7 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     }
     when (play.phase) {
         Phase.HELLO -> Hello(play, hint, low, buttons)
-        Phase.MENU -> Menu(play, low)
+        Phase.MENU -> Menu(play, low, icons)
         Phase.NIGHT -> {
             Night(play, edge)
             play.words?.let { Box(safe.align(Alignment.BottomCenter).padding(bottom = edge + 10.dp)) { Words(stage, it, true, low) } }
@@ -184,10 +184,16 @@ private fun DrawScope.wish(stage: Stage, idea: Idea, thanks: Boolean) = drawInto
     c.save(); c.translate(size.width * .17f, size.height * .86f); c.scale(fs, fs); c.drawBitmap(face.bitmap, -face.x, -face.y, paint); c.restore()
     if (thanks) { for (i in 0..2) { c.save(); c.translate(size.width * (.45f + i * .18f), size.height * (.55f - (i % 2) * .12f)); val h = p.heart(size.height * .2f); c.drawBitmap(h.bitmap, -h.x, -h.y, paint); c.restore() }; return@drawIntoCanvas }
     drawRoundRect(Color(0xFFDDF1FA), Offset(size.width * .33f, size.height * .1f), Size(size.width * .62f, size.height * .8f), CornerRadius(size.height * .16f))
+    small(p, t, size.width * .64f, size.height * .82f, size.width * .54f, size.height * .68f)
+}
+
+/** Steine als kleines Bild, unten in der Mitte auf [x] und [y], höchstens [wide] breit und [high] hoch. */
+private fun DrawScope.small(p: Painter, t: Town, x: Float, y: Float, wide: Float, high: Float) = drawIntoCanvas {
+    val c = it.nativeCanvas; val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     val l = t.pieces.minOf { it.x }; val r = t.pieces.maxOf { it.x + it.kind.w }
     val tall = t.pieces.maxOf { it.top + if (it.kind == Kind.TOWER) 1f else if (it.kind == Kind.BOAT) .7f else .25f }
-    val s = minOf(size.width * .54f / ((r - l + .2f) * p.cw), size.height * .68f / (tall * p.ch))
-    c.save(); c.translate(size.width * .64f - (r - l + .17f) * p.cw * s / 2, size.height * .82f); c.scale(s, s)
+    val s = minOf(wide / ((r - l + .2f) * p.cw), high / (tall * p.ch))
+    c.save(); c.translate(x - (r - l + .17f) * p.cw * s / 2, y); c.scale(s, s)
     if (t.boats.isNotEmpty() || t.pieces.any { it.kind == Kind.BRIDGE && it.y == 0 }) { paint.color = 0xFF48B2D8.toInt(); c.drawRoundRect(-p.cw * .3f, -p.ch * .14f, (r - l + .3f) * p.cw, p.ch * .16f, p.ch * .1f, p.ch * .1f, paint) }
     for (q in t.pieces.sortedWith(compareBy({ it.y }, { it.x }))) { val b = p.piece(q.kind, q.color, variant(t, q, false)); c.drawBitmap(b.bitmap, (q.x - l) * p.cw - b.x, -q.y * p.ch - b.y, paint) }
     c.restore()
@@ -267,18 +273,23 @@ private fun DrawScope.brick(icons: Painter, kind: Kind, color: Int) = drawIntoCa
 // --- Ruhige Seiten ---
 
 @Composable
-private fun Tiles(play: Play, size: Dp, modifier: Modifier) = Row(modifier, Arrangement.spacedBy(if (size > 130.dp) 18.dp else 12.dp), Alignment.CenterVertically) {
-    play.tiles.forEachIndexed { i, tile ->
-        val name = when (tile) { Tile.START -> "Los"; Tile.GO_ON -> "Weiterbauen"; Tile.DONE -> "Fertig für heute"; Tile.WAVES -> if (play.waves) "Wellen aus" else "Wellen an"; Tile.NEW -> "Neu anfangen"; Tile.WAKE -> "Weiterbauen"; Tile.CLOSE -> "Tschüss" }
+private fun Tiles(play: Play, size: Dp, modifier: Modifier, icons: Painter? = null, row: IntRange = play.tiles.indices) = Row(modifier, Arrangement.spacedBy(if (size > 130.dp) 18.dp else 12.dp), Alignment.CenterVertically) {
+    for (i in row) {
+        val tile = play.tiles[i]
+        val name = when (tile) { Tile.START -> "Los"; Tile.GO_ON -> "Weiterbauen"; Tile.DONE -> "Fertig für heute"; Tile.WAVES -> if (play.waves) "Wellen aus" else "Wellen an"; Tile.NEW -> "Neu anfangen"; Tile.OLD -> "Alte Stadt"; Tile.WAKE -> "Weiterbauen"; Tile.CLOSE -> "Tschüss" }
         BigTile(name, size, play.keys && play.tileAt == i, tile == Tile.START, { play.press(tile) }) {
-            when (tile) { Tile.START -> start(); Tile.GO_ON -> blocks(); Tile.DONE -> moon(); Tile.WAVES -> waves(play.waves && play.sound); Tile.NEW -> broom(); Tile.WAKE -> sun(); Tile.CLOSE -> exit() }
+            when (tile) { Tile.START -> start(); Tile.GO_ON -> blocks(); Tile.DONE -> moon(); Tile.WAVES -> waves(play.waves && play.sound); Tile.NEW -> broom(); Tile.OLD -> if (icons != null) play.old?.let { small(icons, it, this.size.width * .5f, this.size.height * .92f, this.size.width * 1.6f, this.size.height * .8f) }; Tile.WAKE -> sun(); Tile.CLOSE -> exit() }
         }
     }
 }
 
 @Composable
-private fun Menu(play: Play, low: Boolean) = Box(Modifier.fillMaxSize().background(Color(0x990F1A33)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, Alignment.Center) {
-    Tiles(play, if (low) 140.dp else 168.dp, Modifier)
+private fun Menu(play: Play, low: Boolean, icons: Painter) = BoxWithConstraints(Modifier.fillMaxSize().background(Color(0x990F1A33)).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }, Alignment.Center) {
+    val most = if (low) 140.dp else 168.dp; val n = play.tiles.size; val room = maxWidth - 24.dp
+    val size = min(most, (room - 18.dp * (n - 1)) / n)
+    // Nebeneinander, solange die Wörter noch hineinpassen, sonst in zwei Reihen.
+    if (size >= 128.dp) Tiles(play, size, Modifier, icons)
+    else Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { for (part in play.tiles.indices.chunked(3)) Tiles(play, min(most, (room - 36.dp) / 3), Modifier, icons, part.first()..part.last()) }
 }
 
 @Composable

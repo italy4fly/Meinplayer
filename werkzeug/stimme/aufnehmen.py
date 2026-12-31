@@ -7,6 +7,8 @@ from sprache import aussprache, aehnlich, offen, schluessel, sprich
 HIER = os.path.dirname(os.path.abspath(__file__))
 VORLAGE = "Hallo! Schön, dass du da bist. Das kleine Schaf ist traurig. Mia nimmt das Schaf in den Arm. Das tut gut."
 
+LANGSAM = 180
+
 def gehoert(ohr, ton, rate):
     # Die Spracherkennung will 16 kHz.
     n = int(len(ton) * 16000 / rate); klein = np.interp(np.linspace(0, len(ton) - 1, n), np.arange(len(ton)), ton).astype("f4")
@@ -47,7 +49,10 @@ def main():
     vorlage = m.create_voice_clone_prompt(ref_audio=(ton, rate), ref_text=VORLAGE)
     ohr = WhisperModel("small", device="cpu", compute_type="int8"); mitte = hoehe(ton, rate)
     print(f"bereit nach {time.time() - start:.0f} s, Tonhöhe der Vorlage {mitte:.0f} Hz", flush=True)
+    dauer = []
     for satz in dran:
+        # Manche der geliehenen Rechner brauchen zehn Minuten für einen Satz statt einer halben. Dann ist ein neuer Lauf schneller.
+        if len(dauer) >= 4 and sum(dauer) / len(dauer) > LANGSAM: print("Dieser Rechner ist zu langsam, der Rest kommt beim nächsten Mal", flush=True); break
         if time.time() - start > frist: print("Die Zeit ist um, der Rest kommt beim nächsten Mal", flush=True); break
         datei = f"{ziel}/{schluessel(satz)}.ogg"
         if os.path.exists(datei): continue
@@ -55,6 +60,7 @@ def main():
         for versuch in range(4):
             torch.manual_seed(100 + versuch); a = time.time()
             w, r = m.generate_voice_clone(text=gesprochen, language="German", voice_clone_prompt=vorlage, max_new_tokens=60 + 3 * len(satz))
+            dauer.append(time.time() - a)
             if not len(w[0]): continue
             w = beschneiden(np.asarray(w[0], "f4"), r); text = gehoert(ohr, w, r); h = hoehe(w, r)
             gleich = aehnlich(satz, text, worte); tempo = len(w) / r / max(8, len(satz))

@@ -60,10 +60,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # Auch wenn ein Teil gescheitert ist: Was da ist, wird behalten.
+  # Auch wenn ein Teil gescheitert ist oder jemand abbricht: Was da ist, wird behalten.
   einsammeln:
     needs: aufnahme
-    if: ${{ !cancelled() && needs.aufnahme.result != 'skipped' }}
+    if: ${{ always() && needs.aufnahme.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # Nur hier darf geschrieben werden, und hier läuft nichts Fremdes aus dem Internet.

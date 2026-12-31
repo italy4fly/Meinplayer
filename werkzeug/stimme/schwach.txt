@@ -1,8 +1,0 @@
-0.57	s79ebff646a64	Ein Herz.	Ein Habs.
-0.69	sa49c732f8024	Runa, die Dächsin.	Runa, die Dexen
-0.71	sb582bdf31b60	Ein Baum.	Und Baum!
-0.80	sbdbfe03139b9	Mondenpfiff staunt mit.	Montenpfiff starrt mit.
-0.84	s5327c286cbc0	Hallo, Huhn!	Hallo, Hohen.
-0.84	sff2ec84bf781	Im Burghof blüht es.	im Burghof Blüters.
-0.86	s8eba9c52435e	Mondenpfiff.	Montenfifft.
-0.88	se525494b5285	Mondenpfiff macht es hell.	Montenfifft macht es hell.

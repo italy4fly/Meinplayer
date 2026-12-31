@@ -39,6 +39,8 @@ def aehnlich(satz, gehoert, worte):
     """1 heisst Wort für Wort verstanden. Erfundene Namen kennt keine Spracherkennung; eine ähnliche Schreibweise an ihrer Stelle zählt als richtig."""
     soll, ist = nackt(satz), nackt(gehoert)
     for w, (laut, auch) in worte.items():
+        # Steht der ganze Satz in der Datei, gälte sonst auch ein falsch gesprochener als richtig.
+        if w == satz: continue
         name = nackt(w)
         if not re.search(rf"\b{re.escape(w)}\b", satz) or name in ist: continue
         formen = {nackt(x) for x in [laut, *auch]} - {""}

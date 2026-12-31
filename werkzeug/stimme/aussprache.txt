@@ -55,3 +55,12 @@ Wirbelherz =
 Wirbeltanz =
 Wirbelpfiff =
 Wirbelknopf =
+# Diese Sätze gerieten undeutlich. Anders vorgelegt, spricht das Modell sie neu.
+Ein Herz. = Ein Herz!
+Ein Baum. = Ein Baum!
+Runa, die Dächsin. = Runa, die Dächsin!
+Hallo, Huhn! = Hallo Huhn.
+Im Burghof blüht es. = Im Burghof blüht es!
+Mondenpfiff. = Monden-Pfiff!
+Mondenpfiff staunt mit. = Monden-Pfiff staunt mit.
+Mondenpfiff macht es hell. = Monden-Pfiff macht es hell.

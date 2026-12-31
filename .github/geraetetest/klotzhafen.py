@@ -43,6 +43,8 @@ print(adb("root")); time.sleep(3); adb("wait-for-device")
 if KIND == "tablet":
     # Masse wie beim Tablet im Kinderzimmer: 1280 x 800 Punkte, 8 Zoll
     shell("wm size 800x1280"); shell("wm density 213"); shell("settings put system accelerometer_rotation 0"); shell("settings put system user_rotation 1"); time.sleep(3)
+# Der Startbildschirm langsamer Emulatoren meldet sich gern als „reagiert nicht“ und läge dann über dem Spiel. Abstürze unserer App stehen im Protokoll.
+shell("settings put global hide_error_dialogs 1"); shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
 print(adb("install", "-r", APK)); adb("logcat", "-c")
 start(); shot("1-hallo")
 W, H = (1280, 800) if KIND == "tablet" else (1920, 1080)

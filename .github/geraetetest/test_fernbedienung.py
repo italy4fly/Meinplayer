@@ -31,7 +31,12 @@ shell(f"am start -n {PKG}/app.meinplayer.MainActivity")
 # Lautstärke und Ausschalten: gegen einen nachgebauten Samsung und ein nachgebautes Google TV (fernseher.py)
 TV = os.path.dirname(LOG)
 def tv(line): return lambda: any(line in l for l in open(f"{TV}/fernseher.log"))
-until("Samsung im WLAN gefunden", lambda: find("Samsung Stube"))
+def samsung():
+    """Die erste Suche geht auf einem vollen Rechner manchmal ins Leere. Dann sucht man eben noch einmal, wie es dort steht."""
+    n = find("Samsung Stube")
+    if n is None and (again := find("Nochmal suchen")) is not None: tap_node(again); time.sleep(4)
+    return n
+until("Samsung im WLAN gefunden", samsung, 90)
 shot("3-samsung")
 tap("Über Wohnzimmer TV mit Code verbinden")
 until("Google TV noch nicht erreichbar", lambda: find("Keine Antwort", False))

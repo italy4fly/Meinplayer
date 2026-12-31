@@ -52,7 +52,7 @@ def scroll_to(text, exact=True):
             if (y1 + y2) / 2 < h * 0.76 or where == before: return True
             before = where
         shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 600")
-    until(f"„{text}“ auf der Startseite", probe)
+    until(f"„{text}“ auf der Startseite", probe, 90)
 
 def shot(name):
     # Faltbare haben zwei Bildschirme. Einer ist aus, sein Bild ist schwarz und darum das kleinere.

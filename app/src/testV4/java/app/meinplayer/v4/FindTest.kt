@@ -122,7 +122,8 @@ class FindTest : FindRobot() {
         reach(rows[0].title); assertTrue(!seen("Weiterschauen") || ui.onAllNodesWithText("Weiterschauen").onFirst().getUnclippedBoundsInRoot().top < ui.onAllNodesWithText(rows[0].title).onFirst().getUnclippedBoundsInRoot().top)
         val gone = rows[0].titles[0]; main { graph.user.dismiss(gone.key) }
         assertFalse(gone.key in nav.themes!!.rows(graph.repository.library.value!!, graph.user.data.value).flatMap { r -> r.titles.map { it.key } })
-        rows.drop(3).forEach { r -> assertTrue("${r.title} ist zu viel", runCatching { reach(r.title) }.isFailure) }
+        // Am Untertitel erkannt: „Für die ganze Familie“ heisst auch der Hinweis auf die Profile.
+        reach(rows[0].note); rows.drop(3).forEach { r -> assertTrue("${r.title} ist zu viel", runCatching { reach(r.note) }.isFailure) }
     }
 
     @Test fun `ein Kind sieht nirgends etwas, das nicht freigegeben ist`() {

@@ -86,12 +86,8 @@ fun TvDevices() {
                 TvToggle("zeigen", TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
                 Text("Verbundene Geräte", Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
                 if (peers.isEmpty()) Text("Noch hat sich kein Gerät gemeldet.", Modifier.padding(16.dp, 6.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                peers.forEach { p ->
-                    Column(Modifier.padding(16.dp, 6.dp)) {
-                        Text(p.name, style = MaterialTheme.typography.titleMedium)
-                        Text(p.seen(now), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
+                // Anwählbar, obwohl OK hier nichts tut: Nur so kommt man bei mehreren Geräten bis ans Ende der Liste.
+                peers.forEach { p -> TvEntry("g/${p.id}", p.name, p.seen(now)) { } }
             }
         }
     }
@@ -123,8 +119,8 @@ private fun TvHost(onClose: () -> Unit) {
             } else if (joined != null) {
                 Text(if (done) "Verbunden" else "Fast fertig", style = MaterialTheme.typography.titleLarge)
                 if (done) AppIcon(R.drawable.ic_check, null, Modifier.size(56.dp), Color.White) else CircularProgressIndicator()
-                joined?.let { Text(if (done) joined(it.name) else almost(it.name), textAlign = TextAlign.Center) }
-            } else if (lapsed) Text(SYNC_LAPSED, style = MaterialTheme.typography.titleLarge)
+                joined?.let { Text(if (done) joined(it.name) else almost(it.name), Modifier.announced(), textAlign = TextAlign.Center) }
+            } else if (lapsed) Text(SYNC_LAPSED, Modifier.announced(), style = MaterialTheme.typography.titleLarge)
             else CircularProgressIndicator()
             // Eine Taste mit fester Kennung: So bleibt der Fokus, auch wenn darüber alles wechselt.
             if (lapsed) TvButton("Neuer Code", "zu") { sync.host() }
@@ -151,7 +147,7 @@ internal fun TvJoin(onClose: () -> Unit) {
         Joining.Step.DONE -> TvDialog("zu", ::close) {
             Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp), Alignment.CenterHorizontally) {
                 AppIcon(R.drawable.ic_check, null, Modifier.size(56.dp), Color.White)
-                Text("Dieser Fernseher gleicht sich jetzt mit „${joining.from}“ ab. Ab jetzt geht das von selbst.", textAlign = TextAlign.Center)
+                Text("Dieser Fernseher gleicht sich jetzt mit „${joining.from}“ ab. Ab jetzt geht das von selbst.", Modifier.announced(), textAlign = TextAlign.Center)
                 if (joining.newPin) Text(newPin(joining.from), textAlign = TextAlign.Center)
                 TvButton("Fertig", "zu", onClick = ::close)
             }

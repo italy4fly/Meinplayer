@@ -338,6 +338,15 @@ fun TvGuide(channel: LiveChannel, library: Library, at: Long? = null) {
     val archiveFrom = now - (channel.archive?.archiveDays ?: 0) * 86_400L
     val programs = remember(loaded, archiveFrom / 3600) { (loaded as? Loaded.Ready<List<Program>>)?.value.orEmpty().filter { it.end > now || channel.archive != null && it.start >= archiveFrom } }
     fun replayable(p: Program) = channel.archive != null && p.start < now && p.serverStart != null
+    /** Was OK auf dieser Sendung tut, oder warum nichts geschieht. */
+    fun effect(p: Program) = when {
+        replayable(p) -> if (p.end > now) "OK: von Anfang an ansehen" else "OK: ansehen"
+        p.start > now -> "Kommt erst noch. Ansehen geht ab ${clock(p.start)} Uhr."
+        p.end > now -> "OK: live ansehen"
+        else -> "Schon vorbei und nicht zum Nachschauen gespeichert."
+    }
+    /** Hier wurde OK gedrückt, und es geschah nichts: Dann fällt der Grund dafür stärker auf. */
+    var idle by remember { mutableStateOf<Long?>(null) }
     val current = programs.firstOrNull { it.end > now }
     // Der Anbieter nennt manchmal eine etwas andere Zeit als das Programm, in dem gesucht wurde.
     val start = at?.let { a -> programs.firstOrNull { it.start == a } ?: programs.firstOrNull { a in it.start until it.end } } ?: current
@@ -359,8 +368,9 @@ fun TvGuide(channel: LiveChannel, library: Library, at: Long? = null) {
                 aimed?.let { p ->
                     Text(p.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text("${day(p.start)}, ${clock(p.start)} – ${clock(p.end)} Uhr", style = MaterialTheme.typography.labelLarge, color = quiet)
+                    // Vor der Beschreibung: Eine lange schöbe diese Zeile sonst aus dem Bild.
+                    Text(effect(p), Modifier.announced(), style = MaterialTheme.typography.labelLarge, color = if (idle == p.start) MaterialTheme.colorScheme.primary else Color.White)
                     if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 6, overflow = TextOverflow.Ellipsis)
-                    if (replayable(p)) Text(if (p.end > now) "OK: von Anfang an ansehen" else "OK: ansehen", style = MaterialTheme.typography.labelLarge, color = dim())
                 }
             }
         }
@@ -376,8 +386,8 @@ fun TvGuide(channel: LiveChannel, library: Library, at: Long? = null) {
                         LazyColumn(area.fillMaxSize(), state, PaddingValues(vertical = EdgeY), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             items(rows, key = { if (it is Program) it.start else it }) { row ->
                                 if (row !is Program) Text(row as String, Modifier.padding(16.dp, 14.dp, 16.dp, 4.dp), style = MaterialTheme.typography.titleMedium, color = quiet)
-                                else TvLine("p/${row.start}", onFocus = { aimed = row }, onClick = {
-                                    if (replayable(row)) graph.player.playCatchUp(channel, row) else if (now in row.start until row.end) graph.player.playLive(channel, library.channels)
+                                else TvLine("p/${row.start}", onFocus = { aimed = row; idle = null }, onClick = {
+                                    if (replayable(row)) graph.player.playCatchUp(channel, row) else if (now in row.start until row.end) graph.player.playLive(channel, library.channels) else idle = row.start
                                 }) {
                                     Text(clock(row.start), Modifier.width(60.dp), style = MaterialTheme.typography.labelLarge, color = dim())
                                     Text(row.title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = if (row.end <= now && !replayable(row)) dim() else androidx.compose.material3.LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis)

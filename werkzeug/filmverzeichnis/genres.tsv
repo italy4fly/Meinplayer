@@ -1,0 +1,1186 @@
+# Genre bei Wikidata (P136) → Genres der App, häufigste zuerst. Einmal nach dem Namen vorgeschlagen, danach von Hand durchgesehen.
+# - = sagt nichts, was die App kennt. EROTIK = der Film kommt gar nicht ins Verzeichnis, auch keiner gleichen Namens aus demselben Jahr.
+# Kennung	Name	Genres der App
+Q130232	Filmdrama	DRAMA
+Q93204	Dokumentarfilm	DOCU
+Q157443	Filmkomödie	COMEDY
+Q226730	Stummfilm	-
+Q959790	Kriminalfilm	CRIME
+Q188473	Actionfilm	ACTION
+Q1054574	Liebesfilm	ROMANCE
+Q200092	Horrorfilm	HORROR
+Q2484376	Thriller	THRILLER
+Q735478	Wochenschau	-
+Q319221	Abenteuerfilm	ADVENTURE
+Q842256	Musikfilm	MUSIC
+Q859369	Dramedy	DRAMA,COMEDY
+Q645928	Filmbiografie	BIOGRAPHY
+Q471839	Science-Fiction-Film	SCIFI
+Q157394	Fantasyfilm	FANTASY
+Q369747	Kriegsfilm	WAR
+Q172980	Western	WESTERN
+Q860626	romantische Komödie	COMEDY,ROMANCE
+Q20442589	LGBT-Film	-
+Q1200678	Mysteryfilm	MYSTERY
+Q17013749	Historienfilm	HISTORY
+Q2143665	Kinderfilm	KIDS
+Q599558	Erotikfilm	EROTIK
+Q1361932	Familienfilm	FAMILY
+Q12912091	Spielfilm	-
+Q185529	Pornofilm	EROTIK
+Q1146335	Jugendfilm	-
+Q118612349	Romantische Filmkomödie	COMEDY,ROMANCE
+Q28026639	Weihnachtsfilm	CHRISTMAS
+Q24862	Kurzfilm	-
+Q202866	Animationsfilm	ANIMATION
+Q1339864	Sportfilm	SPORT
+Q459290	Independent-Film	-
+Q1033891	Martial-Arts-Film	ACTION
+Q4164344	Dokumentation	DOCU
+Q102429885	Coming-of-Age-Film	-
+Q790192	Avantgardefilm	-
+Q224700	Horrorkomödie	HORROR,COMEDY
+Q1919632	Melodram	DRAMA
+Q2297927	Agentenfilm	THRILLER
+Q185867	Film noir	CRIME
+Q853630	Slasher-Film	HORROR
+Q1957385	Märchenfilm	FAIRY
+Q663106	Buddy-Film	-
+Q133731263	documentary television film	DOCU
+Q19367312	Krimi-Thriller	CRIME,THRILLER
+Q1342372	Monsterfilm	-
+Q182015	Thriller	THRILLER
+Q496523	Heist-Movie	CRIME
+Q622548	Filmparodie	COMEDY
+Q2678111	Actionkomödie	ACTION,COMEDY
+Q25533274	Detektivfilm	CRIME
+Q2137852	Vampirfilm	HORROR
+Q2973181	Spekulativer Spielfilm	-
+Q1935609	Propagandafilm	-
+Q3072049	Zombiefilm	HORROR
+Q31888058	Geisterfilm	HORROR
+Q7696995	Comedy-Fernsehsendung	COMEDY
+Q2421031	Neo-Noir	CRIME
+Q336144	Episodenfilm	-
+Q1535153	Superheldenfilm	ACTION
+Q846544	Katastrophenfilm	-
+Q895583	Boxerfilm	SPORT
+Q20443008	Dystopiefilm	SCIFI
+Q5778924	Schwarze Komödie	COMEDY
+Q628165	Roadmovie	-
+Q586250	Gefängnisfilm	-
+Q1341051	Endzeitfilm	SCIFI
+Q3990883	Actionthriller	ACTION,THRILLER
+Q1067324	Exploitationfilm	-
+Q212781	Italowestern	WESTERN
+Q699	Märchen	FAIRY
+Q1194365	Pinku eiga	EROTIK
+Q2439025	Erotik-Thriller	EROTIK
+Q430525	Konzertfilm	MUSIC
+Q622370	Dokudrama	DOCU,DRAMA
+Q3076696	Fußballfilm	SPORT
+Q25110269	Mischfilm	-
+Q761469	Science-Fiction-Comedy	COMEDY,SCIFI
+Q121742706	Kurz-Dokumentarfilm	DOCU
+Q909586	Splatterfilm	HORROR
+Q40831	Komödie	COMEDY
+Q3072039	Gerichtsfilm	DRAMA
+Q590103	Psychothriller	THRILLER
+Q17175676	Cartoon	ANIMATION
+Q2561438	Slice of life	-
+Q7168625	historisches Drama	DRAMA,HISTORY
+Q109733333	Politthrillerfilm	THRILLER
+Q2973201	political film	-
+Q2292320	Sexploitationfilm	EROTIK
+Q16254232	Porno-Parodie	EROTIK
+Q2096633	Piratenfilm	ADVENTURE
+Q7444356	Gangsterfilm	CRIME
+Q21010853	Drama	DRAMA
+Q2275499	Sexfilm	EROTIK
+Q1366112	Dramaserie	DRAMA
+Q10663882	Sciencefiction-Horrorfilm	HORROR,SCIFI
+Q11304653	spannender Film	THRILLER
+Q16950433	Comedy-Thriller	COMEDY,THRILLER
+Q222639	Mantel-und-Degen-Film	ADVENTURE
+Q1548170	Musical Comedy	COMEDY,MUSIC
+Q3272147	Found Footage	-
+Q652256	Monumentalfilm	-
+Q109733304	psychological thriller film	THRILLER
+Q629917	Jidai-geki	HISTORY
+Q1760864	Tierfilm	-
+Q2254193	Rape-and-Revenge-Film	EROTIK
+Q596138	Unterrichtsfilm	-
+Q459435	Mockumentary	COMEDY
+Q107736421	soundtrack	-
+Q1135802	Kunstfilm	-
+Q145806	Stand-up-Comedy	COMEDY
+Q111278985	Amerikanischer Footballfilm	SPORT
+Q1788980	Kriminalkomödie	COMEDY,CRIME
+Q108466999	Comedy-Horrorfilm	HORROR,COMEDY
+Q43911809	Übernatürlicher Horrorfilm	HORROR
+Q113485322	Krimidrama	DRAMA,CRIME
+Q63214877	Psychodrama	DRAMA
+Q117536422	Dramaromanze	DRAMA,ROMANCE
+Q3327002	Mittelalterfilm	HISTORY
+Q192881	Tragikomödie	DRAMA,COMEDY
+Q18355406	satanistischer Film	HORROR
+Q1433443	Sandalenfilm	HISTORY
+Q21192427	Crossover	-
+Q5897543	Hood-Film	-
+Q2101714	Polizeifilm	CRIME
+Q21401869	Rückblenden-Film	-
+Q3072043	Tanzfilm	MUSIC
+Q3442060	Partisanenfilm	WAR
+Q542475	Kostümfilm	HISTORY
+Q883179	Blaxploitation	-
+Q22981906	Schatzsuchefilm	ADVENTURE
+Q24925	Science-Fiction	SCIFI
+Q138603203	Satirefilm	COMEDY
+Q174526	Cyberpunk	SCIFI
+Q275934	Tokusatsu	ACTION,SCIFI
+Q731194	Yakuza-Film	CRIME
+Q11356864	Essayfilm	-
+Q3038946	Liebesdrama	DRAMA,ROMANCE
+Q104765957	Zeitreisefilm	SCIFI
+Q109629396	psychologischer Horrorfilm	HORROR
+Q10475300	Puppenfilm	-
+Q109733358	Musikalisch thematisierter Film	MUSIC
+Q21590660	Western	WESTERN
+Q2642760	Bürgerwehrfilm	ACTION
+Q304538	Heimatfilm	HEIMAT
+Q604725	Psycho-Horror	HORROR
+Q4984974	Buddy-Cop-Film	CRIME
+Q472637	Dokufiktion	DOCU
+Q128758	Satire	COMEDY
+Q1800833	Rockumentary	DOCU,MUSIC
+Q1776156	Frauen mit Waffen	-
+Q20656232	Science-Fiction-Action-Film	ACTION,SCIFI
+Q3634883	Übernatürlicher Film	-
+Q5442753	Female Buddy-Film	-
+Q1747837	Zombiekomödie	HORROR,COMEDY
+Q15898171	Survival-Film	-
+Q132311	Fantasy	FANTASY
+Q1065444	Kaijū	SCIFI
+Q109626272	natürlicher Horrorfilm	HORROR
+Q3072042	Kung-Fu-Film	ACTION
+Q1278107	Eastern	ACTION
+Q506240	Fernsehfilm	-
+Q8253	Fiktion	-
+Q1107	Anime	ANIMATION,ANIME
+Q3745429	Ninjafilm	ACTION
+Q53094	schwarzer Humor	COMEDY
+Q15637301	Fantasy-Manga und -Anime	ANIMATION,ANIME,FANTASY
+Q624771	Slapstick	COMEDY
+Q7362831	Romantischer Thriller	ROMANCE,THRILLER
+Q5258881	Werwolffilm	HORROR
+Q2991560	Sexkomödie	EROTIK
+Q116514801	historisches Filmdrama	DRAMA,HISTORY
+Q4220915	novella film	-
+Q1190502	surrealistischer Film	-
+Q125719481	lesbian pornographic film	EROTIK
+Q1332055	Giallo	HORROR,THRILLER
+Q110593123	Musikdokumentarfilm	DOCU,MUSIC
+Q110876331	Lesbenfilm	-
+Q128145358	gay pornographic film	EROTIK
+Q7751682	Serial	-
+Q186424	Detektivfiktion	CRIME
+Q5366020	Science-Fiction-Anime	ANIMATION,ANIME,SCIFI
+Q248583	Screwball-Komödie	COMEDY
+Q169672	Samuraifilm	ACTION
+Q1869909	Werbespot	-
+Q2447078	Invasion durch Außerirdische	SCIFI
+Q622812	Talkshow	-
+Q108084492	Arthaus-Science-Fiction-Film	SCIFI
+Q15712918	Abenteuer-Manga und -Anime	ADVENTURE,ANIMATION,ANIME
+Q9326077	Phantastik	FANTASY
+Q455315	Kompilationsfilm	-
+Q8812380	pseudo-documentary	-
+Q1077883	Biopunk	SCIFI
+Q191489	Melodram	DRAMA
+Q332564	abstrakter Film	-
+Q130130466	sword and sorcery film	ADVENTURE,FANTASY
+Q47009776	Endzeitfilm	SCIFI
+Q3028680	Masalafilm	-
+Q85133165	Serie mit LGBTI-Bezug	-
+Q15637299	Drama-Manga und -Anime	ANIMATION,ANIME,DRAMA
+Q116456802	war drama	DRAMA,WAR
+Q4292083	Mecha-Anime und -Manga	ANIMATION,ANIME,SCIFI
+Q102260466	Körper-Horrorfilm	HORROR
+Q9259727	religiöser Film	-
+Q16575965	Horror	HORROR
+Q2743	Musical	MUSIC
+Q7579035	sponsored film	-
+Q21322403	Gleichnis	-
+Q5769663	Gothic Film	-
+Q580013	Bruceploitation	ACTION
+Q583768	Frauengefängnisfilm	EROTIK
+Q754803	Wuxia	ACTION
+Q138831212	adult animated film	ANIMATION
+Q20650540	Anime-Film	ANIMATION,ANIME
+Q104097073	Transgenderfilm	-
+Q7210294	political drama	DRAMA
+Q11425	Animation	ANIMATION
+Q1196408	historische Fiktion	HISTORY
+Q1287716	Fernsehdrama	DRAMA
+Q20791777	tonbild	-
+Q455620	Amateurfilm	-
+Q6585139	Mystery	MYSTERY
+Q111700305	bushranging film	-
+Q1377546	Nunsploitation	EROTIK
+Q1464369	Making-of	-
+Q15286013	Comedy-Manga und -Anime	ANIMATION,ANIME,COMEDY
+Q1723850	Kannibalenfilm	HORROR
+Q222926	Konversationsstück	-
+Q3541116	True Crime	CRIME
+Q7379160	Rumberas film	-
+Q794912	Dark-Fantasy	FANTASY
+Q15637293	Actionmanga und -anime	ACTION,ANIMATION,ANIME
+Q208555	Parabel	-
+Q104559206	Biografiedrama	BIOGRAPHY,DRAMA
+Q1941707	Mockbuster	-
+Q36279	Biografie	BIOGRAPHY
+Q103925569	science fiction anime	ANIMATION,ANIME,SCIFI
+Q104536896	fantasy anime	ANIMATION,ANIME,FANTASY
+Q25372	Drama	DRAMA
+Q65224847	family drama film	DRAMA
+Q80930	Tragödie	DRAMA
+Q37073	Popmusik	MUSIC
+Q78461348	action-adventure film	ACTION,ADVENTURE
+Q104537013	Actionanime	ACTION,ANIMATION,ANIME
+Q139679056	Sinterklaasfilm	CHRISTMAS
+Q102706436	magic realist film	-
+Q114413232	Gothic Horror	HORROR
+Q1740789	Poliziottesco	CRIME
+Q223770	B-Movie	-
+Q104536870	adventure anime	ADVENTURE,ANIMATION,ANIME
+Q11399	Rockmusik	MUSIC
+Q122360343	Psychologischer Film	-
+Q15637310	romantischer Manga und Anime	ANIMATION,ANIME,ROMANCE
+Q643873	Anwaltsdrama	DRAMA
+Q115122793	Christian film	-
+Q18450913	Highschool-Film	-
+Q20267837	historische Fernsehserie	HISTORY
+Q2125170	Racefilm	-
+Q4774498	Anti-Kriegsfilm	WAR
+Q12410174	Studentenfilm	-
+Q2321734	Polizei-Krimi	CRIME
+Q84041	Lederhosenfilm	EROTIK
+Q85632254	Animationsfilme mit LGBT-Rollen	ANIMATION
+Q104536994	drama anime	ANIMATION,ANIME,DRAMA
+Q109733630	police procedural film	CRIME
+Q170539	Parodie	COMEDY
+Q26221026	Noirfiktion	CRIME
+Q3648909	popular science film	DOCU
+Q5151497	comedy of remarriage	COMEDY
+Q17517379	animierter Kurzfilm	ANIMATION
+Q193979	Farce	COMEDY
+Q2301591	fan film	-
+Q4875794	Strandpartyfilm	COMEDY
+Q2389651	Kindermusik	KIDS,MUSIC
+Q7225114	politische Satire	COMEDY
+Q848512	Tonfilm	-
+Q128149892	Queerfilm	-
+Q2000136	Softcore-Pornografie	EROTIK
+Q4484381	Ballettfilm	MUSIC
+Q580850	Techno-Thriller	THRILLER
+Q7697093	Fernsehspiel	-
+Q819652	Bergfilm	-
+Q9134	Mythologie	-
+Q108102008	psychological drama	DRAMA
+Q109733294	erotic thriller film	EROTIK
+Q1259759	Miniserie	-
+Q1344	Oper	MUSIC
+Q1637212	humoristische Fantasy	FANTASY,COMEDY
+Q16909344	Opernfilm	MUSIC
+Q2305470	Sozialdrama	DRAMA
+Q26268098	ostern	WESTERN
+Q2991565	italienische Erotikkomödie	EROTIK
+Q4765076	animated documentary	ANIMATION,DOCU
+Q682010	Videokunst	-
+Q95440291	fantasy comedy film	FANTASY,COMEDY
+Q103888910	intersex film	-
+Q11298147	Lustiges Anime	ANIMATION,ANIME,COMEDY
+Q20656352	Alternativer Historienfilm	HISTORY
+Q111279477	Leichtathletikfilm	SPORT
+Q170238	Sitcom	COMEDY
+Q2670855	travel documentary	DOCU
+Q3461143	BDSM im Film	EROTIK
+Q56064758	Abenteuerserie	ADVENTURE
+Q622291	Politthriller	THRILLER
+Q63860397	steampunk film	SCIFI
+Q7097859	Filmoperette	MUSIC
+Q9335577	Krimiserie	CRIME
+Q11366	Alternative Rock	MUSIC
+Q1696148	Tierhorror	HORROR
+Q2894685	nichtlineare Erzählweise	-
+Q4836991	B western	WESTERN
+Q491158	Anti-Western	WESTERN
+Q49451	Progressive Rock	MUSIC
+Q5366097	Schul-Manga und -Anime	ANIMATION,ANIME
+Q5712461	Perserfilm	-
+Q752321	Magical Girl	ANIMATION,ANIME,FANTASY
+Q78528852	contemporary Western film	WESTERN
+Q15062348	Dystopische Fiktion	SCIFI
+Q156035	Meinungsjournalismus	-
+Q18089587	Stop-Motion-Film	ANIMATION
+Q3072024	autobiographical film	BIOGRAPHY
+Q3677206	Quinqui	-
+Q37068	Romantik	-
+Q457832	Stoner-Movie	-
+Q468478	Space Opera	SCIFI
+Q622310	Heroic Bloodshed	-
+Q131578	J-Pop	MUSIC
+Q29621749	Familiendrama	DRAMA
+Q33130924	Mafiafilm	CRIME
+Q52162262	Literaturverfilmung	-
+Q60548032	Humor	COMEDY
+Q738473	Romantik	ROMANCE
+Q7551110	social film	-
+Q104902646	folk horror film	HORROR
+Q107022805	Zirkusfilm	-
+Q1115187	Commedia all’italiana	COMEDY
+Q127739154	teen drama film	DRAMA
+Q132803402	white savior film	-
+Q1436734	Abenteuer	ADVENTURE
+Q28968511	Zeichentrickfilm	ANIMATION
+Q2975633	Coming-of-Age-Geschichte	-
+Q5769589	Italienischer Vampirfilm	HORROR
+Q95952108	Sozialkomödie	COMEDY
+Q104536771	romance anime	ANIMATION,ANIME,ROMANCE
+Q104623069	Thrilleranime	ANIMATION,ANIME,THRILLER
+Q1092361	Turksploitation	-
+Q1127717	investigativer Journalismus	-
+Q117830868	sports drama	DRAMA,SPORT
+Q12049743	romantic horror film	HORROR,ROMANCE
+Q4075563	Outlaw Biker Film	-
+Q535518	Naziploitation	EROTIK
+Q60753838	Desktop-Film	-
+Q7551315	social problem film	-
+Q904447	Military-Science-Fiction	SCIFI,WAR
+Q9335576	komödiantische Fernsehserie	COMEDY
+Q1080374	Science Fantasy	FANTASY,SCIFI
+Q113930130	biographical sports film	BIOGRAPHY,SPORT
+Q123291714	religious horror	HORROR
+Q12767035	Horror-Manga und -Anime	ANIMATION,ANIME,HORROR
+Q127738900	teen horror film	HORROR
+Q1762165	Action	ACTION
+Q205049	Weltmusik	MUSIC
+Q217467	Artrock	MUSIC
+Q23739	Seifenoper	DRAMA
+Q2864737	religiöse Kunst	-
+Q3072046	fustanella film	-
+Q309	Geschichte	HISTORY
+Q39427	Surrealismus	-
+Q517386	Realfilm	-
+Q544440	Indian film music	MUSIC
+Q5937792	Krimi	CRIME
+Q7644030	supernatural fiction	-
+Q114075477	performance registration	-
+Q122813146	novellefilm	-
+Q1474387	Mondo	-
+Q15428604	Alltagsdrama	DRAMA
+Q24960157	Nicht fiktionaler Film	DOCU
+Q33111614	Prequel-Film	-
+Q37038	Werbung	-
+Q67175872	Thrillerserie	THRILLER
+Q7551149	social guidance film	-
+Q863402	machinima	-
+Q104623091	mystery anime	ANIMATION,ANIME,MYSTERY
+Q1117103	Trashfilm	-
+Q11417	Kampfkunst	ACTION
+Q116763393	Tierfilm	-
+Q1271310	Kulturfilm	DOCU
+Q1451709	Frauenfilm	-
+Q1640319	Experimentalmusik	MUSIC
+Q17991521	Geschichte	-
+Q2064394	Worldbeat	-
+Q20664530	Kriminalliteratur	CRIME
+Q316	Liebe	ROMANCE
+Q4184	Autobiografie	BIOGRAPHY
+Q4373044	Cartoon-Pornografie	EROTIK
+Q492264	Filmmusik	MUSIC
+Q10505214	comedy porn film	EROTIK
+Q108280930	horror western	HORROR,WESTERN
+Q109628205	found footage horror film	HORROR
+Q1188977	Urbane Fantasie	FANTASY
+Q123777276	musical drama	DRAMA,MUSIC
+Q1273568	Kinderserie	KIDS
+Q131208975	street comedy	COMEDY
+Q1635956	interaktiver Film	-
+Q16538713	chase film	-
+Q16861950	mystisches Ereignis	-
+Q17112331	Slapstickfilm	COMEDY
+Q1786567	Krankenhausserie	-
+Q213051	Sachtext	-
+Q21802675	Abenteuergeschichte	ADVENTURE
+Q21858363	psychidelischer Film	-
+Q242488	Yaoi	EROTIK
+Q484641	Pop-Rock	MUSIC
+Q5774663	Historiendrama	DRAMA,HISTORY
+Q5814190	rural drama	DRAMA
+Q599510	Romanze	ROMANCE
+Q7645884	Surffilm	SPORT
+Q775344	Teenager-Drama	DRAMA
+Q83267	Verbrechen	CRIME
+Q83270	Hard Rock	MUSIC
+Q974934	Film	-
+Q102932	Avantgarde	-
+Q104623124	supernatural anime	ANIMATION,ANIME
+Q105320349	Schwulenfilm	-
+Q114863724	Spielfilm	-
+Q114940	taiwanischer Film	-
+Q121432339	huis-clos film	-
+Q121438691	Sherlock Holmes television program	CRIME
+Q124425556	sports documentary	DOCU,SPORT
+Q126678330	aqua-musical	MUSIC
+Q134307	Porträt	-
+Q147516	magischer Realismus	-
+Q15706467	biografisches Werk	BIOGRAPHY
+Q15712145	Romantic Comedy (Anime und Manga)	ANIMATION,ANIME,COMEDY,ROMANCE
+Q16688757	industry film	-
+Q16824564	absoluter Film	-
+Q181001	Erotika	EROTIK
+Q20202970	Jüdischer Film	-
+Q2281511	Spokon	ANIMATION,ANIME,SPORT
+Q27921531	Programmkino	-
+Q29226975	film performance	-
+Q3071	Punk	MUSIC
+Q37484	Epos	-
+Q38848	Heavy Metal	MUSIC
+Q4461646	travelogue	DOCU
+Q5145881	collage film	-
+Q5401282	Magazinsendung	-
+Q5778909	comical satyre	COMEDY
+Q59126	Xiaoshuo	-
+Q643684	Jukebox-Musical	MUSIC
+Q677466	Videoclip	-
+Q7281	Propaganda	-
+Q7832972	training film	-
+Q7988576	Western	WESTERN
+Q84270297	romantische Fernsehserie	ROMANCE
+Q919036	Retro-Futurismus	-
+Q93196	Hindi-Film	-
+Q9503	Suspense	THRILLER
+Q97358333	Iyashikei	ANIMATION,ANIME
+Q112633637	Umweltfilm	-
+Q133454450	fantastique film	FANTASY
+Q140363687	workplace safety film	-
+Q15858553	Wuxia-Film	ACTION
+Q170384	Operette	MUSIC
+Q172067	Hentai	EROTIK
+Q19765983	Liebesgeschichte	ROMANCE
+Q197949	postapokalyptische Fiktion	SCIFI
+Q219559	Etchi	EROTIK
+Q24869	Langfilm	-
+Q2490520	Gerichtsthriller	THRILLER
+Q28968258	Computeranimationsfilm	ANIMATION
+Q482	Dichtkunst	-
+Q483352	Thrash Metal	MUSIC
+Q52207399	Romanverfilmung	-
+Q5434357	Fantasy im Fernsehen	FANTASY
+Q5855976	horror fantasy film	FANTASY,HORROR
+Q603291	historical fantasy	FANTASY,HISTORY
+Q66425231	Redsploitation	-
+Q6722594	Euro-Krieg	-
+Q930383	Romantasy	FANTASY,ROMANCE
+Q101441130	cute girls doing cute things	ANIMATION,ANIME
+Q101856615	zombie television program	HORROR
+Q102245189	war television series	WAR
+Q10654943	Ritterfilm	ADVENTURE,HISTORY
+Q1092621	Cinéma vérité	DOCU
+Q112325254	thriller play	THRILLER
+Q131539	Kinderliteratur	-
+Q139545448	desire horror fiction	HORROR
+Q15637305	Mystery-Manga und -Anime	ANIMATION,ANIME,MYSTERY
+Q1615638	U-Boot-Film	-
+Q178840	Familienserie	FAMILY
+Q18536349	Pamphlet	-
+Q19952572	Romantisches Fernsehdrama	DRAMA,ROMANCE
+Q20819599	Technofantasy	FANTASY
+Q20965835	Erwachsenenvideos in Japan	EROTIK
+Q223685	Steampunk	SCIFI
+Q224989	Alternativweltgeschichte	-
+Q2369159	Agitator	-
+Q2376899	dieselpunk	SCIFI
+Q326439	High Fantasy	FANTASY
+Q3641550	Body Horror	HORROR
+Q44342	Legende	-
+Q4453959	television ballet‎	-
+Q4677832	Aktualitätenfilm	-
+Q4765080	animierte Sitcom	ANIMATION,COMEDY
+Q53911753	Isekai	ANIMATION,ANIME,FANTASY
+Q557141	Kunst im öffentlichen Raum	-
+Q681737	Heranwachsen	-
+Q7256286	psycho-biddy	-
+Q7717463	Bibelfilm	-
+Q8341	Jazz	MUSIC
+Q918727	Revue	-
+Q98526245	fantasy television series	FANTASY
+Q100339660	Christliche Fiktion	-
+Q104880835	promotional film	-
+Q105420	Anthologie	-
+Q108212954	Eishockeyfilm	SPORT
+Q110593120	holiday-themed film	-
+Q111280422	Triathlonfilm	SPORT
+Q11396323	police television drama	DRAMA,CRIME
+Q11639	Tanz	MUSIC
+Q116512806	historical documentary film	DOCU,HISTORY
+Q116918819	Halloween film	-
+Q118141790	Folk Horror	HORROR
+Q1196567	public service announcement	-
+Q122150116	military film	WAR
+Q126914943	instructional film	-
+Q128146088	gay television series	-
+Q128146451	LGBTQ+ television program	-
+Q13209138	Autorenfilm	-
+Q136472	historische Belletristik	HISTORY
+Q1371394	ethnologischer Film	DOCU
+Q1478420	Fußballsimulation	SPORT
+Q15804095	Culture-Clash-Komödie	COMEDY
+Q16976178	gods and demons fiction	FANTASY
+Q1770859	absurdist fiction	-
+Q186286	Vaudeville	-
+Q1999690	sword and sorcery	ADVENTURE,FANTASY
+Q20089346	science fiction animation	ANIMATION,SCIFI
+Q20220309	Horror-Fernsehserie	HORROR
+Q20667187	Kurzstummfilm	-
+Q2096046	city symphony film	-
+Q217117	Burlesque	-
+Q28192631	Romanian historical film	HISTORY
+Q3059309	ethnofiction	-
+Q3072031	hyperlink cinema	-
+Q31836066	Filmporträt	-
+Q320568	Yuri	EROTIK
+Q3355734	Meta (Filmwissenschaft)	-
+Q3887864	gonzo pornography	EROTIK
+Q39892385	Sprechtheater	-
+Q4686573	Abenteuer-Science-Fiction	ADVENTURE,SCIFI
+Q66744724	biographical fiction	BIOGRAPHY
+Q6729489	Gangsterkomödie	COMEDY,CRIME
+Q690342	Harem	-
+Q858784	Mech	ANIMATION,ANIME,SCIFI
+Q944250	social science fiction	SCIFI
+Q1004	Comic	-
+Q103109864	postapokalyptischer Anime	ANIMATION,ANIME
+Q1047337	Genreszene	-
+Q106943510	surrealist fiction	-
+Q107397740	supernatural thriller	THRILLER
+Q1092460	surreal humour	-
+Q109628222	cosmic horror film	HORROR
+Q109733760	virtual reality film	-
+Q110024700	fantasy drama	DRAMA,FANTASY
+Q1108032	Mumblecore	-
+Q111019582	vampire anime and manga	ANIMATION,ANIME,HORROR
+Q111306560	eskrima film	-
+Q1140700	Improvisationstheater	-
+Q114181283	television art	-
+Q116394292	Southern Gothic film	-
+Q11894225	military farce film	COMEDY
+Q120484052	feminist fiction	-
+Q124922	Reportage	DOCU
+Q12594828	Manchurian Western	WESTERN
+Q128146710	queer television program	-
+Q129558045	fantasy epic film	FANTASY
+Q12962776	?	-
+Q133857225	spy comedy film	COMEDY,THRILLER
+Q138603206	satirical television series	COMEDY
+Q140472311	science fiction television series	SCIFI
+Q1494434	Whodunit	CRIME
+Q1538137	Gore	HORROR
+Q1777448	Hardcore-Pornografie	EROTIK
+Q178651	Interview	-
+Q182415	Reality-Television	-
+Q18693630	log floater film	-
+Q191890	Commedia dell’arte	-
+Q193207	Ambient	-
+Q1940294	Roman noir	CRIME
+Q199701	Kabuki	-
+Q20002651	Trickfilm (Stummfilmgenre)	-
+Q2007999	Undergroundfilm	-
+Q20649626	list of holiday horror films	HORROR
+Q2075808	chick flick	-
+Q213156	Performance	-
+Q218248	Groteske	-
+Q229390	3D-Film	-
+Q23056577	military comedy film	COMEDY
+Q23745	Telenovela	-
+Q240911	Mysterienspiel	-
+Q2740356	MILF	EROTIK
+Q3362070	Videospiele für Erwachsene	EROTIK
+Q343782	Actionserie	ACTION
+Q349	Sport	SPORT
+Q35760	Essay	-
+Q3744532	fiction television program	-
+Q3745400	comical film	COMEDY
+Q39818	Pantomime	-
+Q40446	Akt	-
+Q4235011	Space Western	WESTERN
+Q48773471	Video-Essay	-
+Q5151421	Komödie	COMEDY
+Q531067	Metafiktion	-
+Q5398426	Fernsehserie	-
+Q56878968	detective television series	CRIME
+Q5804445	El Destape	-
+Q644437	Snuff-Film	-
+Q65088741	skate video	-
+Q6804274	Australischer Western	WESTERN
+Q7116678	Ozploitation	-
+Q7207520	poetry film	-
+Q727553	Impressionismus	-
+Q7568398	South Seas	-
+Q7835362	transgender pornography	EROTIK
+Q837024	Sozialrealismus	-
+Q8434	Ausbildung	-
+Q860372	digitale Kunst	-
+Q926324	tamilischer Film	-
+Q9734	Sinfonie	MUSIC
+Q101898470	Mystery-Fernsehserie	MYSTERY
+Q1029920	Wirtschaftsfilm	-
+Q104530887	Dreiecksgeschichte	-
+Q1075020	Agitation	-
+Q109622609	filmed play	-
+Q110324066	religious drama	DRAMA
+Q112110143	Marionettenfilm	-
+Q112886212	diary film	-
+Q11298267	gambling film	-
+Q11365	Grunge	-
+Q114079176	bisexual film	-
+Q1141200	Verschlossener Raum	-
+Q11424	Film	-
+Q116212252	extraterrestrial film	-
+Q116213606	fantastique	FANTASY
+Q11635	Theater	-
+Q116456830	erotic drama film	EROTIK
+Q116513497	period film	HISTORY
+Q116515088	historical documentary television series	DOCU,HISTORY
+Q11664270	Musiksendung	MUSIC
+Q116784134	ninkyo eiga	CRIME
+Q116784146	kaidan eiga	HORROR
+Q124390801	Sexualaufklärungsfilm	EROTIK
+Q124838430	Sámi film	-
+Q1255689	Drame lyrique	-
+Q1261214	Fernsehspecial	-
+Q128145862	gay erotic film	EROTIK
+Q128150456	queer porn film	EROTIK
+Q131138	Witz	-
+Q134570082	feminist film	-
+Q134695950	YouTube Interactive Video	-
+Q135246202	space Western film	WESTERN
+Q135684998	coming-of-age anime and manga	ANIMATION,ANIME
+Q136466138	South Korean animated film	ANIMATION
+Q137298799	Holocaust-Film	-
+Q139074902	analog horror film	HORROR
+Q1390819	Reunion	-
+Q1428637	Spoken Word	-
+Q1473699	Full Motion Video	-
+Q1543778	Grauen	-
+Q15712927	Comedy-Manga und -Anime	ANIMATION,ANIME,COMEDY
+Q16669008	Parodie (Literaturgenre)	COMEDY
+Q1711400	Jugendserie	-
+Q1726794	Kunst am Bau	-
+Q179461	heilige Schrift	-
+Q182357	Lyrik	-
+Q182659	Ballade	-
+Q18430382	moral drama	DRAMA
+Q18535	Allegorie	-
+Q1864294	financial thriller	THRILLER
+Q1894374	tech noir	CRIME,SCIFI
+Q1934767	Milieustudie	-
+Q193541	Nouvelle Vague	-
+Q193977	Musikvideo	MUSIC
+Q1951220	Räuberpistole	-
+Q198	Krieg	WAR
+Q20437094	Installation (Kunstwerk)	-
+Q206159	Psychedelic Rock	-
+Q2116008	psychologisches Experiment	-
+Q22025254	Sageuk	DRAMA,HISTORY
+Q223945	Bildungsroman	-
+Q224530	Spektakel	-
+Q2416110	Theater für Kinder	-
+Q24856	Filmreihe	-
+Q253137	Rockoper	MUSIC
+Q2584671	J-Horror	HORROR
+Q2590782	film poetry	-
+Q2708318	Kanton-Oper	MUSIC
+Q279060	Robinsonade	-
+Q28017853	commedia lirica	-
+Q286328	psychologischer Roman	-
+Q29168811	abendfüllender Animationsfilm	ANIMATION
+Q2991535	comedy of intrigue	COMEDY
+Q3045377	détournement	-
+Q3066315	fan edit	-
+Q30897106	phantasmagoria	-
+Q31235	Remake	-
+Q3178754	Iranian New Wave	-
+Q3309896	bisexual pornography	EROTIK
+Q33111443	Boys Love	EROTIK
+Q3332709	medieval fantasy	FANTASY,HISTORY
+Q336181	Varieté	-
+Q338632	Doku-Soap	DOCU
+Q3410145	psychosocial	-
+Q35140	Aufführung	-
+Q3551011	cinema of the Philippines	-
+Q3566966	Internetdokumentar	DOCU
+Q373342	populäre Musik	MUSIC
+Q38608778	social thriller film	THRILLER
+Q3868655	musicarello	MUSIC
+Q43334491	Novelle	-
+Q4397399	Romantische Dramakomödie	DRAMA,COMEDY,ROMANCE
+Q461524	Fan-Fiction	-
+Q4674071	acid Western	WESTERN
+Q508498	Mélo	-
+Q5151495	Musik-Comedy	COMEDY,MUSIC
+Q5421240	Erklärvideo	-
+Q546440	Bylina	-
+Q55603785	ambient video	-
+Q56296585	Verwechslungskomödie	COMEDY
+Q576131	Antikfilm	HISTORY
+Q5891	Philosophie	-
+Q598929	Post-Punk	-
+Q60776281	Korean variety show	-
+Q638	Musik	MUSIC
+Q65966627	crime thriller	CRIME,THRILLER
+Q66914288	Weltraumabenteuer	ADVENTURE,SCIFI
+Q693	Fabel	-
+Q6949160	Mythologische Fiktion	-
+Q725757	Hard Science-Fiction	SCIFI
+Q7301269	reality film	-
+Q7311396	religious satire	COMEDY
+Q7449406	semidocumentary	DOCU
+Q7539366	Slavic fantasy	FANTASY
+Q7603925	Fernsehdoku	DOCU
+Q775169	Weird West	WESTERN
+Q7936612	visual music	MUSIC
+Q798555	Backwoods-Film	-
+Q80837	Supranaturalismus	-
+Q882006	Trümmerfilm	-
+Q909887	Prosaskizze	-
+Q92162007	erotic horror	EROTIK
+Q9259710	crime documentary	DOCU,CRIME
+Q101240878	suspense anime and manga	ANIMATION,ANIME
+Q101687621	CMC Pictures	-
+Q101761418	werewolf television program	HORROR
+Q101893835	vampire television program	HORROR
+Q102260507	body horror television series	HORROR
+Q102430127	coming-of-age drama	DRAMA
+Q104536841	Schulanime	ANIMATION,ANIME
+Q104536877	adventure manga	ADVENTURE
+Q1046788	Erogē	EROTIK
+Q1050848	Satyrspiel	-
+Q10590726	Video-Album	-
+Q106095290	supernatural horror	HORROR
+Q1065742	geistliche Musik	MUSIC
+Q106594706	cinematic classical	-
+Q1066018	Tōei	-
+Q10676514	Sportsendung	SPORT
+Q106771428	LGBT play	-
+Q107419242	film installation	-
+Q108202384	Frauenfußballfilm	SPORT
+Q108202392	Frauensportfilm	SPORT
+Q108258724	Bandyfilm	SPORT
+Q108528969	space drama	DRAMA
+Q1091779	list of films with live action and animation	ANIMATION
+Q10927187	Autofiktion	-
+Q1093312	historischer Krimi	HISTORY,CRIME
+Q109581585	lesbische Fiktion	-
+Q109620002	autobiographical fiction	BIOGRAPHY
+Q110022526	gay drama	DRAMA
+Q110540276	satirical fiction	COMEDY
+Q11086742	Anime-Fernsehprogramm	ANIMATION,ANIME
+Q111147075	agitpropfilm	-
+Q11125297	jiangshi fiction	HORROR
+Q111984153	young adult fiction	-
+Q11237516	Roman Porno	EROTIK
+Q1128018	Pastiche	-
+Q1128592	Contemporary Fantasy	FANTASY
+Q11319210	Techno-pop	-
+Q113453	Gleichstellung der Geschlechter	-
+Q11381369	?	-
+Q1139136	Horrorcore	MUSIC
+Q114051112	POV pornographic film	EROTIK
+Q114210202	Mumbai Noir	CRIME
+Q11448155	gakuen drama	DRAMA
+Q115042952	agitplakat	-
+Q1150666	internationaler Film	-
+Q1152184	Shakespearean comedy	COMEDY
+Q1153173	Edutainment	-
+Q115805714	Comedia madrileña	COMEDY
+Q115919456	Roadmovie	-
+Q115940541	?	-
+Q1159539	Dangdut	-
+Q1159671	Bangsian fantasy	FANTASY
+Q116161011	thriller television program	THRILLER
+Q116255614	horror anthology film	HORROR
+Q116495722	techno-horror film	HORROR
+Q116495775	digital horror film	HORROR
+Q116513838	historical non-fiction	HISTORY
+Q116680132	whodunit film	CRIME
+Q116680333	absurdist comedy film	COMEDY
+Q116778237	tech-noir film	CRIME,SCIFI
+Q1189047	Liebesbeziehung	ROMANCE
+Q1192650	Footage	-
+Q1194292	Yueju	-
+Q119429258	portal fantasy	FANTASY
+Q120243801	direct-to-video film	-
+Q120378923	Kriegstreiberei	-
+Q120706000	speculative fiction comedy	COMEDY
+Q121094324	martial arts comedy film	ACTION,COMEDY
+Q121324285	biographical television program	BIOGRAPHY
+Q121432240	detective and mystery play	CRIME,MYSTERY
+Q1224999	digitales Lernspiel	-
+Q1233720	Jugendliteratur	-
+Q1235152	Dokumentar	DOCU
+Q123517983	domestic thriller	THRILLER
+Q124289183	indigenous cinema	-
+Q124391280	Danish sex documentary film	EROTIK
+Q124859541	crime anime and manga	ANIMATION,ANIME,CRIME
+Q124968054	Black horror	HORROR
+Q1253136	geistliches Spiel	-
+Q12535023	bénéfice	-
+Q1254525	Dragking	-
+Q12549246	kinojurnal	-
+Q1266946	Studienabschlussarbeit	-
+Q126894505	nature film	DOCU
+Q127339487	murder mystery	CRIME,MYSTERY
+Q127738803	teen comedy film	COMEDY
+Q128115	Abstrakte Kunst	-
+Q128149185	queer drama	DRAMA
+Q128151033	LGBT erotic film	EROTIK
+Q128151355	LGBT science fiction	SCIFI
+Q128155184	queer erotic film	EROTIK
+Q128155467	gay science fiction	SCIFI
+Q129505087	B-action	ACTION
+Q129505563	dinosaur adventure film	ADVENTURE
+Q131183	Cabaret	-
+Q131272	Soul	-
+Q131281109	television fairy tale	FAIRY
+Q131676089	Bad Advice	-
+Q131711	Kitsch	-
+Q132083517	musical	MUSIC
+Q1321123	Handlungswechsel	-
+Q1323308	Direct Cinema	DOCU
+Q1328330	Hardboiled	CRIME
+Q133307276	romance television program	ROMANCE
+Q1341831	Postcyberpunk	SCIFI
+Q1347298	Feuilletonroman	-
+Q135332722	medical drama film	DRAMA
+Q135332725	medical-themed film	-
+Q135422051	Bedouin film	-
+Q136562420	horror based on children's characters	HORROR
+Q1376265	Computerkunst	-
+Q137682494	LGBTQ+ documentary film	DOCU
+Q138020	Französischer Hip-Hop	-
+Q138020407	fetish film	EROTIK
+Q138600175	Animationsserie für ein älteres Publikum	ANIMATION
+Q1387397	proletarischer Film	-
+Q138828276	absurdist film	COMEDY
+Q138834417	analog horror television series	HORROR
+Q139020001	AI short film	-
+Q139074950	creepypasta film	HORROR
+Q139372878	Hopecore	-
+Q1395566	Holocaust im Film	-
+Q1401416	Computeranimation	ANIMATION
+Q1401605	Russische Avantgarde	-
+Q140380310	bisexual pornographic film	EROTIK
+Q141112373	Neo-Kraut Rock	-
+Q1423453	Narbenliteratur	-
+Q1452460	Kinder- und Jugendprogramm	KIDS
+Q1461497	Politmagazin	-
+Q1474197	Muckraker	-
+Q1476435	Porno Chic	EROTIK
+Q148163	Zarzuela	-
+Q1502766	Kammerspiel	-
+Q15072719	accidental travel	-
+Q1523808	Schlagerfilm	MUSIC
+Q15306849	fiktives Werk	-
+Q153946	Punk	-
+Q1562657	Lustspiel	COMEDY
+Q158607	Marinekunst	-
+Q1631107	Bibliographie	-
+Q1641839	experimental rock	-
+Q164800	Symbolismus	-
+Q16549118	social cinema	-
+Q1661	Vers	-
+Q16645853	Vergüenza	-
+Q16702172	stitchpunk	-
+Q16840951	Greatest Movie Hits	-
+Q16858909	Kammerspiel	-
+Q170519	virtuelle Realität	-
+Q17075792	Poverty porn	-
+Q17093751	non-narrative film	-
+Q17113138	Teen-Sitcom	COMEDY
+Q171341	Almanach	-
+Q17299972	Postinternet	-
+Q173436	Minimalismus	-
+Q173782	Art déco	-
+Q17379843	„big bust“-Pornografie	EROTIK
+Q1744327	Klangkunst	-
+Q1745141	Phantastischer Realismus	-
+Q175173	Massively Multiplayer Online Role-Playing Game	-
+Q1760363	Phantasmagorie	-
+Q1760610	Comicbuch	-
+Q1782964	Science-Fiction-Comic	SCIFI
+Q17884	LGBT	-
+Q18020205	Fotoserie	-
+Q18022096	Kinderfernsehen	KIDS
+Q180902	Sozialistischer Realismus	-
+Q18131022	list of films about demons	-
+Q181861	Noise-Rock	-
+Q182154	Zeitreise	SCIFI
+Q182832	Konzert	MUSIC
+Q184781	klassische Animation	ANIMATION
+Q186035	Zeitgenössischer Tanz	-
+Q186563	Zeitraffer	-
+Q187760	New Wave	-
+Q188539	Glam Metal	-
+Q188976	Gegenkultur	-
+Q189125	Transgeschlechtlichkeit	-
+Q189177	3D-Computergrafik	-
+Q191760	absurdes Theater	-
+Q192280	sexuelle Aufklärung	-
+Q193355	Bluesrock	-
+Q19822637	Short Movie	-
+Q19938910	Retrowave	-
+Q1994410	No-Budget-Film	-
+Q20107852	?	-
+Q2013521	Amateurpornografie	EROTIK
+Q20378	Alternative Metal	-
+Q2059703	spy-fi	SCIFI,THRILLER
+Q20649407	stag film	EROTIK
+Q20737414	philosophical fiction	-
+Q2084909	Phantom Ride	-
+Q208494	Industrial Metal	-
+Q211573	Garage Rock	-
+Q211723	Speed Metal	-
+Q2118696	Puppenanimation	ANIMATION
+Q21209409	huis-clos fiction	-
+Q21572790	comedia ranchera	COMEDY
+Q21662779	Neue Musik	MUSIC
+Q21803247	military fiction	WAR
+Q2187392	alternative dance	MUSIC
+Q2233825	Scherz, Satire, Ironie und tiefere Bedeutung	COMEDY
+Q226008	japanisches Idol	-
+Q2273331	Serial-Killer-Film	CRIME,THRILLER
+Q2290276	Staffelfinale	-
+Q22908155	Reaktionsvideo	-
+Q23199326	hidden camera show	-
+Q2330570	Standfotografie	-
+Q2342373	klassisches Ballett	MUSIC
+Q235858	Volksmusik	MUSIC
+Q23653	Anthologieserie	-
+Q2367164	Epik	-
+Q23811232	film and series for children	KIDS
+Q23821308	Fernsehkrimi	CRIME
+Q23916	Adventure	ADVENTURE
+Q24189077	Harangue	-
+Q24205155	magischer Realismus	-
+Q24255733	mathematical fiction	-
+Q2448865	Lovecraftian horror	HORROR
+Q24723	Kunstmärchen	FAIRY
+Q24865	Mittellanger Film	-
+Q24885274	gay romance	ROMANCE
+Q25212003	One Shot	-
+Q25230421	Gothic romance film	ROMANCE
+Q25488348	prank film	-
+Q2561317	Home Video	-
+Q25636204	Haredi cinema	-
+Q2571666	Huangmei opera	MUSIC
+Q2578278	Visuelle Poesie	-
+Q2593937	conspiracy fiction	-
+Q2625243	Heroic Fantasy	FANTASY
+Q2628560	Propaganda in der Sowjetunion	-
+Q2630193	planetary romance	SCIFI
+Q2633346	zombie apocalyptic fiction	HORROR,SCIFI
+Q265158	Rezension	-
+Q268854	Red Western	WESTERN
+Q270183	8-mm-Film	-
+Q270948	Actionspiel	ACTION
+Q2724311	New Queer Cinema	-
+Q273120	Protest	-
+Q27406	Polemik	-
+Q2742446	Cinéma pur	-
+Q276709	Southern Gothic	-
+Q27912070	children's television program	KIDS
+Q27976507	Kabarett	-
+Q2824091	comic adaptation	-
+Q2839016	Allegorie	-
+Q2864686	Softwarekunst	-
+Q288608	Scripted Reality	-
+Q2907760	corporate film	-
+Q2913982	Trap	-
+Q2916932	Gendai-geki	-
+Q2973217	structural film	-
+Q2997932	bullfighting film	-
+Q3005427	Documentary	DOCU
+Q3038928	Dramatisierung	-
+Q3063773	?	-
+Q30860691	Category:Animated films based on manhua	ANIMATION
+Q30927742	VR-Pornographie	EROTIK
+Q316930	Tanzmusik	MUSIC
+Q317309	psychische Gesundheit	-
+Q3252662	Serienfinale	-
+Q326478	Land Art	-
+Q3331891	Mythopoiesis	-
+Q333967	Survival Horror	HORROR
+Q335101	Peking-Oper	MUSIC
+Q3362516	Afrofuturismus	-
+Q336822	Abzählreim	-
+Q3421644	Realityshow	-
+Q3464665	Staffel	-
+Q34726	griechische Mythologie	-
+Q3535998	Indian pop	-
+Q356055	Fernsehspiel	-
+Q3576332	zwanze	-
+Q35874	Humor	COMEDY
+Q360982	Field Recording	-
+Q36192	Folklore	-
+Q36348	Traum	-
+Q36649	Bildende Kunst	-
+Q3677141	Cinepanettone	CHRISTMAS,COMEDY
+Q3677202	eurospy film	THRILLER
+Q3691017	Skript	-
+Q370630	web film	-
+Q3724778	emotional hardcore	-
+Q374278	Agitprop	-
+Q37450532	Drame	DRAMA
+Q3745424	grotesque film	-
+Q3772578	Home Movie	-
+Q38926	Nachrichten	-
+Q3907193	polar	CRIME
+Q3990887	Medizin-Thriller	THRILLER
+Q399811	Dorama	DRAMA
+Q4026292	Handeln	-
+Q4047254	Pornochanchada	EROTIK
+Q41298	Zeitschrift	-
+Q41425	Ballett	MUSIC
+Q4145841	rock fusion	-
+Q4202018	journalistisches Interview	-
+Q4224122	clownery	-
+Q429785	Plakat	-
+Q43099500	Aufführung (Produktion der darstellenden Künste)	-
+Q433245	alt Porn	EROTIK
+Q43343	Folk	-
+Q4363010	pinkertonism	-
+Q4382232	lot of sex scenes drama	EROTIK
+Q438503	Alternative Hip-Hop	-
+Q4430301	sociodrama	DRAMA
+Q45981	Rhythm and Blues	-
+Q46532383	conte fantastique	FANTASY
+Q469343	Britischer Hip-Hop	-
+Q472157	Skas	-
+Q483251	Death Metal	-
+Q484344	Progressive Metal	-
+Q48816645	Black film	-
+Q492537	Dramaturgie	-
+Q4925568	blaxploitation horror film	HORROR
+Q4930081	blue film	EROTIK
+Q493169	Kinderlied	-
+Q4950139	Bourekas-Filme	-
+Q5035283	Humorkrimi	COMEDY,CRIME
+Q505119	Blockbuster	-
+Q51415	Queer	-
+Q5156753	composite film	-
+Q5158441	Konzeptuelle Fotografie	-
+Q5193883	mature film	EROTIK
+Q52207310	Buchverfilmung	-
+Q526877	Webserie	-
+Q5290180	domestic drama	DRAMA
+Q53706	Raub	-
+Q5395423	monster erotica	EROTIK
+Q5421716	expressionism	-
+Q5422387	Extremes Kino	-
+Q542703	Melodic Hardcore	-
+Q5449032	film promotion	-
+Q5520941	gang bang pornography	EROTIK
+Q55760865	Sketch	COMEDY
+Q55995	Naturalismus	-
+Q5620056	K-Horror	HORROR
+Q56320653	espionage television series	THRILLER
+Q567303	Bekanntmachung	-
+Q572901	Minimal Music	MUSIC
+Q5769572	Mexican sex comedy	EROTIK
+Q58339	Disco	-
+Q590870	Kinematografie	-
+Q5969904	?	-
+Q603149	History	HISTORY
+Q60464509	Hurtcore	EROTIK
+Q60825554	live cinema	-
+Q6142791	Shinpa	-
+Q615498	Dokumentarfotografie	-
+Q6159323	Japonaiserie	-
+Q62086465	Greek Weird Wave	-
+Q627603	Cartoon	ANIMATION
+Q638364	Midnight Movie	-
+Q64448878	futuristic fiction	-
+Q6452410	christliche Musik	MUSIC
+Q645717	Christliche Kunst	-
+Q6457531	Mormon cinema	-
+Q6498453	Selbsthilfe	-
+Q650118	unzuverlässiger Erzähler	-
+Q666011	Psychedelisch	-
+Q668312	tentacle erotica	EROTIK
+Q678649	Body-Art	-
+Q68430666	Russian literary fairy tale	FAIRY
+Q689445	Visual Novel	-
+Q6942441	Musikfernsehen	MUSIC
+Q6942568	musical short	MUSIC
+Q7077860	Odissi music	MUSIC
+Q7079172	office humor	COMEDY
+Q7135551	paranormal fiction	-
+Q7140092	part-talkie	-
+Q71723427	true story	-
+Q7185299	Philippine television drama	DRAMA
+Q7189589	Physical Comedy	COMEDY
+Q7234396	postmodernist film	-
+Q7354800	Rockkonzert	MUSIC
+Q742333	Historienmalerei	-
+Q7433678	Science Fiction Western	SCIFI,WESTERN
+Q743934	sketch comedy	COMEDY
+Q744038	Computer-Rollenspiel	-
+Q7542092	slow cinema	-
+Q756712	Sumi-e	-
+Q7596498	stadium anthem	-
+Q759779	Aufklärungsfilm	EROTIK
+Q76092	Glam Rock	-
+Q7643432	superhero fiction	ACTION
+Q7724161	television serial	-
+Q788514	Auteur-Theorie	-
+Q80113	Expressionismus	-
+Q8018891	romance adventure game	ADVENTURE,ROMANCE
+Q8030668	woman's film	-
+Q814158	japanische Mythologie	-
+Q81746082	nudie-cutie	EROTIK
+Q823560	Musique concrète	-
+Q8242	Literatur	-
+Q83440	Country-Musik	MUSIC
+Q835891	Funkrock	-
+Q836950	Bearbeitung	-
+Q838368	Schwarzweiß	-
+Q8436	Familie	-
+Q845641	Action-Filmindustrie in Hongkong	ACTION
+Q848399	Easy Listening	-
+Q852767	Southern Rock	-
+Q853873	Cantopop	-
+Q854451	Keltische Musik	MUSIC
+Q85805416	techno-horror	HORROR
+Q858436	Neorealismus	-
+Q863284	Liste der in Kanada anerkannten Indianerstämme	-
+Q86463500	Medien mit LGBTQ-Bezug	-
+Q870452	Familiensaga	DRAMA,FAMILY
+Q870889	Knetanimation	ANIMATION
+Q910606	Bretonische Musik	MUSIC
+Q91106056	children's anime	ANIMATION,ANIME,KIDS
+Q911654	Duqu	-
+Q931552	celebrity sex tape	EROTIK
+Q9415	Emotion	-
+Q95074	fiktiver Charakter	-
+Q951349	Fotoroman	-
+Q9590750	Taiwanese cinema	-
+Q97376009	?	-
+Q9759	Blues	-
+Q9778	elektronische Musik	MUSIC
+Q986577	Antiwitz	-
+Q98807719	animierter Fernsehfilm	ANIMATION
+Q988964	super robot	ANIMATION,ANIME,SCIFI
+Q995600	Wissenschaftspopularisierung	-
+Q998840	Wortspiel	-

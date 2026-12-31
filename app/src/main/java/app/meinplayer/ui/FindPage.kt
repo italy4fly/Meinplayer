@@ -124,7 +124,7 @@ fun FindPage(library: Library, nav: NavViewModel) {
         val television = query.isNotBlank() && wish.filter.copy(kinds = emptySet()).active == 0 && (wish.filter.kinds.isEmpty() || Kind.CHANNEL in wish.filter.kinds)
         val tv = shows?.takeIf { television }
         val waiting = guide.loading || !guide.opened
-        if (f.total == 0 && f.sieved) return@Column NothingLeft(wish, Sort.BEST, f.relaxed, onChange = ::change)
+        if (f.total == 0 && f.sieved) return@Column NothingLeft(wish, Sort.BEST, f.relaxed, f.missing, onChange = ::change)
         if (f.total == 0 && tv?.hits?.isEmpty() == true && (waiting || !tv.replays.orEmpty().any() && tv.replays != null)) return@Column Message(
             R.drawable.ic_search, (if (waiting) "Noch nichts" else "Nichts") + " gefunden für „${f.query}“",
             if (waiting) "Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist." else "Versuche es mit weniger Wörtern. ${if (guide.loadedAt == 0L) "Das Fernsehprogramm ist gerade nicht erreichbar." else honest(f.known)}", modifier = Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalBelow.current), action = "Lieber stöbern",
@@ -154,7 +154,10 @@ fun FindPage(library: Library, nav: NavViewModel) {
                         }
                     } }
                     if (channelsFirst) channels()
-                    for (kind in listOf(Kind.MOVIE, Kind.SERIES)) titles(kind, f, columns, user, { change(wish.copy(filter = wish.filter.copy(kinds = setOf(kind)))) }, { most += PAGE }, ::open)
+                    for (kind in listOf(Kind.MOVIE, Kind.SERIES)) {
+                        titles(kind, f, columns, user, { change(wish.copy(filter = wish.filter.copy(kinds = setOf(kind)))) }, { most += PAGE }, ::open)
+                        if (kind == Kind.MOVIE && f.missing != null) item(key = "offen") { if (f.movies.isEmpty()) SectionTitle(kind.label); Quietly(f.missing) }
+                    }
                     // Wer nach Personen sucht, soll wissen, dass diese Liste nie ganz vollständig ist.
                     if (f.because.isNotEmpty()) item(key = "ehrlich") { Quietly(honest(f.known)) }
                     // Meist steht es im selben Augenblick fest: Nur wenn es dauert, steht hier, worauf man wartet.

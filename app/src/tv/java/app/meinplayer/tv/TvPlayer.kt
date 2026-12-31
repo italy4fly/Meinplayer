@@ -132,6 +132,8 @@ fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
     var touched by remember { mutableLongStateOf(0L) }
     var aspect by remember { mutableStateOf(Aspect.FIT) }
     var typed by remember { mutableStateOf("") }
+    /** Eine Nummer, zu der es keinen Sender gibt. */
+    var missing by remember { mutableStateOf<Int?>(null) }
     /** Ziel beim Spulen; gesprungen wird erst, wenn man kurz loslässt. */
     var target by remember { mutableStateOf<Long?>(null) }
     /** Der Sender davor, für den Sprung zurück. */
@@ -174,10 +176,11 @@ fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
     LaunchedEffect(typed) {
         if (typed.isEmpty()) return@LaunchedEffect
         delay(if (typed.length >= 4) 300 else 1_600)
-        library?.let { lib -> lib.channels.getOrNull((typed.toIntOrNull() ?: 0) - 1)?.let { controller.playLive(it, lib.channels) } }
+        library?.let { lib -> val n = typed.toIntOrNull() ?: 0; lib.channels.getOrNull(n - 1)?.let { controller.playLive(it, lib.channels) } ?: run { missing = n } }
         typed = ""
         show(Layer.INFO)
     }
+    LaunchedEffect(missing) { if (missing != null) { delay(2_000); missing = null } }
     // Zu Ende: zurück dorthin, wo man den Film ausgesucht hat.
     LaunchedEffect(state.status == Status.ENDED) { if (state.status == Status.ENDED) { delay(1_200); controller.collapse() } }
     LaunchedEffect(layer, touched, state.status, sheet) {
@@ -221,7 +224,7 @@ fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
             Key.Info, Key.Menu -> { show(Layer.CONTROLS); return true }
         }
         if (live != null && digit(e.key) >= 0 && layer != Layer.CHANNELS) {
-            if (repeat == 0 && typed.length < 4) typed += digit(e.key)
+            if (repeat == 0 && typed.length < 4) { missing = null; typed += digit(e.key) }
             return true
         }
         val delta = when (e.key) { Key.DirectionLeft -> -10_000L; Key.DirectionRight -> 10_000L; else -> 0L }
@@ -282,7 +285,7 @@ fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
 
             if (state.status == Status.LOADING) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color.White)
-                state.notice?.let { Text(it, Modifier.padding(top = 14.dp), style = MaterialTheme.typography.titleMedium) }
+                state.notice?.let { Text(it, Modifier.padding(top = 14.dp).announced(), style = MaterialTheme.typography.titleMedium) }
             }
             if (state.status == Status.PAUSED && layer == Layer.NONE) AppIcon(R.drawable.ic_pause, "Angehalten", Modifier.align(Alignment.Center).size(72.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(14.dp))
 
@@ -305,9 +308,11 @@ fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
                 }
             }
 
-            if (typed.isNotEmpty()) Row(Modifier.align(Alignment.TopEnd).padding(EdgeX, EdgeY).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(24.dp, 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            val corner = Modifier.align(Alignment.TopEnd).padding(EdgeX, EdgeY).clip(RoundedCornerShape(16.dp)).background(Color.Black.copy(alpha = 0.8f)).padding(24.dp, 12.dp)
+            missing?.let { Text("Sender $it gibt es nicht", corner.announced(), style = MaterialTheme.typography.headlineSmall) }
+            if (typed.isNotEmpty()) Row(corner, verticalAlignment = Alignment.CenterVertically) {
                 Text(typed, style = MaterialTheme.typography.displayMedium, color = Color.White)
-                Text(library?.channels?.getOrNull((typed.toIntOrNull() ?: 0) - 1)?.name ?: "–", Modifier.padding(start = 20.dp).widthIn(max = 260.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(library?.channels?.getOrNull((typed.toIntOrNull() ?: 0) - 1)?.name ?: "Kein Sender", Modifier.padding(start = 20.dp).widthIn(max = 260.dp), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         sheet?.let { s -> Options(s, state, controller, aspect, { aspect = it }, { sheet = it }) { if (sheet == s) sheet = null; touch() } }
@@ -425,7 +430,7 @@ private fun Problem(state: PlayState, controller: PlaybackController, onChannels
     Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)), Arrangement.spacedBy(14.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
         AppIcon(R.drawable.ic_error, null, Modifier.size(48.dp))
         Text(state.item?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
-        Text(state.error.orEmpty(), Modifier.width(560.dp), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center)
+        Text(state.error.orEmpty(), Modifier.width(560.dp).announced(), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center)
         Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
             TvButton("Nochmal versuchen", "nochmal", icon = R.drawable.ic_refresh) { controller.retry() }
             if (state.item is Playable.Live) TvButton("Senderliste", "sender", icon = R.drawable.ic_list, onClick = onChannels)

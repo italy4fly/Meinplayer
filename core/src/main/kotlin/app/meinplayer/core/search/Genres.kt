@@ -65,7 +65,7 @@ enum class Mood(val label: String, words: String, internal val any: Int, interna
     /** Ein Satz, der nicht mehr behauptet, als bekannt ist; null, wenn die Stimmung nicht passt. */
     fun reason(genres: Int, found: Collection<String>): String? = when {
         !fits(genres, found) -> null
-        genres and any != 0 -> "Steht beim Anbieter unter ${Genre.list(genres and any).joinToString(" und ") { it.label }}"
+        genres and any != 0 -> "Genre: ${Genre.list(genres and any).joinToString(" und ") { it.label }}"
         this == TRUE -> "Die Beschreibung spricht von einer wahren Geschichte"
         else -> "Danach klingt die Beschreibung"
     }

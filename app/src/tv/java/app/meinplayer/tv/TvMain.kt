@@ -207,6 +207,8 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
 
     /** Freigaben, die aus dem Kinderprofil heraus geöffnet wurden: Wer sie verlässt, ist wieder das Kind. */
     val visiting = (nav.stack.lastOrNull() as? Screen.Access)?.fromChild == true
+    /** Steht hier eine Auswahl, die noch nicht freigegeben ist? Dann fragt die Seite zuerst. */
+    fun away(then: () -> Unit) { if (nav.guard?.invoke() != true) then() }
     val into = { spots.go(spots.last) || spots.go(spots.entry) || spots.goAnywhere() }
 
     val activity = LocalActivity.current as? TvActivity
@@ -218,7 +220,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     BackHandler(!covered && !(onRail && nav.stack.isEmpty() && nav.tab == Tab.HOME)) {
         when {
             // „Spielen“ ist ein Reiter wie die anderen: Zurück führt zuerst in die Leiste.
-            nav.stack.isNotEmpty() && !playing -> nav.leave(graph)
+            nav.stack.isNotEmpty() && !playing -> away { nav.leave(graph) }
             !onRail && rail.go(here) -> Unit
             else -> nav.select(Tab.HOME)
         }
@@ -246,10 +248,10 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
             }
         }
         Rail(
-            rail, here, profile.child, playroom, covered, holding, onLeave = into, onFocus = { onRail = it }, onProfile = { if (visiting) nav.leave(graph); hub.choosing = true },
-            onSettings = { if (visiting) nav.leave(graph) else if (nav.stack.singleOrNull() == Screen.Settings) into() else { nav.select(nav.tab); nav.open(Screen.Settings) } },
-            onPlay = { if (playing) into() else { nav.select(Tab.HOME); nav.open(Play) } },
-        ) { t -> if (visiting) nav.leave(graph); if (nav.stack.isEmpty() && nav.tab == t) into() else nav.select(t) }
+            rail, here, profile.child, playroom, covered, holding, onLeave = into, onFocus = { onRail = it }, onProfile = { away { if (visiting) nav.leave(graph); hub.choosing = true } },
+            onSettings = { away { if (visiting) nav.leave(graph) else if (nav.stack.singleOrNull() == Screen.Settings) into() else { nav.select(nav.tab); nav.open(Screen.Settings) } } },
+            onPlay = { away { if (playing) into() else { nav.select(Tab.HOME); nav.open(Play) } } },
+        ) { t -> away { if (visiting) nav.leave(graph); if (nav.stack.isEmpty() && nav.tab == t) into() else nav.select(t) } }
         val expiry = rememberExpiry()
         if (expiry != null && !covered && !load.loading && nav.stack.isEmpty() && nav.tab == Tab.HOME) Text(
             expiryText(expiry.first, expiry.second), Modifier.align(Alignment.TopEnd).padding(end = EdgeX, top = 56.dp).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f), androidx.compose.foundation.shape.CircleShape).padding(14.dp, 6.dp),
@@ -296,7 +298,7 @@ private fun Empty(load: LoadState, ready: Boolean, nav: NavViewModel) {
     when {
         load.loading || load.error == null && !ready -> Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
             CircularProgressIndicator()
-            Text(load.step ?: "Inhalte werden vorbereitet …", style = MaterialTheme.typography.titleLarge)
+            Text(load.step ?: "Inhalte werden vorbereitet …", Modifier.announced(), style = MaterialTheme.typography.titleLarge)
             if (load.loading) Text("Beim ersten Mal kann das eine Minute dauern.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         load.error != null -> TvMessage(R.drawable.ic_error, "Laden hat nicht geklappt", load.error, "Nochmal versuchen") { graph.repository.refresh() }

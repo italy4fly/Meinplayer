@@ -157,8 +157,9 @@ internal fun TvFilter(wish: Selection, usual: Sort, query: String, counts: Count
 
 /** Nichts übrig: Je ein Druck nimmt den Filter weg, an dem es liegt. */
 @Composable
-private fun TvNothingLeft(wish: Selection, usual: Sort, relaxed: Map<Facet, Int>, onChange: (Selection) -> Unit) = Column(Modifier.padding(start = 8.dp, top = 24.dp), Arrangement.spacedBy(12.dp)) {
+private fun TvNothingLeft(wish: Selection, usual: Sort, relaxed: Map<Facet, Int>, missing: String?, onChange: (Selection) -> Unit) = Column(Modifier.padding(start = 8.dp, top = 24.dp), Arrangement.spacedBy(12.dp)) {
     Text("Mit diesen Filtern bleibt nichts übrig", style = MaterialTheme.typography.titleLarge)
+    if (missing != null) Text(missing, Modifier.padding(end = EdgeX), style = MaterialTheme.typography.bodyLarge, color = quiet)
     wish.wayOut(relaxed).take(3).forEach { (label, less) -> key(label) { TvButton(label, "raus/$label") { onChange(less) } } }
     TvButton("Zurücksetzen", "raus") { onChange(Selection(sort = usual)) }
 }
@@ -171,7 +172,8 @@ internal class TvSieve(private val sieved: Sieved?, category: String?, private v
     // Der Knopf wächst, wenn man auf ihm steht: Ohne den Rand links wäre er dann angeschnitten.
     @Composable fun Top(empty: Boolean) = Column(Modifier.offset(x = (-6).dp)) {
         WishRow(wish, "", LIST_ORDER, 6.dp, onOpen, onChange)
-        if (empty && ids != null) TvNothingLeft(wish, LIST_ORDER, sieved?.relaxed.orEmpty(), onChange)
+        if (ids == null) return@Column
+        if (empty) TvNothingLeft(wish, LIST_ORDER, sieved?.relaxed.orEmpty(), sieved?.missing, onChange) else sieved?.missing?.let { Note(it) }
     }
 }
 
@@ -282,7 +284,7 @@ internal fun TvFind(library: Library, nav: NavViewModel) {
                 if (nothingAsked) themes.forEach { t -> item("reihe ${t.id}") { TvRow(t.title, t.titles, { it.key }, 8.dp) { x, id -> TvPoster(id, x.name, x.poster, 112.dp, caption = x.year?.toString() ?: "", onLong = { menu = x.name to listOf(listAction(x.key, user.favorites, graph)) }) { nav.open(x.movie?.let { Screen.MovieDetail(it.id) } ?: Screen.SeriesDetail(x.series!!.id)) } } } }
                 else if (f == null) item("moment") { Note("Einen Moment …") }
                 else {
-                    if (f.sieved) item("raus") { TvNothingLeft(wish, Sort.BEST, f.relaxed) { nav.wish = it } }
+                    if (f.sieved) item("raus") { TvNothingLeft(wish, Sort.BEST, f.relaxed, f.missing) { nav.wish = it } }
                     else if (f.total == 0 && tv?.isEmpty() != false && (!television || tv != null)) item("nichts") {
                         val waiting = guide.loading || !guide.opened
                         Column(Modifier.padding(start = 8.dp, top = 24.dp, end = EdgeX), Arrangement.spacedBy(8.dp)) {
@@ -292,6 +294,8 @@ internal fun TvFind(library: Library, nav: NavViewModel) {
                     }
                     if (f.channels.isNotEmpty()) item("sender") { TvRow("Sender", f.channels.mapNotNull { it.channel }, LiveChannel::key, 8.dp) { c, id -> NowCard(c, id, { }, { menu = c.name to channelActions(c, user.favorites, graph, nav) }) { keep(); graph.player.playLive(c, library.channels) } } }
                     hits(Kind.MOVIE, f, f.movies, { user.progress[it]?.fraction }, { menu = it.name to listOf(listAction(it.key, user.favorites, graph)) }, ::open)
+                    // Nicht anzuwählen: Der Weg mit den Pfeilen bleibt derselbe.
+                    if (f.missing != null && !f.sieved) item("offen") { Column { if (f.movies.isEmpty()) Heading(Kind.MOVIE.label, Modifier.padding(start = 8.dp, bottom = 2.dp)); Note(f.missing) } }
                     hits(Kind.SERIES, f, f.series, { null }, { menu = it.name to listOf(listAction(it.key, user.favorites, graph)) }, ::open)
                     if (f.because.isNotEmpty()) item("ehrlich") { Note(honest(f.known)) }
                     // Das Programm kommt zuletzt: Braucht es länger, rückt darüber nichts.

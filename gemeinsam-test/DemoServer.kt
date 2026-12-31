@@ -31,6 +31,8 @@ class DemoServer {
     @Volatile var moreMovies = 0
     /** Hundert bekannte Filme mit Genres dazu, für die Suche. */
     @Volatile var rich = false
+    /** Der Anbieter nennt zu keinem davon ein Genre, weder in der Liste noch durch die Kategorie. */
+    @Volatile var genreless = false
     /** Ein Anbieter nur mit Filmen und Serien. */
     @Volatile var noChannels = false
     /** Womit der Anbieter auf Videos antwortet. 404 heißt endgültig weg, bei 503 versucht es die App weiter. */
@@ -148,7 +150,7 @@ class DemoServer {
         "get_vod_streams" -> movies.withIndex().filter { it.value !in withdrawn }.map { (i, n) -> """{"name":"DE - $n","stream_id":${i + 1 + renumbered},"stream_icon":"${if (covers) http.url("/cover/$i") else ""}","rating":"${7 + i % 3}.${i % 10}","added":"${1_700_000_000 - i}","category_id":"${20 + i % 2}","container_extension":"mkv"}""" }
             .plus(listOf("Der Räuber Hotzenplotz (2022)", "Die Biene Maja (2014)", "Das Sams (2001)", "Krieg der Knöpfe (2011)").mapIndexed { i, n -> """{"name":"DE - $n","stream_id":${50 + i},"rating":"7.5","added":"${1_600_000_000 - i}","category_id":"23","container_extension":"mp4"}""" })
             .plus(List(moreMovies) { i -> """{"name":"DE - Heimatfilm ${movieEdition * 1000 + i}","stream_id":${1000 + movieEdition * 1000 + i},"added":"${1_650_000_000 - i}","category_id":"21","container_extension":"mkv"}""" })
-            .plus(if (!rich) emptyList() else MANY_FILMS.mapIndexed { i, (n, y, c, g, stars) -> """{"name":"DE - $n ${if (i % 9 == 0) "4K " else ""}($y)","stream_id":${2000 + i},"stream_icon":"${if (covers) http.url("/cover/${i + 3}") else ""}","rating":"$stars","genre":"$g","added":"${if (y >= "2022") now - i * 3_600 else 1_640_000_000L - i}","category_id":"$c","container_extension":"mkv"}""" })
+            .plus(if (!rich) emptyList() else MANY_FILMS.mapIndexed { i, (n, y, c, g, stars) -> """{"name":"DE - $n ${if (i % 9 == 0) "4K " else ""}($y)","stream_id":${2000 + i},"stream_icon":"${if (covers) http.url("/cover/${i + 3}") else ""}","rating":"$stars",${if (genreless) "" else "\"genre\":\"$g\","}"added":"${if (y >= "2022") now - i * 3_600 else 1_640_000_000L - i}","category_id":"${if (genreless) "20" else c}","container_extension":"mkv"}""" })
             .plus(listOfNotNull(extraMovie).map { """{"name":"DE - $it","stream_id":60,"added":"1500000000","category_id":"20","container_extension":"mkv"}""" })
             .plus("""{"name":"Le Père Noël","stream_id":99,"category_id":"22"}""").joinToString(",", "[", "]")
         "get_series_categories" -> cats("30" to "DE | SERIEN", "31" to "EN | SERIES")

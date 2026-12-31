@@ -125,10 +125,10 @@ internal fun FilterSheet(wish: Selection, usual: Sort, query: String, counts: Co
 internal const val NOTHING_TO_CHOOSE = "Bei so wenigen Treffern gibt es nichts einzugrenzen."
 private const val FEW_CHOICES = 8
 
-/** Nichts übrig: Je ein Tipp nimmt den Filter weg, an dem es liegt. */
+/** Nichts übrig: Je ein Tipp nimmt den Filter weg, an dem es liegt. @param missing Filme, die nur fehlen, weil ihr Genre unbekannt ist */
 @Composable
-internal fun NothingLeft(wish: Selection, usual: Sort, relaxed: Map<Facet, Int>, modifier: Modifier = Modifier, onChange: (Selection) -> Unit) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp + LocalBelow.current), horizontalAlignment = Alignment.CenterHorizontally) {
-    Message(R.drawable.ic_filter, "Mit diesen Filtern bleibt nichts übrig", if (relaxed.isEmpty()) "Nimm einen davon weg, dann geht es weiter." else null, action = "Zurücksetzen") { onChange(Selection(sort = usual)) }
+internal fun NothingLeft(wish: Selection, usual: Sort, relaxed: Map<Facet, Int>, missing: String?, modifier: Modifier = Modifier, onChange: (Selection) -> Unit) = Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp + LocalBelow.current), horizontalAlignment = Alignment.CenterHorizontally) {
+    Message(R.drawable.ic_filter, "Mit diesen Filtern bleibt nichts übrig", listOfNotNull(if (relaxed.isEmpty()) "Nimm einen davon weg, dann geht es weiter." else null, missing).joinToString(" ").ifEmpty { null }, action = "Zurücksetzen") { onChange(Selection(sort = usual)) }
     FlowRow(Modifier.padding(horizontal = 24.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) {
         wish.wayOut(relaxed).take(3).forEach { (label, less) -> FilterChip(false, { onChange(less) }, { Text(label) }, Modifier.heightIn(min = 48.dp).clip(CircleShape), CircleShape, glassChip()) }
     }
@@ -160,6 +160,7 @@ internal fun listSieve(library: Library, kind: Kind, category: String?, nav: Nav
             }
             WishChips(wish.pressed("", LIST_ORDER), emptyList(), Modifier.padding(top = 4.dp), ::change)
         }
-        @Composable override fun Nothing() = NothingLeft(wish, LIST_ORDER, sieved?.relaxed.orEmpty(), onChange = ::change)
+        @Composable override fun Nothing() = NothingLeft(wish, LIST_ORDER, sieved?.relaxed.orEmpty(), sieved?.missing, onChange = ::change)
+        override val missing = sieved?.missing?.takeIf { ids != null }
     }
 }

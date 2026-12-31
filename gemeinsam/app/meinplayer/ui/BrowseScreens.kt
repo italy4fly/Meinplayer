@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,6 +25,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -154,8 +157,8 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
         )
         if (channels.isEmpty()) {
             if (library.channels.isEmpty() && child) NothingForKids(R.drawable.ic_live)
-            else if (category == FAVORITES) Message(R.drawable.ic_favorite_border, "Noch keine Lieblingssender", if (V4) "Öffne das Programm eines Senders und tippe dort auf das Herz. Dann steht er hier und ${if (graph.remote) "bei den Tasten" else "auf der Startseite"}." else "$TAP bei einem Sender auf das Herz, dann steht er hier und auf der Startseite.", action = "Alle Sender") { nav.liveCategory = null }
-            else Message(R.drawable.ic_live, "Keine Sender in dieser Kategorie", null, action = "Alle Sender") { nav.liveCategory = null }
+            else if (category == FAVORITES) Message(R.drawable.ic_favorite_border, "Noch keine Lieblingssender", if (V4) "Öffne das Programm eines Senders und tippe dort auf das Herz. Dann steht er hier und ${if (graph.remote) "bei den Tasten" else "auf der Startseite"}." else "$TAP bei einem Sender auf das Herz, dann steht er hier und auf der Startseite.", scrolls, action = "Alle Sender") { nav.liveCategory = null }
+            else Message(R.drawable.ic_live, "Keine Sender in dieser Kategorie", null, scrolls, action = "Alle Sender") { nav.liveCategory = null }
         } else if (V4) ChannelList(channels, if (graph.remote) library.channelNumber else null, state, evening, running, beside, user, nav) else {
             val card = @Composable { c: LiveChannel ->
                 ProgramCard(
@@ -173,8 +176,11 @@ fun LiveScreen(library: Library, nav: NavViewModel) {
     }
 }
 
+/** Mit sehr grosser Schrift in einem kleinen Fenster passt sonst der Knopf nicht mehr auf die Seite. */
+private val scrolls @Composable get() = Modifier.verticalScroll(rememberScrollState()).padding(bottom = LocalBelow.current)
+
 @Composable
-private fun NothingForKids(icon: Int) = Message(icon, "Hier ist noch nichts freigegeben.", "Frag Mama oder Papa.")
+private fun NothingForKids(icon: Int) = Message(icon, "Hier ist noch nichts freigegeben.", "Frag Mama oder Papa.", scrolls)
 
 /** Neben einem offenen Titel wird das Raster schmaler und alles rutscht. Der angetippte soll trotzdem zu sehen bleiben. */
 @Composable
@@ -222,9 +228,10 @@ fun MoviesScreen(library: Library, nav: NavViewModel) {
         if (sieve == null) chips() else sieve.Top(chips)
         if (movies.isEmpty() && picked != null) sieve?.Nothing()
         else if (movies.isEmpty() && child) NothingForKids(R.drawable.ic_movie)
-        else if (movies.isEmpty()) Message(R.drawable.ic_movie, "Keine Filme gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", action = "Kategorien") { nav.open(Screen.Categories(ContentType.MOVIE)) }
+        else if (movies.isEmpty()) Message(R.drawable.ic_movie, "Keine Filme gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", scrolls, action = "Kategorien") { nav.open(Screen.Categories(ContentType.MOVIE)) }
         else WithScrollbar(state) { LazyVerticalGrid(GridCells.Adaptive(posterCell(child)), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(movies, key = { it.id }) { m -> MovieCard(m, user, Modifier.beside(m.id == beside)) { nav.open(Screen.MovieDetail(m.id)) } }
+            sieve?.missing?.let { item("offen", { GridItemSpan(maxLineSpan) }) { Text(it, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) } }
         } }
     }
 }
@@ -248,7 +255,7 @@ fun SeriesScreen(library: Library, nav: NavViewModel) {
         if (sieve == null) chips() else sieve.Top(chips)
         if (series.isEmpty() && picked != null) sieve?.Nothing()
         else if (series.isEmpty() && child) NothingForKids(R.drawable.ic_series)
-        else if (series.isEmpty()) Message(R.drawable.ic_series, "Keine Serien gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", action = "Kategorien") { nav.open(Screen.Categories(ContentType.SERIES)) }
+        else if (series.isEmpty()) Message(R.drawable.ic_series, "Keine Serien gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", scrolls, action = "Kategorien") { nav.open(Screen.Categories(ContentType.SERIES)) }
         else WithScrollbar(state) { LazyVerticalGrid(GridCells.Adaptive(posterCell(child)), Modifier.fillMaxSize(), state, gridPadding(), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             items(series, key = { it.id }) { s -> SeriesCard(s, Modifier.beside(s.id == beside)) { nav.open(Screen.SeriesDetail(s.id)) } }
         } }
@@ -279,8 +286,8 @@ fun SearchScreen(library: Library, nav: NavViewModel) {
         )
         val h = hits?.second
         when {
-            h == null -> Message(R.drawable.ic_search, "Wonach ist dir heute?", "Die Suche findet Sender, Filme und Serien gleichzeitig.")
-            h.isEmpty -> Message(R.drawable.ic_search, "Nichts gefunden für „$query“", "Prüfe die Schreibweise oder versuche es mit weniger Wörtern.")
+            h == null -> Message(R.drawable.ic_search, "Wonach ist dir heute?", "Die Suche findet Sender, Filme und Serien gleichzeitig.", scrolls)
+            h.isEmpty -> Message(R.drawable.ic_search, "Nichts gefunden für „$query“", "Prüfe die Schreibweise oder versuche es mit weniger Wörtern.", scrolls)
             // Neue Suche, neue Liste: sonst bliebe sie auf halber Höhe stehen.
             else -> key(hits?.first) {
             val list = rememberLazyListState()

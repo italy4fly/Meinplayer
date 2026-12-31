@@ -25,6 +25,11 @@ internal enum class Detour {
         /** So lange lohnt sich das Warten auf ein verlorenes Netz. Danach sagt die App, was los ist. */
         const val PATIENT_MS = 5 * 60_000L
 
+        /** Nach einem Formatfehler geht es so viel später weiter: Vielleicht ist nur diese eine Stelle beschädigt. */
+        const val SKIP_MS = 5_000L
+        /** Ein Sprung endet spätestens so weit vor dem Schluss. Ganz am Ende gälte es als gesehen. */
+        const val TAIL_MS = 10_000L
+
         fun of(b: Break): Detour {
             // Ohne Netz hilft kein Versuch, auch keine andere Qualität.
             if (b.http == null && !b.format && !b.online) return NET
@@ -33,6 +38,8 @@ internal enum class Detour {
             if (refuses(b.http) && b.several && !b.exhausted && (!b.worked || b.retries > 0)) return LINE
             // Ein toter Sender mit vielen Varianten soll nicht minutenlang laden.
             if (!(b.live && !b.ever && b.sinceStart > 40_000)) {
+                // Lief es schon, kann das Gerät das Format. Dann war es ein Aussetzer, und der kommt selten zweimal.
+                if (b.format && b.worked && b.retries < 1) return SAME
                 if (!b.format && b.retries < 3 && (b.worked || b.moved || !b.live && b.http == null)) return SAME
                 if (b.more) return NEXT
             }

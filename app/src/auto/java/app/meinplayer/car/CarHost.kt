@@ -235,13 +235,15 @@ internal class CarHost(
     /** Dieselben Regeln wie am Handy, siehe [Detour]. Wartet nie lange: Sonst stünde im Auto minutenlang nichts Neues. */
     private suspend fun retry(r: Ride, hitch: Hitch): Start {
         val now = clock(); val lines = r.lines
+        if (r.playingSince > 0 && now - r.playingSince > 20_000) { r.retries = 0; if (r.file == null) lines.settled() }
+        r.playingSince = 0
         r.file?.let { f ->
             if (!f.exists()) return fail(r, No(Why.GONE, Words.FILE_GONE))
-            if (hitch == Hitch.FORMAT || r.retries++ >= 3) return fail(r, No(Why.FORMAT, Words.FORMAT))
+            // Lief sie schon, war es vielleicht nur ein Aussetzer oder eine beschädigte Stelle.
+            if (hitch == Hitch.FORMAT) { if (!r.worked || r.retries > 0) return fail(r, No(Why.FORMAT, Words.FORMAT)); skip(r) }
+            if (r.retries++ >= 3) return fail(r, No(Why.FORMAT, Words.FORMAT))
             return Start(play(r))
         }
-        if (r.playingSince > 0 && now - r.playingSince > 20_000) { r.retries = 0; lines.settled() }
-        r.playingSince = 0
         if (r.ever && r.lostAt == 0L) r.lostAt = now
         val format = r.format || hitch == Hitch.FORMAT
         val way = Detour.of(Break(
@@ -268,7 +270,7 @@ internal class CarHost(
                 aim(r)
                 return Start(play(r, AGAIN))
             }
-            Detour.SAME -> { r.retries++; delay(500L * r.retries * r.retries); return Start(play(r, AGAIN)) }
+            Detour.SAME -> { if (hitch == Hitch.FORMAT) skip(r); r.retries++; delay(500L * r.retries * r.retries); return Start(play(r, AGAIN)) }
             Detour.NEXT -> {
                 r.index++; r.retries = 0; r.worked = false
                 delay(300)
@@ -278,6 +280,9 @@ internal class CarHost(
             Detour.END -> return fail(r, trouble(r, format))
         }
     }
+
+    /** Über eine beschädigte Stelle hinweg, wie am Handy. */
+    private fun skip(r: Ride) { if (!r.item.isLive && r.duration > 0) r.at = (r.at + Detour.SKIP_MS).coerceAtMost(maxOf(r.at, r.duration - Detour.TAIL_MS)) }
 
     /** Nochmals von vorn. Was schon lief, bekommt mehrere Versuche. */
     private fun top(r: Ride): Start {

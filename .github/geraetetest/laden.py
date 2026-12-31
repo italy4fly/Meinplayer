@@ -21,6 +21,7 @@ def tab(name):
     """Der Reiter: unten in der Leiste oder links am Rand, nie die Überschrift."""
     hits = until(f"Reiter „{name}“", lambda: [n for n in screen() if name in (n.get("text"), n.get("content-desc"))])
     tap_node(max(hits, key=lambda n: int(re.findall(r"\d+", n.get("bounds"))[1])))
+def wifi(): return "Transports: WIFI" in shell("dumpsys connectivity") or "TRANSPORT_WIFI" in shell("dumpsys connectivity | grep -E 'TRANSPORT_WIFI|WIFI CONNECTED'")
 def allow():
     """Beim ersten Mal fragt Android, ob die App Mitteilungen zeigen darf."""
     button = lambda: next((n for n in screen() if n.get("resource-id", "").endswith("permission_allow_button")), None)
@@ -37,14 +38,19 @@ def order(film, first=False):
     # Kleine Filme lädt die App ohne Rückfrage, vor grossen nennt sie erst die Grösse.
     before = len(requests("/movie/"))
     if first and SDK >= 33: allow()
-    until("Der Film kommt", lambda: len(requests("/movie/")) > before); shot(f"dl-1-{film.split()[-1]}")
+    came = lambda: len(requests("/movie/")) > before
+    # Verliert der Emulator unterwegs sein WLAN, wartet die App zu Recht. Dann bekommt er es wieder.
+    end = time.time() + 20
+    while not came() and time.time() < end: time.sleep(1)
+    if not came(): print("WLAN beim Warten:", wifi(), shell("dumpsys connectivity | grep -m3 -iE 'Active default network|NetworkAgentInfo'")[:900]); shell("svc wifi disable"); time.sleep(3); shell("svc wifi enable"); until("WLAN wieder da", wifi, 90)
+    until("Der Film kommt", came, 60); shot(f"dl-1-{film.split()[-1]}")
 def downloads():
     tab("Start"); scroll_to("Downloads"); tap("Downloads"); until("Bereich Downloads", lambda: find(" frei", False) or find("Noch nichts geladen"))
 def prepare():
     shell("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
     adb("logcat", "-G", "8M"); adb("logcat", "-c")
     # Geladen wird nur im WLAN. Fehlt es dem Emulator noch, wartet die App zu Recht, und der Test sähe nie einen Film.
-    shell("svc wifi enable"); until("WLAN da", lambda: "TRANSPORT_WIFI" in shell("dumpsys connectivity | grep -E 'Transports: WIFI|TRANSPORT_WIFI|WIFI CONNECTED'") or "Transports: WIFI" in shell("dumpsys connectivity"), 90)
+    shell("svc wifi enable"); until("WLAN da", wifi, 90)
 def version(): v = shell("dumpsys package app.meinplayer | grep versionName").strip(); print(v); return v
 def signed_in(what): until(what, lambda: find("Deine Startseite lernt dich kennen"), 60)
 def pin(digits):

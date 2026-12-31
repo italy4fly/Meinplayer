@@ -25,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
@@ -145,8 +146,9 @@ class DownloadUiTest : DownloadRobot() {
     @Test fun emptyPageExplainsTheFirstStep() {
         begin(); until("Startseite steht") { ui.onAllNodes(hasScrollToNodeAction()).fetchSemanticsNodes().isNotEmpty() }; settle()
         scrollTo("Downloads"); assertTrue(shows("Filme und Folgen auch ohne Internet"))
-        // Kommt auf der Startseite noch etwas nach, rutscht die Zeile unter dem Finger weg. Dann sucht man sie noch einmal.
-        until("Downloads offen, sonst ${nav.tab} ${nav.stack.toList()}") { nav.stack.lastOrNull() == Screen.Downloads || run { scrollTo("Downloads"); click("Downloads"); nav.stack.lastOrNull() == Screen.Downloads } }
+        // Die Zeile selbst auslösen: Kommt auf der Startseite noch etwas nach, rutscht sie unter die Leiste, und ein Tipp auf ihre Stelle träfe „Suche“.
+        until("Zeile da") { runCatching { scrollTo("Downloads"); ui.onNode(hasText("Downloads") and hasClickAction()).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) }.isSuccess }
+        until("Downloads offen") { nav.stack.lastOrNull() == Screen.Downloads }
         appears("Noch nichts geladen"); appears("Pfeil nach unten"); click("Film aussuchen"); assertEquals(Tab.MOVIES, nav.tab); assertTrue(nav.stack.isEmpty())
     }
 

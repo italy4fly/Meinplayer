@@ -117,6 +117,28 @@ class DownloadRulesTest : DownloadRobot() {
         server.film = ::serve; pass(600_000); assertTrue(d.all.value.all { it.state == State.DONE })
     }
 
+    /** Der Anbieter antwortet auf keine Frage mehr, das WLAN steht noch. */
+    private fun silent(on: Boolean) { server.http.dispatcher = if (on) object : mockwebserver3.Dispatcher() { override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse { silentlyAsked++; return MockResponse(code = 502) } } else usual }
+    private val usual by lazy { server.http.dispatcher }
+    @Volatile private var silentlyAsked = 0
+    private fun episode(): String { usual; val all = folgen; main { d.add(dark, all.take(1), all) }; org.robolectric.util.ReflectionHelpers.getField<MutableMap<Int, *>>(graph.repository, "seriesDetails").clear(); return all.first().title }
+    private fun first() = d.all.value.single()
+
+    /** Eine lange Störung ist nicht die Schuld der Folge: Danach geht es von selbst weiter. */
+    @Test fun anOutageDoesNotCountAgainstAnEpisode() {
+        begin(); net.value = Net(false); episode(); silent(true); net.value = WIFI
+        until("wartet") { first().why == Hold.SERVER.words }
+        pass(8 * 3_600_000L); assertEquals(State.PAUSED, first().state); assertEquals(Hold.SERVER.words, first().why); assertTrue("$silentlyAsked Fragen", silentlyAsked in 10..80)
+        silent(false); pass(1_900_000); until("geladen") { first().state == State.DONE }
+    }
+
+    /** Weiss der Anbieter nur zu dieser einen Serie nichts, wartet niemand ewig darauf. */
+    @Test fun aSingleBrokenSeriesGivesUpInTheEnd() {
+        begin(); net.value = Net(false); episode(); server.detailsDown = true; net.value = WIFI
+        until("wartet") { first().why == Hold.SERVER.words }
+        pass(8 * 3_600_000L); assertEquals(State.FAILED, first().state); assertEquals("Der Anbieter antwortet nicht.", first().why)
+    }
+
     @Test fun fullStorageWaits() {
         begin(); room = 50_000; add("Das Boot"); until("voll") { entry("Das Boot").why == Hold.SPACE.words }; assertFalse(mkv("Das Boot").exists())
         room = Long.MAX_VALUE / 2; main { d.again() }; done("Das Boot")

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -60,7 +61,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -298,10 +301,10 @@ private fun Display(
                 Text(typed, style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
                 Text(library.channels.getOrNull((typed.toIntOrNull() ?: 0) - 1)?.name ?: "Kein Sender", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            hint != null -> Text(hint, Modifier.align(Alignment.Center), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            hint != null -> Text(hint, Modifier.align(Alignment.Center).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             play.status == Status.ERROR && item != null -> Column(Modifier.fillMaxSize(), Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
                 Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(play.error.orEmpty(), Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(play.error.orEmpty(), Modifier.weight(1f, false).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Text("▶ versucht es nochmal", style = MaterialTheme.typography.labelLarge)
             }
             item == null -> Column(Modifier.fillMaxSize(), Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
@@ -309,16 +312,18 @@ private fun Display(
                 Text(if (standby != null) "▶ schaltet ${standby.name} ein. Oder wähle unten, was laufen soll." else "Wähle unten, was laufen soll.", style = MaterialTheme.typography.bodyMedium, color = soft)
                 PoweredBy(Modifier.padding(top = 6.dp).height(42.dp))
             }
-            else -> Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
-                Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (item.isLive && play.status == Status.PLAYING) LiveBadge()
-                    val status = play.notice ?: if (quiet) "${play.device} ist fast stumm – drück „Lauter“" else when (play.status) {
+            // Die Anzeige wächst nur bis hierher mit, siehe [RemoteScreen]. Noch grösser verschwände unten die Zeit.
+            else -> CompositionLocalProvider(LocalDensity provides LocalDensity.current.let { Density(it.density, it.fontScale.coerceAtMost(1.4f)) }) { Column(Modifier.fillMaxSize(), Arrangement.SpaceBetween) {
+                Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Was zu tun ist, braucht den Platz nötiger.
+                    if (item.isLive && play.status == Status.PLAYING && play.notice == null && !quiet) LiveBadge()
+                    val status = play.notice ?: if (quiet) "Fast stumm: Drück „Lauter“" else when (play.status) {
                         Status.LOADING -> "Wird geladen …"
                         Status.PLAYING -> if (item.isLive) "" else "Läuft"
                         Status.ENDED -> "Zu Ende"
-                        else -> if (play.device == null) "Nicht verbunden – ▶ macht weiter" else "Pausiert"
+                        else -> if (play.device == null) "▶ macht weiter. Nicht verbunden." else "Pausiert"
                     }
-                    Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = if (play.notice != null || quiet) Color.White else soft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(status, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = if (play.notice != null || quiet) Color.White else soft, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (onSound != null) ActionIcon(R.drawable.ic_audio, "Kein Ton?", Modifier.size(32.dp), onClick = onSound)
                     if (onQuality != null) ActionIcon(R.drawable.ic_quality, "Qualität", Modifier.size(32.dp), onClick = onQuality)
                 }
@@ -350,7 +355,7 @@ private fun Display(
                         !item.isLive && (item as? Playable.External)?.private != true -> SeekBar(play, LocalContext.current.graph.player) {}
                     }
                 }
-            }
+            } }
         }
     }
 }

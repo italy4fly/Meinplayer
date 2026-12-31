@@ -64,7 +64,7 @@ data class Reminder(
 @Serializable
 data class Person(val name: String, val child: Boolean)
 
-/** Was nur dieses Gerät angeht: Es wird weder abgeglichen noch gesichert. @param searches zuletzt gesucht, je Profil */
+/** Was nur dieses Gerät angeht: Es wird weder abgeglichen noch gesichert. @param searches zuletzt gesucht, je Profil. Seit 4.8 gleicht [PersonalSync] sie ab, hier steht dann, was zu zeigen ist. */
 @Serializable
 data class Notes(
     val active: String = "", val people: Map<String, Person> = emptyMap(), val reminders: List<Reminder> = emptyList(), val searches: Map<String, List<String>> = emptyMap(),
@@ -141,12 +141,15 @@ class Reminders(
     private fun asked() = change { it.copy(asked = true) }
 
     /** Kinder hinterlassen keine Suchen, und finden darum auch keine. */
-    fun searched(text: String) = change { n ->
+    fun searched(text: String) {
         val q = text.trim()
-        if (q.length < 2 || n.people[n.active]?.child != false) n
-        else n.copy(searches = n.searches + (n.active to (listOf(q) + n.searches[n.active].orEmpty().filterNot { it.equals(q, true) || q.startsWith(it, true) && it.length < 4 }).take(6)))
+        val id = _notes.value.active
+        if (q.length < 2 || _notes.value.people[id]?.child != false) return
+        change { n -> n.copy(searches = n.searches + (id to (listOf(q) + n.searches[id].orEmpty().filterNot { PersonalSync.replaces(q, it) }).take(PersonalSync.MOST))) }
+        personal?.searched(id, q)
     }
-    fun forgetSearches() = change { it.copy(searches = it.searches - it.active) }
+    fun forgetSearches() { val id = _notes.value.active; change { it.copy(searches = it.searches - id) }; personal?.forget(id) }
+    private var personal: PersonalSync? = null
 
     // ---- Wecken ----
 
@@ -279,6 +282,7 @@ class Reminders(
         val others = graph.user.renamed
         graph.user.renamed = { ids -> others(ids); rename(ids) }
         people(graph.user.family.value)
+        personal = PersonalSync(graph.user, graph.spielbuch) { id, all -> change { n -> n.copy(searches = if (all.isEmpty()) n.searches - id else n.searches + (id to all)) } }.also { it.follow(graph.scope, _notes.value.searches) }
         graph.scope.launch { graph.user.family.map { f -> f.active.id to f.profiles.map { Triple(it.id, it.name, it.child) } }.distinctUntilChanged().collect { guarded { people(graph.user.family.value) } } }
         // Die Fernbedienung erinnert an nichts: Sie stellt darum auch keine Wecker. Am Fernseher geht es hier nur um die letzten Suchen.
         if (graph.remote || !BuildConfig.V4) return

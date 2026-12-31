@@ -14,6 +14,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.Key
 import app.meinplayer.keyboardOpen
+import app.meinplayer.BuildConfig
 import app.meinplayer.ON_PC
 import app.meinplayer.rememberToast
 import app.meinplayer.appGraph
@@ -72,7 +73,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -148,19 +151,7 @@ fun ProfileSheet(nav: NavViewModel, onClose: () -> Unit) {
     if (asking == null && stopping == null && manage == null) GlassSheet(onClose, sheetState = rememberModalBottomSheetState(true)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
             Text("Wer schaut?", Modifier.fillMaxWidth().padding(bottom = 16.dp), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-            FlowRow(Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp), maxItemsInEachRow = 3) {
-                family.profiles.forEach { p ->
-                    Column(
-                        Modifier.width(96.dp).pressable(RoundedCornerShape(16.dp)) {
-                            when { p.id == active.id -> onClose(); active.child -> asking = p; else -> leave(p) }
-                        }.padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Avatar(p, 76.dp, active = p.id == active.id)
-                        Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
+            Faces(family.profiles, active.id, modifier = Modifier.align(Alignment.CenterHorizontally)) { p -> when { p.id == active.id -> onClose(); active.child -> asking = p; else -> leave(p) } }
             if (active.child) Text(
                 "Zum Wechseln braucht es die Eltern-PIN.", Modifier.fillMaxWidth().padding(24.dp, 20.dp, 24.dp, 0.dp), textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -175,13 +166,29 @@ fun ProfileSheet(nav: NavViewModel, onClose: () -> Unit) {
     }
     manage?.let { action -> PinSheet("Eltern-PIN", onClose) { manage = null; action() } }
     asking?.let { p -> PinSheet("Eltern-PIN", onClose) { asking = null; leave(p) } }
-    stopping?.let { p ->
-        AlertDialog(
-            onClose, title = { Text("Zu ${p.name} wechseln?") }, text = { Text("Beim Wechsel stoppt die Wiedergabe auf ${graph.player.state.value.device ?: "dem Fernseher"}.") },
-            confirmButton = { TextButton({ stopping = null; switch(p) }) { Text("Wechseln") } }, dismissButton = { TextButton(onClose) { Text("Abbrechen") } },
-        )
-    }
+    stopping?.let { p -> StopsThere(p, onClose) { stopping = null; switch(p) } }
 }
+
+/** Alle Gesichter der Familie zum Antippen. @param active dieses ist hervorgehoben */
+@Composable
+internal fun Faces(profiles: List<Profile>, active: String?, size: Dp = 76.dp, modifier: Modifier = Modifier, onPick: (Profile) -> Unit) =
+    FlowRow(modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp), maxItemsInEachRow = 3) {
+        profiles.forEach { p ->
+            Column(
+                Modifier.width(size + 20.dp).pressable(RoundedCornerShape(16.dp)) { onPick(p) }.padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Avatar(p, size, active = p.id == active)
+                Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+
+@Composable
+internal fun StopsThere(p: Profile, onClose: () -> Unit, onYes: () -> Unit) = AlertDialog(
+    onClose, title = { Text("Zu ${p.name} wechseln?") }, text = { Text("Beim Wechsel stoppt die Wiedergabe auf ${appGraph().player.state.value.device ?: "dem Fernseher"}.") },
+    confirmButton = { TextButton(onYes) { Text("Wechseln") } }, dismissButton = { TextButton(onClose) { Text("Abbrechen") } },
+)
 
 @Composable
 private fun Line(icon: Int, text: String, onClick: () -> Unit) = Row(
@@ -223,7 +230,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(entry.heading(title), style = MaterialTheme.typography.headlineSmall)
-            Text(entry.hint, textAlign = TextAlign.Center, minLines = 2, color = if (entry.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(entry.hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite; if (entry.spoken != entry.hint) contentDescription = entry.spoken }, textAlign = TextAlign.Center, minLines = 2, color = if (entry.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 
             if (step == PinStep.PASSWORD) {
                 var password by remember { mutableStateOf("") }
@@ -385,11 +392,15 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
     }
     if (createPin) PinSheet("Eltern-PIN", { createPin = false }) { createPin = false; save() }
     if (delete && existing != null) AlertDialog(
-        { delete = false }, title = { Text("${existing.name} löschen?") }, text = { Text("Verlauf, Merkliste und Freigaben dieses Profils sind dann weg" + if (family.link != null) ", auch auf deinen anderen Geräten." else ".") },
+        { delete = false }, title = { Text("${existing.name} löschen?") }, text = { Text(lost(existing, family.link != null)) },
         confirmButton = { TextButton({ delete = false; nav.back(); graph.user.removeProfile(existing.id) }) { Text("Löschen") } },
         dismissButton = { TextButton({ delete = false }) { Text("Abbrechen") } },
     )
 }
+
+/** Was mit einem Profil verschwindet. @param linked mit anderen Geräten verbunden: Dann gibt es dort vielleicht Spielstände, auch wenn es hier keine Spiele gibt */
+internal fun lost(p: Profile, linked: Boolean) = "Verlauf, Merkliste" + (if (p.child && (linked || !ON_PC && !BuildConfig.REMOTE)) ", Freigaben, Spielstände und Spielzeit" else " und Freigaben") +
+    " dieses Profils sind dann weg" + if (!linked) "." else if (p.child) ", auf allen verbundenen Geräten." else ", auch auf deinen anderen Geräten."
 
 @Composable
 private fun Kind(star: Boolean, selected: Boolean, title: String, text: String, onClick: () -> Unit) {

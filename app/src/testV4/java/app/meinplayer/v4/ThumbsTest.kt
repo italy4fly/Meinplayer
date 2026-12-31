@@ -171,8 +171,9 @@ class ThumbsTest : AppRobot() {
             Rebuilds.heard = null; ui.mainClock.autoAdvance = true
             assertEquals(where, mapOf("Zeit" to 6), built)
         }
-        film(Status.PLAYING); quiet("Bild")
-        if (!shown("Position")) ui.onNodeWithContentDescription("Video").performClick()
+        // Die Leiste geht von selbst weg; auf einem vollen Rechner schon, bevor hier gemessen wird.
+        fun bar() { if (!shown("Position")) ui.onNodeWithContentDescription("Video").performClick() }
+        film(Status.PLAYING); bar(); quiet("Bild"); bar()
         ui.onNodeWithContentDescription("Mehr darunter zeigen").performClick(); waitFor("Blutsbrüder"); quiet("Fläche")
         onHinge { table(); quiet("Tisch") }
     }

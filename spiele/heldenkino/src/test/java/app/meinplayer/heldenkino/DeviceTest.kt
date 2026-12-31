@@ -106,7 +106,9 @@ class DeviceTest {
     @Test fun paintingBehindTheScenes() {
         Baker.direct = false; tap("Los"); play.tap(Id(Btn.OPTION, 1)); play.tap(Id(Btn.DONE)); play.tap(Id(Btn.STAR)); tick(); play.tap(Id(Btn.DICE)); tick()
         play.tap(Id(Btn.ACTION)); var n = 0; while (play.show!!.act != Act.PLAY && n++ < 600) { tick(200); Thread.sleep(20) }; assertEquals(Act.PLAY, play.show!!.act)
-        tick(1500); shot("hintergrund"); while (play.page == Page.SHOW && n++ < 1500) { tick(200); Thread.sleep(10) }; assertEquals(Page.POSTER, play.page); Thread.sleep(300); tick(); shot("hintergrund-plakat")
+        tick(1500); shot("hintergrund"); while (play.page == Page.SHOW && n++ < 1500) { tick(200); Thread.sleep(10)
+            // Ein Gerät zeichnet immerzu, hier zeichnet nur das Foto. Beim Zeichnen merkt der Film, dass die Kulisse steht.
+            if (play.show?.hold == true) shot("hintergrund") }; assertEquals(Page.POSTER, play.page); Thread.sleep(300); tick(); shot("hintergrund-plakat")
     }
     @Test fun aBrokenFileIsKeptAside() { val s = ui.activity.store; s.flush(); s.file.writeText("Unsinn"); assertEquals(null, Store(ui.activity).load()); assertEquals("Unsinn", java.io.File(s.file.path + ".kaputt").readText()) }
 

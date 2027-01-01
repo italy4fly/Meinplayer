@@ -211,14 +211,21 @@ def fall_asleep():
         if doze(): return
         time.sleep(3)
     raise SystemExit(f"FEHLT: Android geht nicht in den Tiefschlaf: {said}")
+AWAKE = "geraetetest"
+def hold(on):
+    """Ohne Ladekabel und ohne Dienst hält auch der Kern des Emulators an, und dort weckt ihn nichts mehr, nicht einmal adb. Ein echtes Gerät weckt das WLAN bei einem Anruf; das gibt es hier nicht.
+    Darum bleibt der Kern wach. Am Tiefschlaf von Android und an seiner Netzsperre ändert das nichts, und genau um die geht es."""
+    shell(f"echo {AWAKE} > /sys/power/wake_{'' if on else 'un'}lock"); held = AWAKE in shell("cat /sys/power/wake_lock").split()
+    if held != on: raise SystemExit("FEHLT: Der Kern des Emulators lässt sich nicht wach halten" if on else "FEHLT: Der Kern des Emulators darf nicht mehr schlafen")
 def deep_sleep():
     """Die Nacht ohne Ladekabel: Android nimmt allen Apps das Netz. Nur wegen ihres Dienstes muss die Fernbedienung weiter antworten, und die Gegenprobe ohne ihn zeigt, dass es wirklich an ihm liegt."""
     assert not awake() and relays(), "Der Dienst läuft nicht"
     print("Umleitung:", adb("emu", "redir", "add", f"tcp:{REDIR}:8898").strip())
     try:
+        hold(True)
         # Ohne diese Probe wüsste man nachher nicht, ob Android sperrt oder ob der Weg ins Gerät gar nicht geht. Was nicht geprüft werden konnte, gilt nicht als bestanden.
         if not tries(True, 60): raise SystemExit("FEHLT: Tiefschlaf nicht geprüft, über das Netz des Emulators ist die App auch wach nicht zu erreichen\n" + shell("ip -4 -o addr; ip route"))
-        fall_asleep()
+        fall_asleep(); time.sleep(20)  # Die Sperre kommt erst nach und nach.
         if not tries(True, 90): raise SystemExit("FEHLT: Antwort im Tiefschlaf\n" + shell(f"dumpsys activity services {SERVICE}")[:1500])
         assert doze() and not awake(), "Das Gerät ist zwischendurch aufgewacht, die Probe zählt nicht"
         assert relays(), "Der Dienst ist im Tiefschlaf beendet worden"
@@ -233,7 +240,7 @@ def deep_sleep():
         if not tries(True, 90): raise SystemExit("FEHLT: Antwort, nachdem der Dienst wieder läuft")
         print("ok   Mit dem Dienst wieder erreichbar", flush=True)
     finally:
-        shell("dumpsys deviceidle unforce; dumpsys battery reset"); adb("emu", "redir", "del", f"tcp:{REDIR}")
+        shell("dumpsys deviceidle unforce; dumpsys battery reset"); adb("emu", "redir", "del", f"tcp:{REDIR}"); hold(False)
 step("Tiefschlaf ohne Ladekabel", deep_sleep)
 shell("input keyevent 224"); until("Wieder an", awake)
 peer.close()

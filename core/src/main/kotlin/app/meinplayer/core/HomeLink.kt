@@ -174,10 +174,12 @@ object HomeLink {
      * @param key Schlüssel der gekoppelten Geräte, null ohne Kopplung
      * @param code der gerade gezeigte Code, null wenn nicht gekoppelt wird
      * @param onWrong ein falscher Code; wer den Code zeigt, soll ihn nach einigen davon wechseln
+     * @param hold hält das Gerät wach, bis das Gespräch zu Ende ist: Ein Anruf weckt es nur für einen Augenblick
      */
     class Server(
         private val own: String, private val key: () -> ByteArray?, private val code: () -> String?, private val onWrong: () -> Unit,
         private val onCall: (Line, String) -> Unit, private val onPair: (Line, String) -> Unit, private val udpPort: Int = PORT,
+        private val hold: () -> AutoCloseable? = { null },
     ) : Closeable {
         private val calls = try { ServerSocket(udpPort) } catch (_: IOException) { ServerSocket(0) }
         val port: Int = calls.localPort
@@ -191,7 +193,8 @@ object HomeLink {
             thread {
                 while (!calls.isClosed) {
                     val client = try { calls.accept() } catch (_: IOException) { if (!calls.isClosed) Thread.sleep(200); continue }
-                    try { workers.execute { client.use(::serve) } } catch (_: RejectedExecutionException) { client.close() }
+                    val held = hold()
+                    try { workers.execute { held.use { client.use(::serve) } } } catch (_: RejectedExecutionException) { client.close(); held?.close() }
                 }
             }
             if (ear != null) thread {

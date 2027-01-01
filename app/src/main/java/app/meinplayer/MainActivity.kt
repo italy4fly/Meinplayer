@@ -219,6 +219,8 @@ class MainActivity : FragmentActivity() {
         if (BuildConfig.HINGE) resumeFilm()
         if (!busy()) graph.repository.refreshIfStale()
         graph.sync.start()
+        // Jetzt ist die App zu sehen: Falls Android den Dienst vorhin nicht erlaubt hat, darf er nun starten.
+        if (graph.remote) Vermittler.tend(this)
         // Nur solange die App zu sehen ist, darf sie einen längeren Download anmelden.
         graph.keeper?.opened()
         graph.finder?.visible?.value = true

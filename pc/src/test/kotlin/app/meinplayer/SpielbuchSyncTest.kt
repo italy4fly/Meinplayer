@@ -61,7 +61,9 @@ class SpielbuchSyncTest {
         val user = UserStore(dir, scope)
         val logins = LoginStore(Vault(dir)).also { it.open() }
         val book = if (knows) SpielbuchStore(dir) { log += it }.also { it.follow(user, scope) } else null
-        val sync = Sync(dir, user, scope, name, canHost, always, port, logins = logins, version = if (knows) "4.8" else "4.7", log = { log += it }, book = book)
+        /** Wie oft das Gerät wach gehalten wurde und wie oft gerade. */
+        val holds = AtomicInteger(); val held = AtomicInteger()
+        val sync = Sync(dir, user, scope, name, canHost, always, port, logins = logins, version = if (knows) "4.8" else "4.7", log = { log += it }, book = book, hold = { holds.incrementAndGet(); held.incrementAndGet(); AutoCloseable { held.decrementAndGet() } })
         val shelf get() = book!!.book.value.shelf(KID, "k")
         init { all += this }
         fun now() = runBlocking { sync.now() }
@@ -108,6 +110,50 @@ class SpielbuchSyncTest {
         assertEquals(listOf("Fernbedienung"), tv.sync.peers.value.map { it.name })
         // Auch nach einem Neustart der Fernbedienung ist alles noch da.
         assertEquals("vom Tablet", SpielbuchStore(remote.dir) { }.let { s -> s.text(s.book.value.shelf(KID, "k").heads.single().sha) })
+    }
+
+    /** Die Fernbedienung nach einem Neustart: schon gekoppelt, und niemand hat sie seither in die Hand genommen. */
+    private fun remote(dir: File = folder.newFolder()): Gadget { if (!File(dir, "family.json").exists()) Gadget("Fernbedienung", dir = dir).also { family(it); it.user.flush(); it.scope.cancel() }; return Gadget("Fernbedienung", always = true, dir = dir) }
+    private fun Gadget.dies() { scope.cancel(); sync.javaClass.getDeclaredField("server").apply { isAccessible = true }.let { (it.get(sync) as? HomeLink.Server)?.close(); it.set(sync, null) } }
+
+    @Test fun `abends aufs Tablet, morgens an den Fernseher, ohne die Fernbedienung anzufassen`() {
+        val remote = remote(); val tablet = Gadget("Tablet", canHost = false); val tv = Gadget("Fernseher", canHost = false); family(tablet, tv)
+        val sha = tablet.build("am Abend gebaut")
+        until("abgegeben") { tablet.now(); remote.shelf.heads.isNotEmpty() }; tablet.scope.cancel(); assertFalse(remote.sync.seen)
+        // Über Nacht beendet Android die App und startet sie neu. Was nach einem Anruf nicht auf der Platte ist, wäre weg.
+        until("darf schlafen") { remote.held.get() == 0 }
+        remote.dies(); val again = remote(remote.dir)
+        until("abgeholt") { tv.now(); tv.texts() == setOf("am Abend gebaut") }; assertEquals(sha, tv.shelf.heads.single().sha); assertFalse(again.sync.seen)
+        // Nur wer immer zuhause ist, sagt es auch.
+        assertEquals(1, tv.sync.peers.value.single().stays); assertEquals(listOf(0), again.sync.peers.value.filter { it.name == "Fernseher" }.map { it.stays })
+    }
+
+    @Test fun `schlaeft die Fernbedienung noch, kommt der naechste Versuch nach Sekunden`() {
+        val first = remote(); val tv = Gadget("Fernseher", canHost = false); family(tv); until("kennen sich") { tv.now(); tv.sync.peers.value.any { it.stays > 0 } }
+        first.build("für den Morgen"); first.book!!.flush(); first.dies()
+        tv.open(); Thread.sleep(2_500); assertTrue(tv.texts().isEmpty())
+        remote(first.dir); val at = System.nanoTime(); until("abgeholt") { tv.texts() == setOf("für den Morgen") }; assertTrue("Nicht erst nach einer Minute", System.nanoTime() - at < 25_000_000_000)
+    }
+
+    @Test fun `beim Weglegen gibt es einen zweiten Versuch, und solange bleibt das Geraet wach`() {
+        val first = remote(); val tablet = Gadget("Tablet", canHost = false); family(tablet); until("kennen sich") { tablet.now(); tablet.sync.peers.value.any { it.stays > 0 } }
+        tablet.open(); tablet.sync.stop(); until("Ruhe") { tablet.held.get() == 0 && tablet.holds.get() > 0 }
+        first.dies(); tablet.build("zuletzt gebaut"); val before = tablet.holds.get(); tablet.sync.stop(); Thread.sleep(1_500); assertEquals("Wach bis zum Schluss", 1, tablet.held.get())
+        val second = remote(first.dir); until("doch noch abgegeben") { second.texts() == setOf("zuletzt gebaut") }; until("darf schlafen") { tablet.held.get() == 0 }; assertEquals(before + 1, tablet.holds.get())
+    }
+
+    @Test fun `mit neuer Adresse wird die Fernbedienung in derselben Runde gefunden`() {
+        val remote = remote(); val dir = folder.newFolder(); val tv = Gadget("Fernseher", canHost = false, dir = dir); family(tv); until("kennen sich") { tv.now(); tv.sync.peers.value.any { it.stays > 0 } }
+        tv.user.flush(); tv.scope.cancel()
+        // Unter der gemerkten Adresse ist niemand mehr.
+        File(dir, "geraete.json").run { val t = readText(); assertTrue("\"port\":$port" in t); writeText(t.replace("\"port\":$port", "\"port\":1")) }
+        remote.build("trotzdem da"); val moved = Gadget("Fernseher", canHost = false, dir = dir)
+        assertEquals(listOf("Fernbedienung"), moved.now()); assertEquals(setOf("trotzdem da"), moved.texts()); assertEquals(port, moved.sync.peers.value.single().port)
+    }
+
+    @Test fun `bei einem Anruf bleibt die Fernbedienung wach, bis er zu Ende ist`() {
+        val remote = remote(); val tv = Gadget("Fernseher", canHost = false); family(tv); val sha = tv.build("Hafen"); until("angekommen") { tv.now(); remote.shelf.heads.any { it.sha == sha } }
+        until("darf schlafen") { remote.held.get() == 0 }; assertTrue(remote.holds.get() > 0)
     }
 
     // ---- Störungen ----

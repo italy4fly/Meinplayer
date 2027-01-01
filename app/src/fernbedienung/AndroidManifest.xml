@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Macht die App zum Startbildschirm: Sie ist nach dem Entsperren, nach dem Einschalten und nach jedem Druck auf „Home“ da. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Für den Vermittler: Die Fernbedienung gibt Spielstände und Profile weiter, auch mit dunklem Bildschirm, nach einem Neustart und nach einem Update. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <!-- Für die Taste „Zuhause“ -->
     <queries>
         <package android:name="com.google.android.apps.chromecast.app" />
@@ -23,5 +28,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <service android:name=".Vermittler" android:exported="false" android:foregroundServiceType="connectedDevice" />
+        <service android:name=".VermittlerWache" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".VermittlerStart" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

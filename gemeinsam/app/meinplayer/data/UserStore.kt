@@ -122,6 +122,8 @@ data class Family(
     val startAsked: Boolean = false,
     /** Fernbedienung: Wie man aus Google Home zurückkommt, ist erklärt. */
     val returnShown: Boolean = false,
+    /** Fernbedienung: Die Frage, ob Android sie auch im Akkubetrieb erreichbar lässt, wurde beantwortet. */
+    val reachAsked: Boolean = false,
     /** Zu jedem Cast-Gerät, womit sich dort Ton und Strom schalten lassen. */
     val controls: Map<String, TvControl> = emptyMap(),
     val controlAsked: Boolean = false,
@@ -309,6 +311,7 @@ class UserStore(
     fun controlAsked() = commit { it.copy(controlAsked = true) }
     fun startAsked() = commit { it.copy(startAsked = true) }
     fun returnShown() = commit { it.copy(returnShown = true) }
+    fun reachAsked() = commit { it.copy(reachAsked = true) }
     /** Was am Fernseher für alle Profile gilt. */
     fun bigScreen(uhd: Boolean = family.value.uhd, matchRate: Boolean = family.value.matchRate, lockAdults: Boolean = family.value.lockAdults, plainSound: Boolean = family.value.plainSound) =
         commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults, plainSound = plainSound) }

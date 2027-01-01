@@ -166,6 +166,15 @@ peer = Peer("Gegenstelle"); peer.say("name Stefan"); peer.say("favorit movie:1")
 def devices():
     tap("Profil wechseln"); tap("Einstellungen"); scroll_to("Geräte abgleichen"); tap("Geräte abgleichen")
 connect(PKG, peer, devices)
+
+# Frisch geöffnet fragt sie genau einmal nach dem Akkubetrieb. „Nein“ gilt: Weitergeben muss sie trotzdem.
+SERVICE = f"{PKG}/app.meinplayer.Vermittler"
+def relays(): return "isForeground=true" in shell(f"dumpsys activity services {SERVICE}")
+def reopen(): shell(f"am force-stop {PKG}"); time.sleep(1); shell(f"am start -n {PKG}/app.meinplayer.MainActivity")
+reopen(); until("Frage nach dem Akkubetrieb", lambda: find("Auch im Akkubetrieb weitergeben?"), 60); shot("8a-akku")
+tap("Nein"); until("Dienst zum Weitergeben läuft", relays)
+reopen(); until("Tasten, ohne noch einmal zu fragen", lambda: find("Einschalten") and not find("Auch im Akkubetrieb weitergeben?"), 60)
+until("Dienst läuft wieder", relays)
 shell("input keyevent 223"); until("Bildschirm aus", lambda: not awake())
 time.sleep(60)
 reached(peer, "Antwortet nach einer Minute mit dunklem Bildschirm")
@@ -177,6 +186,55 @@ def asleep_saves():
     peer.spielbuch("leer")
     peer.call("Und kommt von dort unverändert zurück", lambda: peer.zeige("Mia", "klotzhafen").shas == [sha], 120); print(peer.zeige("Mia", "klotzhafen")); assert not awake(), "Der Bildschirm ist angegangen"; assert there(), "Auf der Fernbedienung ist er jetzt weg"
 step("Spielstand hinein und wieder heraus, Bildschirm aus", asleep_saves)
+
+REDIR = 18899
+def greeted(wait=10):
+    """Antwortet die App auf den ersten Gruss? Dafür braucht es keinen Schlüssel. Der Anruf kommt über das nachgebaute Netz des Emulators:
+    „adb forward“ ginge innen herum, und dort sperrt Android im Tiefschlaf nichts. Dass die Verbindung zustande kommt, sagt noch nichts: Sie nimmt schon der Emulator selbst an."""
+    try:
+        with socket.create_connection(("127.0.0.1", REDIR), wait) as s:
+            s.settimeout(wait); s.sendall(b"\0\x0bMeinPlayer1S" + os.urandom(16)); got = b""
+            while len(got) < 16 and (d := s.recv(16 - len(got))): got += d
+            return len(got) == 16
+    except OSError: return False
+def tries(wanted, secs):
+    """Ruft an, bis das Gewünschte zweimal nacheinander eintritt: Ein einzelner Anruf kann auf einem langsamen Rechner an etwas anderem scheitern."""
+    end, row = time.time() + secs, 0
+    while row < 2:
+        row = row + 1 if greeted() == wanted else 0
+        if row < 2 and time.time() > end: return False
+    return True
+def doze(): return shell("dumpsys deviceidle get deep").strip() == "IDLE"
+def fall_asleep():
+    for _ in range(10):
+        shell("dumpsys battery unplug; dumpsys deviceidle enable all"); said = shell("dumpsys deviceidle force-idle").strip()
+        if doze(): return
+        time.sleep(3)
+    raise SystemExit(f"FEHLT: Android geht nicht in den Tiefschlaf: {said}")
+def deep_sleep():
+    """Die Nacht ohne Ladekabel: Android nimmt allen Apps das Netz. Nur wegen ihres Dienstes muss die Fernbedienung weiter antworten, und die Gegenprobe ohne ihn zeigt, dass es wirklich an ihm liegt."""
+    assert not awake() and relays(), "Der Dienst läuft nicht"
+    print("Umleitung:", adb("emu", "redir", "add", f"tcp:{REDIR}:8898").strip())
+    try:
+        # Ohne diese Probe wüsste man nachher nicht, ob Android sperrt oder ob der Weg ins Gerät gar nicht geht.
+        way = tries(True, 60)
+        if not way: print("ACHTUNG, NICHT GEPRÜFT: Über das Netz des Emulators ist die App auch wach nicht zu erreichen.", shell("ip -4 -o addr; ip route"), flush=True)
+        fall_asleep()
+        if way:
+            if not tries(True, 90): raise SystemExit("FEHLT: Antwort im Tiefschlaf\n" + shell(f"dumpsys activity services {SERVICE}")[:1500])
+            print("ok   Antwortet im Tiefschlaf ohne Ladekabel", flush=True)
+        assert doze() and not awake(), "Das Gerät ist zwischendurch aufgewacht, die Probe zählt nicht"
+        assert relays(), "Der Dienst ist im Tiefschlaf beendet worden"
+        if way:
+            print(shell(f"am stopservice -n {SERVICE}").strip())
+            if tries(False, 90) and doze(): print("ok   Gegenprobe: Ohne den Dienst kommt im Tiefschlaf keine Antwort", flush=True)
+            else: print("ACHTUNG, GEGENPROBE OHNE AUSSAGE: Auch ohne den Dienst kam eine Antwort, oder das Gerät ist aufgewacht.", flush=True)
+            print(shell(f"am start-foreground-service -n {SERVICE}").strip())
+            if not tries(True, 90): raise SystemExit("FEHLT: Antwort, nachdem der Dienst wieder läuft")
+            print("ok   Mit dem Dienst wieder erreichbar", flush=True)
+    finally:
+        shell("dumpsys deviceidle unforce; dumpsys battery reset"); adb("emu", "redir", "del", f"tcp:{REDIR}")
+step("Tiefschlaf ohne Ladekabel", deep_sleep)
 shell("input keyevent 224"); until("Wieder an", awake)
 peer.close()
 
@@ -190,6 +248,9 @@ while not boot():
     time.sleep(2)
 until("Nach dem Einschalten des Geräts von selbst da", lambda: front() and find("Einschalten"), 120)
 shot("9-neustart")
+until("Gibt nach dem Einschalten von selbst weiter", relays, 90)
+print(adb("install", "-r", APK))
+until("Und nach einem Update der App auch", relays, 90)
 
 print("\n".join(crashes()))
 assert not crashes(), "Abstürze im Protokoll"

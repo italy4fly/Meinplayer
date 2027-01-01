@@ -505,7 +505,8 @@ class PlaybackController(
             s.item == null -> Unit
             s.status == Status.ERROR || s.status == Status.ENDED && s.item.isLive -> retry()
             s.status == Status.ENDED -> begin(s.item, 0)
-            s.casting -> cast.setPlaying(s.status != Status.PLAYING)
+            // Während der Fernseher nur wartet, heisst der Tipp Pause wie beim grossen Knopf.
+            s.casting -> cast.setPlaying(s.status != Status.PLAYING && s.notice != OFFLINE)
             // Nach dem Trennen vom Fernseher ist lokal noch nichts geladen.
             _local.value?.mediaItemCount.let { it == null || it == 0 } -> begin(chosen(s.item), if (s.item.isLive) 0 else s.positionMs)
             else -> _local.value?.let { p ->
@@ -842,7 +843,9 @@ class PlaybackController(
             _state.update {
                 it.copy(
                     status = status, error = null, notice = if (status == Status.PLAYING) null else it.notice,
-                    positionMs = player.currentPosition.coerceAtLeast(0), durationMs = player.duration.takeIf { d -> d != C.TIME_UNSET } ?: 0,
+                    positionMs = player.currentPosition.coerceAtLeast(0), 
+                    // Bei jedem neuen Versuch kennt der Player die Länge erst wieder, wenn etwas kommt. Spulen soll auch vorher gehen.
+                    durationMs = player.duration.takeIf { d -> d != C.TIME_UNSET } ?: it.durationMs,
                 )
             }
         }

@@ -66,6 +66,28 @@ class PainterTest {
         bake(); s.sleep(); assertFalse(s.ready); s.show(TOWN, view); assertTrue("Zurück aus der Werkstatt", green() > full / 3); bake(); s.sleep(); s.show(Land.BAY.fresh, view); assertTrue("Eine andere Insel zeigt nicht zuerst die alte", s.ready || green() == 0); s.close() }
     private var view = View()
 
+    /** Spiel und Bühne zusammen, wie auf der Seite. Gemalt wird im Hintergrund, und fertig wird es erst, wenn der Test es abholt. */
+    private inner class Table(calm: Boolean, tv: Boolean = false) {
+        val p = Play(FakeShelf(State(lead = Lead.DONE, view = View(0, Zoom.NEAR, 8f, 8f))), FakeEars(), calm, tv = tv).also { it.screen(Layout(960f, 600f, tv), 1f) }; val s = Stage(Baker(), calm); private val b = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        init { p.shown = { !s.stale(p.look) }; wait(20); p.press(Id(Btn.START)); wait(20); bake() }
+        fun frame() { p.step(); val e = p.scene(0f); s.size(p.port); while (p.changes.isNotEmpty()) p.changes.removeFirst().let { s.edit(it.world, it.edit, it.fly) }; s.show(p.world, p.look); s.draw(Canvas(b), p.folk, e) }
+        fun wait(n: Int) = repeat(n) { frame() }
+        fun bake() { frame(); var n = 0; while (!s.ready && n++ < 2000) { Thread.sleep(5); shadowOf(Looper.getMainLooper()).idle(); s.show(p.world, p.look); s.draw(Canvas(b), p.folk, p.scene(0f)) }; assertTrue(s.ready); wait(2) }
+        /** Eine Stelle, an der ein Tipp auf der Wiese baut. */
+        fun spot() = (120..460 step 5).flatMap { y -> (200..760 step 5).map { x -> x.toFloat() to y.toFloat() } }.first { (x, y) -> p.port.hit(p.world, p.view, x, y).let { it != MISS && it.face == Face.TOP && !it.rim && it.cell.cz == 2 && p.world[it.cell] == Block.EARTH } }
+        fun touch(x: Float, y: Float) { p.down(x, y); wait(6); p.lift(); wait(2) }
+        fun close() = s.close()
+    }
+    /** Gleich nach dem Drehen steht noch das alte Bild da: Ein Tipp dorthin baute an einer ganz anderen Stelle. Also geschieht nichts, bis zu sehen ist, wohin. */
+    @Test fun aTapRightAfterTurningHitsWhatIsSeen() { for (calm in listOf(false, true)) with(Table(calm)) { val w = p.world
+        for (n in 1..4) { p.tap(Id(Btn.TURN)); for (i in 0..3) { frame(); assertFalse(s.ready); val (x, y) = spot(); touch(x, y); assertEquals("ruhig $calm, $n-mal gedreht", w, p.world) }; bake() }
+        val (x, y) = spot(); val c = p.port.hit(p.world, p.view, x, y).cell; touch(x, y); assertNotEquals("Danach baut derselbe Tipp", Block.AIR, p.world[c + 256]); close() } }
+    @Test fun aTapRightAfterZoomingHitsWhatIsSeen() { for (calm in listOf(false, true)) with(Table(calm)) { val w = p.world; p.tap(Id(Btn.ZOOM)); wait(2); assertFalse(s.ready); touch(480f, 300f); assertEquals("In der Ferne wartet er auch", Zoom.FAR, p.view.zoom); bake(); touch(480f, 300f); assertEquals(Zoom.NEAR, p.view.zoom); assertFalse(s.ready); val (x, y) = spot(); touch(x, y); assertEquals(w, p.world); bake(); val (a, b) = spot(); touch(a, b); assertNotEquals(w, p.world); close() } }
+    @Test fun theRemoteWaitsForThePictureToo() { for (calm in listOf(false, true)) with(Table(calm, true)) { val w = p.world; p.press(Id(Btn.TURN)); p.backFromRadio(); wait(3); assertFalse(s.ready); assertEquals(Btn.CELL, p.focus.key); p.key(app.meinplayer.spiel.Key.OK); wait(3); assertEquals(w, p.world); val c = p.cursor; p.key(app.meinplayer.spiel.Key.RIGHT); assertNotEquals("Der Rahmen wandert trotzdem", c, p.cursor); bake(); p.key(app.meinplayer.spiel.Key.OK); wait(3); assertNotEquals(w, p.world); close() } }
+    /** Beim Verschieben fehlen nur Kacheln am Rand: Da wird weitergebaut. Und kommt gar kein Bild, ist nach drei Sekunden trotzdem Schluss mit Warten. */
+    @Test fun nobodyIsLockedOut() { with(Table(false)) { val w = p.world; p.pan(-420f, -160f); wait(1); assertFalse("Es fehlen Kacheln", s.ready); val (x, y) = spot(); touch(x, y); assertNotEquals(w, p.world); close() }
+        with(Table(false)) { val w = p.world; p.tap(Id(Btn.TURN)); wait(150); spot().let { (x, y) -> touch(x, y) }; assertEquals(w, p.world); wait(40); assertFalse(s.ready); spot().let { (x, y) -> touch(x, y) }; assertNotEquals(w, p.world); close() } }
+
     /** Mehrere Würfel auf einmal: In jedem Bild landet nur einer. */
     @Test fun landingOneByOne() { Baker.direct = true; val m = Land.MEADOW.fresh; var w = m; val s = Stage(Baker(), false).also { it.size(port); it.show(m, View()) }; shot(s, t = 0f); for (x in 6..10) { val e = Edit(at(x, 10, 3), Block.AIR, Block.RED); w = w.with(e); s.edit(w, e, true) }; shot(s, t = 11f); assertEquals(1, s.landed); shot(s, t = 12f); assertEquals(2, s.landed); for (t in 13..16) shot(s, t = t.toFloat()); assertEquals(5, s.landed) }
 

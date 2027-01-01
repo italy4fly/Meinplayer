@@ -25,7 +25,7 @@ class SavesTest {
     private fun <T> Collection<T>.back() = reversed().toCollection(LinkedHashSet())
     @Test fun theOrderDoesNotMatter() { assertEquals(CubeSaves.core(write(FULL)), CubeSaves.core(write(FULL.copy(stock = FULL.stock.keys.back().associateWith { FULL.stock[it]!! }, done = FULL.done.back())))) }
     @Test fun aSaveOf47IsStillWhole() {
-        val old = javaClass.getResource("/stand-4.7.txt")!!.readText(); val s = read(old)!!; assertEquals(FULL.isles, s.isles); assertEquals(FULL.done, s.done); assertEquals(1, s.away.size); assertEquals(FULL.stock, s.stock); assertEquals(CubeSaves.core(old), CubeSaves.core(write(s))); assertTrue(CubeSaves.line(old), Regex("3 Inseln, \\d+ Würfel verändert, 5 Pläne fertig").matches(CubeSaves.line(old)))
+        val old = javaClass.getResource("/stand-4.7.txt")!!.readText(); val s = read(old)!!; assertEquals(FULL.isles, s.isles); assertEquals(FULL.done, s.done); assertEquals(1, s.away.size); assertTrue("Damals gab es noch keine wartenden Pläne", (s.isles + s.away).all { it.waiting.isEmpty() }); assertEquals(FULL.stock, s.stock); assertEquals(CubeSaves.core(old), CubeSaves.core(write(s))); assertTrue(CubeSaves.line(old), Regex("3 Inseln, \\d+ Würfel verändert, 5 Pläne fertig").matches(CubeSaves.line(old)))
     }
     @Test fun parentsReadWhatIsInside() { assertEquals("1 Insel, 1 Würfel verändert", CubeSaves.line(write(State(listOf(Isle(1, Land.MEADOW, Land.MEADOW.fresh.with(Edit(at(1, 1, 9), Block.AIR, Block.RED)))))))) }
 }

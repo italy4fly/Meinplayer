@@ -8,6 +8,10 @@ GAMES = dict(klotzhafen=("Klotzhafen", "KlotzhafenActivity"), heldenkino=("Helde
 TWICE, KEPT, WHICH = "Zwei Spielstände von Mia", "Aufgehobene Spielstände", "Welcher Stand soll weitergehen?"
 SECOND = "Von diesem Spiel gibt es noch einen zweiten Stand"
 
+# Je Spiel ein gültiger Stand, wie ihn die 4.7 schreibt, für die Spiele, in denen hier niemand wirklich spielt.
+STAR = b'sternenreise 1\n{"v":1,"name":"Sternenkind","settings":{"voice":true,"sound":true,"auto":true,"capsOnly":false,"adapt":true,"explain":false,"slow":false,"calm":false,"len":5,"plan":4,"planStop":false,"theme":"mix"},"games":{"plus":{"level":2,"good":1,"rounds":9,"hist":[80,100]}},"stickers":[],"stars":3}'
+PLAYED = dict(heldenkino=b"heldenkino 1\nseite:FOYER,0,0,0,BODY,PLACE\nheld:1", inselretter=b"inselretter 1\nseite:HOME,0,0\ngeholfen:0,1\nfarben:3,1,0,5", sternenreise=STAR)
+
 # ---- Die Dateien der App. Der Emulator lässt uns daran, ein echtes Gerät nicht. ----
 
 ROOT = []

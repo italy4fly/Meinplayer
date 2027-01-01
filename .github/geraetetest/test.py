@@ -41,7 +41,7 @@ intro()
 enter_link()
 shot("1-login")
 sign_in()
-until("Begrüßung auf der Startseite", lambda: find("Deine Startseite lernt dich kennen"))
+until("Begrüßung auf der Startseite", greeted)
 shot("2-start")
 scroll_to("Das Erste")
 

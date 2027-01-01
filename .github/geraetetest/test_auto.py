@@ -97,7 +97,7 @@ over("Seite verdeckt", 5); assert now.said("Angehalten"); picture("au-17-verdeck
 # Kinderprofil: hinein im Auto, hinaus nur am Handy. Zu sehen ist nur, was die Eltern freigaben.
 visit("Wer schaut?", (FACE, AT_WHO)); picture("au-18-wer"); touch(KID); time.sleep(4)
 def is_child(): open_app(); time.sleep(3); return find("Spielen")
-until("Auch das Handy ist im Kinderprofil", is_child, 60); home()
+until("Auch das Handy ist im Kinderprofil", is_child, 60); Car.child = True; home()
 now = Since(); visit("Film im Kinderprofil", (FILMS, AT_ROWS), (POSTER, AT_FILM)); picture("au-19-kind-film"); touch(PLAY); runs(now, "Kinderfilm"); controls(QUIT); over("Kinderfilm beendet")
 visit("Sender im Kinderprofil", (LIVE, AT_LIVE)); picture("au-20-kind-sender"); touch(ROWS[0]); wait("KiKA gestartet", lambda: now.said("Sender gestartet"), 40); wait("KiKA: Ton", loud); controls(QUIT); over("KiKA beendet")
 asked = {l.split()[2].split("/")[-1] for l in now.asked("GET /(live|movie|series)/")}; print("Im Kinderprofil gefragt:", asked); assert asked and asked <= {"50.mkv", "150.ts", "151.ts"}, "Das Kind bekam etwas, das nicht freigegeben ist"

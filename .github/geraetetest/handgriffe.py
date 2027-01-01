@@ -89,6 +89,11 @@ def scroll_to(text, exact=True):
         shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 600")
     until(f"„{text}“ auf der Startseite", probe, 90)
 
+def greeted():
+    """Steht die Begrüssung auf der Startseite? Auf einem niedrigen Handy kommt sie erst nach der Reihe mit den laufenden Sendern und damit vielleicht unter dem Rand: dann ein kleines Stück hinunter, die Reihe bleibt dabei im Bild."""
+    if find("Deine Startseite lernt dich kennen"): return True
+    if find("Jetzt im Fernsehen"): w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1]); shell(f"input swipe {w // 2} {h * 65 // 100} {w // 2} {h * 53 // 100} 600")
+
 def snap(name):
     """Nur ablegen, ohne es ins Protokoll zu schreiben."""
     # Faltbare haben zwei Bildschirme. Einer ist aus, sein Bild ist schwarz und darum das kleinere.
@@ -198,9 +203,9 @@ def update_from_old(start):
     print(adb("install", "-r", "MeinPlayer-3.2.apk")); start()
     until("Vorspann der alten Version vorbei", lambda: find("Willkommen", False), 60)
     enter_link(); sign_in()
-    until("Alte Version angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
+    until("Alte Version angemeldet", greeted, 60)
     print(adb("install", "-r", APK)); start()
-    until("Nach dem Update noch angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
+    until("Nach dem Update noch angemeldet", greeted, 60)
     vault = adb("shell", "dumpsys package app.meinplayer | grep versionName"); print(vault.strip()); assert VERSION in vault
     shell("pm clear app.meinplayer")
 

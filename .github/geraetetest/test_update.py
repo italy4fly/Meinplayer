@@ -2,10 +2,6 @@
 Liegt MeinPlayer-4.7.apk daneben (spielbuch.yml), geht es von der 4.7 aus, mit Ständen aus allen fünf Spielen. Sonst von der Probe zu 4.2 (update.yml)."""
 from spielstand import *
 
-# Je Spiel ein gültiger Stand, wie ihn die 4.7 schreibt, für die Spiele, in denen hier niemand wirklich spielt.
-STAR = b'sternenreise 1\n{"v":1,"name":"Sternenkind","settings":{"voice":true,"sound":true,"auto":true,"capsOnly":false,"adapt":true,"explain":false,"slow":false,"calm":false,"len":5,"plan":4,"planStop":false,"theme":"mix"},"games":{"plus":{"level":2,"good":1,"rounds":9,"hist":[80,100]}},"stickers":[],"stars":3}'
-PLAYED = dict(heldenkino=b"heldenkino 1\nseite:FOYER,0,0,0,BODY,PLACE\nheld:1", inselretter=b"inselretter 1\nseite:HOME,0,0\ngeholfen:0,1\nfarben:3,1,0,5", sternenreise=STAR)
-
 def from_the_last():
     """Wie zu Hause: Auf der 4.7 wird gespielt und gekoppelt, 45 Minuten sind erlaubt, dann kommt die neue Version darüber."""
     print(adb("install", "-r", "MeinPlayer-4.7.apk")); prepare(); assert "4.7" in version()

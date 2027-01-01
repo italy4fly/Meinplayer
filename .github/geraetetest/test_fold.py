@@ -48,7 +48,7 @@ if os.path.exists("MeinPlayer-3.2.apk"): update_from_old(open_app)
 # Ohne Animationen lässt die App das Milchglas weg.
 shell("settings put global animator_duration_scale 1")
 open_app(); intro(); enter_link(); sign_in()
-until("Begrüßung auf der Startseite", lambda: find("Deine Startseite lernt dich kennen")); shot("fold-1-start")
+until("Begrüßung auf der Startseite", greeted); shot("fold-1-start")
 print("Fenster", width(), "dp"); assert width() >= 700, "Nicht aufgeklappt"
 bar = until("Leiste", lambda: find("Live-TV")); x = int(re.findall(r"\d+", bar["bounds"])[2])
 w = int(re.findall(r"(\d+)x", shell("wm size"))[-1]); assert x < w * 0.2, f"Leiste nicht an der Seite: {bar["bounds"]}"

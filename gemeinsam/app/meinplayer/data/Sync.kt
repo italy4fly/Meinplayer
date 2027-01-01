@@ -31,6 +31,7 @@ import java.io.File
 import java.io.IOException
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden  @param version leer bis 3.1, dort lassen sich noch keine Zugänge teilen  @param watch versteht Fragen danach, was dort läuft  @param book gleicht das [Spielbuch] ab; vor 4.8 und am PC 0  @param stays ist immer zuhause erreichbar, antwortet im Schlaf aber langsamer */
 @Serializable
@@ -116,7 +117,7 @@ class Sync(
     private val round = Mutex()
     private var soughtAt = System.nanoTime() - 60_000_000_000
     private var knockedAt = System.nanoTime() - KNOCK
-    /** In der letzten Runde fehlte ein Gerät, das sonst immer zuhause ist. */
+    /** In der letzten Runde fehlte ein Gerät, das sonst immer zuhause ist und sich vor nicht allzu langer Zeit noch gemeldet hat. */
     @Volatile private var missed = false
 
     init { if (!file.exists()) save(); if (always) scope.launch(Dispatchers.IO) { tend() } }
@@ -217,36 +218,41 @@ class Sync(
             val key = key ?: return@withLock emptyList()
             // Wer immer zuhause ist, gibt weiter, was andere verpasst haben. Auf so ein Gerät zu warten lohnt sich.
             val home = _peers.value.filter { it.stays > 0 && it.port > 0 }
-            missed = home.isNotEmpty()
+            // Ist es seit Wochen still, liegt es wohl in einer Schublade. Geduldig angerufen wird es weiter, aber niemand fasst seinetwegen nach oder bleibt länger wach.
+            val expected = home.filter { System.currentTimeMillis() - it.at < SILENT }
+            missed = expected.isNotEmpty()
             if (!HomeLink.online() && port == HomeLink.PORT) return@withLock emptyList()
             // Beim Schauen ändert sich die Stelle ständig. Dann reichen die bekannten Adressen, gerufen wird einmal pro Minute.
             val fresh = !seek && _peers.value.any { it.port > 0 } && System.nanoTime() - soughtAt < 55_000_000_000
-            /** Kennung und Name der Erreichten. */
-            suspend fun reach(all: List<HomeLink.Found>) = coroutineScope { all.groupBy { it.id }.map { (id, ways) -> async { ways.firstNotNullOfOrNull { call(it, key) }?.let { id to it } } }.awaitAll() }.filterNotNull().toMap()
+            /** Kennung und Name derer, die geantwortet haben. */
+            val reached: MutableMap<String, String> = ConcurrentHashMap()
+            /** Nach einem Neustart des Routers gehört eine gemerkte Adresse vielleicht einem anderen Gerät. Abgeglichen ist dann jenes, das gesuchte aber nicht erreicht. */
+            fun ring(f: HomeLink.Found, connectMs: Int = 1_500) = call(f, key, connectMs)?.let { reached[it.id] = it.name; it.id == f.id } == true
+            suspend fun reach(all: List<HomeLink.Found>) = coroutineScope { all.groupBy { it.id }.values.map { ways -> async { ways.any { ring(it) } } }.awaitAll() }
             var asleep = emptyList<HomeLink.Found>()
-            val reached = coroutineScope {
+            coroutineScope {
                 // Diese gleich an der letzten Adresse anrufen, während die Suche noch läuft: Zum Aufwachen brauchen sie mehr Zeit.
-                val early = home.associate { p -> p.id to async { call(HomeLink.Found(p.host, p.port, p.id), key, PATIENT) } }
+                val early = home.associate { p -> p.id to async { ring(HomeLink.Found(p.host, p.port, p.id), PATIENT) } }
                 val found = if (fresh) emptyList() else HomeLink.find(HomeLink.tag(key), own.id, if (seek) 2_200 else 900, knock = seek, port = port).also { soughtAt = System.nanoTime() }
                 // Schläft das Funkmodul eines Geräts, hört es Rundrufe nicht, an seiner letzten Adresse antwortet es trotzdem.
                 asleep = _peers.value.filter { p -> p.port > 0 && found.none { it.id == p.id } }.map { HomeLink.Found(it.host, it.port, it.id) }
-                val others = async { reach((found + asleep).filter { it.id !in early }) }
-                // Vielleicht hat es seit dem letzten Mal eine andere Adresse bekommen.
-                val stayed = home.map { p -> async { (early.getValue(p.id).await() ?: found.filter { it.id == p.id && (it.host != p.host || it.port != p.port) }.firstNotNullOfOrNull { call(it, key) })?.let { p.id to it } } }.awaitAll().filterNotNull()
-                others.await() + stayed
+                launch { reach((found + asleep).filter { it.id !in early }) }
+                // Vielleicht hat es seit dem letzten Mal eine andere Adresse bekommen, oder es ist eben erst aufgewacht: Wer auf den Ruf antwortet, wird noch einmal angerufen.
+                home.forEach { p -> launch { if (!early.getValue(p.id).await()) reach(found.filter { it.id == p.id }) } }
             }
-            missed = home.any { it.id !in reached }
+            missed = expected.any { it.id !in reached }
             // Niemand an der alten Adresse, und auf Rundrufe kommt nichts: Vielleicht lässt der Router sie nicht durch. Dann ab und zu überall einzeln anklopfen.
             if (reached.isNotEmpty() && !missed || seek || !awake || asleep.isEmpty() || System.nanoTime() - knockedAt < KNOCK) return@withLock reached.values.toList()
             knockedAt = System.nanoTime()
-            val more = reach(HomeLink.find(HomeLink.tag(key), own.id, 2_200, knock = true, port = port).filter { it.id !in reached })
-            missed = home.any { it.id !in reached && it.id !in more }
-            (reached + more).values.toList()
+            reach(HomeLink.find(HomeLink.tag(key), own.id, 2_200, knock = true, port = port).filter { it.id !in reached })
+            missed = expected.any { it.id !in reached }
+            reached.values.toList()
         }
     }
 
-    private fun call(f: HomeLink.Found, key: ByteArray, connectMs: Int = 1_500): String? = try {
-        var name: String? = null
+    /** @return wer geantwortet hat. Das muss nicht sein, wer gesucht war. */
+    private fun call(f: HomeLink.Found, key: ByteArray, connectMs: Int = 1_500): Device? = try {
+        var who: Device? = null
         HomeLink.call(f.host, f.port, key, connectMs) { line ->
             if (!valid(key)) return@call
             val mine = user.family.value.shared()
@@ -255,6 +261,8 @@ class Sync(
             val greeting = hello(mine, keys, pages)
             line.write(json.encodeToString(greeting).toByteArray())
             val hello = json.decodeFromString<Hello>(String(line.read() ?: throw IOException("aufgelegt")))
+            // Die gemerkte Adresse gehört inzwischen diesem Gerät selbst.
+            if (hello.device.id == own.id) return@call
             if (hello.digest != greeting.digest) {
                 line.write(mine.bytes())
                 take(Shared.of(line.read() ?: throw IOException("aufgelegt")), key)
@@ -264,10 +272,10 @@ class Sync(
                 takeLogins(line.read() ?: throw IOException("aufgelegt"), key)
             }
             met(hello.device, f.host, hello.watch, hello.book != null, hello.stays)
-            name = hello.device.name
+            who = hello.device
             swap(line, pages, greeting, hello, key, calls = true)
         }
-        name
+        who
     } catch (e: IOException) {
         // Ausgeschaltete Geräte sind der Normalfall.
         if (e !is java.net.SocketException && e !is java.net.SocketTimeoutException) log("Abgleich mit ${f.host}:${f.port}: ${e.javaClass.simpleName} ${e.message}")
@@ -518,6 +526,8 @@ class Sync(
         private const val PATIENT = 5_000
         private val HURRY = longArrayOf(5_000, 15_000)
         private const val KNOCK = 10 * 60_000_000_000L
+        /** Länger als die meisten Ferien. */
+        private const val SILENT = 21L * 86_400_000
 
         /** Welche Profile zweifellos dieselbe Person sind: gleiche Kennung oder gleicher Name. "Ich" heisst jeder, der seinen Namen nie eingetragen hat. */
         fun matches(own: Family, other: Shared): Map<String, String> {

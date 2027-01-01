@@ -265,7 +265,7 @@ private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Glass
                 if (on) Toggle(counted(game), FREE_TEXT, game.id !in time.free) { room.time.count(kid.id, game.id, it) }
             }
         }
-        Text(rules(linked), Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
+        Text(rules(linked, stays()), Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
     }
 }
 

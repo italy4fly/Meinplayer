@@ -1,5 +1,6 @@
 package app.meinplayer.spielen
 
+import app.meinplayer.ui.SYNC_STAYS
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -10,9 +11,9 @@ import java.util.Locale
 
 // ---- Regeln ----
 
-/** @param linked mit anderen Geräten verbunden */
-internal fun rules(linked: Boolean) =
-    (if (linked) "Gilt für alle Spiele zusammen und auf allen verbundenen Geräten zusammen. Abgeglichen wird, wenn MeinPlayer auf zwei Geräten im selben WLAN gleichzeitig offen ist. Bis dahin zählt jedes für sich." else "Gilt für alle Spiele zusammen und nur auf diesem Gerät.") +
+/** @param linked mit anderen Geräten verbunden  @param stays darunter eine Fernbedienung, die auch mit dunklem Bildschirm weitergibt */
+internal fun rules(linked: Boolean, stays: Boolean = false) =
+    (if (linked) "Gilt für alle Spiele zusammen und auf allen verbundenen Geräten zusammen. Abgeglichen wird, wenn MeinPlayer auf zwei Geräten im selben WLAN gleichzeitig offen ist. Bis dahin zählt jedes für sich." + (if (stays) " $SYNC_STAYS" else "") else "Gilt für alle Spiele zusammen und nur auf diesem Gerät.") +
         " Kurz vor Schluss sagt es das Spiel, dann wird es dort Abend. Um 4 Uhr früh beginnt ein neuer Tag."
 internal fun radioRules(linked: Boolean, lagging: List<String> = emptyList()) = "Das Radio kommt aus dem Internet und braucht etwa 60 bis 90 MB in der Stunde, unterwegs von deinem Datenvolumen. Es zählt nicht zur Spielzeit. Ist sie um, bleibt auch das Radio bis zum nächsten Tag still. " +
     if (linked) "Diese Auswahl gilt auf allen verbundenen Geräten." + (if (lagging.isEmpty()) "" else " Auf ${names(lagging)} gilt sie erst mit Version 4.8.") else "Diese Auswahl gilt nur auf diesem Gerät."

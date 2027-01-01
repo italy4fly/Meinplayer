@@ -251,6 +251,7 @@ fun RemoteSettings() {
     if (linking) ControlSheet { linking = false }
 }
 
+internal const val REACH_LOCKED = "Nach einem Neustart musst du das Gerät zuerst einmal entsperren."
 internal const val REACH_TITLE = "Weitergeben bei dunklem Bildschirm"
 
 /** Was in den Einstellungen dazu steht. */
@@ -267,9 +268,10 @@ private fun ReachEntry() {
     val on by Vermittler.on.collectAsStateWithLifecycle()
     var allowed by remember { mutableStateOf(Vermittler.unlimited(context)) }
     var forbidden by remember { mutableStateOf(Vermittler.forbidden(context)) }
-    LifecycleResumeEffect(Unit) { allowed = Vermittler.unlimited(context); forbidden = Vermittler.forbidden(context); onPauseOrDispose { } }
+    var locked by remember { mutableStateOf(Vermittler.locked(context)) }
+    LifecycleResumeEffect(Unit) { allowed = Vermittler.unlimited(context); locked = Vermittler.locked(context); forbidden = Vermittler.forbidden(context); onPauseOrDispose { } }
     val reach = Reach.of(forbidden, on, allowed)
-    Entry(REACH_TITLE, reach.words()) {
+    Entry(REACH_TITLE, reach.words() + if (locked && (reach == Reach.CHARGING || reach == Reach.ALWAYS)) " $REACH_LOCKED" else "") {
         when (reach) {
             Reach.FORBIDDEN -> Vermittler.openApp(context)
             Reach.STOPPED -> Vermittler.tend(context)

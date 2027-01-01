@@ -216,22 +216,22 @@ def deep_sleep():
     assert not awake() and relays(), "Der Dienst läuft nicht"
     print("Umleitung:", adb("emu", "redir", "add", f"tcp:{REDIR}:8898").strip())
     try:
-        # Ohne diese Probe wüsste man nachher nicht, ob Android sperrt oder ob der Weg ins Gerät gar nicht geht.
-        way = tries(True, 60)
-        if not way: print("ACHTUNG, NICHT GEPRÜFT: Über das Netz des Emulators ist die App auch wach nicht zu erreichen.", shell("ip -4 -o addr; ip route"), flush=True)
+        # Ohne diese Probe wüsste man nachher nicht, ob Android sperrt oder ob der Weg ins Gerät gar nicht geht. Was nicht geprüft werden konnte, gilt nicht als bestanden.
+        if not tries(True, 60): raise SystemExit("FEHLT: Tiefschlaf nicht geprüft, über das Netz des Emulators ist die App auch wach nicht zu erreichen\n" + shell("ip -4 -o addr; ip route"))
         fall_asleep()
-        if way:
-            if not tries(True, 90): raise SystemExit("FEHLT: Antwort im Tiefschlaf\n" + shell(f"dumpsys activity services {SERVICE}")[:1500])
-            print("ok   Antwortet im Tiefschlaf ohne Ladekabel", flush=True)
+        if not tries(True, 90): raise SystemExit("FEHLT: Antwort im Tiefschlaf\n" + shell(f"dumpsys activity services {SERVICE}")[:1500])
         assert doze() and not awake(), "Das Gerät ist zwischendurch aufgewacht, die Probe zählt nicht"
         assert relays(), "Der Dienst ist im Tiefschlaf beendet worden"
-        if way:
-            print(shell(f"am stopservice -n {SERVICE}").strip())
-            if tries(False, 90) and doze(): print("ok   Gegenprobe: Ohne den Dienst kommt im Tiefschlaf keine Antwort", flush=True)
-            else: print("ACHTUNG, GEGENPROBE OHNE AUSSAGE: Auch ohne den Dienst kam eine Antwort, oder das Gerät ist aufgewacht.", flush=True)
-            print(shell(f"am start-foreground-service -n {SERVICE}").strip())
-            if not tries(True, 90): raise SystemExit("FEHLT: Antwort, nachdem der Dienst wieder läuft")
-            print("ok   Mit dem Dienst wieder erreichbar", flush=True)
+        print("ok   Antwortet im Tiefschlaf ohne Ladekabel", flush=True)
+        print(shell(f"am stopservice -n {SERVICE}").strip())
+        silent = tries(False, 90); slept = doze()
+        # Zuerst wieder einschalten: Auch nach einer gescheiterten Gegenprobe brauchen ihn die nächsten Abschnitte.
+        print(shell(f"am start-foreground-service -n {SERVICE}").strip())
+        assert slept, "Das Gerät ist während der Gegenprobe aufgewacht, sie zählt nicht"
+        assert silent, "Auch ohne den Dienst kommt im Tiefschlaf eine Antwort: Die Probe beweist nichts"
+        print("ok   Gegenprobe: Ohne den Dienst kommt im Tiefschlaf keine Antwort", flush=True)
+        if not tries(True, 90): raise SystemExit("FEHLT: Antwort, nachdem der Dienst wieder läuft")
+        print("ok   Mit dem Dienst wieder erreichbar", flush=True)
     finally:
         shell("dumpsys deviceidle unforce; dumpsys battery reset"); adb("emu", "redir", "del", f"tcp:{REDIR}")
 step("Tiefschlaf ohne Ladekabel", deep_sleep)
@@ -248,9 +248,14 @@ while not boot():
     time.sleep(2)
 until("Nach dem Einschalten des Geräts von selbst da", lambda: front() and find("Einschalten"), 120)
 shot("9-neustart")
-until("Gibt nach dem Einschalten von selbst weiter", relays, 90)
+# Als Startbildschirm ist die App hier ohnehin vorn und startet den Dienst selbst. Was nach dem Einschalten ohne sie geschieht, prüft VermittlerTest.
+until("Läuft nach dem Einschalten wieder", relays, 90)
+# Beim Update liegt eine andere App darüber: Dann kann nur der Empfänger VermittlerStart den Dienst wieder starten.
+shell("am start -a android.settings.SETTINGS"); until("Andere App vorn", lambda: not front())
 print(adb("install", "-r", APK))
-until("Und nach einem Update der App auch", relays, 90)
+until("Gibt nach einem Update von selbst weiter, ohne dass jemand die App öffnet", relays, 90)
+assert not front(), "Die App ist selbst nach vorn gekommen, das belegt den Empfänger nicht"
+shell("input keyevent 3"); until("Mit Home wieder da", lambda: front() and find("Einschalten"), 60)
 
 print("\n".join(crashes()))
 assert not crashes(), "Abstürze im Protokoll"

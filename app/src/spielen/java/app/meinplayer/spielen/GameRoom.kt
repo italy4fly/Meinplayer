@@ -226,6 +226,9 @@ internal fun GameRoom.radioSummary(kid: String): String {
 /** Mit anderen Geräten verbunden? */
 @Composable
 internal fun linked() = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.link != null
+/** Ist eine Fernbedienung verbunden, die auch mit dunklem Bildschirm weitergibt? */
+@Composable
+internal fun stays() = LocalContext.current.graph.sync.peers.collectAsStateWithLifecycle().value.any { it.stays > 0 }
 internal fun Stuck.text(kid: String) = if (tooNew) tooNew(kid, game) else tooBig(kid, game)
 
 /** Für Eltern: was gilt und was heute noch übrig ist. */

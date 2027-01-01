@@ -2,6 +2,7 @@ package app.meinplayer
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -153,7 +154,10 @@ class Vermittler : Service() {
             Log.i("MeinPlayer", "Vermittler: Android erlaubt den Dienst gerade nicht (${e.javaClass.simpleName})")
         }
 
-        /** Beendet Android die App, fängt die Wache sie wieder auf: einmal pro Stunde, und sie übersteht auch einen Neustart. */
+        /**
+         * Einmal pro Stunde, auch nach einem Neustart: Hat Android die App beendet, weckt die Wache sie wieder. Den Dienst darf sie dabei nur starten, wenn die App vom Stromsparen ausgenommen ist.
+         * Sonst antwortet die App danach nur, solange das Gerät wach ist, und der Dienst läuft erst wieder, wenn jemand es benutzt. Nach einem gewöhnlichen Abbruch startet Android ihn ohnehin selbst neu (START_STICKY).
+         */
         @SuppressLint("MissingPermission") // Steht in src/fernbedienung. Die anderen Apps kommen nie hierher.
         private fun watch(context: Context, on: Boolean) {
             val jobs = context.getSystemService(JobScheduler::class.java)
@@ -172,6 +176,9 @@ class Vermittler : Service() {
         /** Androids eigene Rückfrage. */
         @SuppressLint("BatteryLife") // Die App kommt nicht aus dem Play Store, und ohne Ausnahme gibt sie im Akkubetrieb nicht verlässlich weiter.
         fun askUnlimited(context: Context) { open(context, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) }
+
+        /** Mit PIN oder Muster gibt Android nach einem Neustart erst nach dem ersten Entsperren frei, was diese App gespeichert hat. */
+        fun locked(context: Context) = context.getSystemService(KeyguardManager::class.java).isDeviceSecure
 
         fun openApp(context: Context) { open(context, Settings.ACTION_APPLICATION_DETAILS_SETTINGS) }
 

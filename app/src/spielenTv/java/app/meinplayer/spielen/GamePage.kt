@@ -207,7 +207,7 @@ internal fun GameSettings(room: GameRoom) {
     choices.forEach { c -> kid(c.kid)?.let { kid -> TvEntry("wahl/${kid.id}/${c.game}", openTitle(kid.name, c.cards.size), openText(c.game, c.cards.size)) { gate { choosing = kid to c.game } } } }
     family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; TvEntry("radio/${kid.id}", "Kinderradio für ${kid.name}", room.radioSummary(kid.id)) { gate { tuning = kid } } }
     if (kept.isNotEmpty()) TvEntry("aufgehoben", KEPT, keptLine(kept.sumOf { it.cards.size })) { gate { keeping = true } }
-    Text((listOf(rules(family.link != null), if (family.pin == null) NO_PIN else null, lagging(lagging).takeIf { family.link != null && it.isNotEmpty() }) + stuck.map { s -> kid(s.kid)?.let { s.text(it.name) } }).filterNotNull().joinToString(" "), Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
+    Text((listOf(rules(family.link != null, stays()), if (family.pin == null) NO_PIN else null, lagging(lagging).takeIf { family.link != null && it.isNotEmpty() }) + stuck.map { s -> kid(s.kid)?.let { s.text(it.name) } }).filterNotNull().joinToString(" "), Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
     TvEntry("spielstimme", VOICE, VOICE_LINE) { gate { voice = true } }
     if (voice) VoiceDialog { voice = false }
     choosing?.let { (kid, game) -> ChoiceDialog(desk, kid, game) { choosing = null } }

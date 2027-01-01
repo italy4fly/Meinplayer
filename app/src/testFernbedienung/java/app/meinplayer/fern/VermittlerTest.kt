@@ -1,6 +1,7 @@
 package app.meinplayer.fern
 
 import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
@@ -28,6 +29,7 @@ import app.meinplayer.core.HomeLink
 import app.meinplayer.data.Tv
 import app.meinplayer.playback.RelayService
 import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.REACH_LOCKED
 import app.meinplayer.ui.REACH_TITLE
 import app.meinplayer.ui.Screen
 import app.meinplayer.ui.words
@@ -167,6 +169,12 @@ class VermittlerTest : AppRobot() {
         shadowOf(app.getSystemService(PowerManager::class.java)).setIgnoringBatteryOptimizations(app.packageName, true)
         setUp(); link(); begins(); ui.waitForIdle(); assertEquals(0, count(ask)); open(Screen.Settings); waitFor(Reach.ALWAYS.words())
         main { service!!.destroy() }; waitFor("Unterbrochen"); ui.onNodeWithText(REACH_TITLE).performScrollTo().performClick(); assertTrue(begins()); waitFor(Reach.ALWAYS.words())
+    }
+
+    /** Mit PIN startet Android die App nach einem Neustart erst, wenn jemand entsperrt hat. */
+    @Test fun saysThatALockedDeviceNeedsUnlockingFirst() {
+        setUp(); link(); begins(); open(Screen.Settings); waitFor(REACH_TITLE); assertEquals(0, count(REACH_LOCKED)); open(Screen.Devices); waitFor("Jetzt abgleichen"); waitFor("Die Fernbedienung gibt auch weiter, wenn ihr Bildschirm dunkel ist.")
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true); main { ViewModelProvider(ui.activity)[NavViewModel::class.java].run { home(graph); open(Screen.Settings) } }; waitFor(REACH_LOCKED)
     }
 
     @Test fun saysHonestlyHowFarItReaches() {

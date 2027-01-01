@@ -28,7 +28,7 @@ val HighlightWhite = Color(0xFFE6E8EC)
 private val Gold = Color(0xFFF5B84B)
 private val OnGold = Color(0xFF2A1C00)
 
-private fun scheme(accent: Color, on: Color, tint: Color, light: Color) = darkColorScheme(
+private fun scheme(accent: Color, on: Color, tint: Color, light: Color, surfaces: List<Long>, quiet: Color) = darkColorScheme(
     primary = accent,
     onPrimary = on,
     primaryContainer = tint,
@@ -43,22 +43,22 @@ private fun scheme(accent: Color, on: Color, tint: Color, light: Color) = darkCo
     onBackground = HighlightWhite,
     surface = Deep,
     onSurface = HighlightWhite,
-    surfaceVariant = Color(0xFF222832),
-    onSurfaceVariant = Color(0xFFB9C2CF),
-    surfaceContainerLowest = Color(0xFF0A0C10),
-    surfaceContainerLow = Color(0xFF13161C),
-    surfaceContainer = Color(0xFF1A1F28),
-    surfaceContainerHigh = Color(0xFF222832),
-    surfaceContainerHighest = Color(0xFF2C343F),
+    surfaceVariant = Color(surfaces[3]),
+    onSurfaceVariant = quiet,
+    surfaceContainerLowest = Color(surfaces[0]),
+    surfaceContainerLow = Color(surfaces[1]),
+    surfaceContainer = Color(surfaces[2]),
+    surfaceContainerHigh = Color(surfaces[3]),
+    surfaceContainerHighest = Color(surfaces[4]),
     outline = Color(0xFF637083),
     outlineVariant = Color(0xFF303845),
     error = Color(0xFFFF8A80),
     onError = Color(0xFF3B0A06),
 )
-/** Gold ist allein den Kindern vorbehalten. */
-private val Warm = scheme(Gold, OnGold, Color(0xFF4A3510), Color(0xFFFFD58A))
+/** Gold ist allein den Kindern vorbehalten. Auch Karten und Fenster sind hier warm, gleich hell wie die blauen. */
+internal val Warm = scheme(Gold, OnGold, Color(0xFF4A3510), Color(0xFFFFD58A), listOf(0xFF0E0B08, 0xFF1A1511, 0xFF241E18, 0xFF2D261F, 0xFF3A3128), Color(0xFFCFC2B2))
 /** Blau für alle Seiten der Erwachsenen. */
-internal val Colors = scheme(Color(0xFF4A8FE7), Color(0xFF06121F), Color(0xFF1B3A63), Color(0xFFA3CBFF))
+internal val Colors = scheme(Color(0xFF4A8FE7), Color(0xFF06121F), Color(0xFF1B3A63), Color(0xFFA3CBFF), listOf(0xFF0A0C10, 0xFF13161C, 0xFF1A1F28, 0xFF222832, 0xFF2C343F), Color(0xFFB9C2CF))
 
 /** Im Bereich der Kinder ist alles warm. */
 val LocalChild = staticCompositionLocalOf { false }
@@ -147,9 +147,11 @@ fun Modifier.coverLight(color: State<Color>): Modifier = painted(color) {
 }
 /** So weit reicht das Licht nach unten. */
 internal const val COVER_REACH = 0.38f
+/** Die Farbe des Lichts im Raum. */
+val roomLight @Composable get() = if (LocalChild.current) WarmNear else NearLight
 /** Die Farbe eines Covers, dem Raum angeglichen. */
 @Composable
-fun inRoom(c: Color): Color = lerp(c, if (LocalChild.current) WarmNear else NearLight, 0.35f)
+fun inRoom(c: Color): Color = lerp(c, roomLight, 0.35f)
 
 // ---- Ruhige Bühne: nur mit V4 ----
 

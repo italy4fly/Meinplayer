@@ -103,8 +103,7 @@ fun LoginsScreen(nav: NavViewModel) {
         }
         Button({ nav.open(Screen.AddLogin) }, Modifier.fillMaxWidth().padding(16.dp, 10.dp)) { Text("Zugang hinzufügen") }
 
-        Group("Im Heimnetz")
-        when {
+        Group("Im Heimnetz") { when {
             family.link == null -> Entry("Geräte verbinden", "Dann gibst du die Zugänge nur einmal ein, und alle deine Geräte kennen sie.") { nav.open(Screen.Devices) }
             else -> {
                 Toggle("Auf allen Geräten", if (sharing) "Änderungen kommen verschlüsselt über dein WLAN auf deine verbundenen Geräte." else "Die Zugänge bleiben auf diesem Gerät.", sharing) { on ->
@@ -114,7 +113,7 @@ fun LoginsScreen(nav: NavViewModel) {
                     Text("${old.joinToString(", ") { it.name }}: Hier fehlt noch das Update auf Version 3.2.", Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
             }
-        }
+        } }
         Text("Gerät verloren? Ändere zuerst die Passwörter beim Anbieter. Beende dann auf allen übrigen Geräten den Abgleich, verbinde sie neu und trage die neuen Passwörter hier ein.", Modifier.padding(16.dp, 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 

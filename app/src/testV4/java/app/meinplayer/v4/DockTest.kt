@@ -436,6 +436,7 @@ class DockTest : AppRobot() {
         for (corner in listOf(Corner.TOP_RIGHT, Corner.TOP_LEFT)) {
             ui.runOnUiThread { graph.dockSpot.move(corner) }; ui.waitForIdle(); shot("174-klein-meldung-${corner.name.lowercase()}")
             assertTrue(!window().meets(ui.onNodeWithText("Erneut").getBoundsInRoot()) && !window().meets(ui.onNodeWithText("Keine Verbindung zum Anbieter.").getBoundsInRoot()))
+            assertTrue("Die Meldung beginnt neben der Leiste", ui.onNodeWithText("Keine Verbindung zum Anbieter.").getBoundsInRoot().left > 96.dp)
         }
     }
 }

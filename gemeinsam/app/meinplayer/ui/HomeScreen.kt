@@ -1,6 +1,10 @@
 package app.meinplayer.ui
 
-import androidx.compose.ui.BiasAlignment
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.lazy.LazyListScope
 import app.meinplayer.V4
 import app.meinplayer.TAP
 import app.meinplayer.appGraph
@@ -59,7 +63,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.Brush
@@ -87,6 +90,9 @@ fun greeting(profile: Profile, hour: Int = LocalTime.now().hour): String {
     val hello = when (hour) { in 5..10 -> "Guten Morgen"; in 11..16 -> "Hallo"; else -> "Guten Abend" }
     return if (profile.name == Family.DEFAULT_NAME) hello else "$hello, ${profile.name}"
 }
+
+/** Darunter zeigt die Startseite unter Bühne und „Weiterschauen“ nichts mehr von dem, was gerade läuft. Grosse Schrift braucht entsprechend mehr. */
+private val LOW = 760.dp
 
 /** Der eine große Vorschlag ganz oben. */
 private sealed interface Hero {
@@ -150,6 +156,17 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
     // Kommt oben ein neuer Abschnitt dazu, würde die Liste sonst an der alten Stelle kleben und ihn verstecken.
     val sections = listOf(hero == null, resume.isEmpty(), mine.isEmpty(), suggestions.isEmpty(), myList.isEmpty())
     remember(sections) { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0); sections }
+    fun LazyListScope.live() {
+        // Auf der Bühne steht das schon.
+        if (stage != null) return
+        if (mine.isNotEmpty()) row("Jetzt auf deinen Sendern", mine, { it.key }, "Alle", { nav.liveCategory = if (favorites.isEmpty()) null else FAVORITES; nav.browse(Tab.LIVE) }) {
+            NowCard(it) { graph.player.playLive(it, library.channels) }
+        } else if (library.channels.isNotEmpty()) row("Jetzt im Fernsehen", library.channels.take(12), { it.key }, "Alle Sender", { nav.liveCategory = null; nav.browse(Tab.LIVE) }) {
+            NowCard(it) { graph.player.playLive(it, library.channels) }
+        }
+    }
+    // Auf kleinen Handys reicht der Platz unter der Bühne nur für eine Reihe. Was man zuletzt schaute, steht schon auf der Bühne: Dann kommt zuerst, was gerade läuft.
+    val liveFirst = hero is Hero.Continue && LocalRoom.current == Room.USUAL && with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height - WindowInsets.safeDrawing.let { it.getTop(this) + it.getBottom(this) }).toDp() / fontScale } < LOW
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
         if (stage != null) item(key = "hero") {
             // Findet sich gar kein Vorschlag, steht dort, was gerade läuft.
@@ -157,7 +174,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(stage.height)) {
                 Box(Modifier.width(stage.left).padding(start = 16.dp, end = 8.dp)) {
                     if (shown == null) Box(Modifier.fillMaxSize().clip(RoundedCornerShape(RoundStage)).background(MaterialTheme.colorScheme.surfaceContainer))
-                    else HeroCard(shown, library, nav, if (heroes.size > 1) ({ nav.heroIndex++ }) else null, tall = true) {
+                    else HeroCard(shown, library, nav, if (heroes.size > 1) ({ nav.heroIndex++ }) else null, tall = true, filling = true) {
                         when (shown) { is Hero.Continue -> resumeOptions(shown.resume); is Hero.Pick -> suggestionOptions(shown.suggestion.title); else -> Unit }
                     }
                 }
@@ -183,6 +200,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         if (!V4 && family.profiles.size == 1 && !family.introSeen) item(key = "familie") {
             FamilyHint(onLater = { graph.user.introSeen() }) { graph.user.introSeen(); nav.open(Screen.EditProfile(null)) }
         }
+        if (liveFirst) live()
         // Das Einzige, was offen ist, steht schon groß darüber.
         if (resume.size > 1 || resume.isNotEmpty() && heroes.none { it is Hero.Continue }) row("Weiterschauen", resume, { it.key }) { r ->
             val subtitle = r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else episodeShort(r.progress.season, it) } ?: r.remaining
@@ -193,13 +211,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         }
         // Solange nichts da ist, steht der Weg dorthin nur ganz unten.
         if (downloads?.first == true) item(key = "downloads") { downloads.second() }
-        // Auf der Bühne steht das schon.
-        if (stage != null) Unit
-        else if (mine.isNotEmpty()) row("Jetzt auf deinen Sendern", mine, { it.key }, "Alle", { nav.liveCategory = if (favorites.isEmpty()) null else FAVORITES; nav.browse(Tab.LIVE) }) {
-            NowCard(it) { graph.player.playLive(it, library.channels) }
-        } else if (library.channels.isNotEmpty()) row("Jetzt im Fernsehen", library.channels.take(12), { it.key }, "Alle Sender", { nav.liveCategory = null; nav.browse(Tab.LIVE) }) {
-            NowCard(it) { graph.player.playLive(it, library.channels) }
-        }
+        if (!liveFirst) live()
         if (suggestions.isNotEmpty()) row(if (picks?.suggestions?.personal == true) "Für dich" else "Zum Entdecken", suggestions, { it.title.key }) { s ->
             SuggestionCard(s, nav) { suggestionOptions(s.title) }
         }
@@ -231,8 +243,9 @@ private fun TitleCard(t: Title, subtitle: String?, lines: Int, nav: NavViewModel
 @Composable
 private fun SuggestionCard(s: Suggestion, nav: NavViewModel, onLongClick: () -> Unit) = TitleCard(s.title, s.reason, 2, nav, onLongClick)
 
+/** @param filling neben der Liste: Dann gibt die Bühne die Höhe vor, sonst richtet sie sich nach Bildschirm und Text */
 @Composable
-private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: (() -> Unit)?, tall: Boolean = false, onOptions: () -> Unit) {
+private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: (() -> Unit)?, tall: Boolean = false, filling: Boolean = false, onOptions: () -> Unit) {
     val graph = appGraph()
     val scope = rememberCoroutineScope()
     var busy by remember(hero.same) { mutableStateOf(false) }
@@ -284,12 +297,14 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
     val shape = RoundedCornerShape(if (V4) RoundStage else 24.dp)
     val buttons = @Composable { modifier: Modifier ->
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onAction, Modifier.weight(1f).height(52.dp), colors = mainButton()) {
+            // In der schmalen Hälfte zählt jeder Punkt Breite: Das Wort soll ganz dastehen.
+            val narrow = bigLetters || LocalRoom.current != Room.USUAL
+            Button(onAction, Modifier.weight(1f).height(52.dp), colors = mainButton(), contentPadding = if (narrow) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding) {
                 if (busy) Spinner(Modifier.size(22.dp), LocalContentColor.current, 2.dp)
                 else {
                     // Bei sehr großer Schrift zählt das Wort mehr als das Symbol.
                     if (LocalDensity.current.fontScale < 1.3f) { AppIcon(R.drawable.ic_play, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)) }
-                    Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = if (bigLetters) fitting(LocalTextStyle.current) else null)
+                    Text(action, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = if (narrow) fitting(LocalTextStyle.current) else null)
                 }
             }
             if (onNext != null) FilledTonalIconButton(
@@ -299,7 +314,6 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
     }
     if (tall) {
         // Neben der Liste füllt die Bühne ihren Platz. Auf dem Handy ist sie knapp vier Zehntel des Bildschirms hoch und wächst mit grosser Schrift.
-        val filling = LocalStage.current != null && LocalRoom.current == Room.WIDE
         val low = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
         val mood = rememberMood(hero.name, hero.art).softly()
         // Unten so dunkel, dass die Schrift auf jedem Plakat gleich gut zu lesen ist.
@@ -308,10 +322,16 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
             .then(if (filling) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(min = (low * 0.38f).coerceIn(232.dp, 400.dp))).cover(hero.name, mood).rim(shape)
             // Als ein Bild gerundet, sonst blitzt ein helles Plakat an den Ecken unter dem dunklen Grund hervor.
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-            if (poster != null) Box(Modifier.matchParentSize()) { Artwork(poster, title, Modifier.fillMaxWidth().wrapContentHeight(BiasAlignment.Vertical(-0.6f), unbounded = true).aspectRatio(2f / 3f)) }
+            if (poster != null) Box(Modifier.matchParentSize()) {
+                // Ein Plakat ist schmal und hoch. Es füllt die Bühne immer ganz, sonst endete ein helles mitten hinter der Schrift.
+                Artwork(poster, title, Modifier.layout { image, room ->
+                    val p = image.measure(Constraints.fixed(room.maxWidth, maxOf(room.maxHeight, room.maxWidth * 3 / 2)))
+                    layout(room.maxWidth, room.maxHeight) { p.place(0, (room.maxHeight - p.height) / 5) }
+                })
+            }
             else if (hero is Hero.Habit && filling) ChannelLogo(hero.channel, Modifier.padding(20.dp).size(112.dp, 72.dp))
             // Aufgestellt und mit grosser Schrift zählt jede Zeile: Der Knopf muss ganz bleiben.
-            val tight = (LocalStage.current?.height ?: 999.dp) / LocalDensity.current.fontScale < 300.dp
+            val tight = (LocalStage.current?.height?.takeIf { filling } ?: 999.dp) / LocalDensity.current.fontScale < 300.dp
             // Der dunkle Grund hängt am Text und nicht an der Karte. So trägt er auch einen langen Titel in grosser Schrift.
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().drawBehind {

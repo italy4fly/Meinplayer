@@ -267,7 +267,8 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
                 Arrangement.spacedBy(18.dp), Alignment.CenterVertically,
             ) {
                 if (entry.busy) Spinner(Modifier.size(24.dp), strokeWidth = 2.dp)
-                else repeat(4) { i -> Box(Modifier.size(14.dp).background(if (i < entry.digits.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)) }
+                // Leer ist ein Ring, gefüllt ein Punkt: So sieht man auch ohne Farbe, wie viele Ziffern schon stehen.
+                else repeat(4) { i -> Box(Modifier.size(14.dp).then(if (i < entry.digits.length) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier.border(1.5.dp, MaterialTheme.colorScheme.onSurfaceVariant, CircleShape))) }
             }
             val enabled = entry.enabled
             listOf("123", "456", "789", " 0<").forEach { line ->

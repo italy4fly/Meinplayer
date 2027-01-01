@@ -1,5 +1,30 @@
 package app.meinplayer.ui
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.platform.LocalLayoutDirection
+import kotlinx.coroutines.launch
+import app.meinplayer.R
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.os.Build
@@ -93,15 +118,55 @@ fun GlassSheet(onClose: () -> Unit, sheetState: SheetState = rememberModalBottom
     }
 }
 
-/** Ein kleines Fenster aus Glas unten rechts. Daneben tippen oder Zurück schliesst es. @param above so hoch ist das Bedienfeld des Players: Es bleibt darunter frei, solange genug Platz ist */
+/** Der deckende Grund im kleinen Fenster: Was darunter liegt, schiene sonst durch die Schrift. */
+private val WindowBase @Composable get() = lerp(MaterialTheme.colorScheme.surfaceContainer, Color.Black, 0.12f)
+/** So hell ist er unten, wo die Liste ausläuft. */
+internal val WindowGround @Composable get() = lerp(WindowBase, Color.White, 0.03f)
+
+/**
+ * Ein kleines Fenster aus Glas unten rechts. Daneben tippen, Zurück, das Kreuz oder ein Wisch nach rechts oder unten schliesst es.
+ * @param above so hoch ist das Bedienfeld des Players: Es bleibt darunter frei, solange genug Platz ist  @param onPlace die linke obere Ecke im Bildschirm, und null, sobald es zu ist
+ */
 @Composable
-fun GlassPopover(onClose: () -> Unit, above: Dp = 0.dp, width: Dp = 340.dp, content: @Composable ColumnScope.() -> Unit) {
+fun GlassPopover(onClose: () -> Unit, above: Dp = 0.dp, width: Dp = 340.dp, onPlace: (Offset?) -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp); val density = LocalDensity.current
-    val all = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val around = LocalWindowInfo.current.containerSize; val all = with(density) { around.height.toDp() }
+    val place by rememberUpdatedState(onPlace); val close by rememberUpdatedState(onClose)
+    DisposableEffect(Unit) { onDispose { place(null) } }
+    val scope = rememberCoroutineScope(); val away = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val far = with(density) { 72.dp.toPx() }; val quick = with(density) { 600.dp.toPx() }
+    fun drag(by: Offset) { scope.launch { away.snapTo((away.value + by).let { Offset(it.x.coerceAtLeast(0f), it.y.coerceAtLeast(0f)) }) } }
+    fun drop(speed: Float) { if (maxOf(away.value.x, away.value.y) > far || away.value != Offset.Zero && speed > quick) close() else scope.launch { away.animateTo(Offset.Zero, spring(0.8f, 500f)) } }
+    // Ist die Liste oben angekommen, zieht derselbe Finger das Fenster mit nach unten.
+    val pull = remember { object : NestedScrollConnection {
+        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput || available.y >= 0f || away.value.y <= 0f) return Offset.Zero
+            val back = maxOf(available.y, -away.value.y); drag(Offset(0f, back)); return Offset(0f, back)
+        }
+        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+            if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+            drag(Offset(0f, available.y)); return Offset(0f, available.y)
+        }
+        override suspend fun onPreFling(available: Velocity): Velocity { if (away.value == Offset.Zero) return Velocity.Zero; drop(available.y); return available }
+    } }
+    val below = if (above > 0.dp && all - above >= 200.dp) above else 24.dp
+    val free = WindowInsets.safeDrawing; val right = with(density) { 24.dp.toPx() } + free.getRight(density, LocalLayoutDirection.current); val foot = with(density) { below.toPx() } + free.getBottom(density)
     Popup(Alignment.BottomEnd, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
-        Box(Modifier.safeDrawingPadding().padding(end = 24.dp, bottom = if (above > 0.dp && all - above >= 200.dp) above else 24.dp, top = 12.dp)) {
-            Surface(Modifier.width(width).heightIn(max = all * 0.86f), shape, Color.Transparent, MaterialTheme.colorScheme.onSurface) {
-                Column(Modifier.background(Color(0xFF171C27)).pane(shape).padding(top = 10.dp), content = content)
+        // Auch der Abstand darunter und rechts gehört schon zu „daneben“.
+        Box(Modifier.pointerInput(right, foot) { detectTapGestures { if (it.x > size.width - right || it.y > size.height - foot) close() } }.safeDrawingPadding().padding(end = 24.dp, bottom = below, top = 12.dp)) {
+            Surface(
+                // Die Ecke, und nicht wohin der Finger es gerade zieht: Dahinter soll dabei nichts flackern.
+                Modifier.onSizeChanged { place(Offset(around.width - right - it.width, around.height - foot - it.height)) }
+                    .graphicsLayer { translationX = away.value.x; translationY = away.value.y; alpha = 1f - (maxOf(away.value.x, away.value.y) / (far * 4)).coerceIn(0f, 0.6f) }
+                    .nestedScroll(pull).draggable(rememberDraggableState { drag(Offset(it, 0f)) }, Orientation.Horizontal, onDragStopped = { drop(it) })
+                    // Am Rand ist keine Liste, die den Zug nach unten weitergäbe.
+                    .draggable(rememberDraggableState { drag(Offset(0f, it)) }, Orientation.Vertical, onDragStopped = { drop(it) })
+                    .width(width).heightIn(max = all * 0.86f).testTag("Fenster"), shape, Color.Transparent, MaterialTheme.colorScheme.onSurface,
+            ) {
+                Box(Modifier.background(WindowBase).pane(shape)) {
+                    Column(Modifier.padding(top = 10.dp), content = content)
+                    ActionIcon(R.drawable.ic_close, "Fenster schliessen", Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 6.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape), MaterialTheme.colorScheme.onSurfaceVariant, onClick = onClose)
+                }
             }
         }
     }

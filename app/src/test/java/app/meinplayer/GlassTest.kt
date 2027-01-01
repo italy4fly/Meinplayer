@@ -27,6 +27,7 @@ import app.meinplayer.ui.ForChild
 import app.meinplayer.ui.GlassSwitch
 import app.meinplayer.ui.HighlightWhite
 import app.meinplayer.ui.MeinPlayerTheme
+import app.meinplayer.ui.Warm
 import app.meinplayer.ui.coverLight
 import app.meinplayer.ui.ground
 import app.meinplayer.ui.painted
@@ -84,10 +85,19 @@ class GlassTest {
         }
     }
 
+    /** Im Kinderbereich sind auch Karten und Dialoge warm, und jede Schrift bleibt darauf lesbar. */
+    @Test fun surfacesForChildrenAreWarm() {
+        for (c in listOf(Colors, Warm)) for (ground in listOf(c.surfaceContainerLow, c.surfaceContainer, c.surfaceContainerHigh, c.surfaceContainerHighest)) {
+            assertTrue("$ground", if (c === Warm) ground.red > ground.blue else ground.blue > ground.red)
+            for (text in listOf(c.onSurface, c.onSurfaceVariant, c.primary)) assertTrue("$text auf $ground", contrast(text, ground) >= 4.5f || c === Colors && text == c.primary && contrast(text, ground) >= 3f)
+        }
+    }
+
     /** Ein grünes oder rotes Cover färbt nur den oberen Teil. Darunter ist jede Seite gleich. */
     @Test fun everyPageStandsOnTheSameGround() {
         val plain = render("grund") { Box(Modifier.fillMaxSize().ground()) }
-        val film = render("grund-film") { Box(Modifier.fillMaxSize().ground().coverLight(mutableStateOf(Color(0xFF2E5E3A).copy(alpha = 0.34f)))) }
+        val green = mutableStateOf(Color(0xFF2E5E3A).copy(alpha = 0.34f))
+        val film = render("grund-film") { Box(Modifier.fillMaxSize().ground().coverLight(green)) }
         assertTrue(plain[0.5f, 0.02f] != film[0.5f, 0.02f])
         for (x in listOf(0f, 0.5f, 1f)) for (y in listOf(COVER_REACH + 0.01f, 0.6f, 0.9f)) assertEquals("$x $y", plain[x, y], film[x, y])
         // Blau bei den Grossen, warm bei den Kindern, und nirgends eine harte Stelle.

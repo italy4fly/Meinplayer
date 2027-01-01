@@ -1,5 +1,22 @@
 package app.meinplayer.v4
 
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.test.click
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.getBoundsInRoot
@@ -101,21 +118,84 @@ class GlassPicturesTest : GameRobot() {
         val button = ui.onNode(hasText("Weiterschauen") and hasClickAction()).getBoundsInRoot(); val bar = ui.onAllNodesWithText("Live-TV").onFirst().getBoundsInRoot()
         assertTrue("$button über $bar", button.height >= 48.dp && button.bottom < bar.top)
     }
-    @Test @Config(qualifiers = SMALL) fun smallestPhone() { begin(); used(); picture("start-klein"); mainButtonShows() }
+    /** Und man sieht ohne Blättern, was gerade läuft: eine ganze Karte zwischen Bühne und Leiste. */
+    private fun nowShows() {
+        val row = ui.onNodeWithText("Jetzt auf deinen Sendern").getBoundsInRoot(); val bar = ui.onAllNodesWithText("Live-TV").onFirst().getBoundsInRoot()
+        val card = ui.onAllNodes(hasText("Hafenkrimi", substring = true) and hasClickAction()).onFirst().getBoundsInRoot()
+        assertTrue("$row, $card über $bar", card.top > row.top && card.bottom < bar.top)
+    }
+    @Test @Config(qualifiers = SMALL) fun smallestPhone() { begin(); used(); picture("start-klein"); mainButtonShows(); nowShows() }
     @Test @Config(qualifiers = SMALL, fontScale = 1.5f) fun smallestPhoneLargeType() { begin(); used(); picture("start-klein-gross"); mainButtonShows() }
     @Test @Config(qualifiers = OPENED) fun unfolded() {
         begin(); hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = FoldingFeature.State.FLAT, orientation = FoldingFeature.Orientation.VERTICAL)))); ui.waitForIdle()
         used(); picture("start-innen")
+        // Das Wort auf dem grossen Knopf steht ganz da, auch in der schmalen Hälfte.
+        val words = mutableListOf<TextLayoutResult>()
+        ui.onAllNodes(hasText("Weiterschauen") and !hasClickAction(), useUnmergedTree = true).onFirst().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(words) }
+        assertTrue(!words.single().hasVisualOverflow && !words.single().isLineEllipsized(0))
     }
 
     // ---- Fenster rechts im Player ----
     private fun sound(name: String) { watch(); tracks(); press("Ton und Untertitel"); waitFor("Untertitel"); picture(name); ui.onNodeWithText("Französisch").assertIsDisplayed() }
     @Test @Config(qualifiers = PHONE_ACROSS) fun soundWindow() = sound("player-ton")
     @Test @Config(qualifiers = PHONE_ACROSS, fontScale = 1.5f) fun soundWindowLargeType() = sound("player-ton-gross")
+    @Test @Config(qualifiers = OPENED) fun soundWindowUnfolded() = sound("player-ton-innen")
     @Test @Config(qualifiers = PHONE_ACROSS) fun timerWindow() { watch(); press("Schlummer-Timer"); waitFor("15 Minuten"); picture("player-timer") }
     @Test @Config(qualifiers = PHONE_ACROSS) fun qualityWindow() {
         begin(); show(library.channels.first { it.variants.size > 1 }.let { PlayState(Playable.Live(it, it.variants[0], library.channels), Status.PAUSED) }); still(0xFF1F5B57, 0xFFE9C46A); press("Qualität"); picture("player-qualitaet")
     }
+    private fun there(what: String) = ui.onAllNodesWithContentDescription(what).fetchSemanticsNodes().isNotEmpty()
+    private val window get() = ui.onNodeWithTag("Fenster")
+    private fun gone() { until { ui.onAllNodesWithTag("Fenster").fetchSemanticsNodes().isEmpty() }; ui.waitForIdle(); assertTrue("Der Player bleibt offen", graph.player.expanded.value) }
+    private fun live() {
+        begin(); val c = library.channels.first { it.variants.size > 1 }
+        show(PlayState(Playable.Live(c, c.variants.last(), library.channels), Status.PAUSED)); still(0xFF1F5B57, 0xFFE9C46A)
+    }
+
+    /** Kein halbes Herz und kein halber Knopf neben dem Fenster: Was es anschneidet, tritt zurück und kommt danach wieder. */
+    @Test @Config(qualifiers = PHONE_ACROSS) fun nothingPeeksOutBehindTheWindow() {
+        live(); val corner = listOf("Zu Favoriten hinzufügen", "Aus Favoriten entfernen")
+        assertTrue(corner.any(::there) && there("Abspielen"))
+        press("Ton und Untertitel".takeIf(::there) ?: "Schlummer-Timer"); window.assertIsDisplayed(); settle()
+        // Das Fenster zählt für sich, der Player darunter vom Bildschirm aus.
+        val size = window.fetchSemanticsNode().size; val around = ui.activity.window.decorView; val dot = ui.density.density
+        val at = Rect(around.width - 24 * dot - size.width, 0f, around.width.toFloat(), 12 * dot + size.height)
+        assertTrue("$at", at.left > around.width / 2f); picture("player-fenster-frei")
+        for (name in listOf("Abspielen", "Nächster Sender")) for (n in ui.onAllNodesWithContentDescription(name).fetchSemanticsNodes()) assertTrue("$name unter dem Fenster", !n.boundsInWindow.overlaps(at))
+        ui.onNodeWithContentDescription("Fenster schliessen").performClick(); gone()
+        assertTrue(corner.any(::there) && there("Abspielen"))
+    }
+    /** Quer ist wenig Platz: Der Hinweis beim Verbinden liegt weder auf dem Bedienfeld noch auf den Knöpfen. */
+    private fun noticeStandsFree() {
+        begin(); val c = library.channels[0]; show(PlayState(Playable.Live(c, c.variants[0], library.channels), Status.LOADING, notice = "Verbinde neu …")); settle(); picture("player-hinweis")
+        val at = ui.onNodeWithText("Verbinde neu …").getBoundsInRoot()
+        for (other in listOf(ui.onAllNodesWithContentDescription("Pause").onFirst(), ui.onAllNodesWithText("Hafenkrimi", substring = true).onFirst())) {
+            val b = other.getBoundsInRoot(); assertTrue("$at auf $b", at.bottom <= b.top || at.top >= b.bottom)
+        }
+    }
+    @Test @Config(qualifiers = PHONE_ACROSS) fun noticeAcross() = noticeStandsFree()
+    @Test @Config(qualifiers = PHONE_ACROSS, fontScale = 1.5f) fun noticeAcrossLargeType() = noticeStandsFree()
+    /** Vier Wege hinaus: daneben tippen, Zurück, nach rechts und nach unten wischen. Ein kurzer Ruck lässt es offen. */
+    @Test @Config(qualifiers = PHONE_ACROSS) fun windowClosesEasily() {
+        watch(); fun open() { if (!there("Schlummer-Timer")) ui.runOnUiThread { graph.player.expanded.value = true }; press("Schlummer-Timer"); waitFor("15 Minuten") }
+        open(); window.performTouchInput { down(center); moveBy(Offset(viewConfiguration.touchSlop + 10f, 0f)); advanceEventTime(400); moveBy(Offset(10f, 0f)); advanceEventTime(400); up() }; settle(); window.assertIsDisplayed()
+        window.performTouchInput { swipeRight() }; gone()
+        open(); window.performTouchInput { swipeDown() }; gone()
+        open(); window.performTouchInput { swipeDown(startY = height * 0.4f) }; gone()
+        open(); androidx.test.espresso.Espresso.pressBack(); gone()
+        // Rechts neben und unter dem Fenster liegt noch seine eigene Ebene, sonst überall die des Players.
+        open(); ui.onNode(isPopup()).performTouchInput { click(Offset(width - 8f, height / 3f)) }; gone()
+        open(); ui.onNode(isPopup()).performTouchInput { click(Offset(width / 2f, height - 20f)) }; gone()
+        open(); ui.runOnUiThread { val own = (window.fetchSemanticsNode().root as ViewRootForTest).view.parent as android.view.View; val t = android.os.SystemClock.uptimeMillis(); own.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_OUTSIDE, 0f, 0f, 0)) }; gone()
+    }
+    /** Das Gewählte ist beim Öffnen ganz zu sehen, auch ganz unten in der Liste und in grosser Schrift. */
+    private fun chosenShows() {
+        live(); press("Qualität"); settle(); picture("player-gewaehlt")
+        val at = window.fetchSemanticsNode().boundsInWindow; val row = ui.onNode(hasContentDescription("Ausgewählt") and hasAnyAncestor(hasTestTag("Fenster"))).fetchSemanticsNode()
+        assertTrue("$at, ${row.boundsInWindow}", row.boundsInWindow.height >= row.size.height - 1 && row.boundsInWindow.bottom <= at.bottom)
+    }
+    @Test @Config(qualifiers = PHONE_ACROSS) fun chosenEntryShows() = chosenShows()
+    @Test @Config(qualifiers = PHONE_ACROSS, fontScale = 1.5f) fun chosenEntryShowsLargeType() = chosenShows()
 }
 
 private const val SMALL = "w360dp-h640dp-xhdpi"

@@ -516,7 +516,7 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
             if (channel.archive != null) R.drawable.ic_replay else R.drawable.ic_schedule,
             if (channel.archive != null) "Programm und Rückblick" else "Programm", tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onGuide,
         )
-        FavoriteButton(favorite, onFavorite)
+        FavoriteButton(favorite, onClick = onFavorite)
     }
 }
 
@@ -525,10 +525,10 @@ fun ChannelLogo(channel: LiveChannel, modifier: Modifier = Modifier) =
     Artwork(channel.logo, channel.name, modifier.clip(RoundedCornerShape(10.dp)), ContentScale.Fit, padding = 6.dp, label = Label.CENTER)
 
 @Composable
-fun FavoriteButton(favorite: Boolean, onClick: () -> Unit) {
+fun FavoriteButton(favorite: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     ActionIcon(
         if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
-        if (favorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen",
+        if (favorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen", modifier,
         tint = if (favorite) LiveRed else MaterialTheme.colorScheme.onSurfaceVariant, feel = if (favorite) Feel.OFF else Feel.ON, onClick = onClick,
     )
 }

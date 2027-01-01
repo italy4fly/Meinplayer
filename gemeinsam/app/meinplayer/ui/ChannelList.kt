@@ -85,7 +85,7 @@ internal fun ChannelList(channels: List<LiveChannel>, numbers: Map<String, Int>?
 
 @Composable
 private fun ListHint(evening: Boolean, onClose: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp)).padding(start = 14.dp),
+    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp).pane(RoundedCornerShape(14.dp), small = true).padding(start = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(if (evening) "Antippen zeigt das Programm. Die Glocke erinnert dich." else "Antippen zeigt das Programm. Das Dreieck schaltet ein.", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)

@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -228,7 +227,7 @@ internal fun DockFrame(place: DockPlace, wide: Boolean, state: PlayState, contro
     val open = { controller.expanded.value = true }
     Box(
         Modifier.dockedAt(place.frame).graphicsLayer { translationX = hand.offset.value.x; translationY = hand.offset.value.y - lift(); alpha = shown() }
-            .shadow(16.dp, shape).background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).border(1.dp, Hairline, shape).dockTouch(hand.takeIf { wide }, open),
+            .shadow(16.dp, shape).background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).brightRim(shape).dockTouch(hand.takeIf { wide }, open),
     ) {
         Column(Modifier.fillMaxSize().padding(start = if (wide) 0.dp else place.picture.right - place.frame.left)) {
             if (wide) Spacer(Modifier.height(place.picture.bottom - place.picture.top))

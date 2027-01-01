@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -265,7 +266,7 @@ private fun Ideas(library: Library, version: Any, nav: NavViewModel, onPick: (St
 internal fun RemindersCard(count: Int, above: Dp, onOpen: () -> Unit) {
     val shape = RoundedCornerShape(RoundCard)
     Row(
-        Modifier.padding(16.dp, above, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).clickable(onClick = onOpen).heightIn(min = 72.dp).padding(16.dp, 12.dp),
+        Modifier.padding(16.dp, above, 16.dp, 0.dp).fillMaxWidth().pane(shape).clickable(onClick = onOpen).heightIn(min = 72.dp).padding(16.dp, 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIcon(R.drawable.ic_bell, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -279,5 +280,5 @@ internal fun RemindersCard(count: Int, above: Dp, onOpen: () -> Unit) {
 
 @Composable
 internal fun Words(words: List<String>, onPick: (String) -> Unit) = FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(8.dp)) {
-    words.forEach { w -> AssistChip({ onPick(w) }, { Text(w, maxLines = 1, overflow = TextOverflow.Ellipsis) }, Modifier.heightIn(min = 48.dp), shape = CircleShape, colors = AssistChipDefaults.assistChipColors(containerColor = Glass, labelColor = MaterialTheme.colorScheme.onSurface), border = null) }
+    words.forEach { w -> AssistChip({ onPick(w) }, { Text(w, maxLines = 1, overflow = TextOverflow.Ellipsis) }, Modifier.heightIn(min = 48.dp), shape = CircleShape, colors = AssistChipDefaults.assistChipColors(containerColor = Glass, labelColor = MaterialTheme.colorScheme.onSurface), border = BorderStroke(1.dp, Hairline)) }
 }

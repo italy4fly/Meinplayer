@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -299,7 +298,7 @@ private fun PlaybackController.fromStart(item: Playable) {
 
 @Composable
 private fun RowScope.BigAction(icon: Int, text: String, tint: Color = Color.White, onClick: () -> Unit) =
-    Button(onClick, Modifier.weight(1f).height(56.dp), shape = RoundedCornerShape(18.dp), colors = ButtonDefaults.buttonColors(Glass, Color.White), contentPadding = PaddingValues(horizontal = 12.dp)) {
+    Button(onClick, Modifier.weight(1f).height(56.dp), shape = CircleShape, colors = ButtonDefaults.buttonColors(Glass, Color.White), contentPadding = PaddingValues(horizontal = 12.dp)) {
         AppIcon(icon, null, Modifier.size(22.dp), tint)
         Spacer(Modifier.width(10.dp))
         Text(text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

@@ -1,5 +1,6 @@
 package app.meinplayer.spielen
 
+import app.meinplayer.ui.pane
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -75,7 +76,6 @@ import app.meinplayer.ui.Entry
 import app.meinplayer.ui.Feel
 import app.meinplayer.ui.GlassSheet
 import app.meinplayer.ui.Group
-import app.meinplayer.ui.Hairline
 import app.meinplayer.ui.LocalBelow
 import app.meinplayer.ui.PinSheet
 import app.meinplayer.ui.RoundCard
@@ -118,7 +118,7 @@ internal fun GamePage(room: GameRoom) {
 @Composable
 private fun GameCard(game: Game, asleep: Boolean, second: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(RoundStage)
-    Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().pressable(shape, onClick = onClick).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, shape).semantics(mergeDescendants = true) { }) {
+    Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().pressable(shape, onClick = onClick).pane(shape).semantics(mergeDescendants = true) { }) {
         Image(painterResource(if (asleep) game.night else game.day), null, Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 16.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -165,7 +165,7 @@ private fun RadioCard(room: GameRoom, kid: String, night: Boolean) {
                 if (!night) Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { AppIcon(if (look.on) R.drawable.ic_stop else R.drawable.ic_play, if (look.on) "Radio aus" else "Radio an", Modifier.size(36.dp), MaterialTheme.colorScheme.onPrimary) }
             }
         }
-        val card = Modifier.fillMaxWidth().pressable(shape) { if (!night) { touch(Feel.SNAP); room.radio.toggle() } }.background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, shape)
+        val card = Modifier.fillMaxWidth().pressable(shape) { if (!night) { touch(Feel.SNAP); room.radio.toggle() } }.pane(shape)
         if (wide) Row(card.heightIn(min = 148.dp).height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) { scene(Modifier.weight(if (count > 2) 1.4f else 1f).fillMaxHeight()); words(Modifier.weight(1f)) }
         else Column(card) { scene(Modifier.fillMaxWidth().height(if (under) 226.dp else 148.dp)); words(Modifier.fillMaxWidth()) }
     }

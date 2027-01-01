@@ -92,7 +92,7 @@ internal fun elsewhereLine(): (@Composable () -> Unit)? {
 /** Im Auto spielt dieses Gerät selbst ab, zu sehen ist davon hier nichts. @param item null im Kinderprofil: Dort steht nur, dass etwas läuft */
 @Composable
 private fun CarLine(item: Playable?) = Row(
-    Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(RoundedCornerShape(RoundCard)).background(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 48.dp).padding(16.dp, 10.dp).semantics(mergeDescendants = true) { },
+    Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().pane(RoundedCornerShape(RoundCard)).heightIn(min = 48.dp).padding(16.dp, 10.dp).semantics(mergeDescendants = true) { },
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -118,7 +118,7 @@ private fun ElsewhereLine() {
                 if (taking == e.id) Row(m.heightIn(min = 48.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Spinner(Modifier.size(16.dp), quiet, 2.dp); Text("Einen Moment …", style = MaterialTheme.typography.labelLarge, color = quiet) }
                 else TextButton({ asking = e }, m, enabled = taking == null, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Hier weiterschauen") }
             }
-            Column(Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer).padding(start = 16.dp, end = 8.dp, top = if (below) 12.dp else 8.dp, bottom = if (below) 4.dp else 8.dp)) {
+            Column(Modifier.fillMaxWidth().pane(shape).padding(start = 16.dp, end = 8.dp, top = if (below) 12.dp else 8.dp, bottom = if (below) 4.dp else 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(R.drawable.ic_tv, null, Modifier.size(22.dp), quiet)
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp).semantics(mergeDescendants = true) { }) {
@@ -183,7 +183,7 @@ internal fun BusyElsewhere(state: PlayState, small: Boolean, onRetry: () -> Unit
                 val name = Others.short(d.name)
                 val what = (others.what(d) ?: "Dort läuft gerade etwas") + if (small && d.now.paused) " · angehalten" else ""
                 Row(
-                    Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).then(if (on) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.6f), shape) else Modifier)
+                    Modifier.fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).then(if (on) Modifier.border(1.5.dp, Color.White.copy(alpha = 0.6f), shape) else Modifier.rim(shape))
                         .then(if (list.size > 1 && !child) Modifier.selectable(on, role = Role.RadioButton) { chosen = d.id } else Modifier).heightIn(min = if (small) 42.dp else 48.dp).padding(16.dp, if (small) 4.dp else 12.dp),
                     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
                 ) {

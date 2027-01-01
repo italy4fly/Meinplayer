@@ -1,7 +1,6 @@
 package app.meinplayer.spielen
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import app.meinplayer.ui.pane
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,7 +39,6 @@ import app.meinplayer.data.Profile
 import app.meinplayer.ui.AlertDialog
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.GlassSheet
-import app.meinplayer.ui.Hairline
 import app.meinplayer.ui.RoundCard
 import app.meinplayer.ui.quietAccent
 import app.meinplayer.ui.rememberNow
@@ -63,7 +61,7 @@ private fun Sheet(title: String, text: String?, onClose: () -> Unit, content: @C
 @Composable
 private fun SaveBox(card: SaveCard, buttons: @Composable () -> Unit) {
     val shape = RoundedCornerShape(RoundCard); val quiet = MaterialTheme.colorScheme.onSurfaceVariant
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = .6f), shape).border(1.dp, Hairline, shape).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 10.dp)) {
+    Column(Modifier.fillMaxWidth().pane(shape, small = true).padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 10.dp)) {
         Text(card.line, style = MaterialTheme.typography.titleMedium)
         Text(from(card.device), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium)
         Text(built(card.at, rememberNow() * 1000L), style = MaterialTheme.typography.bodyMedium, color = quiet)
@@ -146,7 +144,7 @@ internal fun MoreSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Shee
 @Composable
 internal fun TogetherNotice(kid: Profile, limit: Int, onFits: () -> Unit, onChange: () -> Unit) {
     val shape = RoundedCornerShape(RoundCard)
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, shape).border(1.dp, Hairline, shape).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().pane(shape, small = true).padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 4.dp)) {
         Text(nowTogether(kid.name, limit), Modifier.padding(end = 8.dp), style = MaterialTheme.typography.bodyLarge)
         Row(Modifier.align(Alignment.End)) { TextButton(onChange) { Text(CHANGE) }; TextButton(onFits) { Text(FITS) } }
     }

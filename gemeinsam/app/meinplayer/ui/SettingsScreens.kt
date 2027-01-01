@@ -87,7 +87,7 @@ fun SettingsScreen(nav: NavViewModel) {
         Entry("Geräte abgleichen", syncSummary()) { nav.open(Screen.Devices) }
         // Mit nur einem Profil gäbe es nichts zu fragen.
         if (!ON_PC && !graph.remote && (family.profiles.size > 1 || family.askWho))
-            Toggle(ASK_TITLE, (if (family.pin != null) "Für Erwachsene braucht es dann die Eltern-PIN. " else "") + "Auch, wenn ein Erwachsener zehn Minuten weg war, aber nie, solange etwas läuft. Gilt nur für dieses Gerät.", family.askWho) { graph.user.askWho(it) }
+            Toggle(ASK_TITLE, "Auch, wenn ein Erwachsener zehn Minuten weg war, aber nie, solange etwas läuft. " + (if (family.pin != null) "Für Erwachsene braucht es dann die Eltern-PIN. Kinderprofile öffnen sich ohne, auch das eines Geschwisters. " else "") + "Gilt nur für dieses Gerät.", family.askWho) { graph.user.askWho(it) }
 
         PlatformSettings()
 

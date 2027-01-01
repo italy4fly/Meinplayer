@@ -2,6 +2,7 @@ package app.meinplayer.tv
 
 import android.os.Looper
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -50,6 +51,14 @@ class TvPagesTest : TvRobot() {
     private fun rail(entry: String) { left(3); up(8); until("Leiste: $entry") { if (entry in focus()) true else { down(); false } } }
 
     // ---- Freigaben ----
+
+    /** Ein träges Gerät sammelt Tasten: Alles, was noch vor dem nächsten Bild kommt, zählt auch beim Freigeben. */
+    @Test fun severalPressesInOneMomentAllCount() {
+        val kid = choosing(); val channel = graph.repository.catalog.value!!.channels.first(app.meinplayer.core.KidsPolicy::suggests); see(channel.name)
+        fun press(text: String) = ui.onAllNodes(SemanticsMatcher("antippbar") { n -> n.config.getOrNull(SemanticsActions.OnClick) != null && text in texts(n) }).fetchSemanticsNodes().first().config[SemanticsActions.OnClick].action!!
+        val presses = listOf(press("Sender nur von"), press(channel.name), press("Freigeben")); ui.runOnUiThread { presses.forEach { it() } }
+        assertTrue(access(kid).confirmed); assertTrue("zurückgestellt", access(kid).daytimeOnly); assertFalse(app.meinplayer.core.KidsPolicy(access(kid).copy(daytimeOnly = false), graph.repository.catalog.value!!).allows(channel))
+    }
 
     @Test fun backAsksBeforeTheSelectionIsLost() {
         val kid = choosing(); back()

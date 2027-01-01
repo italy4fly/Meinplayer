@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
+import app.meinplayer.core.Credentials
 import app.meinplayer.core.StreamRelay
 import app.meinplayer.playback.Break
 import app.meinplayer.playback.CastManager
@@ -139,6 +140,44 @@ class PlaybackRepairTest : DownloadRobot() {
         main { manager.networkCallbacks.toList().forEach { it.onAvailable(net) } }; pass(1_500); assertEquals(2_500_000, at)
     }
 
+    /** Das WLAN steht, nur der Weg zum Anbieter ist weg: Jeder Versuch fängt neu an, die Länge bleibt bekannt. */
+    @Test fun seekingWhileTheProviderIsGoneCounts() {
+        watching(); server.film = { MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build() }; val asked = server.streams.size
+        main { player.local.value!!.seekTo(300_000) }; ran(300_000, 5_000_000); main { set("retries", 3) }; fails(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED); until("mehrere Versuche") {  server.streams.size >= asked + 2 && play.notice == PlaybackController.OFFLINE }
+        assertEquals(5_000_000, play.durationMs); assertTrue(play.canSeek); main { player.seekBy(60_000) }; assertEquals(360_000, play.positionMs)
+        server.film = { MockResponse.Builder().onResponseStart(SocketEffect.Stall).build() }; pass(5_000); assertEquals(360_000, at)
+        main { player.playMovie(graph.repository.library.value!!.movies.first { it.name != "Das Boot" }, fromStart = true) }; pass(500); assertEquals("Ein anderer Film hat seine eigene Länge", 0, play.durationMs)
+    }
+
+    /** Am Fernseher heisst der Tipp während „Keine Verbindung“ Pause, auch auf der Mitte der Fernbedienung. */
+    @Test fun theMiddleKeyPausesTheWaiting() {
+        login(); main { cast.connect(); player.playMovie(film("Das Boot"), fromStart = true) }; until("übertragen") { cast.loads.isNotEmpty() }
+        main { cast.state.value = cast.state.value.copy(status = Status.LOADING, positionMs = 1_000, notice = PlaybackController.OFFLINE) }; settle(); main { player.togglePlay() }; assertEquals(Status.PAUSED, cast.state.value.status)
+        main { cast.state.value = cast.state.value.copy(status = Status.PAUSED, notice = null) }; settle(); main { player.togglePlay() }; assertEquals(Status.PLAYING, cast.state.value.status)
+        // Ist das WLAN selbst weg, steht etwas anderes da, und der Tipp heisst trotzdem Pause.
+        main { cast.state.value = cast.state.value.copy(status = Status.LOADING, notice = "Verbindung unterbrochen, verbinde neu …") }; settle(); main { player.togglePlay() }; assertEquals(Status.PAUSED, cast.state.value.status)
+    }
+
+    /** Der Fernseher hat den neuen Auftrag noch gar nicht: Auch dann heisst Pause, dass nichts anfängt. Was dort noch von vorhin läuft, hört auf. */
+    @Test fun pausingBeforeTheTvKnowsStartsNothing() {
+        login(); val all = graph.repository.library.value!!.channels; main { cast.connect(); player.playLive(all.first(), all) }; until("übertragen") { cast.loads.size == 1 }
+        main { cast.state.value = cast.state.value.copy(status = Status.PLAYING) }; settle(); main { player.step(1) }; val next = play.item!!.key; assertEquals(Status.LOADING, play.status); val stopped = cast.stopped
+        main { player.pause() }; assertEquals(Status.PAUSED, play.status); pass(3_000); assertEquals("Nichts springt an", 1, cast.loads.size); assertEquals(Status.PAUSED, play.status); assertEquals(next, play.item?.key); assertEquals("Der vorige Sender ist aus", stopped + 1, cast.stopped)
+        main { player.togglePlay() }; until("jetzt schon") { cast.loads.size == 2 }; assertEquals(next, cast.loads.last().item.key)
+    }
+
+    /** Abgelehnt, und die App sucht noch einen anderen Zugang. */
+    @Test fun pausingWhileItLooksForALoginStartsNothing() {
+        server.others["bert"] = "bertgeheim"; login(); kotlinx.coroutines.runBlocking { graph.repository.add(Credentials(server.address.trimEnd('/'), "bert", "bertgeheim")) }; until("zwei Zugänge") { graph.repository.logins.size == 2 }
+        main { cast.connect(); player.playMovie(film("Das Boot"), fromStart = true) }; until("übertragen") { cast.loads.size == 1 }
+        main { cast.state.value = cast.state.value.copy(status = Status.PLAYING, positionMs = 700_000, durationMs = 5_000_000) }; settle()
+        main { cast.state.value = cast.state.value.copy(status = Status.ERROR, error = "Geht nicht") }; until("prüft") { play.notice == "Prüfe den Zugang …" }
+        main { player.togglePlay() }; assertEquals(Status.PAUSED, play.status); assertNull(play.notice); pass(12_000); assertEquals(1, cast.loads.size); assertEquals(Status.PAUSED, play.status); assertEquals(700_000, play.positionMs)
+        // Spulen merkt sich nur die Stelle.
+        main { player.seekTo(800_000) }; pass(8_000); assertEquals(1, cast.loads.size); assertEquals(Status.PAUSED, play.status)
+        main { player.togglePlay() }; until("jetzt schon") { cast.loads.size == 2 }; assertEquals(800_000, cast.loads.last().startMs)
+    }
+
     // ---- Weg und wieder da ----
 
     /** Eben übernommen und gleich den Bildschirm aus: Danach steht ein angehaltener Film da und kein Ladekreis. */
@@ -216,7 +255,7 @@ class CastRepairTest {
         override fun getStreamDuration() = 5_000_000L
         override fun registerCallback(c: Callback) = Unit
         override fun unregisterCallback(c: Callback) = Unit
-        override fun stop(): PendingResult<MediaChannelResult> { stopped++; reading++; return PendingResults.immediatePendingResult(Loaded(true) as MediaChannelResult) }
+        override fun stop(): PendingResult<MediaChannelResult> { stopped++; reading++; status?.mediaInfo?.contentId?.let { shows(it, MediaStatus.PLAYER_STATE_IDLE, MediaStatus.IDLE_REASON_CANCELED) }; return PendingResults.immediatePendingResult(Loaded(true) as MediaChannelResult) }
         override fun seek(o: MediaSeekOptions): PendingResult<MediaChannelResult> = PendingResults.immediatePendingResult(Loaded(true) as MediaChannelResult)
     }
     private inner class Tv(c: Context) : CastSession(c, "x", null, CastOptions.Builder().setReceiverApplicationId("x").build(), null, null) {
@@ -290,9 +329,67 @@ class CastRepairTest {
         instead = null; val n = tv.client.loads.size; pass(30_000); assertEquals(n, tv.client.loads.size); assertEquals(Status.IDLE, now.status); assertEquals(0, open.get())
     }
 
+    /** Wer während des Wartens auf Pause tippt und aus dem Zimmer geht, findet den Film später an derselben Stelle. */
+    @Test fun pausingEndsTheWaiting() {
+        breaks(down); until("wartet") { now.notice == PlaybackController.OFFLINE }; cast.setPlaying(false); news(); cast.refreshPosition()
+        assertEquals(Status.PAUSED, now.status); assertNull(now.notice); assertEquals(300_000, now.positionMs)
+        instead = null; val n = tv.client.loads.size; pass(330_000); assertEquals("Nichts springt von selbst an", n, tv.client.loads.size); assertEquals(Status.PAUSED, now.status); assertEquals(0, open.get()); assertEquals(0, ended)
+        cast.seekTo(400_000); cast.refreshPosition(); assertEquals(400_000, now.positionMs)
+        cast.setPlaying(true); until("geht weiter") { now.status == Status.PLAYING }; assertEquals(n + 1, tv.client.loads.size); assertEquals(400_000, tv.client.loads.last().second); assertEquals("nie zwei Verbindungen", 1, most.get())
+    }
+
+    /** Weiter, obwohl der Anbieter noch weg ist: Dann wird wieder gewartet. */
+    @Test fun playingAgainGoesOnWaiting() {
+        breaks(down); until("wartet") { now.notice == PlaybackController.OFFLINE }; cast.setPlaying(false); pass(1_000); cast.setPlaying(true); until("wartet wieder") { now.notice == PlaybackController.OFFLINE }
+        pass(30_000); assertEquals(Status.LOADING, now.status); assertEquals(0, ended); instead = null; until("geht weiter") { now.status == Status.PLAYING }; assertEquals(300_000, tv.client.loads.last().second)
+    }
+
+    /** Auch beim ersten Laden: Der Fernseher hat den Auftrag vielleicht schon und finge sonst allein an. */
+    @Test fun pausingWhileItLoadsStartsNothing() {
+        cast.load(film, sources, 60_000, "ich"); until("geladen") { tv.client.loads.isNotEmpty() }; if (now.status != Status.LOADING) return
+        cast.setPlaying(false); assertEquals(Status.PAUSED, now.status); assertEquals(60_000, now.positionMs); assertEquals(1, tv.client.stopped); pass(30_000); assertEquals(1, tv.client.loads.size); assertEquals(0, open.get())
+        cast.stop(); cast.setPlaying(true); pass(3_000); assertEquals("Nach dem Beenden ist nichts mehr gemerkt", 1, tv.client.loads.size)
+    }
+
+    /** Der Fernseher zeigt noch den Rest von vorhin, und jemand tippt den Sender nochmals an. Der einzige Weg braucht das Internet. */
+    @Test fun theOldPictureIsNotSomeoneElse() {
+        plays(); val old = tv.client.loads.last().first; instead = down; tv.client.reading++; tv.client.shows(old, MediaStatus.PLAYER_STATE_BUFFERING)
+        val only = listOf(CastSource(http.url("/live/a/b/1.ts").toString(), "application/x-mpegurl", Route.SEGMENT))
+        repeat(2) { cast.load(film, only, 0, "ich"); until("wartet") { ended > 0 || now.notice == PlaybackController.OFFLINE }; pass(7_000); assertEquals("${it + 1}. Tipp", 0, ended); assertEquals(PlaybackController.OFFLINE, now.notice) }
+        tv.client.shows(old, MediaStatus.PLAYER_STATE_IDLE, MediaStatus.IDLE_REASON_CANCELED); until("am Fernseher beendet") { ended == 1 }
+        // War dort schon vorher Schluss, hält das den neuen Start nicht auf.
+        cast.load(film, only, 0, "ich"); until("wartet") { ended > 1 || now.notice == PlaybackController.OFFLINE }; pass(7_000); assertEquals(1, ended)
+    }
+
     @Test fun somethingElseOnTheTvEndsTheWaiting() {
         breaks(down); until("wartet") { now.notice == PlaybackController.OFFLINE }; tv.client.shows("https://anderswo.invalid/x", MediaStatus.PLAYER_STATE_PLAYING); until("überlassen") { ended == 1 }
         val n = tv.client.loads.size; instead = null; pass(30_000); assertEquals(n, tv.client.loads.size); assertEquals(Status.IDLE, now.status)
+    }
+
+    /** Angehalten, und im Wohnzimmer schaut inzwischen jemand anderes: Hier zu beenden stört dort niemanden. */
+    @Test fun somethingElseOnTheTvEndsThePause() {
+        breaks(down); until("wartet") { now.notice == PlaybackController.OFFLINE }; val old = tv.client.loads.last().first; cast.setPlaying(false); news(); assertEquals(0, ended)
+        tv.client.shows(old, MediaStatus.PLAYER_STATE_BUFFERING); news(); assertEquals("Der Rest von vorhin ist nicht jemand anderes", 0, ended); assertEquals(Status.PAUSED, now.status)
+        tv.client.shows("https://anderswo.invalid/x", MediaStatus.PLAYER_STATE_PLAYING); news(); assertEquals(1, ended); assertEquals(Status.IDLE, now.status)
+    }
+
+    /** Dasselbe nach einer Störung: Beendet wird nur, was von hier ist. */
+    @Test fun closingLeavesTheFilmOfOthersAlone() {
+        instead = down; cast.load(film, sources, 0, "ich"); until("geht nicht") { now.status == Status.ERROR }; val n = tv.client.stopped
+        tv.client.shows("https://anderswo.invalid/x", MediaStatus.PLAYER_STATE_PLAYING); cast.stop(); assertEquals(n, tv.client.stopped); assertEquals(MediaStatus.PLAYER_STATE_PLAYING, tv.client.status!!.playerState); assertEquals(Status.IDLE, now.status)
+    }
+
+    /** Ein neuer Titel ist unterwegs, am Fernseher läuft noch der alte von hier: Beenden heisst beides. */
+    @Test fun closingWhileTheNextOneLoadsStopsTheOldOne() {
+        plays(); val n = tv.client.stopped; cast.load(Playable.External("Anderes", null, true), sources, 0, "ich"); cast.stop(); assertEquals(n + 1, tv.client.stopped); pass(3_000); assertEquals(0, open.get())
+    }
+
+    /** Die Absage auf die eigene Pause kommt oft erst, wenn schon wieder Play getippt ist. */
+    @Test fun theOwnPauseDoesNotEndTheNextStart() {
+        plays(); val old = tv.client.loads.last().first; instead = down; tv.client.reading++; tv.client.shows(old, MediaStatus.PLAYER_STATE_BUFFERING)
+        cast.load(film, listOf(CastSource(http.url("/live/a/b/1.ts").toString(), "application/x-mpegurl", Route.SEGMENT)), 0, "ich"); until("wartet") { now.notice == PlaybackController.OFFLINE }
+        cast.setPlaying(false); tv.client.shows(old, MediaStatus.PLAYER_STATE_BUFFERING); cast.setPlaying(true); until("wartet wieder") { ended > 0 || now.notice == PlaybackController.OFFLINE }; pass(3_000); assertEquals(0, ended)
+        tv.client.shows(old, MediaStatus.PLAYER_STATE_IDLE, MediaStatus.IDLE_REASON_CANCELED); pass(10_000); assertEquals(0, ended); assertEquals(Status.LOADING, now.status)
     }
 
     @Test fun aRefusalIsToldAtOnce() { breaks(MockResponse(code = 403)); pass(15_000); assertEquals(Status.ERROR, now.status); assertTrue(now.refused) }

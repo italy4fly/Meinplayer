@@ -505,7 +505,10 @@ class PlaybackController(
             s.item == null -> Unit
             s.status == Status.ERROR || s.status == Status.ENDED && s.item.isLive -> retry()
             s.status == Status.ENDED -> begin(s.item, 0)
-            s.casting -> cast.setPlaying(s.status != Status.PLAYING)
+            // Solange am Fernseher noch nichts zu sehen ist, heisst der Tipp Pause wie beim grossen Knopf.
+            s.casting && (s.status == Status.PLAYING || s.status == Status.LOADING) -> pause()
+            parked() -> begin(chosen(s.item), if (s.item.isLive) 0 else s.positionMs)
+            s.casting -> cast.setPlaying(true)
             // Nach dem Trennen vom Fernseher ist lokal noch nichts geladen.
             _local.value?.mediaItemCount.let { it == null || it == 0 } -> begin(chosen(s.item), if (s.item.isLive) 0 else s.positionMs)
             else -> _local.value?.let { p ->
@@ -519,11 +522,24 @@ class PlaybackController(
         interrupted = false
         if ((zapJob?.isActive == true || checkJob?.isActive == true) && !_state.value.casting) { zapJob?.cancel(); checkJob?.cancel(); return park() }
         when {
+            _state.value.casting && (connecting || listOf(startJob, zapJob, checkJob).any { it?.isActive == true }) -> parkCast()
             _state.value.casting -> cast.setPlaying(false)
             broken() -> park()
             else -> _local.value?.pause()
         }
     }
+
+    /** Der Auftrag ist noch gar nicht beim Fernseher: Er geht auch nicht mehr hin, und was dort noch von vorhin läuft, hört auf. */
+    private fun parkCast() {
+        listOf(startJob, zapJob, checkJob).forEach { it?.cancel() }
+        val idle = !connecting && cast.state.value.status in NOTHING
+        connecting = false
+        _state.update { it.copy(status = Status.PAUSED, notice = null, error = null) }
+        if (idle) cast.giveUp() else cast.stop()
+    }
+
+    /** Angehalten, und der Fernseher weiss von nichts: Play fängt hier wieder an. */
+    private fun parked() = _state.value.let { it.casting && it.status == Status.PAUSED && it.item !is Playable.External } && cast.state.value.status in NOTHING
 
     private fun broken() = retryJob?.isActive == true || _local.value?.playerError != null
 
@@ -543,7 +559,7 @@ class PlaybackController(
             return
         }
         _state.update { it.copy(positionMs = target) }
-        if (s.casting) cast.seekTo(target) else _local.value?.seekTo(target)
+        if (s.casting) { if (!parked()) cast.seekTo(target) } else _local.value?.seekTo(target)
     }
 
     fun seekBy(deltaMs: Long) = seekTo(_state.value.positionMs + deltaMs)
@@ -842,7 +858,9 @@ class PlaybackController(
             _state.update {
                 it.copy(
                     status = status, error = null, notice = if (status == Status.PLAYING) null else it.notice,
-                    positionMs = player.currentPosition.coerceAtLeast(0), durationMs = player.duration.takeIf { d -> d != C.TIME_UNSET } ?: 0,
+                    positionMs = player.currentPosition.coerceAtLeast(0), 
+                    // Bei jedem neuen Versuch kennt der Player die Länge erst wieder, wenn etwas kommt. Spulen soll auch vorher gehen.
+                    durationMs = player.duration.takeIf { d -> d != C.TIME_UNSET } ?: it.durationMs,
                 )
             }
         }
@@ -1225,6 +1243,8 @@ class PlaybackController(
     companion object {
         const val OFFLINE = "Keine Verbindung. Es geht von selbst weiter …"
         const val FREEING = "Gleich geht es weiter …"
+        /** So meldet sich ein Fernseher, auf dem nichts von hier läuft. */
+        private val NOTHING = setOf(Status.IDLE, Status.ERROR, Status.ENDED)
         private const val ZAP_DELAY_MS = 400L
         private const val FIRST_ZAP_MS = 180L
         /** So kurz hält Android die App an, wenn sie nur den Bildschirm wechselt. */

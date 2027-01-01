@@ -4,6 +4,7 @@ import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import app.meinplayer.AppRobot
+import app.meinplayer.core.KidsPolicy
 import app.meinplayer.data.LoadState
 import app.meinplayer.data.Peer
 import app.meinplayer.data.Profile
@@ -34,6 +36,7 @@ import app.meinplayer.ui.WhoAsks
 import app.meinplayer.ui.behind
 import app.meinplayer.ui.lost
 import app.meinplayer.ui.seen
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -83,6 +86,34 @@ class FamilyPagesTest : AppRobot() {
         act { graph.user.addProfile("Mia", 3, child = true) }; ui.onNodeWithText(ASK_TITLE).performScrollTo().performClick(); ui.waitForIdle()
         assertTrue(graph.user.family.value.askWho); assertFalse("Erst beim nächsten Öffnen", asks.open); shot("G-schalter")
         ui.onNodeWithText("Filmgenres").performScrollTo(); assertEquals(1, count("Wikidata (CC0)")); shot("G-lizenz")
+    }
+
+    @Test fun theSwitchSaysWhatChildrenMay() {
+        family(); act { nav.open(Screen.Settings) }; ui.onNodeWithText(ASK_TITLE).performScrollTo(); waitFor("Kinderprofile öffnen sich ohne, auch das eines Geschwisters"); shot("G-schalter-pin")
+        turn(OUTSIDE, 2f); ui.onNodeWithText("Kinderprofile öffnen sich ohne", substring = true).performScrollTo(); shot("G-schalter-pin-gross"); turn(INSIDE); ui.onNodeWithText("Kinderprofile öffnen sich ohne", substring = true).performScrollTo(); shot("G-schalter-pin-innen")
+    }
+
+    /** Was die Eltern herausgenommen, aber noch nicht freigegeben haben, steht nach der Frage nicht still wieder drin. */
+    @Test fun anUnreleasedSelectionSurvivesTheQuestion() {
+        family(); val all = graph.repository.catalog.value!!; val channel = all.channels.first(KidsPolicy::suggests)
+        fun on() = ui.onNode(hasText(channel.name) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == ToggleableState.On
+        act { graph.user.askWho(true); nav.open(Screen.Access(kid)) }; waitFor("Ein Vorschlag ist schon angekreuzt"); waitFor(channel.name); assertTrue(on()); tap(channel.name); until { !on() }
+        away(11); waitFor("Wer schaut?"); ui.onAllNodesWithText(graph.user.active.name).onLast().performClick(); ui.waitForIdle(); typePin("2580"); until { !asks.open }
+        waitFor("Ein Vorschlag ist schon angekreuzt"); waitFor(channel.name); ui.waitForIdle(); assertFalse("Immer noch aus", on())
+        // Auch der Weg über eine andere Seite und zurück verliert nichts.
+        act { nav.open(Screen.Settings) }; act { nav.leave(graph) }; waitFor(channel.name); assertFalse(on())
+        // Verworfen ist verworfen: Neu geöffnet beginnt es wieder mit dem Vorschlag.
+        act { nav.guard!!() }; waitFor("Noch nicht freigegeben"); tap("Verwerfen"); ui.waitForIdle(); assertTrue(nav.stack.isEmpty())
+        act { nav.open(Screen.Access(kid)) }; waitFor(channel.name); assertTrue(on()); tap(channel.name); ui.waitForIdle(); tap("Freigeben"); ui.waitForIdle()
+        val access = graph.user.family.value.profiles.first { it.id == kid }.access; assertTrue(access.confirmed); assertFalse(KidsPolicy(access, all).allows(channel))
+    }
+
+    /** Zwei Finger oder ein träges Gerät: Alles, was noch vor dem nächsten Bild kommt, zählt auch beim Freigeben. */
+    @Test fun twoSwitchesAndTheReleaseInOneMomentAllCount() {
+        family(); val channel = graph.repository.catalog.value!!.channels.first(KidsPolicy::suggests); act { nav.open(Screen.Access(kid)) }; waitFor(channel.name); val time = "Sender nur von 6 bis 20 Uhr"
+        fun press(text: String) = ui.onNode(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        val presses = listOf(press(channel.name), press(time), press("Freigeben")); act { presses.forEach { it() } }
+        val access = graph.user.family.value.profiles.first { it.id == kid }.access; assertTrue(access.confirmed); assertFalse(access.daytimeOnly); assertFalse(access.copy(daytimeOnly = false).let { KidsPolicy(it, graph.repository.catalog.value!!).allows(channel) })
     }
 
     @Test fun afterAWhileItAsksAndAdultsNeedThePin() {
@@ -237,6 +268,15 @@ class FamilyPagesTest : AppRobot() {
         arrives(alex) { it.copy(haptics = Timed(false, 7)) }; assertFalse("Auch für jemanden, der hier gerade nicht schaut", haptics(alex)); assertTrue(haptics())
         val far = System.currentTimeMillis() + 3_600_000; arrives(papa) { it.copy(haptics = Timed(true, far)) }
         act { graph.user.settings { it.copy(haptics = false) } }; assertEquals("Der letzte Griff gilt, auch gegen eine Uhr, die vorgeht", Timed(false, far + 1), book[papa]!!.haptics)
+    }
+
+    /** Woher ein neues Profil auch kommt, vom PC oder von einem Gerät mit 4.7: Es beginnt überall mit der Vorgabe und nicht mit der Einstellung dessen, der hier gerade schaut. */
+    @Test fun aNewProfileFeelsTheSameEverywhere() {
+        family(); act { graph.user.settings { it.copy(haptics = false) } }
+        fun comes(id: String) = act { graph.user.merge(app.meinplayer.data.Shared(listOf(Profile(id, id, 4, child = false)))) }
+        comes("beat"); assertTrue(haptics("beat")); assertFalse(haptics()); assertNull("Die Vorgabe sagt nichts", book["beat"]?.haptics)
+        arrives("beat") { it.copy(haptics = Timed(false, 7)) }; assertFalse("Was jemand eingestellt hat, geht vor", haptics("beat")); comes("beat"); assertFalse(haptics("beat"))
+        arrives("carla") { it.copy(haptics = Timed(false, 7)) }; comes("carla"); assertFalse("Auch wenn das zuerst da ist", haptics("carla")); assertEquals(Timed(false, 7), book["carla"]!!.haptics)
     }
 
     /** Was vor 4.8 schon da war, geht mit, aber gegen jede spätere Änderung unterliegt es. */

@@ -192,11 +192,11 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
     val backdrop = rememberBackdrop()
     // Seiten zum Blättern laufen unter der Leiste durch. Wo unten etwas feststeht oder getippt wird, bleibt sie frei.
     val under = !keys && (screen == null || showsTitle || playing)
-    // Liegt das Handy offen auf der Familienseite herum, fragt sie beim nächsten Öffnen wieder nach der PIN.
+    // Liegt das Handy offen auf der Familienseite herum, fragt sie beim nächsten Öffnen wieder nach der PIN, auch wenn darüber noch etwas anderes offen ist.
     var locked by remember { mutableStateOf(false) }
-    LaunchedEffect(screen) { if (screen?.behindPin != true) locked = false }
+    LaunchedEffect(screen) { if (nav.stack.none { it.behindPin }) locked = false }
     // Der wirkliche Stand: Beim Aufwachen kann die Fernbedienung schon zu den Tasten zurückgekehrt sein.
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { if (nav.stack.lastOrNull()?.behindPin == true && !graph.pin.managing) locked = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { if (nav.stack.any { it.behindPin } && !graph.pin.managing) locked = true }
     fun leave() { if (nav.guard?.invoke() != true) { if (browsing) nav.select(Tab.HOME) else nav.leave(graph) } }
     fun switchTo(t: Tab) { if (nav.guard?.invoke() != true) { if (screen is Screen.Access) nav.leave(graph); nav.select(t) } }
     // Auf den Tasten steht das in der Anzeige. Die Lautstärketasten am Rand gehen aber auf jeder Seite.
@@ -355,7 +355,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
         } }
     }
     // Ein Fenster läge über dem Vorspann statt darunter.
-    if (locked && !LocalBehindFilm.current) PinSheet("Eltern-PIN", { locked = false; if (screen is Screen.Access && screen.fromChild) nav.leave(graph) else nav.stack.removeAll { it.behindPin } }) { locked = false }
+    if (locked && !LocalBehindFilm.current) PinSheet("Eltern-PIN", { locked = false; if (!nav.endVisit()) nav.stack.removeAll { it.behindPin } }) { locked = false }
     if (goingHome) SmartHomeDoor { goingHome = false }
     if (choosing) ProfileSheet(nav) { choosing = false }
 }

@@ -140,6 +140,14 @@ class RemoteTest : AppRobot() {
         assertEquals("Das Erste", loaded())
     }
 
+    /** Pause, während die Verbindung noch aufgebaut wird: Sie kommt nicht später doch noch und schaltet etwas ein. */
+    @Test fun pausingWhileConnectingStartsNothing() {
+        setUp(); press("Einschalten"); waitFor("Verbinde mit"); val stopped = cast.stopped
+        press("Pause"); ui.waitForIdle(); assertEquals(Status.PAUSED, graph.player.state.value.status); assertEquals("Die Suche ist abgebrochen", stopped + 1, cast.stopped)
+        ui.runOnUiThread { cast.listener?.onConnectFailed("zu spät") }; assertEquals(Status.PAUSED, graph.player.state.value.status); assertTrue(cast.loads.isEmpty())
+        press("Abspielen"); waitFor("Verbinde mit"); assertEquals(2, cast.selected.size); play(); waitFor("Tatort"); assertEquals("Das Erste", loaded())
+    }
+
     @Test fun keys() {
         setUp()
         press("3")

@@ -356,18 +356,20 @@ fun TvAccess(id: String, onDone: () -> Unit) {
     val catalog = graph.repository.catalog.collectAsStateWithLifecycle().value
     val profile = family.profiles.firstOrNull { it.id == id && it.child }
     if (profile == null || catalog == null) return TvMessage(R.drawable.ic_schedule, "Inhalte werden noch geladen", "Schau gleich nochmal vorbei.", "Zurück") { onDone() }
-    var suggestion by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access)) }
+    val first = remember { if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access) }
+    /** Immer frisch gelesen: Zwei Tasten in einem Moment sähen sonst beide den Stand vor der ersten. */
+    fun selection() = nav.draft?.takeIf { it.first == id }?.second ?: first
     // Nach der Freigabe zählt immer der gespeicherte Stand: Er kann sich auch von einem anderen Gerät aus ändern.
-    val draft = if (profile.access.confirmed) profile.access else suggestion
+    val draft = if (profile.access.confirmed) profile.access else selection()
     var type by remember { mutableStateOf(ContentType.LIVE) }
     var query by remember { mutableStateOf("") }
     var opened by remember { mutableStateOf<String?>(null) }
     var typing by remember { mutableStateOf(false) }
     val found by produceState(emptyList<AccessEntry>(), catalog, draft, type, query, opened) { value = withContext(Dispatchers.Default) { entries(catalog, draft, type, query, opened) } }
-    fun save() { if (!profile.access.confirmed) graph.user.editProfile(profile.id) { if (it.access.confirmed) it else it.copy(access = suggestion.copy(confirmed = true)) }; onDone() }
+    fun save() { if (!profile.access.confirmed) graph.user.editProfile(profile.id) { if (it.access.confirmed) it else it.copy(access = selection().copy(confirmed = true)) }; onDone() }
     /** Einmal freigegeben, gilt jeder Schalter sofort: Zurück darf nichts verwerfen. */
     fun change(edit: (KidsAccess) -> KidsAccess) {
-        if (profile.access.confirmed) graph.user.editProfile(profile.id) { it.copy(access = edit(it.access).copy(confirmed = true)) } else suggestion = edit(suggestion)
+        if (profile.access.confirmed) graph.user.editProfile(profile.id) { it.copy(access = edit(it.access).copy(confirmed = true)) } else nav.draft = id to edit(selection())
     }
 
     var asking by remember { mutableStateOf(false) }

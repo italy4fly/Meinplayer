@@ -252,7 +252,7 @@ fun RemoteScreen(library: Library, play: PlayState, nav: NavViewModel) {
                 Row(Modifier.weight(0.31f).fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
                     Rocker("LAUT", R.drawable.ic_plus, "Lauter", { louder(0.04f) }, R.drawable.ic_minus, "Leiser", { louder(-0.04f) }, repeat = true, upFeel = Feel.UP, downFeel = Feel.DOWN)
                     Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally) {
-                        val playing = play.status == Status.PLAYING && item != null
+                        val playing = item != null && (play.status == Status.PLAYING || play.status == Status.LOADING)
                         val label = when { typed.isNotEmpty() -> "OK"; item == null -> "Einschalten"; playing -> "Pause"; else -> "Abspielen" }
                         Key(label, Modifier.weight(1f).aspectRatio(1f, true), CircleShape, primary = true, enabled = !foreign, feel = Feel.MAIN, onPress = { ok() }) {
                             if (typed.isNotEmpty()) Text("OK", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onPrimary)

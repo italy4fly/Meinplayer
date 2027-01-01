@@ -250,7 +250,8 @@ class Session(val film: Film, val lock: SpeedLock, private val store: Store, val
     /** Mehrere Tipps ergeben einen Sprung: Jeder kostet beim Anbieter eine neue Verbindung. */
     fun seek(to: Long) {
         if (!running || !canSeek) return
-        at = to.coerceIn(0, maxOf(0, duration - 1_000)); seeking?.cancel()
+        // Höchstens bis kurz vor den Schluss, wie am Handy: Sonst wäre der Film zu Ende und gälte als gesehen.
+        at = to.coerceIn(0, maxOf(at, duration - TAIL_MS)); seeking?.cancel()
         seeking = scope.launch { delay(GATHER_MS); seeking = null; film.seekTo(at) }
     }
 
@@ -383,6 +384,7 @@ class Session(val film: Film, val lock: SpeedLock, private val store: Store, val
     companion object {
         private const val TICK_MS = 500L; private const val CLOSE_MS = 3_000L
         private const val FIRST_MS = 180L; private const val GATHER_MS = 400L
+        private const val TAIL_MS = 10_000L
         val UNREACHABLE = No(Why.LOADING, Tie.RESTARTING.text)
     }
 }

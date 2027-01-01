@@ -26,6 +26,7 @@ internal class PersonalSync(private val user: UserStore, private val store: Spie
     /** @param searches was dieses Gerät schon vor 4.8 wusste */
     fun follow(scope: CoroutineScope, searches: Map<String, List<String>>) {
         bring(searches)
+        known += user.family.value.adults()
         scope.launch { combine(user.family.map { it.adults() }.distinctUntilChanged(), store.book.map { it.people }.distinctUntilChanged()) { _, _ -> }.collect { guarded { settle() } } }
     }
 
@@ -45,14 +46,18 @@ internal class PersonalSync(private val user: UserStore, private val store: Spie
 
     private fun write(id: String, edit: (Personal) -> Personal) = store.change { b -> b.copy(people = b.people + (id to edit(b.people[id] ?: Personal()))) }
 
+    private fun feel(id: String, on: Boolean) = user.editProfile(id) { it.copy(data = it.data.copy(settings = it.data.settings.copy(haptics = on))) }
+
     private fun settle() {
         val people = store.book.value.people
         user.family.value.adults().forEach { (id, on) ->
             val p = people[id]
             val told = p?.haptics
             val before = known[id]
-            if (before != null && before != on) { known[id] = on; write(id) { it.copy(haptics = Timed(on, store.later(it.haptics?.mark))) } }
-            else if (told != null && told.value != on) { known[id] = told.value; user.editProfile(id) { it.copy(data = it.data.copy(settings = it.data.settings.copy(haptics = told.value))) } }
+            // Eben erst hier angekommen, und niemand hat etwas eingestellt: Der Abgleich hat dann die Einstellung dessen eingesetzt, der hier gerade schaut. Es gilt die Vorgabe, so wie überall.
+            if (before == null && told == null && !on) { known[id] = true; feel(id, true) }
+            else if (before != null && before != on) { known[id] = on; write(id) { it.copy(haptics = Timed(on, store.later(it.haptics?.mark))) } }
+            else if (told != null && told.value != on) { known[id] = told.value; feel(id, told.value) }
             else known[id] = on
             if (p != null) show(id, recent(p))
         }

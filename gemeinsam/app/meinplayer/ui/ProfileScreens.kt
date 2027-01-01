@@ -441,19 +441,21 @@ fun AccessScreen(id: String, nav: NavViewModel, onDone: () -> Unit) {
         Message(R.drawable.ic_schedule, "Inhalte werden noch geladen", "Schau gleich nochmal vorbei.")
         return
     }
-    var suggestion by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access)) }
+    val first = remember { if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access) }
+    /** Immer frisch gelesen: Zwei Schalter in einem Moment sähen sonst beide den Stand vor dem ersten. */
+    fun selection() = nav.draft?.takeIf { it.first == id }?.second ?: first
     var type by remember { mutableStateOf(ContentType.LIVE) }
     var query by remember { mutableStateOf("") }
     var opened by remember { mutableStateOf<String?>(null) }
     val confirmed = profile.access.confirmed
     // Nach der Freigabe zählt immer der gespeicherte Stand: Er kann sich auch von einem anderen Gerät aus ändern.
-    val draft = if (confirmed) profile.access else suggestion
+    val draft = if (confirmed) profile.access else selection()
     /** Einmal freigegeben, gilt jeder Schalter sofort. Vorher gilt nichts, bis jemand ausdrücklich freigibt. */
     fun change(edit: (KidsAccess) -> KidsAccess) {
-        if (confirmed) graph.user.editProfile(profile.id) { it.copy(access = edit(it.access).copy(confirmed = true)) } else suggestion = edit(suggestion)
+        if (confirmed) graph.user.editProfile(profile.id) { it.copy(access = edit(it.access).copy(confirmed = true)) } else nav.draft = id to edit(selection())
     }
     fun release() {
-        if (!confirmed) graph.user.editProfile(profile.id) { if (it.access.confirmed) it else it.copy(access = suggestion.copy(confirmed = true)) }
+        if (!confirmed) graph.user.editProfile(profile.id) { if (it.access.confirmed) it else it.copy(access = selection().copy(confirmed = true)) }
         if (!confirmed) toast("${profile.name} kann loslegen. ${if (ON_PC) "Links unten" else "Oben rechts"} wechselst du das Profil.")
         onDone()
     }

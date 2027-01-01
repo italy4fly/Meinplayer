@@ -68,6 +68,11 @@ class CastManager(
     private var mayAdopt = false
     /** Angezeigt wird etwas, das nicht diese App-Sitzung gestartet hat. */
     private var adopted = false
+    /** Angehalten, bevor es lief oder während die Verbindung weg war: Am Fernseher ist dann nichts, und Play fängt hier wieder an. */
+    private class Held(val item: Playable, val sources: List<CastSource>, val positionMs: Long)
+    private var held: Held? = null
+    /** Was gerade geladen wird. */
+    private var wanting: Held? = null
     private var reloads = 0
     private var owner = ""
     private var line: String? = null
@@ -77,6 +82,10 @@ class CastManager(
     private var worked: String? = null
     /** Die Adressen, die der Fernseher dafür bekam. */
     private val asked = HashSet<String>()
+    /** Was er früher von hier bekam. Davon kann noch ein Rest zu sehen sein: Das ist niemand anderes, und sein Ende sagt nichts. */
+    private val past = HashSet<String>()
+    /** Ein Auftrag ist unterwegs: Bis er ankommt, zeigt der Fernseher noch, was vorher war. */
+    private var sending: Any? = null
     /** Dieses Gerät konnte dem Fernseher keinen Anschluss anbieten. */
     private var closed = false
 
@@ -249,6 +258,9 @@ class CastManager(
         session?.removeCastListener(volumes)
         session = null
         current = null
+        held = null
+        asked.clear()
+        past.clear()
         adopted = false
         mayAdopt = false
         workedRoute = null
@@ -263,7 +275,11 @@ class CastManager(
 
     override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String, line: String?, quick: Boolean) {
         if (worked != item.key) worked = null
+        // Denselben Titel nochmals: Was davon noch zu sehen ist, bis das Neue kommt, ist nicht das einer anderen App.
+        val mine = client?.mediaStatus?.takeIf { worked != null && it.playerState != MediaStatus.PLAYER_STATE_IDLE }?.mediaInfo?.contentId?.takeIf { it in asked }
+        past += asked
         asked.clear()
+        mine?.let { asked += it }
         reloads = 0
         this.owner = owner
         this.line = line
@@ -279,7 +295,11 @@ class CastManager(
 
     private fun start(item: Playable, sources: List<CastSource>, startMs: Long) {
         loading?.cancel()
+        // Was dort eben noch lief, soll diesem Titel weichen.
+        if (adopted) client?.mediaStatus?.mediaInfo?.contentId?.let { past += it }
         current = null
+        held = null
+        wanting = Held(item, sources, startMs)
         adopted = false
         mayAdopt = false
         if (session == null) {
@@ -321,7 +341,7 @@ class CastManager(
             val status = client?.mediaStatus
             val id = status?.mediaInfo?.contentId ?: return@repeat
             val idle = status.playerState == MediaStatus.PLAYER_STATE_IDLE
-            if (id in asked) { if (idle && status.idleReason == MediaStatus.IDLE_REASON_CANCELED) return true } else if (!idle) return true
+            if (id in asked) { if (idle && status.idleReason == MediaStatus.IDLE_REASON_CANCELED) return true } else if (!idle && id !in past) return true
         }
         return false
     }
@@ -351,7 +371,8 @@ class CastManager(
             if (quick && refuses(relay.upstreamError)) return@forEachIndexed
             val url = prepare(source) ?: return@forEachIndexed
             asked += url
-            when (tryLoad(item, source, url, startMs)) {
+            val order = Any().also { sending = it }
+            when (try { tryLoad(item, source, url, startMs) } finally { if (sending === order) sending = null }) {
                 Outcome.PLAYING -> {
                     workedRoute = source.route
                     worked = item.key
@@ -386,6 +407,7 @@ class CastManager(
     /** Am Fernseher beendet oder von einer anderen App übernommen – nicht dagegen ankämpfen. */
     private fun endedElsewhere() {
         current = null
+        held = null
         adopted = false
         releaseRelay()
         _state.value = CastState()
@@ -490,9 +512,17 @@ class CastManager(
         override fun onStatusUpdated() = update()
     }
 
+    /** Zeigt der Fernseher inzwischen etwas, das nicht von hier kommt? */
+    private fun taken(): Boolean {
+        val status = client?.mediaStatus ?: return false
+        val id = status.mediaInfo?.contentId ?: return false
+        return current == null && !adopted && sending == null && status.playerState != MediaStatus.PLAYER_STATE_IDLE && id !in asked && id !in past
+    }
+
     private fun update() {
         // Während des Ladens bestimmt start() den Zustand – sonst flackern alte Meldungen durch.
         if (loading?.isActive == true) return
+        if (held != null) { if (taken()) endedElsewhere(); return }
         val client = client ?: return
         val status = client.mediaStatus ?: return
         val own = current
@@ -550,28 +580,53 @@ class CastManager(
 
     override fun refreshPosition() {
         val s = _state.value
-        if (loading?.isActive == true || s.status != Status.PLAYING && s.status != Status.PAUSED) return
+        if (loading?.isActive == true || held != null || s.status != Status.PLAYING && s.status != Status.PAUSED) return
         val client = client ?: return
         _state.value = s.copy(positionMs = client.approximateStreamPosition, durationMs = client.streamDuration.coerceAtLeast(0))
     }
 
     // ---- Steuerung ----
 
-    override fun setPlaying(play: Boolean) { client?.let { if (play) it.play() else it.pause() } }
+    override fun setPlaying(play: Boolean) {
+        val h = held
+        when {
+            play && h != null -> { RelayService.start(context, _device.value); start(h.item, h.sources, h.positionMs) }
+            !play && loading?.isActive == true -> wanting?.let(::hold)
+            h == null -> client?.let { if (play) it.play() else it.pause() }
+        }
+    }
+
+    /** Pause, bevor ein Bild da ist: nicht heimlich weiter versuchen, sonst liefe der Film später allein an. */
+    private fun hold(what: Held) {
+        val others = taken()
+        loading?.cancel()
+        loading = null
+        if (others) return endedElsewhere()
+        held = what
+        // Hat der Fernseher den Auftrag schon, finge er sonst selbst damit an. Dass er danach still ist, war dann niemand am Fernseher.
+        client?.stop()
+        past += asked
+        asked.clear()
+        releaseRelay()
+        _state.value = CastState(Status.PAUSED, what.positionMs)
+    }
 
     override fun seekTo(positionMs: Long) {
-        client?.seek(MediaSeekOptions.Builder().setPosition(positionMs).build())
+        held?.let { held = Held(it.item, it.sources, positionMs) } ?: client?.seek(MediaSeekOptions.Builder().setPosition(positionMs).build())
         _state.value = _state.value.copy(positionMs = positionMs)
     }
 
     override fun stop() {
         cancelSelect()
+        // Schaut dort inzwischen jemand anderes, geht das diese App nichts an.
+        val others = taken()
         loading?.cancel()
         current = null
+        held = null
         adopted = false
         mayAdopt = false
         worked = null
-        client?.stop()
+        if (!others) client?.stop()
         releaseRelay()
         _state.value = CastState()
     }

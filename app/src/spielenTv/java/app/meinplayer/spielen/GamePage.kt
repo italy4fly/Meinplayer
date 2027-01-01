@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -96,7 +98,9 @@ internal fun GamePage(room: GameRoom) {
     Entry(group.entry)
     // Zwei Karten sind ganz zu sehen und die nächste zur Hälfte, damit niemand ein Spiel suchen muss.
     val below = parents || second.isNotEmpty()
-    val wide = if (room.games.size == 1) 560.dp else if (below) 230.dp else 316.dp
+    // Mit grosser Schrift gibt das Bild dem Text darunter Platz ab.
+    val large = (LocalDensity.current.fontScale - 1).coerceIn(0f, .6f)
+    val wide = if (room.games.size == 1) 560.dp else if (below) 230.dp else (316 - 120 * large).dp
     // Mit grosser Schrift passt nicht immer alles darunter. Dann schiebt es sich hinein, sobald man dort steht.
     Column(Modifier.fillMaxSize().then(if (below) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(top = EdgeY, bottom = EdgeY), Arrangement.Center) {
         RadioRow(room, kid.id, time.over)
@@ -161,7 +165,7 @@ private fun RadioRow(room: GameRoom, kid: String, night: Boolean) {
                 }
             }
             // Immer gleich breit: Sonst rutschten die Bilder bei jedem neuen Satz zur Seite.
-            Column(Modifier.size(230.dp, 104.dp).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
+            Column(Modifier.width(230.dp).heightIn(min = 104.dp).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
                 Text(look.title, style = MaterialTheme.typography.headlineSmall)
                 Text(look.line, Modifier.padding(top = 4.dp), color = quiet, style = MaterialTheme.typography.titleMedium)
             }

@@ -182,6 +182,22 @@ class BuchhalterTest {
         for (d in listOf(tv, tab, fon)) { assertEquals("!tab,2|1", d.now); assertEquals(1, d.shelf.heads.size) }; assertEquals(listOf("!tv|1"), tv.shelf.aside.map { tv.store.text(it.sha) })
         val b = fon.store.book.value; assertFalse("Hier gibt es nichts mehr zu wählen", fon.keeper.choose("a", "hafen", card.id, card.vv)); assertEquals(b, fon.store.book.value)
     }
+    /** Was das Kind seit dem letzten Abgleich gebaut hat, kennt das Gerät der Eltern noch gar nicht. Die Wahl gilt trotzdem dafür, auch wenn es einfach weiterbaut. */
+    @Test fun choosingWhatIsStillBeingBuilt() {
+        val tv = Device("tv"); val tab = Device("tab"); val fon = Device("fon"); tv.build("!tv|1"); tab.build("!tab|1"); sync(tv, tab, fon); val card = fon.store.book.value.choices(listOf("a"), listOf("hafen"), fon.kinds).single().cards.first { it.device == "Tablet tab" }
+        tab.open += "hafen"; tab.build("!tab,neu|1"); assertTrue(fon.keeper.choose("a", "hafen", card.id, card.vv)); sync(tv, tab, fon)
+        fun one(what: String) { for (d in listOf(tv, tab, fon)) { assertEquals(setOf(what), d.lines()); assertEquals(what, d.now) }; assertEquals(listOf("!tv|1"), fon.shelf.aside.map { fon.store.text(it.sha) }) }
+        one("!tab,neu|1"); assertTrue("Das Spiel bleibt offen", tab.closed.isEmpty())
+        // Das Kind baut ohne Pause weiter.
+        tab.build("!tab,neu,mehr|1"); sync(tv, fon); tab.build("!tab,neu,mehr,see|1"); sync(tab, tv); sync(tab, tv, fon); one("!tab,neu,mehr,see|1"); val b = fon.store.book.value; repeat(3) { sync(tv, tab, fon) }; assertEquals("Dann ist Ruhe", b, fon.store.book.value)
+    }
+    /** Wer nicht an dem gewählten weiterbaut, dessen Stand steht weiter zur Wahl. */
+    @Test fun choosingDecidesOnlyForTheChosen() {
+        val tv = Device("tv"); val tab = Device("tab"); val fon = Device("fon"); tv.build("!tv|1"); tab.build("!tab|1"); sync(tv, tab, fon); val card = fon.store.book.value.choices(listOf("a"), listOf("hafen"), fon.kinds).single().cards.first { it.device == "Tablet tab" }
+        tv.build("!tv,neu|1"); tab.build("!tab,neu|1"); fon.keeper.choose("a", "hafen", card.id, card.vv); sync(tv, tab, fon); for (d in listOf(tv, tab, fon)) assertEquals(setOf("!tv,neu|1", "!tab,neu|1"), d.lines()); assertEquals("!tv,neu|1", tv.now); assertEquals("!tab,neu|1", tab.now)
+        // Am gewählten wurde an zwei Orten getrennt weitergebaut: Beides bleibt.
+        fon.keeper.choose("a", "hafen", fon.shelf.heads.first { it.by == "Tablet tab" }.id); sync(tv, fon); tv.build("!tab,neu,tv|1"); tab.build("!tab,neu,see|1"); sync(tv, fon); sync(tv, tab, fon); for (d in listOf(tv, tab, fon)) assertEquals(setOf("!tab,neu,tv|1", "!tab,neu,see|1"), d.lines())
+    }
     /** Was nicht ins Spielbuch passt, bleibt wenigstens als Datei liegen. */
     @Test fun aSecondTownTooBigForTheBookIsKept() {
         val tv = Device("tv"); tv.build("!" + "x".repeat(3_000_000), "a"); tv.build("!neu|1", "b"); tv.keeper.rename(mapOf("a" to "b")) { }; assertEquals("!neu|1", tv.file("b").readText()); assertEquals(1, tv.saves.listFiles()!!.count { ".zweiter" in it.name })

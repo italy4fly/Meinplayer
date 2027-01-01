@@ -48,9 +48,18 @@ data class Ten(val mark: Long, val day: Long)
  * @param by Name des Geräts, auf dem er entstand, etwa „Fernseher (Google TV)“
  * @param form Fassung des Spiels, das ihn schrieb. Eine unbekannte wird aufgehoben und weitergegeben, aber nie geöffnet.
  * @param line was darin steckt. Schreibt das Gerät, das den Stand gemacht hat: Nicht jedes kennt jedes Spiel.
+ * @param run bleibt beim Weiterbauen gleich und wechselt, wenn jemand von vorn beginnt, wählt oder zurückholt
+ * @param pick die letzte Wahl der Eltern, aus der er kommt
  */
 @Serializable
-data class Head(val id: String, val vv: Map<String, Long>, val sha: String, val at: Long, val by: String, val form: Int, val line: String)
+data class Head(val id: String, val vv: Map<String, Long>, val sha: String, val at: Long, val by: String, val form: Int, val line: String, val run: String = "", val pick: Pick? = null)
+
+/**
+ * Was die Eltern gewählt haben. Damit gilt die Wahl auch für das, was daran schon weitergebaut war, ohne dass ihr Gerät davon wusste, siehe [followed].
+ * @param run, vv vom gewählten Stand vor der Wahl  @param all so weit war danach der neue: Die anderen zur Wahl stecken darin
+ */
+@Serializable
+data class Pick(val run: String, val vv: Map<String, Long>, val all: Map<String, Long>)
 
 /** @param heads mehr als einer: getrennt gebaut, die Eltern wählen  @param aside aufgehoben  @param dropped endgültig gelöscht, mit Zeitpunkt */
 @Serializable
@@ -99,12 +108,13 @@ private infix fun Map<String, Long>.holds(other: Map<String, Long>) = other.all 
 /** Steckt der andere Stand ganz in diesem? Gleich weit und gleich im Inhalt ist es derselbe, dann bleibt überall derselbe übrig. */
 private fun Head.beats(o: Head) = vv holds o.vv && (!(o.vv holds vv) || sha == o.sha && compareValuesBy(this, o, Head::id, Head::toString) < 0)
 
+private fun Head.tidy() = copy(vv = vv.toSortedMap(), pick = pick?.run { copy(vv = vv.toSortedMap(), all = all.toSortedMap()) })
 private fun Shelf.tidy(): Shelf {
-    val all = heads.map { it.copy(vv = it.vv.toSortedMap()) }.distinct()
+    val all = heads.map { it.tidy() }.distinct()
     return Shelf(
         all.filter { h -> all.none { it.beats(h) } }.sortedWith(compareBy(Head::id, Head::toString)),
         // Bewusst Gelöschtes bringt kein anderes Gerät zurück.
-        aside.filter { it.id !in dropped }.map { it.copy(vv = it.vv.toSortedMap()) }.groupBy { it.id }.values.map { same -> same.minBy(Head::toString) }.sortedBy { it.id },
+        aside.filter { it.id !in dropped }.map { it.tidy() }.groupBy { it.id }.values.map { same -> same.minBy(Head::toString) }.sortedBy { it.id },
         dropped.toSortedMap(),
     )
 }
@@ -139,6 +149,12 @@ fun Spielbuch.kid(id: String, edit: (KidBook) -> KidBook): Spielbuch = copy(kids
 fun Spielbuch.shelf(kid: String, game: String): Shelf = kid(kid).saves[game] ?: Shelf()
 fun Spielbuch.shelf(kid: String, game: String, edit: (Shelf) -> Shelf): Spielbuch = kid(kid) { it.copy(saves = it.saves + (game to edit(shelf(kid, game)))) }
 
+/** So weit wie alle zusammen. */
+private fun List<Map<String, Long>>.together(): Map<String, Long> = flatMap { it.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.max() }.toSortedMap()
+/** Derselbe Inhalt, nur weiter. Jedes Gerät kommt für sich auf denselben neuen Stand samt Kennung: Sonst entstünden auf zweien wieder zwei verschiedene, und das ohne Ende. */
+private fun Head.up(to: Map<String, Long>, pick: Pick?) = copy(id = HomeLink.digest("$to $sha".toByteArray()).take(12), vv = to, pick = pick)
+/** Haben zwei Eltern gleichzeitig denselben gewählt, zählen beide Wahlen. */
+private fun List<Pick>.of(p: Pick) = p.copy(all = filter { it.run == p.run && it.vv == p.vv }.map { it.all }.together())
 private fun fresh() = UUID.randomUUID().toString().take(12)
 
 /** Alles, was in [from] steckt, und eine Änderung von [me] dazu. */
@@ -158,7 +174,7 @@ private fun Shelf.after(from: List<Head>, me: String, now: Long): Map<String, Lo
  */
 fun Shelf.built(from: Head?, me: String, now: Long, sha: String, by: String, form: Int, line: String, at: Long = now, keep: Boolean = false): Shelf {
     val all = after(listOfNotNull(from), me, now)
-    val h = Head(fresh(), if (from == null) all + (fresh() to 1) else all, sha, at, by, form, line)
+    val h = Head(fresh(), if (from == null) all + (fresh() to 1) else all, sha, at, by, form, line, if (from == null || keep) fresh() else from.run, from?.pick?.takeIf { !keep })
     val rest = if (keep && from != null && aside.none { it.sha == from.sha }) away(listOf(from), h, now) else this
     return rest.copy(heads = heads + h).tidy()
 }
@@ -171,7 +187,7 @@ private fun Shelf.away(away: List<Head>, kept: Head, now: Long): Shelf {
 }
 
 /**
- * Die Eltern wählen: Mit [id] geht es überall weiter, die anderen werden aufgehoben. Wer inzwischen anderswo weiterbaut, dessen Stand kommt später wieder dazu.
+ * Die Eltern wählen: Mit [id] geht es überall weiter, die anderen werden aufgehoben. Was am gewählten inzwischen woanders weitergebaut wurde, gehört dazu ([followed]); wer an einem anderen weiterbaut, dessen Stand kommt später wieder dazu.
  * @param vv wie weit der gewählte war, als die Eltern ihn sahen: Baut das Kind währenddessen daran weiter, gilt die Wahl für das, was daraus wurde
  * @return dasselbe Regal, wenn es nichts zu wählen gibt oder nicht mehr klar ist, was gemeint war
  */
@@ -180,14 +196,28 @@ fun Shelf.chosen(id: String, me: String, now: Long, vv: Map<String, Long>? = nul
     val h = heads.firstOrNull { it.id == id } ?: vv?.let { heads.singleOrNull { h -> h.vv holds it } }
         // Liegt er schon bei den aufgehobenen, hat jemand anders gewählt, und der jetzige enthält ihn nur darum.
         ?.takeIf { id !in dropped && aside.none { a -> a.vv holds vv } } ?: return this
-    return away(heads - h, h, now).copy(heads = listOf(h.copy(id = fresh(), vv = after(heads, me, now)))).tidy()
+    val all = after(heads, me, now)
+    return away(heads - h, h, now).copy(heads = listOf(h.copy(id = fresh(), vv = all, run = fresh(), pick = Pick(h.run, h.vv, all)))).tidy()
+}
+
+/**
+ * Wer am gewählten Stand weitergebaut hat, bevor die Wahl bei ihm ankam, baut in Wahrheit am neuen weiter. Ohne das käme die Frage nach jeder Wahl wieder, solange das Kind spielt.
+ * Haben zwei getrennt daran weitergebaut, bleiben beide. Wie bei [joined] kommt jedes Gerät für sich auf dasselbe.
+ */
+fun Shelf.followed(): Shelf {
+    val picks = heads.mapNotNull { it.pick }.filter { it.run != "" }.distinct()
+    val out = heads.map { h ->
+        val mine = picks.filter { h.run == it.run && h.vv holds it.vv && !(h.vv holds it.all) }
+        if (mine.isEmpty()) h else h.up((mine.map { it.all } + h.vv).together(), picks.of(mine.last()))
+    }
+    return if (out == heads) this else copy(heads = out).tidy()
 }
 
 /** Tauscht den aufgehobenen Stand [id] mit dem jetzigen. Er bekommt eine neue Kennung: Unter der alten gilt er als gelöscht. */
 fun Shelf.fetched(id: String, me: String, now: Long): Shelf {
     val h = aside.firstOrNull { it.id == id } ?: return this
     val left = copy(aside = aside - h, dropped = dropped + (id to now))
-    return left.away(heads, h, now).copy(heads = listOf(h.copy(id = fresh(), vv = after(heads + h, me, now)))).tidy()
+    return left.away(heads, h, now).copy(heads = listOf(h.copy(id = fresh(), vv = after(heads + h, me, now), run = fresh(), pick = null))).tidy()
 }
 
 /** Endgültig weg, überall. */
@@ -195,15 +225,13 @@ fun Shelf.dropped(id: String, now: Long): Shelf = if (aside.none { it.id == id }
 
 /**
  * Getrennt gebaut und doch dasselbe: Dann gibt es nichts zu fragen.
- * Jedes Gerät kommt für sich auf denselben neuen Stand samt Kennung. Sonst entstünden auf zweien wieder zwei verschiedene, und das ohne Ende.
  * @param same was zwei Stände vergleicht; null = nicht zu lesen, der bleibt für sich
  */
 fun Shelf.joined(same: (Head) -> String?): Shelf {
     val out = heads.groupBy { h -> same(h)?.let { "=$it" } ?: h.id }.values.map { all ->
         val top = all.maxWith(compareBy(Head::at, Head::id))
         if (all.size == 1) top else {
-            val vv = all.flatMap { it.vv.entries }.groupBy({ it.key }, { it.value }).mapValues { it.value.max() }.toSortedMap()
-            top.copy(id = HomeLink.digest("$vv ${top.sha}".toByteArray()).take(12), vv = vv)
+            top.up(all.map { it.vv }.together(), all.mapNotNull(Head::pick).let { picks -> (top.pick ?: picks.firstOrNull())?.let(picks::of) })
         }
     }
     return if (out.size == heads.size) this else copy(heads = out).tidy()

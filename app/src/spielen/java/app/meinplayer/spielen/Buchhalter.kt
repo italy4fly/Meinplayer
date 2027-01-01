@@ -11,6 +11,7 @@ import app.meinplayer.data.built
 import app.meinplayer.data.chosen
 import app.meinplayer.data.dropped
 import app.meinplayer.data.fetched
+import app.meinplayer.data.followed
 import app.meinplayer.data.joined
 import app.meinplayer.data.shelf
 import app.meinplayer.spiel.SaveKind
@@ -158,12 +159,12 @@ class Buchhalter(
         return Local.FILED
     }
 
-    /** Getrennt gebaut und doch dasselbe: Dann gibt es nichts zu fragen. */
+    /** Getrennt gebaut und doch dasselbe, oder am gewählten Stand weitergebaut: Dann gibt es nichts zu fragen. */
     private fun join(kid: String, game: String, kind: SaveKind) {
         val heads = store.book.value.shelf(kid, game).heads; val ids = heads.mapTo(HashSet()) { it.id }
         if (heads.size < 2 || compared[name(kid, game)] == ids) return
         val cores = heads.associate { h -> h.id to core(h, kind) }
-        store.change { b -> b.shelf(kid, game) { s -> s.joined { cores[it.id] } } }
+        store.change { b -> b.shelf(kid, game) { s -> s.joined { cores[it.id] }.followed() } }
         compared[name(kid, game)] = ids
     }
 

@@ -57,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
@@ -83,18 +84,23 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     val edge = if (tv) 36.dp else 10.dp
     val low = maxHeight < 420.dp
     val narrow = maxWidth < 800.dp
-    val fits = (maxWidth - (if (low) 0.dp else edge * 2) - 2.dp * 12) / 12 - 2.dp
-    // Passen zwölf Fächer auch dicht an dicht nicht hinein, ist das letzte halb zu sehen: So merkt man, dass es dort weitergeht.
-    val slides = maxWidth < 64.dp * 12 + 2.dp * 11
-    val slot = if (slides) maxWidth / ((maxWidth / 66.dp - .5f).toInt() + .5f) - 2.dp else fits.coerceIn(64.dp, 88.dp)
+    // Neben der Kamera bleibt ein Streifen frei: Dort passt auch kein Fach hin.
+    val cutout = WindowInsets.displayCutout; val way = LocalLayoutDirection.current
+    val left = with(density) { cutout.getLeft(this, way).toDp() }; val right = with(density) { cutout.getRight(this, way).toDp() }; val shelf = maxWidth - left - right
+    val fits = (shelf - (if (low) 0.dp else edge * 2) - 2.dp * 12) / 12 - 2.dp
+    // Passen zwölf Fächer auch dicht an dicht nicht hinein, steht der Greifhaken fest am Ende, und das letzte Fach vor ihm ist halb zu sehen: So merkt man, dass es dort weitergeht.
+    val slides = shelf < 64.dp * 12 + 2.dp * 11
+    val slot = if (slides) ((shelf - 114.dp) / 66.dp).toInt().let { (shelf - 18.dp - 2.dp * it) / (it + 1.5f) }.coerceAtLeast(64.dp) else fits.coerceIn(64.dp, 88.dp)
+    val round = min(if (low) 64.dp else 70.dp, (shelf - edge * 2 - 50.dp) / 5)
     val tray = (if (low) 72.dp else 92.dp) + if (tv) 12.dp else 0.dp
     val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
     val stage = remember(w, h) { Stage(Layout(w, h, with(density) { tray.toPx() }, density.density, with(density) { (if (tv) 24.dp else 6.dp).toPx() }), guest) }
+    val sky = with(density) { Sky(NEAR_TOP.toPx(), (left + edge + round * 2 + 10.dp + FAR).toPx(), (maxWidth - right - edge - round * 3 - 20.dp - FAR).toPx(), stage.at.base - ROWS * stage.at.ch) }
     val icons = remember(slot) { with(density) { Painter(slot.toPx() * .62f, slot.toPx() * .52f) } }
 
     val clock = rememberClock(play::step)
     // Die eigene Ebene sorgt dafür, dass nur die Bühne neu gezeichnet wird und nicht jedes Mal alle Knöpfe.
-    Canvas(Modifier.fillMaxSize().graphicsLayer().field(play, stage)) {
+    Canvas(Modifier.fillMaxSize().graphicsLayer().field(play, stage, sky)) {
         val ahead = clock.value
         drawIntoCanvas {
             stage.draw(it.nativeCanvas, play.life, ahead)
@@ -109,12 +115,14 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     }
     val safe = Modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
     if (play.phase == Phase.BUILD || play.phase == Phase.MENU) {
-        TopBar(play, stage, safe.padding(horizontal = edge, vertical = if (tv) 20.dp else 8.dp), low, narrow)
+        TopBar(play, stage, safe.padding(horizontal = edge, vertical = if (tv) 20.dp else 8.dp), round, low, narrow)
         // Auf kleinen Handys passt der Satz nicht mehr zwischen die Knöpfe.
         if (narrow) play.words?.let { Box(safe.align(Alignment.TopCenter).padding(top = 80.dp)) { Words(stage, it, false, true) } }
+        // Auch der Streifen neben der Kamera gehört zum Regal: Wer den Greifhaken knapp verfehlt, baut dort nichts.
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(tray).shield())
         Column(safe.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
             if (play.zone == Zone.POTS) Pots(play)
-            Tray(play, icons, slot, if (fits < 64.dp) 2.dp else 4.dp, if (slides) 8.dp else 0.dp, tray, if (tv) 12.dp else 0.dp, stage)
+            Tray(play, icons, slot, if (fits < 64.dp) 2.dp else 4.dp, if (slides) 8.dp else 0.dp, tray, if (tv) 12.dp else 0.dp, stage, sky)
         }
     }
     when (play.phase) {
@@ -130,17 +138,46 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
 
 private val EMPTY_SPOT = List(COLS * ROWS) { Piece(-1, Kind.STONE, 0, it % COLS, it / COLS) }
 
-/** Tippen setzt den Stein, Ziehen zeigt vorher, wo er landet. Es zählt der zuletzt aufgesetzte Finger: Ein ruhender Daumen am Rand stört nicht. */
-private fun Modifier.field(play: Play, stage: Stage) = semantics { contentDescription = "Hafen" }.pointerInput(play, stage) {
+/** Der Finger eines Kindes rollt und rutscht ein wenig: Bis hierher meint er noch dieselbe Stelle. */
+private val FAR = 24.dp
+/** So weit darf er neben einem Fach im Regal loslassen. */
+private val BESIDE = 16.dp
+/** So weit muss der Greifhaken gezogen werden, bis er nicht mehr nur angetippt ist. Gleich über dem Regal liegen die Schiffe. */
+private val PULLED = 64.dp
+/** So weit reicht der Streifen mit den Knöpfen oben hinunter. */
+private val NEAR_TOP = 102.dp
+/** Zwei Tipps in so vielen Millisekunden sind ein einziger. */
+private const val TWICE = 300
+
+/**
+ * Oben neben den Knöpfen ist meistens nur Himmel. Wer dort landet, wollte einen Knopf treffen, oft den Pfeil nach einem Versehen, und soll nicht noch einen Stein verlieren.
+ * Mit dem Greifhaken gilt das im ganzen Streifen von der Höhe [deep], beim Bauen nur dicht bei den Knöpfen: links bis [left], rechts ab [right]. Über [roofs] steht nie ein Stein.
+ */
+private data class Sky(val deep: Float, val left: Float, val right: Float, val roofs: Float) {
+    fun missed(play: Play, at: Offset, col: Int, row: Int) = at.y < deep && (play.taking || at.x < left || at.x > right) && (at.y < roofs || play.town.at(col, row) == null)
+}
+
+/**
+ * Tippen setzt den Stein, Ziehen zeigt vorher, wo er landet. Es zählt der zuletzt aufgesetzte Finger: Ein ruhender Daumen am Rand stört nicht.
+ * Der Greifhaken meint, wo der Finger aufsetzt; erst wer weiter schiebt als [FAR], meint etwas anderes. Ein Doppeltipp nimmt nur einen Stein.
+ */
+private fun Modifier.field(play: Play, stage: Stage, sky: Sky) = semantics { contentDescription = "Hafen" }.pointerInput(play, stage, sky) {
     // Ändert sich das Fenster unter dem Finger, bleibt kein Rahmen stehen.
     try { awaitPointerEventScope {
-        var active: PointerId? = null
+        var active: PointerId? = null; val far = FAR.toPx()
+        var start = Offset.Zero; var slid = false; var twice = false
+        // Wann und wo der Finger zuletzt einen Stein weggenommen hat.
+        var took = -1L; var tookAt = Offset.Zero
         while (true) for (p in awaitPointerEvent().changes) {
-            val col = stage.at.col(p.position.x); val row = stage.at.row(p.position.y)
-            if (p.pressed && !p.previousPressed) active = p.id
+            if (p.pressed && !p.previousPressed) { active = p.id; start = p.position; slid = false; twice = play.taking && took >= 0 && p.uptimeMillis - took < TWICE && (p.position - tookAt).getDistance() < far }
             if (p.id != active || play.phase != Phase.BUILD) continue
-            if (p.pressed) { if (col != play.col || !play.hover || play.taking) play.hover(col, row) }
-            else { active = null; if (p.isConsumed) play.leave() else play.touch(col, row) }
+            if ((p.position - start).getDistance() > far) slid = true
+            val at = if (play.taking && !slid) start else p.position; val col = stage.at.col(at.x); val row = stage.at.row(at.y)
+            val nothing = p.isConsumed && !p.pressed || twice && !slid || sky.missed(play, at, col, row)
+            if (!p.pressed) active = null
+            if (nothing) play.leave()
+            else if (p.pressed) { if (col != play.col || !play.hover || play.taking) play.hover(col, row) }
+            else { val before = play.town; play.touch(col, row); if (play.taking && play.town !== before) { took = p.uptimeMillis; tookAt = p.position } }
         }
     } } finally { play.leave() }
 }
@@ -148,8 +185,7 @@ private fun Modifier.field(play: Play, stage: Stage) = semantics { contentDescri
 // --- Oben ---
 
 @Composable
-private fun BoxScope.TopBar(play: Play, stage: Stage, modifier: Modifier, low: Boolean, narrow: Boolean) = BoxWithConstraints(modifier.fillMaxWidth()) {
-    val size = min(if (low) 64.dp else 70.dp, (maxWidth - 50.dp) / 5)
+private fun BoxScope.TopBar(play: Play, stage: Stage, modifier: Modifier, size: Dp, low: Boolean, narrow: Boolean) = BoxWithConstraints(modifier.fillMaxWidth()) {
     // Zwischen den Knöpfen wird die Karte höchstens etwas kleiner; ist es noch enger, hängt sie darunter.
     val beside = maxWidth - size * 5 - 50.dp - size - 8.dp; val below = beside < 176.dp; val card = min(if (low) 200.dp else 236.dp, if (below) maxWidth - size - 8.dp else beside)
     fun ringed(b: Top) = play.keys && play.phase == Phase.BUILD && play.zone == Zone.TOP && play.topAt == b
@@ -215,20 +251,21 @@ private fun DrawScope.small(p: Painter, t: Town, x: Float, y: Float, wide: Float
 // --- Regal ---
 
 @Composable
-private fun Tray(play: Play, icons: Painter, slot: Dp, gap: Dp, side: Dp, height: Dp, bottom: Dp, stage: Stage) = Box(
-    Modifier.fillMaxWidth().height(height).shield().background(Brush.verticalGradient(listOf(Color(0xFF263A63), Color(0xFF18243F))), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(bottom = bottom), Alignment.Center) {
+private fun Tray(play: Play, icons: Painter, slot: Dp, gap: Dp, side: Dp, height: Dp, bottom: Dp, stage: Stage, sky: Sky) = Box(
+    // Ist der Greifhaken gewählt, schimmert das Regal im Rot seines Rahmens.
+    Modifier.fillMaxWidth().height(height).shield().background(Brush.verticalGradient(if (play.taking) listOf(Color(0xFF8A4A5C), Color(0xFF55293F)) else listOf(Color(0xFF263A63), Color(0xFF18243F))), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(bottom = bottom), Alignment.Center) {
     val scroll = rememberScrollState(); val step = with(LocalDensity.current) { (slot + gap).toPx() }
-    // Was leuchtet oder den Rahmen hat, rückt ins Bild.
-    val shown = if (play.full) TAKE else if (play.keys && (play.zone == Zone.TRAY || play.zone == Zone.POTS)) play.trayAt else -1
-    LaunchedEffect(shown, step) { if (shown >= 0) scroll.animateScrollTo((step * (shown + .5f) - scroll.viewportSize / 2).toInt().coerceIn(0, scroll.maxValue)) }
-    Row(Modifier.horizontalScroll(scroll).padding(horizontal = side), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
-        for (i in POT..TAKE) {
+    // Was den Rahmen hat, rückt ins Bild.
+    val shown = if (play.keys && !play.full && (play.zone == Zone.TRAY || play.zone == Zone.POTS)) play.trayAt else -1
+    LaunchedEffect(shown, step) { if (shown in POT until TAKE) scroll.animateScrollTo((step * (shown + .5f) - scroll.viewportSize / 2).toInt().coerceIn(0, scroll.maxValue)) }
+    @Composable fun Slots(part: IntRange) {
+        for (i in part) {
             val kind = Kind.entries.getOrNull(i - 1)
             val chosen = if (i == TAKE) play.taking else kind != null && kind == play.kind && !play.taking
             val name = when (i) { POT -> "Farbe"; TAKE -> "Wegnehmen"; else -> kind!!.spoken.removeSuffix(".") }
             val shape = RoundedCornerShape(18.dp)
             Canvas(Modifier.size(slot, min(slot, height - bottom - 8.dp)).clip(shape).background(if (chosen) Color(0xFFFFDF94) else Color(0xFFD3E4F4))
-                .ring(play.keys && play.phase == Phase.BUILD && play.zone == Zone.TRAY && play.trayAt == i || play.full && i == TAKE, shape).pull(play, stage, i, name, chosen)) {
+                .ring(play.keys && play.phase == Phase.BUILD && play.zone == Zone.TRAY && play.trayAt == i || play.full && i == TAKE, shape).pull(play, stage, sky, i, name, chosen)) {
                 when {
                     i == POT -> pot(Color(PALETTE[play.color]))
                     kind == null -> hook()
@@ -237,30 +274,38 @@ private fun Tray(play: Play, icons: Painter, slot: Dp, gap: Dp, side: Dp, height
             }
         }
     }
+    // Der Greifhaken steht immer da, auch wenn das übrige Regal geschoben wird.
+    Row(Modifier.padding(end = side), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
+        Row(Modifier.weight(1f, false).horizontalScroll(scroll).padding(start = side), Arrangement.spacedBy(gap), Alignment.CenterVertically) { Slots(POT until TAKE) }
+        Slots(TAKE..TAKE)
+    }
 }
 
-/** Antippen wählt aus. Wer den Stein lieber aus dem Regal zieht, darf das auch. */
+/** Antippen wählt aus. Wer den Stein oder den Greifhaken lieber aus dem Regal zieht, darf das auch. */
 @Composable
-private fun Modifier.pull(play: Play, stage: Stage, slot: Int, name: String, chosen: Boolean): Modifier {
+private fun Modifier.pull(play: Play, stage: Stage, sky: Sky, slot: Int, name: String, chosen: Boolean): Modifier {
     var origin by remember { mutableStateOf(Offset.Zero) }
     val from by rememberUpdatedState(origin)
     return onGloballyPositioned { origin = it.positionInRoot() }
         .semantics { contentDescription = name; role = Role.Button; selected = chosen; onClick { play.choose(slot); true } }
-        .pointerInput(play, stage, slot) {
+        .pointerInput(play, stage, sky, slot) {
             awaitPointerEventScope {
-                var active: PointerId? = null; var out = false; var start = 0f
+                var active: PointerId? = null; var out = false; var start = 0f; var first = Offset.Zero
                 while (true) for (p in awaitPointerEvent(PointerEventPass.Main).changes) {
-                    if (p.pressed && !p.previousPressed && active == null) { active = p.id; out = false; start = from.x }
+                    if (p.pressed && !p.previousPressed && active == null) { active = p.id; out = false; start = from.x; first = p.position }
                     if (p.id != active) continue
                     // Zurück ins Menü, während der Finger noch zieht: Dahinter wird nichts gebaut.
                     if (play.phase != Phase.BUILD) { active = null; continue }
                     val at = from + p.position; val above = at.y < stage.at.h - stage.at.tray - 6
+                    // Ein Stein fällt in seine Spalte; der Greifhaken meint genau, was unter dem Finger ist.
+                    val col = stage.at.col(at.x); val row = if (slot == TAKE) stage.at.row(at.y) else 0; val missed = slot == TAKE && sky.missed(play, at, col, row)
                     if (p.pressed) {
-                        if (slot in 1 until TAKE && above) { if (!out) { out = true; play.choose(slot) }; play.hover(stage.at.col(at.x)); p.consume() } else if (out) play.leave()
+                        if (above && (out || slot in 1 until TAKE || slot == TAKE && (p.position - first).getDistance() > PULLED.toPx())) { if (!out) { out = true; play.choose(slot) }; if (missed) play.leave() else play.hover(col, row); p.consume() } else if (out) play.leave()
                     } else {
                         active = null
-                        val inside = p.position.x in 0f..size.width.toFloat() && p.position.y in 0f..size.height.toFloat()
-                        if (p.isConsumed) { if (out) play.leave() } else if (out && above) play.touch(stage.at.col(at.x), 0) else if (out) play.leave()
+                        val near = BESIDE.toPx(); val top = if (slot == TAKE) PULLED.toPx() else near
+                        val inside = p.position.x in -near..size.width + near && p.position.y in -top..size.height + near
+                        if (p.isConsumed) { if (out) play.leave() } else if (out && above && !missed) play.touch(col, row) else if (out) play.leave()
                         // Ist das Regal unter dem Finger mitgegangen, wurde geschoben und nicht gewählt.
                         else if (inside && abs(from.x - start) < 1) play.choose(slot)
                     }

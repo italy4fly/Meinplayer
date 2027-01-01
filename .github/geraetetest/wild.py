@@ -180,10 +180,11 @@ def double(at):
     shell(f"input tap {at} & sleep 0.2; input tap {at}; wait")
 def scroll_to(text, exact=True, secs=150):
     """Wie in handgriffe.py, nur mit den Massen des gedrehten Bildschirms: „wm size“ nennt immer die des aufrechten, und der Finger begänne am quer liegenden Tablet unter dem Rand. Am Ende der Seite geht es in die andere Richtung weiter."""
-    stuck = last = None; up = False
+    stuck = last = None; up = False; began, seen = time.time(), []
     def probe():
         nonlocal stuck, last, up
         w, h = size(); nodes = screen(); n = next((n for n in reversed(nodes) for v in (n.get("text"), n.get("content-desc")) if v and ((v == text) if exact else (text in v))), None)
+        seen.append(f"{time.time() - began:.0f} s: {n.get('bounds') if n is not None else 'nicht da'} von {w}x{h}")
         if n is not None:
             # Oben und unten laufen Listen unter den Leisten durch. Bewegt es sich nicht mehr, ist die Seite zu Ende.
             _, y1, _, y2 = box(n); middle = (y1 + y2) / 2
@@ -194,7 +195,8 @@ def scroll_to(text, exact=True, secs=150):
             if view == last: up = not up
             last = view
         a, b = (40, 70) if up else (70, 40); shell(f"input swipe {w // 2} {h * a // 100} {w // 2} {h * b // 100} 600")
-    until(f"„{text}“ hervorgeholt", probe, secs)
+    try: until(f"„{text}“ hervorgeholt", probe, secs)
+    except SystemExit: print(f"Wo „{text}“ bei jedem Blick stand:", *seen, sep="\n  ", flush=True); raise
 def sign_in():
     """Auch das mit den Massen des gedrehten Bildschirms: Auf einem niedrigen liegt der Knopf unter der Tastatur, dann hochwischen wie von Hand."""
     def probe():

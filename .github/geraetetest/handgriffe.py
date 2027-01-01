@@ -44,6 +44,7 @@ def screen():
     try: nodes = flat(ET.fromstring(xml)) if xml.startswith("<?xml") else []
     except ET.ParseError as e: nodes = []; answer += f" {e}"
     if not nodes: BLIND += time.time() - at; print(f"Blick misslungen nach {time.time() - at:.1f} s, {len(xml)} Zeichen: {' '.join(answer.split())[:200]}", flush=True)
+    elif time.time() - at > 15: print(f"Langer Blick: {time.time() - at:.0f} s", flush=True)
     return nodes
 
 def find(text, exact=True):

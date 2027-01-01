@@ -135,7 +135,7 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
                 val f = c.facts[if (m != null) "movie:${m.id}" else "series:${s!!.id}"]?.takeIf { it.name == Fact.name(m?.name ?: s!!.name) }
                 val told = genre(m?.genre ?: s?.genre) or genre(f?.genre)
                 val found = if (m != null && !m.adult) c.directory?.marked(m.name, m.year ?: f?.year) ?: 0 else 0
-                val grown = found and GenreDirectory.ADULTS != 0 || c.kids != null && grim(found) && told and SOFT == 0
+                val grown = found and GenreDirectory.ADULTS != 0 || c.kids != null && grim(found) && (genres or told) and SOFT == 0
                 if (grown) t.flags[d] = GROWN.toByte()
                 val own = genres or told; genres = own or if (told != 0) 0 else if (c.kids != null) forKids(found) else found and GenreDirectory.ADULTS.inv()
                 val clues = ((f?.cues ?: Cues.of(s?.plot)) + shelved.flatMap { it.cues }).distinct()
@@ -177,11 +177,12 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
         }
 
         /**
-         * Was Kinder von den Genres aus dem Verzeichnis sehen: nichts Düsteres. Ein Krimi bleibt für sie ein Film ohne Genre, ein Trickfilm mit Ganoven ist trotzdem ein Trickfilm.
-         * Horror, Thriller und Krieg gibt es aber auch gezeichnet für Erwachsene: Da genügt „Trickfilm“ nicht, es muss schon ein Kinder-, Familien- oder Märchenfilm sein.
+         * Was Kinder von den Genres aus dem Verzeichnis sehen: nur, was sicher für sie ist, also Kinder-, Familien-, Märchen- und Trickfilme, und davon nichts Düsteres.
+         * „Komödie“ allein genügt nicht: So heissen auch derbe Filme ab 16, und kein Verzeichnis kennt sie alle. Dann bleibt es für sie ein Film ohne Genre, wie jeder Krimi. Ein Trickfilm mit Ganoven ist trotzdem ein Trickfilm.
+         * Horror, Thriller und Krieg gibt es auch gezeichnet für Erwachsene: Da genügt „Trickfilm“ nicht. Vorgeschlagen wird so einer nur, wenn Kategorie oder Anbieter ihn Kinder-, Familien- oder Märchenfilm nennen.
          * Ausblenden oder freigeben kann das Verzeichnis nichts, das entscheiden allein die Eltern.
          */
-        private fun forKids(found: Int): Int = if (found and GenreDirectory.ADULTS != 0 || grim(found) || found and DARK != 0 && found and GENTLE == 0) 0 else found and DARK.inv()
+        private fun forKids(found: Int): Int = if (found and GenreDirectory.ADULTS != 0 || grim(found) || found and GENTLE == 0) 0 else found and DARK.inv()
         private fun grim(found: Int) = found and GRIM != 0 && found and SOFT == 0
         private val GRIM = Genre.HORROR.bit or Genre.THRILLER.bit or Genre.WAR.bit
         private val DARK = GRIM or Genre.CRIME.bit

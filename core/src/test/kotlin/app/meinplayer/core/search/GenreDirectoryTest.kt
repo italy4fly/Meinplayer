@@ -164,6 +164,40 @@ class GenreDirectoryTest {
         for (h in with.all(Kind.MOVIE).hits()) for (m in Mood.entries) assertEquals("${h.name} $m", m in with.moods(h), with.reason(h, m) != null)
     }
 
+    /** Dreissig gleiche Filme in einer Kategorie, zu denen der Anbieter kein Genre nennt. @param look was das Verzeichnis weiss; null = gar nichts, wie in 4.7 */
+    private fun lot(shelf: String, look: String?, child: Boolean = false, genre: String? = null): SearchIndex {
+        val cats = listOf(Category("1", "DE | $shelf", shelf, Language.GERMAN)); val films = List(30) { film(it + 1, "Irgendein Film Nummer $it", genre) }
+        val kids = if (child) KidsPolicy(KidsAccess(categories = listOf(Grant("MOVIE:1", "DE | $shelf"))), Catalog(movieCategories = cats, movies = films)).also { assertTrue("Von den Eltern erlaubt", films.all(it::allows)) } else null
+        return SearchIndex.of(Content(emptyList(), films, emptyList(), { if (it == app.meinplayer.core.ContentType.MOVIE) cats else emptyList() }, emptyMap(), kids, 1000, look?.let { g -> GenreDirectory(file(*films.map { "${it.name}|2000|$g*" }.toTypedArray())) }))
+    }
+
+    @Test fun `Kindern schlägt das Verzeichnis nur vor, was sicher für sie ist`() {
+        for (look in listOf("COMEDY", "COMEDY,DRAMA", "COMEDY,ROMANCE", "ADVENTURE,FANTASY", "DOCU", "BIOGRAPHY")) lot("NEUHEITEN", look, true).let { i ->
+            for (m in Mood.entries) assertEquals("$look $m", emptySet<Int>(), i.feeling(m)); assertEquals(look, emptyList<Genre>(), i.known(1)); assertEquals("Zu finden bleibt alles", 30, i.all(Kind.MOVIE).size)
+            for (row in listOf("familie", "lachen", "sonntag", "abenteuer", "staunen")) assertEquals("$look $row", emptySet<Int>(), i.shown(true, row)); assertTrue("Neues bleibt vorn", i.shown(true, "neu-und-gut").isNotEmpty())
+        }
+        for (look in listOf("COMEDY,ANIMATION", "COMEDY,FAMILY", "COMEDY,KIDS", "COMEDY,FAIRY")) lot("NEUHEITEN", look, true).let { i -> assertEquals(look, 30, i.feeling(Mood.FUNNY).size); for (row in listOf("familie", "lachen")) assertTrue("$look $row", i.shown(true, row).isNotEmpty()) }
+        assertEquals("Was die Kategorie verspricht, gilt wie bisher", 30, lot("KOMÖDIEN", "COMEDY", true).feeling(Mood.FUNNY).size); assertEquals("Was der Anbieter nennt, auch", 30, lot("NEUHEITEN", "COMEDY", true, "Komödie").feeling(Mood.FUNNY).size)
+        assertEquals("Erwachsene finden alle", 30, lot("NEUHEITEN", "COMEDY").feeling(Mood.FUNNY).size)
+    }
+
+    @Test fun `in einer Kategorie für Kinder bleibt ein Trickfilm mit Ganoven vorn`() {
+        for (shelf in listOf("KINDERFILME", "FAMILIE", "MÄRCHEN")) for (look in listOf("ACTION,ANIMATION,CRIME,THRILLER", "ANIMATION,WAR", "COMEDY,HORROR")) {
+            val before = lot(shelf, null, true); val i = lot(shelf, look, true); val what = "$shelf $look"
+            for (row in listOf("familie", "neu-und-gut")) { assertTrue(what, before.shown(true, row).isNotEmpty()); assertTrue("$what $row", i.shown(true, row).isNotEmpty()) }
+            for (m in Mood.entries) assertEquals("$what $m", before.feeling(m), i.feeling(m)); assertEquals("Das Düstere selbst erfährt das Kind nicht", before.known(1), i.known(1))
+            lot(shelf, "$look,ERWACHSEN", true).let { x -> assertEquals("$what, für Erwachsene", emptySet<Int>(), x.shown(true)); for (m in Mood.entries) assertEquals(emptySet<Int>(), x.feeling(m)) }
+        }
+    }
+
+    @Test fun `das Verzeichnis nimmt keinen Film aus einer Reihe, in der er schon stand`() {
+        for ((shelf, look, row) in listOf(Triple("FAMILIENFILME", "ACTION,ANIMATION,CRIME,THRILLER", "familie"), Triple("KOMÖDIEN", "COMEDY,CRIME", "sonntag"), Triple("KRIMI", "COMEDY,CRIME", "krimi"), Triple("HORROR", "COMEDY,HORROR", "nerven"), Triple("ABENTEUER", "ADVENTURE,HORROR", "abenteuer"), Triple("DOKUS", "DOCU,WAR", "staunen"))) {
+            assertTrue("$shelf ohne Verzeichnis", lot(shelf, null).shown(false, row).isNotEmpty()); assertTrue("$shelf → $row", lot(shelf, look).shown(false, row).isNotEmpty())
+        }
+        assertEquals("Ein düsterer Trickfilm ist auch im Regal „Zeichentrick“ nichts für die ganze Familie", emptySet<Int>(), lot("ZEICHENTRICK", "ANIMATION,HORROR").shown(false, "familie"))
+        assertEquals("Einer für Erwachsene steht nicht einmal aus dem Familienregal dort", emptySet<Int>(), lot("FAMILIENFILME", "ANIMATION,COMEDY,ERWACHSEN").shown(false, "familie"))
+    }
+
     // ---- Die echte Datei ----
 
     private val real by lazy { File("../app/src/verzeichnis/assets/filme.bin").readBytes() }
@@ -171,7 +205,7 @@ class GenreDirectoryTest {
         assertTrue("${real.size} Bytes", real.size in 1_000_000..1_500_000); val r = GenreDirectory(real); assertTrue(r.size > 100_000)
         for ((film, genre) in listOf("Der Schuh des Manitu|2001" to "COMEDY", "Das Boot|1981" to "WAR", "Lola rennt|1998" to "THRILLER", "Ziemlich beste Freunde|2011" to "COMEDY", "Der König der Löwen|1994" to "ANIMATION", "Titanic|1997" to "ROMANCE", "Oppenheimer|2023" to "BIOGRAPHY", "Matrix|1999" to "SCIFI", "Drei Haselnüsse für Aschenbrödel|1973" to "FAIRY", "Die Eiskönigin - Völlig unverfroren|2013" to "ANIMATION"))
             film.split('|').let { (t, y) -> assertTrue("$film: ${r.of(t, y.toInt())}", genre in r.of(t, y.toInt()).split(',')) }
-        for (film in listOf("American Pie|1999", "American Pie 2|2001", "Superbad|2007", "Jungfrau (40), männlich, sucht…|2005")) film.split('|').let { (t, y) -> assertTrue("$film: ${r.of(t, y.toInt())}", "COMEDY" in r.of(t, y.toInt()).split(',')); assertTrue("$film ist nichts für Kinder", r.adults(t, y.toInt())) }
+        for (film in listOf("American Pie|1999", "American Pie 2|2001", "Superbad|2007", "Jungfrau (40), männlich, sucht…|2005", "Porky’s|1981", "Eurotrip|2004", "Road Trip|2000", "Harold & Kumar|2004", "Sex Tape|2014", "Project X|2012", "Dirty Grandpa|2016", "Bad Neighbors|2014", "Movie 43|2013", "Harte Jungs|2000", "Fikkefuchs|2017", "Zack and Miri Make a Porno|2008", "Feuchtgebiete|2013")) film.split('|').let { (t, y) -> assertTrue("$film: ${r.of(t, y.toInt())}", "COMEDY" in r.of(t, y.toInt()).split(',')); assertTrue("$film ist nichts für Kinder", r.adults(t, y.toInt())) }
         for (film in listOf("Sausage Party – Es geht um die Wurst|2016", "Fritz the Cat|1972", "South Park: Der Film|1999", "Kleines Arschloch|1997")) film.split('|').let { (t, y) -> assertTrue("$film: ${r.of(t, y.toInt())}", "ANIMATION" in r.of(t, y.toInt()).split(',')); assertTrue("$film ist nichts für Kinder", r.adults(t, y.toInt())) }
         for (film in listOf("Der König der Löwen|1994", "Die Eiskönigin - Völlig unverfroren|2013", "Shrek|2001", "Der Schuh des Manitu|2001", "Coraline|2009", "Chihiros Reise ins Zauberland|2001")) film.split('|').let { (t, y) -> assertTrue(film, r.genres(t, y.toInt()) != 0); assertFalse(film, r.adults(t, y.toInt())) }
         // Erfundenes findet nichts.

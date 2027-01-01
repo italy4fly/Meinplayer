@@ -97,9 +97,10 @@ def seen(*points):
     Car.last = [(at, colour(p, at), want) for at, want in points]
     return all(like(is_, want[1:] if want[0] == "!" else want) != (want[0] == "!") for _, is_, want in Car.last)
 def moving():
-    """Das Bild bewegt sich. Gemessen wird die untere Hälfte, dort liegt keine Schrift des Fensters."""
+    """Das Bild bewegt sich, und es ist eines da: Auch von Schwarz zu Bild ändert sich viel. Gemessen wird die untere Hälfte, dort liegt keine Schrift des Fensters."""
     a = grab(196, 111)[196 * 56 * 3:]; time.sleep(1.5); b = grab(196, 111)[196 * 56 * 3:]
-    return len(a) == len(b) > 0 and sum(abs(x - y) > 24 for x, y in zip(a, b)) > len(a) * 0.004
+    bright = lambda p: sum(v > 60 for v in p) > len(p) * 0.25
+    return len(a) == len(b) > 0 and bright(a) and bright(b) and sum(abs(x - y) > 24 for x, y in zip(a, b)) > len(a) * 0.004
 def picture(name):
     shot(name); x1, y1, x2, y2 = Car.frame
     small = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{OUT}/{name}.png", "-vf", f"crop={x2 - x1}:{y2 - y1}:{x1}:{y1},scale={WIDE}:-2", f"{OUT}/{name}-auto.png", "-vf", f"crop={x2 - x1}:{y2 - y1}:{x1}:{y1}", "-q:v", "6", "-f", "mjpeg", "-"], capture_output=True).stdout

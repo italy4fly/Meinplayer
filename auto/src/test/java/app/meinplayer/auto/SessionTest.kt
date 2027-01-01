@@ -174,7 +174,8 @@ class SessionTest {
 
     @Test fun `mehrere Tipps ergeben einen Sprung`() {
         val s = car().get().session; s.start(movie); idle(); film.positionMs = 30_000; idle(); repeat(3) { s.skip(10_000); idle(200) }; assertEquals(0, film.seeks); assertEquals(60_000, s.at)
-        idle(500); assertEquals(1, film.seeks); assertEquals(60_000, film.positionMs); s.seek(999_999); idle(500); assertEquals(89_000, film.positionMs)
+        idle(500); assertEquals(1, film.seeks); assertEquals(60_000, film.positionMs); s.seek(999_999); idle(500); assertEquals("Der Schluss zählt erst, wenn er wirklich kommt", 80_000, film.positionMs)
+        film.positionMs = 85_000; idle(5_000); s.skip(10_000); idle(500); assertEquals("Nie zurück, wenn man vorwärts will", 85_000, film.positionMs); s.skip(-10_000); idle(500); assertEquals(75_000, film.positionMs)
         s.seek(5_000); s.quit(); assertEquals("Auch ein Sprung, der noch wartet, zählt", 5_000, host.stopped.last().at)
     }
 

@@ -79,6 +79,7 @@ import app.meinplayer.spiel.pen
 import app.meinplayer.spiel.plus
 import app.meinplayer.spiel.rememberClock
 import app.meinplayer.spiel.ring
+import app.meinplayer.spiel.roomy
 import app.meinplayer.spiel.shade
 import app.meinplayer.spiel.shield
 import app.meinplayer.spiel.speaker
@@ -109,7 +110,7 @@ private class Scenery(baker: Baker) {
 }
 
 @Composable
-fun Islands(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true, guest: Guest? = null) = BoxWithConstraints(Modifier.fillMaxSize().background(Color(tint(Land.MEADOW).sea)).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+fun Islands(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true, guest: Guest? = null) = BoxWithConstraints(Modifier.fillMaxSize().background(Color(tint(Land.MEADOW).sea)).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).roomy(tv)) {
     val d = LocalDensity.current.density; val w = maxWidth.value; val h = maxHeight.value
     val baker = remember { Baker() }; DisposableEffect(Unit) { onDispose { baker.close() } }
     val radio = LocalRadio.current; val layout = remember(w, h, tv, radio) { Layout(w, h, tv, radio) }; play.layout = layout; play.slim = layout.slim(play); play.free = play.page == Page.BUILD && layout.free(play)

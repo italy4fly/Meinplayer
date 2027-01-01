@@ -80,6 +80,7 @@ import app.meinplayer.spiel.moon
 import app.meinplayer.spiel.pen
 import app.meinplayer.spiel.rememberClock
 import app.meinplayer.spiel.ring
+import app.meinplayer.spiel.roomy
 import app.meinplayer.spiel.shield
 import app.meinplayer.spiel.speaker
 import app.meinplayer.spiel.start
@@ -103,7 +104,7 @@ private class Slot<T : Any>(private val baker: Baker) {
 }
 
 @Composable
-fun Blocks(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true) = BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF6CC6DA)).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+fun Blocks(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true) = BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF6CC6DA)).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).roomy(tv)) {
     val d = LocalDensity.current.density; val w = maxWidth.value; val h = maxHeight.value
     val paint = remember { Baker() }; val stage = remember { Stage(paint, play.calm) }; DisposableEffect(Unit) { onDispose { paint.close(); stage.close() } }
     // Die kleinen Bilder im Regal. Bekommt der Bildschirm eine andere Grösse, gehen die alten mit.

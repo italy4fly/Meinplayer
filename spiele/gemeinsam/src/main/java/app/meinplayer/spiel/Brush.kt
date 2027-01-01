@@ -30,6 +30,8 @@ class Sprite(val bitmap: Bitmap, val x: Float, val y: Float)
 
 /** Das Malwerkzeug aller Spiele: malt Teile einmal in Bilder. Danach muss die Bühne nur noch fertige Bilder hinstellen, das schafft auch ein schwaches Tablet. */
 open class Brush {
+    /** Einen Farbverlauf ohne Ausdehnung lehnt Android mit einem Absturz ab. */
+    private companion object { const val LEAST = .01f }
     protected val p = Paint(Paint.ANTI_ALIAS_FLAG)
     protected val path = Path()
     protected lateinit var c: Canvas
@@ -55,12 +57,12 @@ open class Brush {
     fun oval(q: Paint, x: Float, y: Float, rx: Float, ry: Float) = c.drawOval(x - rx, y - ry, x + rx, y + ry, q)
     fun dot(q: Paint, x: Float, y: Float, r: Float) = c.drawCircle(x, y, r, q)
     /** Kugelig: links oben fällt Licht darauf. */
-    fun ball(x: Float, y: Float, r: Float, col: Int): Paint { fill(WHITE); p.shader = RadialGradient(x - r * .35f, y - r * .45f, r * 1.7f, intArrayOf(light(col, .24f), col, shade(col, .22f)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP); return p }
+    fun ball(x: Float, y: Float, r: Float, col: Int): Paint { fill(WHITE); p.shader = RadialGradient(x - r * .35f, y - r * .45f, (r * 1.7f).coerceAtLeast(LEAST), intArrayOf(light(col, .24f), col, shade(col, .22f)), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP); return p }
     fun shape(q: Paint, vararg xy: Float) { path.rewind(); path.moveTo(xy[0], xy[1]); var i = 2; while (i < xy.size) { path.cubicTo(xy[i], xy[i + 1], xy[i + 2], xy[i + 3], xy[i + 4], xy[i + 5]); i += 6 }; path.close(); c.drawPath(path, q) }
     fun soft(r: Float) = CornerPathEffect(r)
 
     fun glow(size: Float, col: Int, strong: Float) = sprite(size * 2, size * 2, size, size) {
-        fill(WHITE); p.shader = RadialGradient(0f, 0f, size, intArrayOf(alpha(col, strong), alpha(col, strong * .35f), alpha(col, 0f)), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
+        fill(WHITE); p.shader = RadialGradient(0f, 0f, size.coerceAtLeast(LEAST), intArrayOf(alpha(col, strong), alpha(col, strong * .35f), alpha(col, 0f)), floatArrayOf(0f, .4f, 1f), Shader.TileMode.CLAMP)
         c.drawCircle(0f, 0f, size, p)
     }
     fun heart(s: Float) = sprite(s * 2, s * 2, s, s) { heartPath(path, s * .9f); c.drawPath(path, fade(-s, s, 0xFFFF9FA8.toInt(), 0xFFE8604C.toInt())) }

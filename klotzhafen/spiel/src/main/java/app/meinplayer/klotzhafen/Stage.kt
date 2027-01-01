@@ -19,9 +19,9 @@ class Layout(val w: Float, val h: Float, val tray: Float, dp: Float, inset: Floa
     val front = (h * .145f).coerceIn(44 * dp, 100 * dp)
     val base = kotlin.math.round(h - tray - front)
     // Ganze Bildpunkte, damit zwischen zwei Steinen nie ein heller Spalt durchscheint.
-    val cw = kotlin.math.floor((w - 2 * inset) / COLS)
+    val cw = kotlin.math.floor((w - 2 * inset) / COLS).coerceAtLeast(1f)
     val left = kotlin.math.round((w - cw * COLS) / 2)
-    val ch = kotlin.math.round(minOf(cw * .84f, (base - 4 * dp) / (ROWS + LANTERN + 1.06f)))
+    val ch = kotlin.math.round(minOf(cw * .84f, (base - 4 * dp) / (ROWS + LANTERN + 1.06f))).coerceAtLeast(1f)
     val walk = base + front * .2f
     val sea = base + front * .86f
     fun col(x: Float) = kotlin.math.floor((x - left) / cw).toInt().coerceIn(0, COLS - 1)

@@ -11,11 +11,13 @@ import app.meinplayer.data.built
 import app.meinplayer.data.chosen
 import app.meinplayer.data.dropped
 import app.meinplayer.data.fetched
+import app.meinplayer.data.followed
 import app.meinplayer.data.joined
 import app.meinplayer.data.shelf
 import app.meinplayer.spiel.SaveKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -128,10 +130,13 @@ class Buchhalter(
         _big.update { it - (kid to game) }
         // Ein Spiel nur zu öffnen, ist noch kein eigener Stand.
         if (base == null && core.isEmpty()) { seen[key] = Seen(at, null); return Local.NOTHING }
-        if (base != null && store.text(base.sha)?.let(kind::core) == core) { seen[key] = Seen(at, base.id); return Local.FILED }
+        val was = base?.let { store.text(it.sha) }
+        if (was != null && kind.core(was) == core) { seen[key] = Seen(at, base.id); return Local.FILED }
         if (!store.fits(text)) { _big.update { it + (kid to game) }; return Local.STUCK }
-        val sha = store.put(text); var made: Head? = null
-        store.change { b -> b.shelf(kid, game) { s -> s.built(base, store.me, clock(), sha, device, kind.form, kind.line(text)).also { n -> made = n.heads.first { it !in s.heads } } } }
+        val sha = store.put(text); var made: Head? = null; val now = clock()
+        // Die Datei weiss selbst, wann zuletzt gespielt wurde. Liegt nur ihre Sicherung da oder ging die Uhr vor, gilt jetzt.
+        val day = at?.at?.takeIf { it in 1..now } ?: now; val keep = was != null && kind.anew(was, text)
+        store.change { b -> b.shelf(kid, game) { s -> s.built(base, store.me, now, sha, device, kind.form, kind.line(text), day, keep).also { n -> made = n.heads.first { it !in s.heads } } } }
         store.base(kid, game, made); seen[key] = Seen(at, made!!.id)
         return Local.FILED
     }
@@ -154,12 +159,12 @@ class Buchhalter(
         return Local.FILED
     }
 
-    /** Getrennt gebaut und doch dasselbe: Dann gibt es nichts zu fragen. */
+    /** Getrennt gebaut und doch dasselbe, oder am gewählten Stand weitergebaut: Dann gibt es nichts zu fragen. */
     private fun join(kid: String, game: String, kind: SaveKind) {
         val heads = store.book.value.shelf(kid, game).heads; val ids = heads.mapTo(HashSet()) { it.id }
         if (heads.size < 2 || compared[name(kid, game)] == ids) return
         val cores = heads.associate { h -> h.id to core(h, kind) }
-        store.change { b -> b.shelf(kid, game) { s -> s.joined { cores[it.id] } } }
+        store.change { b -> b.shelf(kid, game) { s -> s.joined { cores[it.id] }.followed() } }
         compared[name(kid, game)] = ids
     }
 
@@ -180,8 +185,12 @@ class Buchhalter(
 
     // ---- Eltern ----
 
-    /** Mit [id] geht es überall weiter. */
-    fun choose(kid: String, game: String, id: String) = decide(kid, game) { it.chosen(id, store.me, clock()) }
+    /** Mit [id] geht es überall weiter, auch wenn daran inzwischen weitergebaut wurde ([vv], siehe [chosen]). @return false: nichts entschieden */
+    fun choose(kid: String, game: String, id: String, vv: Map<String, Long>? = null): Boolean {
+        var done = false
+        decide(kid, game) { s -> s.chosen(id, store.me, clock(), vv).also { done = it != s } }
+        return done
+    }
     fun fetchBack(kid: String, game: String, id: String) = decide(kid, game) { it.fetched(id, store.me, clock()) }
     fun drop(kid: String, game: String, id: String) = decide(kid, game) { it.dropped(id, clock()) }
     private fun decide(kid: String, game: String, by: (Shelf) -> Shelf) = synchronized(lock) {
@@ -222,7 +231,7 @@ class Buchhalter(
 
 // ---- Was die Eltern sehen ----
 
-private fun Head.card(kind: SaveKind?) = SaveCard(id, by, at, line, kind != null && form > kind.form)
+private fun Head.card(kind: SaveKind?) = SaveCard(id, by, at, line, kind != null && form > kind.form, vv)
 private fun Spielbuch.cards(kids: List<String>, games: List<String>, kinds: Map<String, SaveKind>, of: (Shelf) -> List<Head>) =
     kids.flatMap { kid -> games.mapNotNull { game -> of(shelf(kid, game)).sortedWith(compareByDescending(Head::at).thenBy(Head::id)).map { it.card(kinds[game]) }.takeIf { it.isNotEmpty() }?.let { Choice(kid, game, it) } } }
 /** Getrennt gebaut. */
@@ -247,7 +256,7 @@ internal class BookDesk(private val scope: CoroutineScope, private val keeper: B
     override val stuck = list(combine(store.book, kids, keeper.big) { b, all, big -> big.map { Stuck(it.first, it.second, false) } + b.newer(all, kinds).map { Stuck(it.first, it.second, true) } })
     override fun busy(game: String) = alive(game)
     private fun work(what: () -> Unit) { scope.launch(Dispatchers.IO) { what() } }
-    override fun choose(kid: String, game: String, id: String) = work { keeper.choose(kid, game, id) }
+    override suspend fun choose(kid: String, game: String, card: SaveCard) = scope.async(Dispatchers.IO) { keeper.choose(kid, game, card.id, card.vv) }.await()
     override fun fetchBack(kid: String, game: String, id: String) = work { keeper.fetchBack(kid, game, id) }
     override fun drop(kid: String, game: String, id: String) = work { keeper.drop(kid, game, id) }
 }

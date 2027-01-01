@@ -26,6 +26,8 @@ class SternenreiseActivity : JourneyActivity() {
     /** Dieselbe PIN wie überall. Ohne PIN schützt schon in MeinPlayer nichts, dann genügt hier das lange Drücken. */
     @Composable override fun Gate(onClose: () -> Unit, onOpen: () -> Unit) {
         val pin = remember { graph.user.family.value.pin != null }
-        if (!pin) LaunchedEffect(Unit) { onOpen() } else MeinPlayerTheme { PinSheet("Eltern-PIN", onClose, onOpen) }
+        // Dort lässt sich alles zurücksetzen. Was das Kind bis eben gesammelt hat, liegt dann schon im Spielbuch und wird aufgehoben.
+        val open = { store.flush(); room?.file(this); onOpen() }
+        if (!pin) LaunchedEffect(Unit) { open() } else MeinPlayerTheme { PinSheet("Eltern-PIN", onClose, open) }
     }
 }

@@ -35,6 +35,17 @@ class SavesTest {
         for (act in listOf<JSONObject.() -> Unit>({ put("stars", 50) }, { put("stickers", org.json.JSONArray(listOf("🚀"))) }, { getJSONObject("games").getJSONObject("plus").put("level", 3) }, { getJSONObject("games").getJSONObject("read").put("rounds", 1) }, { getJSONObject("settings").put("plan", 0) })) assertNotEquals(before, core(changed(played, act)))
         assertEquals("45 Sterne, 2 Sticker", JourneySaves.line("sternenreise 1\n$played")); assertEquals("1 Stern", JourneySaves.line("sternenreise 1\n{\"stars\":1}"))
     }
+    /** Nach „Alles zurücksetzen“ stellen die Eltern oft gleich wieder etwas ein. Weniger Sterne oder Sticker gibt es sonst nie. */
+    @Test fun startingOverIsNoticed() {
+        fun anew(was: String, now: String) = JourneySaves.anew("sternenreise 1\n$was", "sternenreise 1\n$now")
+        assertTrue(anew(played, fresh)); assertTrue(anew(played, changed(fresh) { put("name", "Kind") })); assertTrue(anew(played, changed(fresh) { put("stars", 50); put("stickers", org.json.JSONArray(listOf("🐙", "🦁", "🐳"))) }))
+        assertFalse(anew(fresh, fresh)); assertFalse(anew(played, changed(played) { put("stars", 50); put("stickers", org.json.JSONArray(listOf("🚀", "🦊", "🐙"))) })); assertFalse(anew(played, changed(played) { getJSONObject("settings").put("plan", 0) })); assertFalse(anew(fresh, played))
+    }
+    /** Was der Knopf löscht, geht überall mit. Der Satz darüber darf nichts anderes versprechen. */
+    @Test fun theResetSaysWhatItDoes() {
+        val text = File("src/main/assets/sternenreise/index.html").readText().substringAfter("<h2>Neu anfangen</h2>").substringBefore("btn-reset")
+        assertFalse("auf diesem Gerät" in text); assertTrue("auf allen verbundenen Geräten" in text); assertTrue("„Aufgehobene Spielstände“" in text)
+    }
     /** Kennt der Vergleich den Anfang der Seite nicht mehr, wäre schon ihr Öffnen ein eigener Stand. */
     @Test fun thePageStartsLikeThis() {
         val page = File("src/main/assets/sternenreise/index.html").readText(); val settings = JSONObject(Regex("settings: (\\{[^}]*\\})").find(page.substringAfter("function freshStore()"))!!.groupValues[1]); val known = FRESH.getJSONObject("settings")

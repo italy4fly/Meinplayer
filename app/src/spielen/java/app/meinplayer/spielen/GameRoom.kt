@@ -137,6 +137,8 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
 
     /** Für das Kind, das gerade angemeldet ist. */
     private fun tidy(game: String) = graph.user.active.id.let { kid -> graph.scope.launch(Dispatchers.IO) { keeper.tidy(kid, game) } }
+    /** Legt den Stand dieser Seite schon jetzt ab, bevor die Eltern daran etwas ändern. */
+    fun file(a: Activity) { pages[a]?.let(::tidy) }
 
     /** Eine Seite ist nicht mehr zu sehen, ihr Stand ist gesichert. Auch wer mit der Home-Taste geht, gibt ihn den anderen Geräten noch weiter. */
     fun left(a: Activity) {

@@ -5,9 +5,10 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Ein Spielstand, wie ihn die Eltern sehen. @param device wo er entstand, etwa „Fernseher (Google TV)“  @param at zuletzt gebaut, Millisekunden  @param line was darin steckt
+ * @param vv wie weit daran gebaut ist, siehe [app.meinplayer.data.Head.vv]: Wird er inzwischen weitergebaut, ist er daran noch zu erkennen
  * @param tooNew aus einer neueren Fassung des Spiels: Auf diesem Gerät geht er erst nach dem Update auf
  */
-data class SaveCard(val id: String, val device: String, val at: Long, val line: String, val tooNew: Boolean = false)
+data class SaveCard(val id: String, val device: String, val at: Long, val line: String, val tooNew: Boolean = false, val vv: Map<String, Long> = emptyMap())
 /** Die Spielstände eines Kindes in einem Spiel, der jüngste zuerst. @param kid Kennung des Profils  @param game [Game.id] */
 data class Choice(val kid: String, val game: String, val cards: List<SaveCard>)
 
@@ -27,8 +28,8 @@ interface SaveDesk {
     val stuck: StateFlow<List<Stuck>> get() = NOTHING_STUCK
     /** Ist das Spiel auf diesem Gerät noch offen? Dann wird es bei einer Wahl gespeichert und geschlossen. */
     fun busy(game: String) = false
-    /** Mit diesem geht es weiter, die anderen werden aufgehoben. */
-    fun choose(kid: String, game: String, id: String)
+    /** Mit diesem geht es weiter, die anderen werden aufgehoben. @return false: Inzwischen ist es anders, und nichts wurde entschieden */
+    suspend fun choose(kid: String, game: String, card: SaveCard): Boolean
     /** Tauscht einen aufgehobenen Stand mit dem jetzigen. */
     fun fetchBack(kid: String, game: String, id: String)
     /** Löscht einen aufgehobenen Stand auf allen Geräten, endgültig. */
@@ -40,7 +41,7 @@ internal object EmptyDesk : SaveDesk {
     override val open = MutableStateFlow(emptyList<Choice>())
     override val kept = MutableStateFlow(emptyList<Choice>())
     override val lagging = MutableStateFlow(emptyList<String>())
-    override fun choose(kid: String, game: String, id: String) = Unit
+    override suspend fun choose(kid: String, game: String, card: SaveCard) = false
     override fun fetchBack(kid: String, game: String, id: String) = Unit
     override fun drop(kid: String, game: String, id: String) = Unit
 }

@@ -40,6 +40,12 @@ object JourneySaves : SaveKind {
         all.drop(FRESH)
         return if (all.length() == 0) "" else plain(all)
     }
+    /** Sterne und Sticker werden sonst nie weniger. Gleich nach „Alles zurücksetzen“ stellen die Eltern oft etwas ein, darum genügt es nicht, auf einen leeren Stand zu warten. */
+    override fun anew(was: String, now: String): Boolean {
+        val a = JSONObject(read(was) ?: return false); val b = JSONObject(read(now) ?: return false)
+        fun JSONObject.stickers() = optJSONArray("stickers")?.let { s -> List(s.length()) { s.opt(it).toString() } }.orEmpty().toSet()
+        return b.optInt("stars") < a.optInt("stars") || !b.stickers().containsAll(a.stickers())
+    }
     override fun line(text: String) = read(text)?.let(::JSONObject)?.let { listing(count(it.optInt("stars"), "Stern", "Sterne"), count(it.optJSONArray("stickers")?.length() ?: 0, "Sticker", "Sticker")) } ?: "Noch keine Sterne"
 
     private fun JSONObject.drop(base: JSONObject) { for (k in base.keys()) if (has(k) && plain(opt(k)) == plain(base.opt(k))) remove(k) }

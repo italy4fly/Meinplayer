@@ -202,7 +202,8 @@ internal fun GameSettings(room: GameRoom) {
     fun kid(id: String) = family.children.firstOrNull { it.id == id }
     Part("Spielen")
     // Was auf eine Antwort wartet, steht zuoberst.
-    if (family.link != null) family.children.filter { it.id in book.ask }.forEach { kid -> TvEntry("zusammen/${kid.id}", "Spielzeit für ${kid.name}: ${choice(room.allotment(kid.id).limit)}", NOW_TOGETHER) { gate { together = kid } } }
+    // Zählt noch ein Gerät für sich, wartet die Frage: Seine Zeit kennt hier niemand.
+    if (family.link != null && lagging.isEmpty()) family.children.filter { it.id in book.ask }.forEach { kid -> TvEntry("zusammen/${kid.id}", "Spielzeit für ${kid.name}: ${choice(room.allotment(kid.id).limit)}", NOW_TOGETHER) { gate { together = kid } } }
     choices.forEach { c -> kid(c.kid)?.let { kid -> TvEntry("wahl/${kid.id}/${c.game}", openTitle(kid.name, c.cards.size), openText(c.game, c.cards.size)) { gate { choosing = kid to c.game } } } }
     family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; TvEntry("radio/${kid.id}", "Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0 && kid.id !in book.away)) { gate { tuning = kid } } }
     if (kept.isNotEmpty()) TvEntry("aufgehoben", KEPT, keptLine(kept.sumOf { it.cards.size })) { gate { keeping = true } }
@@ -218,7 +219,7 @@ internal fun GameSettings(room: GameRoom) {
             Text("Kinderradio für ${kid.name}", Modifier.padding(start = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
             TvToggle("radio", "Kinderradio", RADIO_TEXT, rule.on) { on -> room.radio.rules.change(kid.id) { it.copy(on = on) } }
             if (rule.on) STATIONS.forEach { s -> TvToggle("sender/${s.id}", s.name, null, s.id !in rule.off) { on -> room.radio.rules.change(kid.id) { it.allow(s, on) } } }
-            Text(radioRules(family.link != null), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
+            Text(radioRules(family.link != null, lagging), Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
         }
     }
     open?.let { kid ->

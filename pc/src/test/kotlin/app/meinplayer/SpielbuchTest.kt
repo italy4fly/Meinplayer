@@ -3,6 +3,7 @@ package app.meinplayer
 import app.meinplayer.data.Head
 import app.meinplayer.data.KidBook
 import app.meinplayer.data.Personal
+import app.meinplayer.data.Pick
 import app.meinplayer.data.Shared
 import app.meinplayer.data.Shelf
 import app.meinplayer.data.Spielbuch
@@ -17,6 +18,7 @@ import app.meinplayer.data.chosen
 import app.meinplayer.data.digest
 import app.meinplayer.data.dropped
 import app.meinplayer.data.fetched
+import app.meinplayer.data.followed
 import app.meinplayer.data.joined
 import app.meinplayer.data.kid
 import app.meinplayer.data.merge
@@ -49,7 +51,7 @@ class SpielbuchTest {
     private fun random(r: Random): Spielbuch {
         fun <T> timed(v: T) = Timed(v, r.nextLong(4))
         fun <V> some(keys: String, v: () -> V) = keys.toList().shuffled(r).take(r.nextInt(keys.length + 1)).associate { "$it" to v() }
-        fun head() = Head("h${r.nextInt(6)}", some("xyz") { r.nextLong(4) }, "s${r.nextInt(4)}", r.nextLong(3), "g${r.nextInt(2)}", 1, "z")
+        fun head() = Head("h${r.nextInt(6)}", some("xyz") { r.nextLong(4) }, "s${r.nextInt(4)}", r.nextLong(3), "g${r.nextInt(2)}", 1, "z", "r${r.nextInt(2)}", Pick("r${r.nextInt(2)}", some("xyz") { r.nextLong(4) }, some("xyz") { r.nextLong(4) }).takeIf { r.nextBoolean() })
         return Spielbuch(
             some("ab") {
                 KidBook(
@@ -141,6 +143,45 @@ class SpielbuchTest {
         assertEquals(2, both.heads.size); assertEquals(1, both.joined { it.sha }.heads.size); assertEquals(listOf("s2"), both.aside.map { it.sha })
     }
 
+    /** Profil gelöscht, neu angelegt und wieder verbunden: Das Gerät heisst noch gleich, sein neuer Stand hat mit dem alten aber nichts zu tun. */
+    @Test fun `neu angefangen enthaelt nichts Aelteres`() {
+        val old = Shelf().build(null, "a", "stadt", 100); val new = Shelf().build(null, "a", "stein", 200); val open = old.with(new)
+        assertEquals(setOf("stadt", "stein"), open.heads.map { it.sha }.toSet())
+        // Auch wer daran weiterbaut, verdrängt den anderen nicht.
+        assertEquals(setOf("stadt", "haus"), open.with(new.build(new.heads.single(), "b", "haus", 300)).heads.map { it.sha }.toSet())
+        assertEquals("Gewählt ist gewählt", 1, open.chosen(open.heads.first().id, "b", 400).with(open).heads.size)
+    }
+
+    @Test fun `waehrend der Rueckfrage weitergebaut`() {
+        val a = Shelf().build(null, "a", "s1"); val b = Shelf().build(null, "b", "s2"); val open = a.with(b); fun Shelf.pick(h: Head) = chosen(h.id, "c", 900, h.vv)
+        val on = open.with(a.build(a.heads.single(), "a", "s3")); val done = on.pick(a.heads.single()); assertEquals("Gilt für den weitergebauten", listOf("s3"), done.heads.map { it.sha }); assertEquals(listOf("s2"), done.aside.map { it.sha })
+        // Gewählt haben inzwischen andere, und danach wurde noch einmal getrennt gebaut: Der neue enthält zwar den gezeigten, es ist aber der andere.
+        val other = on.chosen(b.heads.single().id, "d", 500).with(b.build(b.heads.single(), "b", "s4", 600)); assertEquals(2, other.heads.size); assertEquals(other, other.pick(a.heads.single()))
+        val two = on.with(a.build(a.heads.single(), "e", "s5")); assertEquals("Zwei Fortsetzungen: Da muss jemand hinschauen", two, two.pick(a.heads.single()))
+        assertEquals("Nie gesehen", on, on.chosen("x", "c", 900, mapOf("z" to 1L)))
+    }
+
+    /** Das Gerät der Eltern kannte nur s1, das Kind hatte aber schon weitergebaut. */
+    @Test fun `die Wahl gilt auch fuer das, was sie noch nicht kannte`() {
+        val a1 = Shelf().build(null, "a", "s1"); val b1 = Shelf().build(null, "b", "x1"); val open = a1.with(b1); val h1 = a1.heads.single(); val done = open.chosen(h1.id, "c", 200); fun Shelf.shas() = heads.map { it.sha }.toSet()
+        val a2 = open.build(h1, "a", "s2", 210); val x = done.with(a2).followed(); assertEquals(setOf("s2"), x.shas()); assertEquals(listOf("x1"), x.aside.map { it.sha }); assertEquals("Zwei Geräte für sich kommen auf denselben", x, a2.with(done).followed()); assertEquals(x, x.with(done).with(a2).with(open).followed())
+        // Das Gerät des Kindes hat schon wieder gesichert, bevor es davon erfuhr.
+        val a3 = a2.build(a2.heads.first { it.sha == "s2" }, "a", "s3", 220); assertEquals(setOf("s3"), x.with(a3).followed().shas())
+        // Ein zweiter baute ebenfalls an s1 weiter: Keiner der beiden verschwindet.
+        val d = open.build(h1, "d", "s4", 230); assertEquals(setOf("s2", "s4"), x.with(d).followed().shas())
+        // Auf dem gewählten wurde schon weitergebaut, und dann kommt, was vorher entstand.
+        assertEquals(setOf("s5", "s2"), done.build(done.heads.single(), "b", "s5", 240).with(a2).followed().shas())
+        // Der nicht gewählte baute weiter, oder jemand begann von vorn: Da muss jemand hinschauen.
+        assertEquals(setOf("s1", "x2"), done.with(open.build(b1.heads.single(), "b", "x2", 250)).followed().shas())
+        assertEquals(setOf("s1", "leer"), done.with(open.built(h1, "a", 260, "leer", "Gerät a", 1, "", keep = true)).followed().shas())
+        // Zwei Eltern wählen gleichzeitig denselben, und das Kind baut weiter.
+        val twice = done.with(open.chosen(h1.id, "e", 205)).joined { it.sha }; assertEquals(1, twice.heads.size); assertEquals(setOf("s2"), twice.with(a2).followed().shas())
+        // Gebaut und wieder weggenommen sieht es aus wie das gewählte. Auch danach baut es an derselben Stadt weiter.
+        val undone = open.build(h1, "a", "s1", 210); val same = done.with(undone).joined { it.sha }; assertEquals(1, same.heads.size); assertEquals(setOf("s6"), same.with(undone.build(undone.heads.first { it.sha == "s1" }, "a", "s6", 220)).followed().shas())
+        // Zwei Eltern wählen gleichzeitig Verschiedenes: Das bleibt offen, auch wenn das Kind weiterbaut.
+        assertEquals(setOf("s2", "x1"), done.with(open.chosen(b1.heads.single().id, "e", 205)).with(a2).followed().shas())
+    }
+
     /** Vier Geräte bauen, wählen, holen zurück und löschen durcheinander. Kein Text verschwindet, solange ihn niemand überbaut oder löscht. */
     @Test fun `kein Stand geht verloren`() {
         repeat(400) { seed ->
@@ -153,11 +194,12 @@ class SpielbuchTest {
             }
             repeat(60) {
                 val g = names.random(r); val s = at.getValue(g); now += r.nextLong(-50, 100)
-                when (r.nextInt(9)) {
-                    0, 1, 2 -> { val sha = "t${n++}"; val from = base[g]; from?.let { over += it.sha }; at[g] = s.build(from, g, sha, now); made += sha; base[g] = at.getValue(g).heads.first { it.sha == sha } }
+                when (r.nextInt(10)) {
+                    0, 1, 2 -> { val sha = "t${n++}"; val from = base[g].takeIf { r.nextInt(6) > 0 }; from?.let { over += it.sha }; at[g] = if (from == null) s.with(Shelf().build(null, g, sha, now)) else s.build(from, g, sha, now); made += sha; base[g] = at.getValue(g).heads.first { it.sha == sha } }
                     3 -> if (s.heads.size > 1) { at[g] = s.chosen(s.heads.random(r).id, g, now); base[g] = at.getValue(g).heads.single() }
                     4 -> if (s.aside.isNotEmpty()) { at[g] = s.fetched(s.aside.random(r).id, g, now); base[g] = at.getValue(g).heads.single() }
                     5 -> if (s.aside.isNotEmpty()) { val h = s.aside.random(r); deleted += h.sha; at[g] = s.dropped(h.id, now) }
+                    6 -> at[g] = s.joined { it.sha }.followed()
                     else -> { val o = names.random(r); val both = s.with(at.getValue(o)); at[g] = both; at[o] = both }
                 }
                 check("Schritt $it")

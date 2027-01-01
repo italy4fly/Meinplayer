@@ -166,7 +166,7 @@ fun syncSummary(): String {
 
 fun Peer.seen(now: Long) = "Abgeglichen ${ago(maxOf(at, 0), maxOf(now, at))}" + when {
     version.isEmpty() -> " · braucht noch das Update auf 3.2"
-    behind -> " · braucht das Update auf 4.8, damit Spielstände und Spielzeit mitgehen"
+    behind -> " · braucht das Update auf 4.8, damit Spielstände, Spielzeit und Kinderradio mitgehen"
     else -> ""
 }
 

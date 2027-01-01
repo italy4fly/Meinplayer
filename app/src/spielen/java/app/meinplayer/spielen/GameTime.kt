@@ -57,11 +57,12 @@ data class Allotment(val limit: Int = START, val day: Long = 0, val used: Long =
 /**
  * @param at wann es war, als das Gerät seit [elapsed] Millisekunden lief, und zwar nach dem Einschalten Nummer [boot]  @param away Kinder, für die es „Spielen“ nur auf diesem Gerät nicht gibt
  * @param form 0 = aus der Zeit, als jedes Gerät für sich zählte  @param ask Kinder, bei denen die Eltern noch nicht gesehen haben, dass die Zeit nun für alle Geräte zusammen gilt
+ * @param late davon jene, bei denen „Passt“ auf einem anderen Gerät kam, das die Zeit von hier noch nicht kannte: Hier sehen die Eltern es noch einmal
  * @param far was die anderen Geräte melden; steht im Spielbuch und darum nicht in dieser Datei
  */
 @Serializable
 internal data class Book(val kids: Map<String, Allotment> = emptyMap(), val at: Long = 0, val elapsed: Long = 0, val boot: Int = -1, val zone: String = "UTC", val away: Set<String> = emptySet(),
-                         val form: Int = 0, val ask: Set<String> = emptySet(), @Transient val far: Map<String, List<Used>> = emptyMap())
+                         val form: Int = 0, val ask: Set<String> = emptySet(), val late: Set<String> = emptySet(), @Transient val far: Map<String, List<Used>> = emptyMap())
 
 /**
  * Die Spielzeit je Kind, für alle Spiele und alle verbundenen Geräte zusammen. Ein neuer Tag beginnt um 4 Uhr früh.
@@ -159,7 +160,7 @@ class GameTime(private val file: File, private val wall: () -> Long, private val
         flush()
     }
 
-    /** „Passt“: Danach fragt auch kein anderes Gerät mehr. Alles, was jemand wirklich eingestellt hat, ist jünger und gilt weiter. */
+    /** „Passt“: Danach fragt auch kein anderes Gerät mehr, ausser es brachte eine andere Zeit mit, siehe [hear]. Alles, was jemand wirklich eingestellt hat, ist jünger und gilt weiter. */
     fun agree(kid: String) {
         val limit = of(kid).limit
         _book.value = _book.value.let { it.copy(ask = it.ask - kid) }
@@ -203,9 +204,12 @@ class GameTime(private val file: File, private val wall: () -> Long, private val
             if (a != old) next[id] = a
         }
         val far = book.kids.filterKeys { it in kids }.mapValues { (_, k) -> (k.used - store?.me.orEmpty()).values.toList() }.filterValues { it.isNotEmpty() }
-        val ask = b.ask.filterTo(HashSet()) { (book.kids[it]?.limit?.mark ?: 0) <= OLD }
-        if (next == b.kids && far == b.far && ask == b.ask) return
-        _book.value = b.copy(kids = next, far = far, ask = ask)
+        // Ein „Passt“ wusste nichts von einer Zeit, die es hier ändert. Was die Eltern seither wirklich eingestellt haben, gilt dagegen ohne weitere Frage.
+        val agreed = b.ask.filterTo(HashSet()) { book.kids[it]?.limit?.mark == OLD + 1 }
+        val late = agreed.filterTo(HashSet()) { id -> id in b.late || b.kids[id]?.limit.let { it != null && it != Allotment.START && it != book.kids[id]?.limit?.value } }
+        val ask = b.ask.filterTo(HashSet()) { it in late || (book.kids[it]?.limit?.mark ?: 0) <= OLD }
+        if (next == b.kids && far == b.far && ask == b.ask && late == b.late) return
+        _book.value = b.copy(kids = next, far = far, ask = ask, late = late)
         // Was die anderen gespielt haben, steht im Spielbuch und muss hier nicht noch einmal gesichert werden.
         if (next != b.kids || ask != b.ask) aside(::flush)
     }
@@ -232,7 +236,7 @@ class GameTime(private val file: File, private val wall: () -> Long, private val
         val b = _book.value
         val kids = b.kids.entries.groupBy({ ids[it.key] ?: it.key }, { it.value }).mapValues { (_, all) -> all.maxWith(compareBy({ it.day }, { it.used })) }
         val away = b.away.mapTo(HashSet()) { ids[it] ?: it }
-        if (kids != b.kids || away != b.away) { _book.value = b.copy(kids = kids, away = away, ask = b.ask.mapTo(HashSet()) { ids[it] ?: it }); flush() }
+        if (kids != b.kids || away != b.away) { _book.value = b.copy(kids = kids, away = away, ask = b.ask.mapTo(HashSet()) { ids[it] ?: it }, late = b.late.mapTo(HashSet()) { ids[it] ?: it }); flush() }
     }
 
     @Synchronized

@@ -197,7 +197,8 @@ internal fun GameSettings(room: GameRoom) {
     fun kid(id: String) = family.children.firstOrNull { it.id == id }
     Group("Spielen")
     // Was auf eine Antwort wartet, steht zuoberst.
-    if (family.link != null) family.children.filter { it.id in book.ask }.forEach { kid -> TogetherNotice(kid, room.allotment(kid.id).limit, { gate { room.time.agree(kid.id) } }) { gate { open = kid } } }
+    // Zählt noch ein Gerät für sich, wartet die Frage: Seine Zeit kennt hier niemand.
+    if (family.link != null && lagging.isEmpty()) family.children.filter { it.id in book.ask }.forEach { kid -> TogetherNotice(kid, room.allotment(kid.id).limit, { gate { room.time.agree(kid.id) } }) { gate { open = kid } } }
     choices.forEach { c -> kid(c.kid)?.let { kid -> Entry(openTitle(kid.name, c.cards.size), openText(c.game, c.cards.size)) { gate { choosing = kid to c.game } } } }
     family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; Entry("Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0 && kid.id !in book.away)) { gate { tuning = kid } } }
     if (kept.isNotEmpty()) Entry(KEPT, keptLine(kept.sumOf { it.cards.size })) { gate { keeping = true } }
@@ -297,13 +298,13 @@ private val SCALE = listOf(0, 60, 120, 180, Allotment.MOST, Allotment.ALL)
 @Composable
 private fun RadioSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = GlassSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
     val rules by room.radio.rules.kids.collectAsStateWithLifecycle()
-    val rule = rules[kid.id].orDefault()
+    val rule = rules[kid.id].orDefault(); val lagging by room.desk.lagging.collectAsStateWithLifecycle()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Text("Kinderradio für ${kid.name}", Modifier.padding(24.dp, 4.dp), style = MaterialTheme.typography.titleLarge)
         Column(Modifier.padding(horizontal = 8.dp)) {
             Toggle("Kinderradio", RADIO_TEXT, rule.on) { on -> room.radio.rules.change(kid.id) { it.copy(on = on) } }
             if (rule.on) STATIONS.forEach { s -> Toggle(s.name, null, s.id !in rule.off) { on -> room.radio.rules.change(kid.id) { it.allow(s, on) } } }
         }
-        Text(radioRules(linked()), Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(radioRules(linked(), lagging), Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -25,6 +26,7 @@ import app.meinplayer.tv.TvEntry
 import app.meinplayer.tv.TvMenu
 import app.meinplayer.tv.quiet
 import app.meinplayer.ui.rememberNow
+import kotlinx.coroutines.launch
 
 // Spielstände für die Eltern, am Fernseher. Hierher führt immer der Weg über die PIN. Immer nur ein Fenster: Das nächste löst das vorige ab.
 
@@ -47,16 +49,25 @@ private fun Done(onClose: () -> Unit) = TvDialog("fertig", onClose) {
 @Composable
 internal fun ChoiceDialog(desk: SaveDesk, kid: Profile, game: String, onClose: () -> Unit) {
     val all by desk.open.collectAsStateWithLifecycle()
-    val choice = all.firstOrNull { it.kid == kid.id && it.game == game }
+    val now = all.firstOrNull { it.kid == kid.id && it.game == game }
+    var last by remember { mutableStateOf(now) }
     var sure by remember { mutableStateOf<SaveCard?>(null) }
+    var working by remember { mutableStateOf<SaveCard?>(null) }
     var done by remember { mutableStateOf(false) }
+    var again by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     if (done) return Done(onClose)
     // Inzwischen hat jemand auf einem anderen Gerät gewählt.
+    val choice = now ?: last.takeIf { working != null }
     if (choice == null) { LaunchedEffect(Unit) { onClose() }; return }
     val n = choice.cards.size
-    sure?.let { card -> return TvConfirm(sure(card.device), sureText(n) + if (desk.busy(game)) " $STILL_OPEN" else "", GO, { sure = null }) { done = true; desk.choose(kid.id, game, card.id) } }
+    // Die Rückfrage bleibt stehen, bis wirklich gewählt ist.
+    (working ?: sure)?.let { card -> return TvConfirm(sure(card.device), sureText(n) + if (desk.busy(game)) " $STILL_OPEN" else "", GO, { sure = null }) {
+        if (working == null) { last = choice; working = card; scope.launch { if (desk.choose(kid.id, game, card)) done = true else again = true; working = null } }
+    } }
     TvDialog("stand/${choice.cards.firstOrNull { !it.tooNew }?.id}", onClose, 620.dp) {
         Head(WHICH, whichText(kid.name, game, n))
+        if (again) Text(AGAIN, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleSmall)
         choice.cards.forEach { card -> TvEntry("stand/${card.id}", card.line, details(card), enabled = !card.tooNew) { sure = card } }
         TvEntry("spaeter", LATER, icon = R.drawable.ic_schedule, onClick = onClose)
     }

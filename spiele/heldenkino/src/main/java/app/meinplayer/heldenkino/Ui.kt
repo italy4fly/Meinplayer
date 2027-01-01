@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -44,10 +45,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +59,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -122,13 +127,24 @@ fun Cinema(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
         else -> Unit
     }
     if (play.page == Page.SHOW && play.paused) Box(Modifier.fillMaxSize().shield().background(Color(0xAA1D1430)))
-    if (buttons) for ((id, box) in boxes) if (id.key != Btn.CELL && !(id.key == Btn.PREVIEW && play.page == Page.COMIC)) key(play.page, id) { Item(play, id, box, d, baker, clock) }
+    // Im Comic stehen kleine Bilder und runde Knöpfe nahe beieinander: Ein Tipp in die Lücke gilt dem nächsten davon. Am Maltisch bleibt es, wie es war, dort zählt jedes Kästchen.
+    val usual = LocalViewConfiguration.current; val wide = remember(usual) { Generous(usual) }
+    CompositionLocalProvider(LocalViewConfiguration provides if (play.page == Page.COMIC) wide else usual) { if (buttons) for ((id, box) in boxes) if (id.key != Btn.CELL && !(id.key == Btn.PREVIEW && play.page == Page.COMIC)) key(play.page, id) { Item(play, id, box, d, baker, clock) } }
     // Es wird langsam dunkel, über allem und ohne je einen Knopf zu verdecken.
     Canvas(Modifier.fillMaxSize().graphicsLayer()) { if (play.page != Page.NIGHT && play.ending) { clock.value; drawRect(Color(0xFF141034).copy(alpha = play.dark * .5f)) } }
     // Ein Tipp auf den Satz macht darunter wieder Platz. Vor der Leinwand steht er nie; beim Plakat ist er wieder da.
     play.words?.takeIf { play.page != Page.SHOW }?.let { Box(Modifier.align(if (play.page == Page.NIGHT) Alignment.BottomCenter else Alignment.TopCenter).padding(if (tv) 32.dp else 12.dp).then(if (play.page == Page.NIGHT) Modifier else Modifier.tap("Verstanden") { play.heard() })) { Spoken(it, play.page == Page.NIGHT, plan.low) { if (play.page == Page.NIGHT) asleep() else dusk() } } }
     if (hint != null) ParentHint(hint)
 }
+
+/** Neben dem Knopf zählt nur ein Tipp. Ein Daumen, der dort ruht, drückt beim Hochheben nichts. */
+private fun Modifier.brief() = pointerInput(Unit) { awaitEachGesture {
+    val p = awaitFirstDown(false, PointerEventPass.Initial); if (p.position.x in 0f..size.width.toFloat() && p.position.y in 0f..size.height.toFloat()) return@awaitEachGesture
+    do { val e = awaitPointerEvent(PointerEventPass.Initial); val q = e.changes.firstOrNull { it.id == p.id } ?: break; if (q.uptimeMillis - p.uptimeMillis > RESTING) q.consume() } while (q.pressed)
+} }
+private const val RESTING = 800L
+
+private class Generous(usual: ViewConfiguration) : ViewConfiguration by usual { override val minimumTouchTargetSize = DpSize(100.dp, 100.dp) }
 
 private fun DrawScope.native(paint: (android.graphics.Canvas) -> Unit) = drawIntoCanvas { paint(it.nativeCanvas) }
 /** Der Projektor geht bald aus, der Mond kommt. */
@@ -228,7 +244,10 @@ private fun Paper(play: Play, v: Rect4, d: Float) {
     Canvas(Modifier.offset(v.x.dp, v.y.dp).size(v.w.dp, v.h.dp).semantics { contentDescription = "Maltisch" }.pointerInput(play) {
         awaitEachGesture {
             fun at(o: Offset) = (o.x / size.width * 2 * HALF).toInt() to (o.y / size.height * LINES).toInt()
-            var p = awaitFirstDown(); var (c, l) = at(p.position); play.stroke(c, l, true)
+            var p = awaitFirstDown()
+            // Wer „Dein eigenes Zeichen“ zweimal antippt, malt mit dem zweiten Tipp noch nichts.
+            if (!play.settled) return@awaitEachGesture
+            var (c, l) = at(p.position); play.stroke(c, l, true)
             while (p.pressed) { p = awaitPointerEvent().changes.firstOrNull { it.id == p.id } ?: break; val from = p.position - p.positionChange()
                 // Bei schnellen Zügen fehlen Punkte dazwischen; sie werden aufgefüllt, sonst reisst der Strich.
                 for (i in 1..6) { val (c1, l1) = at(from + (p.position - from) * (i / 6f)); if (c1 != c || l1 != l) { c = c1; l = l1; play.stroke(c, l, false) } }; p.consume() }
@@ -261,7 +280,7 @@ private val WORDED = setOf(Btn.FINISH, Btn.WAKE, Btn.CLOSE, Btn.STOP, Btn.EDIT, 
 
 @Composable
 private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: State<Float>) {
-    val ringed = play.keys && play.focus == id; val name = name(play, id); val act = { if (play.settled) play.tap(id) }; val place = Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp)
+    val ringed = play.keys && play.focus == id; val name = name(play, id); val act = { if (play.settled) play.tap(id) }; val place = Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp).then(if (play.page == Page.COMIC) Modifier.brief() else Modifier)
     val hinted = play.hint == id; val radius = minOf(r.w, r.h, 100f) * .24f
     if (hinted) Glow(r, if (id.key == Btn.DONE) r.w / 2 + 8 else radius + 8, play.calm) { play.tick + clock.value }
     if (id.key in ROUND || id.key == Btn.DICE && play.page == Page.WORKSHOP) return Box(place) { val on = id.key != Btn.UNDO || play.undoable; RoundButton(name, r.w.dp, ringed, on, act) { if (id.key == Btn.SWAP && play.swapping) drawCircle(Amber, size.width * .78f); icon(play, id) } }

@@ -84,7 +84,7 @@ internal fun ChoiceSheet(desk: SaveDesk, kid: Profile, game: String, onClose: ()
     var again by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     if (done) return Sheet("${TITLES[game]} für ${kid.name}", null, onClose) {
-        Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { AppIcon(R.drawable.ic_check, null, tint = MaterialTheme.colorScheme.primary); Text(DONE, style = MaterialTheme.typography.bodyLarge) }
+        Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { AppIcon(R.drawable.ic_check, null, tint = MaterialTheme.colorScheme.primary); Text(done(linked()), style = MaterialTheme.typography.bodyLarge) }
         Button(onClose, Modifier.align(Alignment.End)) { Text(READY) }
     }
     // Inzwischen hat jemand auf einem anderen Gerät gewählt.
@@ -98,7 +98,7 @@ internal fun ChoiceSheet(desk: SaveDesk, kid: Profile, game: String, onClose: ()
     }
     sure?.let { card ->
         AlertDialog(
-            { sure = null }, title = { Text(sure(card.device)) }, text = { Text(sureText(n) + if (desk.busy(game)) " $STILL_OPEN" else "") },
+            { sure = null }, title = { Text(sure(card.device)) }, text = { Text(sureText(n, linked()) + if (desk.busy(game)) " $STILL_OPEN" else "") },
             confirmButton = { TextButton({ sure = null; last = choice; working = true; scope.launch { if (desk.choose(kid.id, game, card)) done = true else again = true; working = false } }) { Text(GO) } }, dismissButton = { TextButton({ sure = null }) { Text(CANCEL) } },
         )
     }
@@ -112,7 +112,7 @@ internal fun KeptSheet(desk: SaveDesk, children: List<Profile>, onClose: () -> U
     var drop by remember { mutableStateOf<Pair<Choice, SaveCard>?>(null) }
     var done by remember { mutableStateOf(false) }
     Sheet(KEPT, if (kept.isEmpty()) NOTHING_KEPT else KEPT_TEXT, onClose) {
-        if (done) Text(DONE, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        if (done) Text(done(linked()), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
         for (c in kept) {
             val kid = children.firstOrNull { it.id == c.kid } ?: continue
             Text("${TITLES[c.game]} für ${kid.name}", Modifier.padding(top = 6.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = quietAccent)
@@ -127,7 +127,7 @@ internal fun KeptSheet(desk: SaveDesk, children: List<Profile>, onClose: () -> U
     }
     drop?.let { (c, card) ->
         AlertDialog(
-            { drop = null }, title = { Text("${card.line} löschen?") }, text = { Text(DROP_TEXT) },
+            { drop = null }, title = { Text("${card.line} löschen?") }, text = { Text(dropText(linked())) },
             confirmButton = { TextButton({ drop = null; done = false; desk.drop(c.kid, c.game, card.id) }) { Text(DROP) } }, dismissButton = { TextButton({ drop = null }) { Text(CANCEL) } },
         )
     }
@@ -138,7 +138,7 @@ internal fun KeptSheet(desk: SaveDesk, children: List<Profile>, onClose: () -> U
 internal fun MoreSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Sheet("Spielzeit für ${kid.name}", room.allotment(kid.id).summary(), onClose) {
     Row(Modifier.fillMaxWidth().clickable { room.time.tenMore(kid.id); onClose() }.padding(vertical = 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
         AppIcon(R.drawable.ic_timer, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Column { Text(TEN, style = MaterialTheme.typography.bodyLarge); Text(TEN_TEXT, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        Column { Text(TEN, style = MaterialTheme.typography.bodyLarge); Text(room.allotment(kid.id).tenText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 

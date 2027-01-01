@@ -13,6 +13,7 @@ import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.Graph
 import app.meinplayer.Playroom
@@ -20,6 +21,7 @@ import app.meinplayer.R
 import app.meinplayer.sinceBoot
 import app.meinplayer.data.Spielbuch
 import app.meinplayer.data.guarded
+import app.meinplayer.graph
 import app.meinplayer.heldenkino.CinemaSaves
 import app.meinplayer.inselretter.RescueSaves
 import app.meinplayer.klotzhafen.HarbourSaves
@@ -214,7 +216,16 @@ private fun minutes(ms: Long) = ((ms + Allotment.MINUTE - 1) / Allotment.MINUTE)
 
 /** Was in den Einstellungen unter der Spielzeit eines Kindes steht. */
 @Composable
-internal fun GameRoom.summary(kid: String) = allotment(kid).let { if (it.limit > 0 && !time.here(kid)) AWAY_TEXT else it.summary() }
+internal fun GameRoom.summary(kid: String) = allotment(kid).let { if (it.limit == 0 || time.here(kid)) it.summary() else if (linked()) "${it.summary()}. $AWAY_TEXT" else AWAY_TEXT }
+/** Dasselbe für das Kinderradio. */
+@Composable
+internal fun GameRoom.radioSummary(kid: String): String {
+    val rules by radio.rules.kids.collectAsStateWithLifecycle(); val on = allotment(kid).limit > 0; val here = time.here(kid)
+    return rules[kid].orDefault().summary(on && here, elsewhere = on && !here && linked())
+}
+/** Mit anderen Geräten verbunden? */
+@Composable
+internal fun linked() = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.link != null
 internal fun Stuck.text(kid: String) = if (tooNew) tooNew(kid, game) else tooBig(kid, game)
 
 /** Für Eltern: was gilt und was heute noch übrig ist. */
@@ -231,7 +242,8 @@ internal fun choice(minutes: Int) = when { minutes == 0 -> "Aus"; minutes >= All
 internal const val OFF_TEXT = "„Spielen“ ist in diesem Profil nicht zu sehen"
 internal const val LIMITLESS_TEXT = "Keine Grenze: Das Spiel wird nie von selbst beendet"
 internal const val TEN = "Heute noch 10 Minuten"
-internal const val TEN_TEXT = "Ab jetzt gerechnet, auch wenn die Zeit schon um ist"
+/** Ist noch mehr übrig, nimmt der Tipp Zeit weg. Ohne Zahl: „Uneingeschränkt“ sind am Morgen noch über tausend Minuten. */
+internal val Allotment.tenText get() = if (left > 10 * Allotment.MINUTE) "Ab jetzt gerechnet, danach ist für heute Schluss" else "Ab jetzt gerechnet, auch wenn die Zeit schon um ist"
 internal const val NO_PIN = "Ohne Eltern-PIN kann jeder, der MeinPlayer öffnet, die Spielzeit ändern, auch dein Kind."
 internal fun shown(game: Game) = "${game.title} anzeigen"
 internal fun counted(game: Game) = "${game.title} zählt zur Spielzeit"

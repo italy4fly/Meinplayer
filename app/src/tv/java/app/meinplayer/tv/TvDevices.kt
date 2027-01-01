@@ -40,6 +40,7 @@ import app.meinplayer.ui.SYNC_INTRO
 import app.meinplayer.ui.SYNC_LAPSED
 import app.meinplayer.ui.SYNC_LEAVE
 import app.meinplayer.ui.SYNC_REVERSE
+import app.meinplayer.ui.SYNC_WHEN
 import app.meinplayer.ui.SYNC_WHERE
 import app.meinplayer.ui.TELL_TEXT
 import app.meinplayer.ui.TELL_TITLE
@@ -78,7 +79,7 @@ fun TvDevices() {
                 Text(SYNC_CODE, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(SYNC_ACCOUNT, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                TvEntry("erstes", "Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: "Sonst von selbst, sobald zwei Geräte gleichzeitig im WLAN sind", icon = R.drawable.ic_refresh) {
+                TvEntry("erstes", "Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: SYNC_WHEN, icon = R.drawable.ic_refresh) {
                     if (!busy) scope.launch { result = sync.now().let { if (it.isEmpty()) "Gerade ist kein anderes Gerät erreichbar. Öffne dort die App." else "Abgeglichen mit ${it.sorted().joinToString(", ")}" } }
                 }
                 TvEntry("weiteres", "Weiteres Gerät verbinden", "Zeigt einen Code", icon = R.drawable.ic_add) { gate { hosting = true } }

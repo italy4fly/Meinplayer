@@ -79,6 +79,9 @@ class Layout(val w: Float, val h: Float, val tv: Boolean, val radio: RadioCorner
     fun sign(p: Play): Rect4? { if (tall || p.page != Page.WORLD || p.menu || p.large || p.sheet != null) return null; val s = if (low) 46f else 56f; val all = boxes(p); val r = all[Id(Btn.SHOVEL)] ?: return null; if (!roomy) return Rect4(r.x - g - s, r.y + (t - s) / 2, s, s).takeIf { it.x >= m }
         val x = all.maxOf { (id, o) -> if (id.shelved) o.right else 0f } + g; val q = minOf(s, w - m - x); return Rect4(x, r.y + (t - q) / 2, q, q).takeIf { n -> q >= 46f && all.values.none { it.x < n.right && it.bottom > n.y && it.right > n.x } } }
 
+    /** Auf kleinen Bildschirmen ist die Schaufel schnell verfehlt. Wer sie knapp daneben antippt, hat sie trotzdem in der Hand und baut dahinter nichts. Nur ein schmaler Streifen, damit die Insel davor frei bleibt. */
+    fun brim(boxes: Map<Id, Rect4>): Rect4? = if (tv || minOf(w, h) >= 480) null else boxes[Id(Btn.SHOVEL)]?.let { Rect4(it.x - BRIM, it.y - BRIM, it.w + 2 * BRIM, it.h + 2 * BRIM) }
+
     fun boxes(p: Play): Map<Id, Rect4> = buildMap {
         fun put(k: Btn, r: Rect4, n: Int = 0) { put(Id(k, n), r) }
         fun shelf(i: Int, count: Int) = Rect4(row(count) + i * (t + g), bottom - t, t, t)
@@ -131,5 +134,5 @@ class Layout(val w: Float, val h: Float, val tv: Boolean, val radio: RadioCorner
                     if (p.canPutAway) put(Btn.AWAY, if (tall) top(3) else if (radio == null) Rect4(m, h - m - 2 * b - g, b, b) else if (low) Rect4(side, m, b, b) else left(1)); if (p.canFetch) put(Btn.UNDO, if (tall) top(4) else if (radio == null) Rect4(m, h - m - b, b, b) else if (low) Rect4(side, m + b + g, b, b) else left(2)) } }
         }
     }
-    private companion object { const val DROP = 64f }
+    private companion object { const val DROP = 64f; const val BRIM = 12f }
 }

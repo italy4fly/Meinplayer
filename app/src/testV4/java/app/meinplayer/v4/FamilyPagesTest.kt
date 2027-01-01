@@ -29,6 +29,7 @@ import app.meinplayer.playback.Guest
 import app.meinplayer.playback.PlayState
 import app.meinplayer.playback.Playable
 import app.meinplayer.playback.Status
+import app.meinplayer.ui.ago
 import app.meinplayer.ui.ASK_TITLE
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Screen
@@ -192,8 +193,17 @@ class FamilyPagesTest : AppRobot() {
         assertFalse(peer("4.7", 1).behind)
         assertTrue(peer("4.7").seen(0).endsWith("braucht das Update auf 4.8, damit Spielstände, Spielzeit und Kinderradio mitgehen")); assertTrue(peer("").seen(0).endsWith("Update auf 3.2")); assertFalse("Update" in peer("3.2 Final").seen(0))
         login(); act { graph.user.lead("AAAA"); nav.open(Screen.Devices) }
-        put(graph.sync, "_peers", listOf(peer("4.7"), peer("4.8", 1).copy(id = "y", name = "Fernbedienung (Pixel)"))); waitFor("braucht das Update auf 4.8"); shot("G-geraete"); assertEquals(1, count("Update auf 4.8"))
+        put(graph.sync, "_peers", listOf(peer("4.7"), peer("4.8", 1).copy(id = "y", name = "Fernbedienung (Pixel)"))); waitFor("braucht das Update auf 4.8"); waitFor("Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN"); shot("G-geraete"); assertEquals(1, count("Update auf 4.8"))
         act { graph.user.unlink() }; waitFor("Freigaben, Spielstände und Spielzeit sind dann auf allen Geräten gleich"); shot("G-abgleich")
+    }
+
+    /** Ab einem Tag zählt der Kalender, wie bei den Spielständen. */
+    @Test fun yesterdayIsYesterday() {
+        val zone = java.time.ZoneId.of("Europe/Zurich"); fun at(month: Int, day: Int, hour: Int) = java.time.ZonedDateTime.of(2027, month, day, hour, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val now = at(1, 6, 22); fun said(hours: Int) = ago(now - hours * 3_600_000L, now, zone)
+        assertEquals(listOf("gerade eben", "vor 23 Std.", "gestern", "gestern", "vor 2 Tagen", "vor 2 Tagen", "vor 3 Tagen"), listOf(0, 23, 24, 46, 47, 49, 71).map(::said))
+        // Der Tag, an dem die Sommerzeit endet, hat 25 Stunden.
+        assertEquals("vor 24 Std.", ago(at(10, 31, 0), at(10, 31, 23), zone)); assertEquals("gestern", ago(at(3, 27, 12), at(3, 28, 23), zone))
     }
 
     // ---- Vorlesen ----

@@ -58,6 +58,8 @@ enum class Mood(val label: String, words: String, internal val any: Int, interna
     internal val words = words.split(',')
     internal val cues = cues.split(',').filter { it.isNotEmpty() }.toSet()
     val bit = 1 shl ordinal
+    /** Kein Genre verrät diese Stimmung, nur die Beschreibung. */
+    val needsPlot get() = any == 0
 
     internal fun fits(genres: Int, found: Collection<String>): Boolean = genres and never == 0 && (genres and any != 0 || told(genres, found))
     private fun told(genres: Int, found: Collection<String>) = cues.isNotEmpty() && (with == -1 || genres and with != 0) && found.count { it in cues } >= least

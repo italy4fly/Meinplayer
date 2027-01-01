@@ -184,7 +184,6 @@ internal fun GameSettings(room: GameRoom) {
     val family by graph.user.family.collectAsStateWithLifecycle()
     if (family.children.isEmpty() || family.active.child) return
     val gate = rememberParentGate()
-    val rules by room.radio.rules.kids.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf<Profile?>(null) }
     var voice by remember { mutableStateOf(false) }
     var tuning by remember { mutableStateOf<Profile?>(null) }
@@ -200,7 +199,7 @@ internal fun GameSettings(room: GameRoom) {
         // Zählt noch ein Gerät für sich, wartet die Frage: Seine Zeit kennt hier niemand.
         if (family.link != null && lagging.isEmpty()) family.children.filter { it.id in book.ask }.forEach { kid -> TogetherNotice(kid, room.allotment(kid.id).limit, { gate { room.time.agree(kid.id) } }) { gate { open = kid } } }
         choices.forEach { c -> kid(c.kid)?.let { kid -> Entry(openTitle(kid.name, c.cards.size), openText(c.game, c.cards.size)) { gate { choosing = kid to c.game } } } }
-        family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; Entry("Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0 && kid.id !in book.away)) { gate { tuning = kid } } }
+        family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; Entry("Kinderradio für ${kid.name}", room.radioSummary(kid.id)) { gate { tuning = kid } } }
         if (kept.isNotEmpty()) Entry(KEPT, keptLine(kept.sumOf { it.cards.size })) { gate { keeping = true } }
         Entry(VOICE, VOICE_LINE) { gate { voice = true } }
         (listOf(lagging(lagging).takeIf { it.isNotEmpty() && family.link != null }) + stuck.map { s -> kid(s.kid)?.let { s.text(it.name) } }).filterNotNull().forEach { Text(it, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
@@ -238,10 +237,6 @@ private fun VoiceRow(name: String, chosen: Boolean, onChoose: () -> Unit) = Row(
     RadioButton(chosen, null); Text(name, style = MaterialTheme.typography.bodyLarge)
 }
 
-/** Mit anderen Geräten verbunden? */
-@Composable
-private fun linked() = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.link != null
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = GlassSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
@@ -252,7 +247,7 @@ private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Glass
         if (time.limit > 0) {
             Row(Modifier.fillMaxWidth().clickable { room.time.tenMore(kid.id); onClose() }.padding(24.dp, 14.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
                 AppIcon(R.drawable.ic_timer, null, tint = quiet)
-                Column { Text(TEN, style = MaterialTheme.typography.bodyLarge); Text(TEN_TEXT, style = MaterialTheme.typography.bodyMedium, color = quiet) }
+                Column { Text(TEN, style = MaterialTheme.typography.bodyLarge); Text(time.tenText, style = MaterialTheme.typography.bodyMedium, color = quiet) }
             }
             HorizontalDivider(Modifier.padding(24.dp, 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         }

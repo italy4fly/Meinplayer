@@ -42,7 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * So weiss die App nach dem Zurückkommen aus einem Film genau, auf welchem Plakat man stand – auch wenn die Liste neu aufgebaut wurde.
  */
 class Spots {
-    internal val placed = HashMap<String, FocusRequester>()
+    internal val placed = LinkedHashMap<String, FocusRequester>()
     internal val views = HashMap<String, BringIntoViewRequester>()
     /** Hier stand der Fokus zuletzt. */
     var last: String? = null
@@ -58,8 +58,8 @@ class Spots {
     internal var heir: String? = null
 
     fun go(id: String?): Boolean = id != null && placed[id]?.tryFocus() == true
-    /** Lieber in den Inhalt als in die Kategorien daneben. */
-    fun goAnywhere() = placed.keys.toList().sortedBy { it.startsWith("kat/") }.any(::go)
+    /** Zuerst an den Anfang der Seite: Auf einer langsamen Box ist er vielleicht erst jetzt so weit. Sonst lieber in den Inhalt als in die Kategorien daneben. */
+    fun goAnywhere() = go(entry) || placed.keys.toList().sortedBy { it.startsWith("kat/") }.any(::go)
     internal fun place(id: String, at: FocusRequester) { placed[id] = at }
     internal fun remove(id: String, at: FocusRequester) { if (placed[id] === at) placed.remove(id) }
 }

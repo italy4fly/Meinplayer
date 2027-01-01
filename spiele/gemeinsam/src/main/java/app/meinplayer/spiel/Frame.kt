@@ -36,6 +36,8 @@ interface Playing {
     /** Der letzte Abend von heute hat begonnen oder ist schon vorbei. */
     val ending: Boolean
     fun key(k: Key)
+    /** Die Taste wurde eben neu gedrückt. Solange sie gehalten wird, kommt danach nur noch [key]. */
+    fun pressed(k: Key) = key(k)
     fun back()
     /** Zurück, während der Rahmen auf dem Radio steht. */
     fun backFromRadio() = back()

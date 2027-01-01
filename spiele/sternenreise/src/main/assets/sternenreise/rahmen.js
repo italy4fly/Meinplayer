@@ -95,6 +95,25 @@
     if (!e.isTrusted || performance.now() >= calm) return;
     e.preventDefault(); e.stopImmediatePropagation(); calm = Math.min(calm + 400, latest);
   }, true);
+  // Rutscht der Finger beim Tippen ein wenig, oder ruht anderswo schon ein Daumen, meldet der Browser keinen Klick, und die Antwort bliebe stumm. Darum zählt sie hier beim Loslassen, solange der Finger noch auf ihr ist. Wer daneben loslässt, hat es sich anders überlegt.
+  const held = new Map(); let spent = 0;
+  window.addEventListener("pointerdown", e => {
+    spent = 0; const b = e.pointerType !== "mouse" && e.target.closest("#options button"); if (b) held.set(e.pointerId, b); else held.delete(e.pointerId);
+  }, true);
+  window.addEventListener("pointercancel", e => { held.delete(e.pointerId); }, true);
+  window.addEventListener("pointerup", e => {
+    const b = held.get(e.pointerId); held.delete(e.pointerId); if (!b) return;
+    const r = b.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+    // Ein Daumen, der noch auf einer anderen Antwort ruht, gibt beim Hochheben keine zweite.
+    held.clear(); b.click(); spent = performance.now() + 700;
+  }, true);
+  // Meldet der Browser denselben Tipp danach auch noch, war er schon.
+  window.addEventListener("click", e => { if (!e.isTrusted || !e.detail || performance.now() >= spent) return; spent = 0; e.preventDefault(); e.stopImmediatePropagation(); }, true);
+
+  // In einem kleinen geteilten Fenster passt eine Aufgabe nicht immer ganz hinein. Dann muss sie sich auch rollen lassen, wenn der Finger auf einer Antwort beginnt.
+  const rolls = new ResizeObserver(() => { const s = $("s-game"); s.classList.toggle("rolls", s.scrollHeight > s.clientHeight); });
+  for (const id of ["s-game", "task", "stage", "options"]) rolls.observe($(id));
+
   // Die App weiss immer, wo das Kind gerade ist: Der Abend wartet, bis eine Aufgabe fertig ist.
   const show0 = show;
   show = name => {
@@ -164,6 +183,9 @@
   // Auf einem kleinen Handy fehlten sonst wenige Punkte, bis alles auf eine Seite passt.
   const css = document.createElement("style");
   css.textContent = `
+    /* Sonst hielte der Browser ein kleines Rutschen für den Anfang des Blätterns und nähme den Finger weg. */
+    #options button { touch-action: none; }
+    .rolls #options button { touch-action: pan-y; }
     @media (orientation: landscape) and (max-height: 430px) {
       #s-home { gap: 5px; padding-top: 6px; padding-bottom: 6px; }
       #s-home .group { gap: 4px; }

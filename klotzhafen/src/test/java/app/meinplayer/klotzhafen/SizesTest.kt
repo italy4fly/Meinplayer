@@ -61,7 +61,8 @@ class SizesTest {
         }
         // Im Menü liegen die Kacheln absichtlich über den Knöpfen dahinter.
         val (front, behind) = all.partition { play.phase == Phase.MENU && it.name in MENU }
-        for (part in listOf(front, behind)) for (i in part.indices) for (j in 0 until i) assertFalse("$page: ${part[i].name} liegt auf ${part[j].name}", part[i].box().deflate(1f).overlaps(part[j].box()))
+        // Verglichen wird, was zu sehen ist: Die geschobenen Fächer verschwinden vor dem Greifhaken.
+        for (part in listOf(front, behind)) for (i in part.indices) for (j in 0 until i) assertFalse("$page: ${part[i].name} liegt auf ${part[j].name}", part[i].boundsInRoot.deflate(1f).overlaps(part[j].boundsInRoot))
     }
     private fun everyButton(name: String, wide: Int, high: Int) {
         assertEquals("Das Fenster ist wirklich so gross", wide.toFloat(), root.width / density, 1.1f); assertEquals(high.toFloat(), root.height / density, 1.1f)
@@ -94,14 +95,15 @@ class SizesTest {
 
     // --- Das Regal, wo es nicht ganz hineinpasst ---
 
-    /** Schiebt das Regal mit dem Finger, bis das Fach ganz zu sehen ist. */
+    /** Schiebt das Regal mit dem Finger, bis das Fach vor dem Greifhaken ganz zu sehen ist. */
     private fun swipeTo(name: String) {
-        var n = 0; while (n++ < 9 && node(name).fetchSemanticsNode().box().right > root.width) { val y = node(name).fetchSemanticsNode().box().center.y; ui.onNode(isRoot()).performTouchInput { down(Offset(width * .8f, y)); repeat(6) { moveBy(Offset(-width * .1f, 0f), 30) }; up() }; tick(800) }
-        assertTrue("$name ist zu erreichen", node(name).fetchSemanticsNode().box().right <= root.width + 1); assertEquals("Geschoben ist nicht gewählt", Kind.STONE to false, play.kind to play.taking)
+        val end = node("Wegnehmen").fetchSemanticsNode().box().left
+        var n = 0; while (n++ < 9 && node(name).fetchSemanticsNode().box().right > end) { val y = node(name).fetchSemanticsNode().box().center.y; ui.onNode(isRoot()).performTouchInput { down(Offset(width * .8f, y)); repeat(6) { moveBy(Offset(-width * .1f, 0f), 30) }; up() }; tick(800) }
+        assertTrue("$name ist zu erreichen", node(name).fetchSemanticsNode().box().right <= end + 1); assertEquals("Geschoben ist nicht gewählt", Kind.STONE to false, play.kind to play.taking)
     }
 
-    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun theHookIsReachedByScrolling() {
-        tap("Los"); tapField(4); assertEquals(1, play.town.pieces.size); swipeTo("Wegnehmen"); tap("Wegnehmen"); assertTrue(play.taking); tapField(4); assertEquals(0, play.town.pieces.size)
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun theLastPieceIsReachedByScrollingAndTheHookStays() {
+        tap("Los"); tapField(4); assertEquals(1, play.town.pieces.size); val hook = node("Wegnehmen").fetchSemanticsNode().boundsInRoot; assertTrue("$hook", hook.width / density >= 64 && hook.right <= root.width); swipeTo("Ein Schiff"); assertEquals(hook, node("Wegnehmen").fetchSemanticsNode().boundsInRoot); tap("Wegnehmen"); assertTrue(play.taking); tapField(4); assertEquals(0, play.town.pieces.size)
     }
     @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun swipingTheShelfChoosesNothing() {
         ShadowTextToSpeech.addLanguageAvailability(java.util.Locale.GERMANY); val tts = shadowOf(ShadowTextToSpeech.getLastTextToSpeechInstance()); tts.onInitListener.onInit(android.speech.tts.TextToSpeech.SUCCESS); tick(); tick()

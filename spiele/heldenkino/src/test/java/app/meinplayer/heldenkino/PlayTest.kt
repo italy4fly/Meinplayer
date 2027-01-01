@@ -53,8 +53,65 @@ class PlayTest {
     @Test fun aStrokeIsOneStep() {
         val p = play(FULL); p.go(Btn.START); p.go(Btn.WORKSHOP); p.go(Btn.HERO, 3); p.go(Btn.EDIT); p.go(Btn.AREA, Area.EMBLEM.ordinal); p.pick(Emblem.OWN.ordinal); assertEquals(Page.PAINT, p.page); p.stroke(1, 1, true); p.stroke(2, 1, false); p.stroke(3, 1, false); p.lift(); assertEquals(3, java.lang.Long.bitCount(p.hero.drawing))
         p.stroke(9, 0, true); p.lift(); assertTrue("Rechts malt links mit", p.hero.drawing.painted(0, 0)); p.go(Btn.UNDO); p.go(Btn.UNDO); assertEquals(0L, p.hero.drawing)
-        p.stroke(1, 1, true); p.lift(); p.stroke(1, 1, true); p.lift(); assertEquals("Auf Gemaltem beginnt der Radierer", 0L, p.hero.drawing); p.stroke(-5, 99, true); p.lift()
+        p.stroke(1, 1, true); p.lift(); p.wait(DAB); p.stroke(1, 1, true); p.lift(); assertEquals("Auf Gemaltem beginnt der Radierer", 0L, p.hero.drawing); p.stroke(-5, 99, true); p.lift()
         p.back(); assertEquals(Page.WORKSHOP, p.page)
+    }
+
+    private fun painter(drawing: Long) = play(State(World(listOf(HEROES[0].copy(emblem = Emblem.OWN, drawing = drawing))), Desk(Page.PAINT, 1)), resume = Page.PAINT.name)
+    private fun Play.dab(col: Int, line: Int) { stroke(col, line, true); wait(5); lift() }
+    /** Kinder tippen zum Radieren gern doppelt. Das Kästchen ist danach leer, und der Pfeil bringt es mit einem Schritt zurück. */
+    @Test fun aDoubleDabIsOne() {
+        for (start in listOf(cell(2, 3) or cell(1, 3), 0L)) for (gap in listOf(1, 8, DAB - 1)) { val p = painter(start); p.dab(2, 3); p.wait(gap); p.dab(2, 3); assertEquals("Nach $gap Schritten", start xor cell(2, 3), p.hero.drawing); p.go(Btn.UNDO); assertEquals(start, p.hero.drawing); assertFalse(p.undoable) }
+        // Auch wenn der zweite Tipp ins Nachbarkästchen rutscht, malt er nicht weiter.
+        val q = painter(cell(2, 3)); q.dab(2, 3); q.wait(8); q.stroke(2, 3, true); q.stroke(3, 3, false); q.lift(); assertEquals(0L, q.hero.drawing)
+    }
+    @Test fun theNextDabCountsAgain() {
+        val one = cell(2, 3); val p = painter(one); p.dab(2, 3); p.wait(DAB); p.dab(2, 3); assertEquals("Später malt ein Tipp es wieder an", one, p.hero.drawing)
+        p.wait(DAB); p.dab(2, 3); p.wait(3); p.dab(3, 3); assertEquals("Ein anderes Kästchen zählt sofort", cell(3, 3), p.hero.drawing)
+        // Gleich nach dem Zurücknehmen und nach einem leeren Blatt ist jeder Tipp ein neuer.
+        val q = painter(one); q.dab(2, 3); q.wait(3); q.go(Btn.UNDO); assertEquals(one, q.hero.drawing); q.wait(3); q.dab(2, 3); assertEquals(0L, q.hero.drawing); q.dab(1, 1); q.go(Btn.CLEAR); q.dab(1, 1); assertEquals(cell(1, 1), q.hero.drawing)
+    }
+
+    /** Mehrere Striche schnell hintereinander aus derselben Ecke malen alle, und jeder ist ein Schritt. Beim Radieren bleibt stehen, was nicht gemeint war. */
+    @Test fun aFanFromOneCornerPaintsEveryStroke() {
+        fun Play.line(vararg at: Pair<Int, Int>) { at.forEachIndexed { i, (c, l) -> stroke(c, l, i == 0) }; wait(3); lift(); wait(10) }
+        val across = cell(0, 0) or cell(1, 0) or cell(2, 0) or cell(3, 0); val down = cell(0, 0) or cell(0, 1) or cell(0, 2) or cell(0, 3)
+        val p = painter(0L); p.line(0 to 0, 1 to 0, 2 to 0, 3 to 0); assertEquals(across, p.hero.drawing); p.line(0 to 0, 0 to 1, 0 to 2, 0 to 3); assertEquals(across or down, p.hero.drawing)
+        // Erst über Gemaltes, dann ins Freie: Auch das ist ein eigener Schritt.
+        p.line(0 to 0, 1 to 0, 2 to 0, 3 to 0, 3 to 1); assertEquals(across or down or cell(3, 1), p.hero.drawing)
+        p.go(Btn.UNDO); assertEquals(across or down, p.hero.drawing); p.go(Btn.UNDO); assertEquals(across, p.hero.drawing); p.go(Btn.UNDO); assertEquals(0L, p.hero.drawing); assertFalse(p.undoable)
+        val q = painter(across or down); q.line(0 to 0); q.line(0 to 0, 1 to 0, 2 to 0, 3 to 0); assertEquals((across or down) and cell(0, 0).inv(), q.hero.drawing)
+    }
+
+    /** Ein Doppeltipp auf „Tauschen“ fragt einmal, und der nächste Tipp auf ein Bild tauscht. Das gilt mit dem Finger und mit der Fernbedienung. */
+    @Test fun aDoublePressOnSwapAsksOnce() {
+        for (gap in listOf(1, 10, DOUBLE - 1)) {
+            val p = play(FULL, resume = Page.COMIC.name); val a = p.film!!.panels; ears.said.clear(); p.go(Btn.SWAP); p.wait(gap); p.go(Btn.SWAP); assertTrue("Nach $gap Schritten", p.swapping); assertEquals(listOf("Mit welchem Bild möchtest du tauschen?"), ears.said); p.go(Btn.PANEL, 2); assertEquals(listOf(a[2], a[1], a[0]), p.film!!.panels)
+            val q = play(FULL, true, Page.COMIC.name); q.press(Id(Btn.SWAP)); q.wait(gap); q.key(Key.OK); assertTrue(q.swapping); assertEquals("Noch ist nichts getauscht", a, q.film!!.panels); q.key(Key.RIGHT); q.key(Key.OK); assertFalse(q.swapping); assertEquals("Nach einem Pfeil zählt OK sofort", listOf(a[2], a[1], a[0]), q.film!!.panels)
+        }
+        val p = play(FULL, resume = Page.COMIC.name); p.go(Btn.SWAP); p.wait(DOUBLE); p.go(Btn.SWAP); assertFalse("Später lässt ein Tipp das Tauschen wieder los", p.swapping); p.back(); assertEquals(Page.FOYER, p.page)
+        val q = play(FULL, resume = Page.COMIC.name); q.go(Btn.SWAP); q.back(); q.go(Btn.SWAP); assertTrue("Nach Zurück zählt der Knopf sofort", q.swapping)
+        val r = play(FULL, true, Page.COMIC.name); val a = r.film!!.panels; r.press(Id(Btn.SWAP)); r.wait(DOUBLE); r.key(Key.OK); assertEquals(listOf(a[1], a[0], a[2]), r.film!!.panels)
+    }
+    /** Wer einen Helden doppelt antippt, hat ihn danach dabei und nicht gleich wieder draussen. */
+    @Test fun aDoublePressOnAHeroChoosesOnce() {
+        for (tv in listOf(false, true)) { val p = play(State(World(HEROES, FILMS), Desk(Page.COMIC, 1, 1, tab = Tab.CAST)), tv, Page.COMIC.name)
+            fun hit(n: Int) { if (tv) p.press(Id(Btn.OPTION, n)) else p.go(Btn.OPTION, n) }
+            fun cast() = p.film!!.cast.map { it.id }
+            val first = cast(); ears.said.clear()
+            hit(0); p.wait(10); hit(0); assertEquals(first + 4, cast()); assertEquals(listOf("Auch ${HEROES[3].called} ist dabei."), ears.said); p.go(Btn.UNDO); assertEquals(first, cast()); hit(0); assertEquals("Gleich nach dem Zurücknehmen zählt er wieder", first + 4, cast())
+            p.wait(DOUBLE); hit(0); assertEquals("Später nimmt ein Tipp ihn heraus", first, cast()); hit(1); assertEquals("Ein anderer zählt sofort", first + 3, cast()) }
+    }
+    /** Mit der Fernbedienung steht der Rahmen nach dem Reiter schon auf dem ersten Helden. Ein zweites OK schickt ihn nicht in die Pause. */
+    @Test fun aDoublePressOnTheCastTabKeepsTheCast() {
+        val p = play(State(World(HEROES, FILMS), Desk(Page.COMIC, 1, 1, tab = Tab.PLACE)), true, Page.COMIC.name); p.go(Btn.TAB, Tab.CAST.ordinal); p.go(Btn.OPTION, 0); val cast = p.film!!.cast; p.wait(DOUBLE); assertTrue(HEROES[3] in cast)
+        p.press(Id(Btn.TAB, Tab.CAST.ordinal)); p.key(Key.OK); assertEquals("Auch gleich nach dem Finger", cast, p.film!!.cast)
+        p.press(Id(Btn.TAB, Tab.CAST.ordinal)); assertEquals(Id(Btn.OPTION, 0), p.focus); p.wait(10); p.key(Key.OK); assertEquals(cast, p.film!!.cast); p.wait(DOUBLE); p.key(Key.OK); assertFalse("Später zählt es", HEROES[3] in p.film!!.cast)
+    }
+    /** Die Schere verschwindet beim dritten Bild. Der Rahmen steht danach auf dem offenen Bild, und ein zweites OK ändert nichts. */
+    @Test fun afterTheScissorsTheFrameIsOnThePicture() {
+        for (at in 0 until MOST) for (tab in Tab.entries) { val p = play(State(World(HEROES, FILMS), Desk(Page.COMIC, 1, 2, at, tab = tab)), true, Page.COMIC.name); p.press(Id(Btn.CUT)); assertEquals(Id(Btn.PANEL, p.panel), p.focus); assertEquals(minOf(at, 2), p.panel); val film = p.film; p.key(Key.OK); assertEquals(film, p.film); assertEquals(tab, p.tab); assertEquals(minOf(at, 2), p.panel); p.go(Btn.UNDO); assertEquals(FILMS[1].panels, p.film!!.panels) }
+        val p = play(FULL.copy(desk = Desk(Page.COMIC, 1, 2)), resume = Page.COMIC.name); p.go(Btn.CUT); p.key(Key.LEFT); assertEquals("Auch wer danach zu den Tasten greift, findet ihn dort", Id(Btn.PANEL, 0), p.focus)
     }
 
     @Test fun oldFilmsKeepTheirHeroes() {
@@ -68,7 +125,7 @@ class PlayTest {
         p.go(Btn.SWAP); assertTrue(p.swapping); p.go(Btn.PANEL, 3); assertFalse(p.swapping); assertEquals(listOf(a[3], a[1], a[2], a[0]), p.film!!.panels); assertEquals(3, p.panel)
         p.go(Btn.CUT); assertEquals(3, p.film!!.panels.size); assertTrue(p.spots().none { it.id.key == Btn.CUT }); p.go(Btn.NEW); assertEquals(4, p.film!!.panels.size); assertNull(p.shown.deed)
         p.go(Btn.SWAP); p.back(); assertFalse("Zurück lässt nur das Tauschen los", p.swapping); assertEquals(Page.COMIC, p.page)
-        p.go(Btn.TAB, Tab.CAST.ordinal); p.go(Btn.OPTION, 0); assertEquals(listOf(3, 4), p.film!!.cast.map { it.id }); p.go(Btn.OPTION, 0); p.go(Btn.OPTION, 1); assertEquals("Einer bleibt immer", listOf(3), p.film!!.cast.map { it.id })
+        p.go(Btn.TAB, Tab.CAST.ordinal); p.go(Btn.OPTION, 0); assertEquals(listOf(3, 4), p.film!!.cast.map { it.id }); p.wait(DOUBLE); p.go(Btn.OPTION, 0); p.go(Btn.OPTION, 1); assertEquals("Einer bleibt immer", listOf(3), p.film!!.cast.map { it.id })
     }
     @Test fun aFilmNeedsAtLeastOneDeed() { val empty = Film(9, listOf(HEROES[0]), List(3) { Panel() }); val p = play(State(World(HEROES, listOf(empty)), Desk(Page.COMIC, 1, 9))); p.go(Btn.START); p.go(Btn.ACTION); assertEquals(Page.COMIC, p.page); assertEquals(Tab.DEED, p.tab) }
 

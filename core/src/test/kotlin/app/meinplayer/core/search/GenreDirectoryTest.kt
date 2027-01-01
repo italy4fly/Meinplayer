@@ -131,6 +131,9 @@ class GenreDirectoryTest {
     private fun SearchIndex.shown(child: Boolean, row: String? = null) = (20_000L..20_060L).flatMap { Shelves.of(this, it, child = child) }.filter { row == null || it.id == row }.flatMap { it.hits }.map { it.movie!!.id }.toSet()
     private fun SearchIndex.feeling(m: Mood) = everything.view(Filter(moods = setOf(m))).hits.map { it.movie!!.id }.toSet()
 
+    /** Alle übrigen Stimmungen lassen sich schon am Genre erkennen. */
+    @Test fun `nur zum Mitfühlen braucht es die Beschreibung`() = assertEquals(listOf(Mood.TOUCHING), Mood.entries.filter { it.needsPlot })
+
     @Test fun `ein düsterer Trickfilm wird Kindern nicht empfohlen`() {
         val i = stock(good + puppets + crooks + grim, true)
         for (g in grim) assertEquals("${g.name} bleibt ein Film ohne Genre", emptyList<Genre>(), i.known(g.id))

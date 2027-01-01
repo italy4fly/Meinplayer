@@ -33,6 +33,8 @@ class DemoServer {
     @Volatile var rich = false
     /** Der Anbieter nennt zu keinem davon ein Genre, weder in der Liste noch durch die Kategorie. */
     @Volatile var genreless = false
+    /** Die Serien haben eine traurige Beschreibung, die Filme in der Liste wie immer keine. */
+    @Volatile var sad = false
     /** Ein Anbieter nur mit Filmen und Serien. */
     @Volatile var noChannels = false
     /** Womit der Anbieter auf Videos antwortet. 404 heißt endgültig weg, bei 503 versucht es die App weiter. */
@@ -154,7 +156,7 @@ class DemoServer {
             .plus(listOfNotNull(extraMovie).map { """{"name":"DE - $it","stream_id":60,"added":"1500000000","category_id":"20","container_extension":"mkv"}""" })
             .plus("""{"name":"Le Père Noël","stream_id":99,"category_id":"22"}""").joinToString(",", "[", "]")
         "get_series_categories" -> cats("30" to "DE | SERIEN", "31" to "EN | SERIES")
-        "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"cover":"${if (covers) http.url("/cover/${i + 2}") else ""}","rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30","genre":"Drama"}""" }.joinToString(",", "[", "]")
+        "get_series" -> series.mapIndexed { i, n -> """{"name":"DE - $n","series_id":${i + 1},"cover":"${if (covers) http.url("/cover/${i + 2}") else ""}","rating":"8.${i}","last_modified":"${1_700_000_000 - i}","category_id":"30",${if (sad) "\"plot\":\"Nach dem Tod der Mutter muss die Familie Abschied nehmen.\"," else ""}"genre":"Drama"}""" }.joinToString(",", "[", "]")
         "get_vod_info" -> """{"info":{"plot":"$plot","genre":"${if (r.url.queryParameter("vod_id") == "51") "Psychothriller" else "Komödie, Western"}","cast":"Michael Herbig, Christian Tramitz, Sky du Mont","director":"Michael Herbig","duration_secs":$filmSecs${rate?.let { ",\"bitrate\":${if (r.url.queryParameter("vod_id") == "60") it * 3 else it}" }.orEmpty()}${scene(r.url.queryParameter("vod_id"))}},"movie_data":{"container_extension":"mkv"}}"""
         "get_series_info" -> """{"info":{"plot":"Ein verschwundenes Kind bringt die Geheimnisse von vier Familien ans Licht."${scene(r.url.queryParameter("series_id"))}},"episodes":{${(1..if (r.url.queryParameter("series_id") == "6") 14 else 2).joinToString(",") { s ->
             "\"$s\":[" + (1..4).joinToString(",") { e -> """{"id":"${s * 100 + e}","episode_num":$e,"season":$s,"title":"Dark - S0${s}E0$e - ${listOf("Geheimnisse", "Lügen", "Gestern und heute", "Doppelleben")[e - 1]}","container_extension":"mkv","info":{"duration_secs":$episodeSecs${rate?.let { ",\"bitrate\":$it" }.orEmpty()},"plot":"Winden, 2019. Ein Junge verschwindet."}}""" } + "]"

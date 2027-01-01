@@ -77,7 +77,7 @@ fun Modifier.dropBehindColumn(drop: Drop, inset: Dp) = painted(drop to inset) { 
     val gap = inset.toPx()
     val top = drop.start.value * size.height + gap
     val height = (drop.end.value - drop.start.value) * size.height - 2 * gap
-    if (height <= 0f || drop.alpha.value == 0f) return@onDrawBehind
+    if (height <= 0f || drop.alpha.value == 0f || "tropfen" in without) return@onDrawBehind
     val width = (size.width - 2 * gap) * (1f - 0.16f * drop.stretch())
     val at = Offset((size.width - width) / 2, top)
     val round = CornerRadius(minOf(width, height, 48.dp.toPx()) / 2)
@@ -91,7 +91,7 @@ fun Modifier.dropBehind(drop: Drop, inset: Dp) = painted(drop to inset) { (drop,
     val gap = inset.toPx()
     val left = drop.start.value * size.width + gap
     val width = (drop.end.value - drop.start.value) * size.width - 2 * gap
-    if (width <= 0f || drop.alpha.value == 0f) return@onDrawBehind
+    if (width <= 0f || drop.alpha.value == 0f || "tropfen" in without) return@onDrawBehind
     // Gestreckt wird er flacher, wie Wasser.
     val stretch = drop.stretch()
     val height = (size.height - 2 * gap) * (1f - 0.16f * stretch)

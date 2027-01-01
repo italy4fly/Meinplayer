@@ -133,7 +133,7 @@ private fun Modifier.ground(warm: Boolean): Modifier = painted(warm) {
     val r = far * 0.5f; val y = size.height * 0.86f
     val low = Brush.radialGradient(0f to dim.copy(alpha = 0.9f), 0.5f to dim.copy(alpha = 0.36f), 1f to dim.copy(alpha = 0f), center = Offset(0f, y), radius = r)
     val top = (y - r).coerceAtLeast(0f); val area = Size(minOf(r, size.width), size.height - top)
-    onDrawBehind { drawRect(near); drawRect(low, Offset(0f, top), area) }
+    onDrawBehind { if ("grund" in without) { drawRect(Deep); return@onDrawBehind }; drawRect(near); drawRect(low, Offset(0f, top), area) }
 }
 
 /**
@@ -143,7 +143,7 @@ private fun Modifier.ground(warm: Boolean): Modifier = painted(warm) {
 fun Modifier.coverLight(color: State<Color>): Modifier = painted(color) {
     val c = it.value; val high = size.height * COVER_REACH
     val brush = Brush.verticalGradient(0f to c, 0.45f to c.copy(alpha = c.alpha * 0.48f), 1f to c.copy(alpha = 0f), startY = 0f, endY = high.coerceAtLeast(1f))
-    onDrawBehind { if (c.alpha > 0f) drawRect(brush, size = Size(size.width, high)) }
+    onDrawBehind { if (c.alpha > 0f && "licht" !in without) drawRect(brush, size = Size(size.width, high)) }
 }
 /** So weit reicht das Licht nach unten. */
 internal const val COVER_REACH = 0.38f

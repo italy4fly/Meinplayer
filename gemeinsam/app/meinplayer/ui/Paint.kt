@@ -41,6 +41,9 @@ private class PaintedNode<K>(private var key: K, private var paint: CacheDrawSco
     fun set(key: K, paint: CacheDrawScope.(K) -> DrawResult) { this.key = key; this.paint = paint; cache.invalidateDrawCache() }
 }
 
+/** Nur für die Probe im Ablauf: was gerade nicht gemalt werden soll. Kommt danach wieder heraus. */
+internal val without: List<String> by lazy { try { Runtime.getRuntime().exec(arrayOf("getprop", "debug.mp.probe")).inputStream.bufferedReader().readLine().orEmpty().split("+") } catch (_: java.io.IOException) { emptyList() } }
+
 // ---- Licht auf den Kanten, in drei Stufen ----
 // Fein (Hairline): Plakate, Zeilen, Tasten, Filter.  Mittel (Rim): Knöpfe.  Hell (brightRim, dazu ein Lichtstreif oben): grosse Flächen, Leisten, Suchfeld.
 
@@ -60,6 +63,7 @@ fun Modifier.brightRim(shape: Shape): Modifier = painted(shape) { s -> val edge 
 fun rimStroke(): BorderStroke = remember { BorderStroke(1.dp, rimLight()) }
 
 internal fun CacheDrawScope.edgeOf(shape: Shape, brush: Brush): DrawScope.() -> Unit {
+    if ("kante" in without) return {}
     val outline = shape.createOutline(size, layoutDirection, this); val line = 1.dp.toPx(); val pen = Stroke(line)
     val round = (outline as? Outline.Rounded)?.roundRect?.takeIf { it.isSimple }?.topLeftCornerRadius ?: CornerRadius.Zero.takeIf { outline is Outline.Rectangle }
     // Andere Formen werden auf der Kante nachgezogen; die äussere Hälfte schneidet die Form selbst ab.
@@ -69,6 +73,8 @@ internal fun CacheDrawScope.edgeOf(shape: Shape, brush: Brush): DrawScope.() -> 
 }
 
 internal fun CacheDrawScope.streakOf(): DrawScope.() -> Unit {
+    if ("streif" in without) return {}
+    if ("streifkurz" in without) { val w = size.width.coerceAtLeast(1f); val l = Size(size.width, 1.dp.toPx()); val s = Brush.horizontalGradient(0f to Color.Transparent, 0.38f to Color.White.copy(alpha = 0.5f), 1f to Color.Transparent, startX = 0f, endX = w); return { drawRect(s, size = l) } }
     val wide = size.width.coerceAtLeast(1f); val line = Size(size.width, 1.dp.toPx())
     val shine = Brush.horizontalGradient(0.03f to Color.Transparent, 0.18f to Color.White.copy(alpha = 0.20f), 0.38f to Color.White.copy(alpha = 0.50f), 0.62f to Color.White.copy(alpha = 0.20f), 0.92f to Color.Transparent, startX = 0f, endX = wide)
     return { drawRect(shine, size = line) }

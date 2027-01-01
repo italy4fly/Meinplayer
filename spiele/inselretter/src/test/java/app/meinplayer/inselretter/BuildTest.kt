@@ -15,6 +15,7 @@ class BuildTest {
     private fun Play.brush(b: Paint) = go(Btn.BRUSH, b.ordinal)
     /** Ein Strich mit dem Finger, vom Aufsetzen bis zum Loslassen. */
     private fun Play.draw(vararg c: Int) { for ((i, x) in c.withIndex()) stroke(x, i == 0); lift() }
+    private fun Play.wait(n: Int = 60) = repeat(n) { step() }
     private fun fresh() = play().apply { go(Btn.START); go(Btn.SHELF); go(Btn.NEW); assertEquals(Page.BUILD, page) }
     private val ROW = listOf(cell(3, 1), cell(4, 1), cell(5, 1))
     private val Play.isle1 get() = own.isle
@@ -61,6 +62,24 @@ class BuildTest {
         val shut = Isle.draw(Land.MEADOW, "S#.R#T..\nTTTTTTTT", Friend(Beast.LAMB, cell(4, 0))).let { it.copy(cells = it.cells.padEnd(CELLS, '.')) }
         val p = play(State(World(listOf(Own(1, shut))), Desk(Page.BUILD, 0, 1))); p.go(Btn.START); p.go(Btn.PLAY); assertTrue(p.mend != null); p.back(); assertNull(p.mend); assertEquals(Page.BUILD, p.page); assertEquals("Die Insel bleibt, wie sie ist", shut, p.isle1); assertEquals(Btn.PLAY, p.focus.key)
         p.go(Btn.PLAY); assertTrue(p.mend != null); p.brush(Paint.TREE); assertNull("Wer weitermalt, sagt auch nein", p.mend); p.draw(cell(1, 0)); assertNull(p.mend); assertEquals(Ground.TREE, p.isle1.grounds[cell(1, 0)]); assertEquals(Ground.WATER, p.isle1.grounds[cell(2, 0)])
+    }
+
+    // --- Das Band ---
+
+    private fun belt(tv: Boolean = false): Play = Play(shelf.also { it.state = FULL.copy(trip = Trip(0, listOf(Helper.OTTER), listOf(listOf(Go.RIGHT, Go.DOWN, Go.UP, Go.LEFT).map { Tile(it) }), chosen = true)) }, ears, false, Page.MAP.name, tv).apply { wait(); assertEquals(Mode.PLAN, mode) }
+    private val Play.tiles get() = trip!!.plans[0].map { it.go }
+
+    @Test fun aDoubleTapOnATileKeepsItPicked() {
+        val p = belt(); p.go(Btn.SLOT, 1); p.wait(8); p.go(Btn.SLOT, 1); assertEquals(1, p.picked); p.wait(8); p.go(Btn.ERASE); assertEquals("Weg ist die gewählte und nicht die letzte", listOf(Go.RIGHT, Go.UP, Go.LEFT), p.tiles)
+        p.wait(8); p.go(Btn.ERASE); assertEquals("Ein Doppeltipp nimmt nur eine", 3, p.tiles.size); p.wait(TWICE_BELT); p.go(Btn.ERASE); assertEquals(listOf(Go.RIGHT, Go.UP), p.tiles)
+        p.go(Btn.SLOT, 0); p.go(Btn.SLOT, 1); assertEquals("Eine andere Kachel zählt sofort", 1, p.picked); p.wait(TWICE_BELT); p.go(Btn.SLOT, 1); assertEquals("Später gewählt heisst wieder abgewählt", -1, p.picked)
+    }
+    /** Ohne Wahl leert schnelles Drücken das Band wie bisher, und wer dazwischen etwas legt, wird nicht überhört. */
+    @Test fun quickErasingStillEmptiesTheBelt() {
+        val p = belt(); repeat(4) { p.go(Btn.ERASE); p.wait(5) }; assertTrue(p.tiles.isEmpty()); val q = belt(); q.go(Btn.SLOT, 0); q.go(Btn.ERASE); q.go(Btn.ARROW, Go.UP.ordinal); q.go(Btn.ERASE); assertEquals(listOf(Go.DOWN, Go.UP, Go.LEFT), q.tiles)
+    }
+    @Test fun anEmptyBeltAnswers() {
+        for (tv in listOf(false, true)) { val p = belt(tv); repeat(4) { p.press(Id(Btn.ERASE)) }; ears.tones.clear(); ears.said.clear(); if (tv) p.press(Id(Btn.ERASE)) else p.go(Btn.ERASE); assertEquals(listOf(Tone.HMM), ears.tones); assertTrue(ears.said.isEmpty()) }
     }
 
     // --- Ein volles Regal ---

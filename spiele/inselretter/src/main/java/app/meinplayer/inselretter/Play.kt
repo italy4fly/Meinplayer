@@ -37,6 +37,9 @@ const val CAR_PAINTS = 7
 const val JOY_TICKS = 300
 /** Nach so langem Überlegen leuchtet leise der Hinweis. */
 const val PONDER = 60 * 40
+/** So lange hört eine eben gewählte Kachel auf dem Band nicht noch einmal, und nach ihrem Wegnehmen auch der Radierer nicht. */
+const val TWICE_BELT = 50
+private const val NEVER = -9999
 
 /** Das ganze Spiel ohne Bild und Ton. */
 class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, resume: String? = null, tv: Boolean = false, allowance: Allowance? = null, over: Boolean = false, val guest: String? = null) : Playing {
@@ -94,6 +97,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     /** Wer lange überlegt oder schon zweimal angehalten hat, dem zeigt sich der Hinweis. Drängen tut er nie. */
     private var waited by mutableStateOf(false)
     private var patience = 0
+    /** Wann die gewählte Kachel gewählt und wann zuletzt eine gewählte weggenommen wurde. */
+    private var pickedAt = NEVER
+    private var rubbedAt = NEVER
 
     // --- Der Inselbau ---
     /** Die eigene Insel, die gerade offen ist. Ins Regal kommt sie erst, wenn etwas an ihr gemacht wurde. */
@@ -249,6 +255,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     fun press(id: Id) {
         touched(); waited = false
+        // Wer dazwischen etwas anderes drückt, tippt nicht doppelt.
+        if (id.key != Btn.ERASE) rubbedAt = NEVER
         when (id.key) {
             Btn.START -> begin()
             Btn.MOON -> openMenu()
@@ -336,8 +344,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         Btn.ARROW -> lay(Go.entries[id.n])
         Btn.TAKE -> lay(Go.TAKE)
         Btn.TIMES -> times()
-        Btn.ERASE -> if (t.rest.isNotEmpty()) { change(t.copy(rest = emptyList())); tone(Tone.POP) } else if (t.plans[t.active].isNotEmpty()) { val at = if (picked >= 0) picked else t.plans[t.active].lastIndex; change(t.put(t.plans[t.active].filterIndexed { i, _ -> i != at })); tone(Tone.POP) }
-        Btn.SLOT -> if (id.n in band.indices) { val was = picked
+        Btn.ERASE -> if (tick - rubbedAt < TWICE_BELT) Unit else if (t.rest.isNotEmpty()) { change(t.copy(rest = emptyList())); tone(Tone.POP) } else if (t.plans[t.active].isNotEmpty()) { val at = if (picked >= 0) picked.also { rubbedAt = tick } else t.plans[t.active].lastIndex; change(t.put(t.plans[t.active].filterIndexed { i, _ -> i != at })); tone(Tone.POP) } else tone(Tone.HMM)
+        Btn.SLOT -> if (id.n in band.indices && !(picked == id.n && tick - pickedAt < TWICE_BELT)) { val was = picked; pickedAt = tick
             if (t.rest.isNotEmpty()) change(t.put(band.take(room)))
             picked = if (was == id.n) -1 else id.n; tone(Tone.POP); if (picked >= 0) tip = null else guide(); if (picked >= 0 && keys) focus = Id(Btn.ARROW, trip!!.plans[t.active][id.n].go.let { if (it == Go.TAKE) Go.RIGHT else it }.ordinal) }
         Btn.FACE -> if (id.n in t.crew.indices) { val next = (if (t.rest.isNotEmpty()) t.put(band.take(room)) else t).copy(active = id.n); change(next, keep = false); tone(Tone.POP); say("Der Weg für ${t.crew[id.n].called}.") }

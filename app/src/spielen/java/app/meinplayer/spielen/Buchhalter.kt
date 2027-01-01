@@ -240,10 +240,12 @@ internal fun Spielbuch.kept(kids: List<String>, games: List<String>, kinds: Map<
 /** Spiele, deren Stand aus einer neueren Fassung kommt: Hier geht es nur mit dem eigenen weiter. */
 internal fun Spielbuch.newer(kids: List<String>, kinds: Map<String, SaveKind>) = kids.flatMap { kid -> kinds.keys.filter { game -> shelf(kid, game).heads.let { h -> h.size == 1 && h[0].form > kinds.getValue(game).form } }.map { kid to it } }
 
+/** So lange nach dem letzten Abgleich zählt ein Gerät noch mit: Ferien gehen vorbei, ein ausgemustertes Handy kommt nie wieder. */
+private const val RETIRED = 30L * 86_400_000
 /** Geräte mit „Spielen“, die noch für sich zählen. Vor 4.0 gab es kein „Spielen“, am PC auch nicht, und die Fernbedienung hat keine Spiele. */
-internal fun older(peers: List<Peer>) = peers.filter { p ->
+internal fun older(peers: List<Peer>, now: Long = System.currentTimeMillis()) = peers.filter { p ->
     val v = p.version.split('.', ' ').mapNotNull { it.toIntOrNull() }; val n = (v.getOrNull(0) ?: 0) * 100 + (v.getOrNull(1) ?: 0)
-    p.book == 0 && n in 400..<408 && !p.name.startsWith("Fernbedienung")
+    p.book == 0 && n in 400..<408 && now - p.at < RETIRED && !p.name.startsWith("Fernbedienung")
 }.map { it.name }
 
 /** Was die Eltern wählen, geschieht neben dem Hauptfaden: Es liest und schreibt Dateien. */
@@ -252,7 +254,7 @@ internal class BookDesk(private val scope: CoroutineScope, private val keeper: B
     private fun <T> list(of: Flow<List<T>>) = of.stateIn(scope, SharingStarted.Eagerly, emptyList())
     override val open = list(combine(store.book, kids) { b, all -> b.choices(all, games, kinds) })
     override val kept = list(combine(store.book, kids) { b, all -> b.kept(all, games, kinds) })
-    override val lagging = list(peers.map(::older))
+    override val lagging = list(peers.map { older(it) })
     override val stuck = list(combine(store.book, kids, keeper.big) { b, all, big -> big.map { Stuck(it.first, it.second, false) } + b.newer(all, kinds).map { Stuck(it.first, it.second, true) } })
     override fun busy(game: String) = alive(game)
     private fun work(what: () -> Unit) { scope.launch(Dispatchers.IO) { what() } }

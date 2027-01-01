@@ -27,9 +27,9 @@ class ReviewTest {
     @Before fun sync() { Baker.direct = true }
     @After fun back() { Baker.direct = false }
 
-    /** Wer das Fold mitten im Film aufklappt, bekommt eine neue Bühne; auch dort muss es weitergehen, bei jedem Bild. */
+    /** Wer das Fold mitten im Film aufklappt, bekommt eine neue Bühne; auch dort muss es weitergehen, in jedem Teil und bei jedem Bild. */
     @Test fun aFilmGoesOnAfterUnfolding() {
-        for (at in 0..3) for (act in listOf(Act.NEAR, Act.PLAY)) {
+        for (act in Act.entries - Act.DONE) for (at in if (act in setOf(Act.NEAR, Act.PLAY, Act.FAR)) 0..3 else if (act == Act.OPEN) 0..0 else 3..3) {
             val show = Show(FILMS[1], { }, { }); val c = Canvas(Bitmap.createBitmap(320, 200, Bitmap.Config.ARGB_8888)); val before = Cine(show, 320f, 200f, 1f, false, Baker()); var n = 0
             while (show.at != at || show.act != act || show.tick < 20) { show.step(); before.draw(c, show, 0f); assertTrue(n++ < 9000) }
             val after = Cine(show, 320f, 200f, 1f, false, Baker()); n = 0
@@ -109,6 +109,13 @@ class ReviewTest {
         p.go2(Page.POSTER); p.hidden(); assertFalse(p.paused)
     }
     private fun Play.go2(page: Page) { var n = 0; while (this.page != page && n++ < 9000) step(); assertEquals(page, this.page) }
+    /** Wer während der Ansage weggeht, hört danach noch einmal, wer mitspielt. Vorher ist nichts verpasst, und sie kommt nur einmal. */
+    @Test fun theAnnouncementComesAgain() {
+        for (at in listOf(60, 115, 180, 999)) {
+            val p = play(); p.go(Btn.START); p.go(Btn.SHELF); p.go(Btn.REEL); p.go(Btn.WATCH); if (at == 999) { while (p.show!!.act == Act.OPEN) p.step(); p.wait(20); assertEquals(Act.NEAR, p.show!!.act) } else { p.wait(at); assertEquals(Act.OPEN, p.show!!.act) }; val intro = p.film!!.intro; p.hidden(); ears.said.clear(); p.go(Btn.GO_ON); while (p.show!!.act != Act.PLAY) p.step()
+            assertEquals("Weg bei Schritt $at", listOf(intro), ears.said)
+        }
+    }
     /** Der Satz vom Feierabend liegt oben über den Knöpfen; wer weiterspielt, bekommt sie bald zurück. */
     @Test fun theEveningNoteMakesRoom() {
         val p = play(); p.go(Btn.START); p.go(Btn.WORKSHOP); time = Time.SOON; p.wait(70); time = Time.ENOUGH; assertTrue(p.words != null); p.heard(); assertTrue("Einen Augenblick sieht man ihn immer", p.words != null); p.wait(150); p.key(app.meinplayer.spiel.Key.LEFT); assertEquals(null, p.words)

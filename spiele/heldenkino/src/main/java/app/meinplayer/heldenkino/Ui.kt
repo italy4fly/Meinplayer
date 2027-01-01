@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,8 +51,11 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.meinplayer.spiel.AMBER
@@ -96,7 +100,7 @@ fun Cinema(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
     val density = LocalDensity.current; val d = density.density; val w = maxWidth.value; val h = maxHeight.value
     val baker = remember { Baker() }; DisposableEffect(Unit) { onDispose { baker.close() } }
     val radio = LocalRadio.current; val plan = remember(w, h, tv, radio) { Plan(w, h, tv, radio) }
-    play.low = plan.low; play.slim = plan.slim(play); val boxes = plan.boxes(play); val v = plan.view; val view = RectF(v.x * d, v.y * d, v.right * d, v.bottom * d)
+    play.low = plan.flat; play.slim = plan.slim(play); val boxes = plan.boxes(play); val v = plan.view; val view = RectF(v.x * d, v.y * d, v.right * d, v.bottom * d)
     val clock = rememberClock(play::step)
 
     val room = if (play.menu) Page.HELLO else when (play.page) { Page.HELLO, Page.NIGHT, Page.SHOW -> Page.HELLO; Page.FOYER, Page.HEROES, Page.FILMS -> Page.FOYER; else -> play.page }
@@ -120,8 +124,8 @@ fun Cinema(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
     if (buttons) for ((id, box) in boxes) if (id.key != Btn.CELL && !(id.key == Btn.PREVIEW && play.page == Page.COMIC)) key(play.page, id) { Item(play, id, box, d, baker, clock) }
     // Es wird langsam dunkel, über allem und ohne je einen Knopf zu verdecken.
     Canvas(Modifier.fillMaxSize().graphicsLayer()) { if (play.page != Page.NIGHT && play.ending) { clock.value; drawRect(Color(0xFF141034).copy(alpha = play.dark * .5f)) } }
-    // Ein Tipp auf den Satz macht darunter wieder Platz.
-    play.words?.let { Box(Modifier.align(if (play.page == Page.NIGHT) Alignment.BottomCenter else Alignment.TopCenter).padding(if (tv) 32.dp else 12.dp).then(if (play.page == Page.NIGHT) Modifier else Modifier.tap("Verstanden") { play.heard() })) { Spoken(it, play.page == Page.NIGHT, plan.low) { if (play.page == Page.NIGHT) asleep() else dusk() } } }
+    // Ein Tipp auf den Satz macht darunter wieder Platz. Vor der Leinwand steht er nie; beim Plakat ist er wieder da.
+    play.words?.takeIf { play.page != Page.SHOW }?.let { Box(Modifier.align(if (play.page == Page.NIGHT) Alignment.BottomCenter else Alignment.TopCenter).padding(if (tv) 32.dp else 12.dp).then(if (play.page == Page.NIGHT) Modifier else Modifier.tap("Verstanden") { play.heard() })) { Spoken(it, play.page == Page.NIGHT, plan.low) { if (play.page == Page.NIGHT) asleep() else dusk() } } }
     if (hint != null) ParentHint(hint)
 }
 
@@ -184,6 +188,7 @@ private class Stand {
 /** Das Bild auf dem Tisch, das schon ein bisschen lebt. */
 @Composable
 private fun Live(play: Play, v: RectF, baker: Baker, clock: State<Float>) {
+    if (v.width() < WIDE || v.height() < 9) return
     val film = play.film ?: return; val p = play.shown; val preview = remember(v.width()) { Preview(v.width() / WIDE, baker) }
     LaunchedEffect(film, p, preview) { preview.want(film, p) }
     val sheet = remember(v.width()) { Paint(Paint.FILTER_BITMAP_FLAG) }
@@ -211,7 +216,7 @@ private fun Showing(play: Play, w: Float, h: Float, d: Float, baker: Baker, cloc
     val show = play.show ?: return; val cine = remember(show, w, h) { Cine(show, w, h, d, play.calm, baker) }
     // Beim Zuschauen berührt niemand das Bild; der Bildschirm darf trotzdem nicht ausgehen.
     val screen = LocalView.current; DisposableEffect(play.paused) { screen.keepScreenOn = !play.paused; onDispose { screen.keepScreenOn = false } }
-    Canvas(Modifier.fillMaxSize().graphicsLayer().tap("Pause") { play.pause() }) { val now = clock.value; native { cine.draw(it, show, if (play.paused) 0f else now) } }
+    Canvas(Modifier.fillMaxSize().graphicsLayer().tap("Pause") { if (play.settled) play.pause() }) { val now = clock.value; native { cine.draw(it, show, if (play.paused) 0f else now) } }
 }
 
 /** Der Maltisch: Ein Finger malt in einem Zug, die andere Hälfte macht alles spiegelverkehrt mit. */
@@ -283,16 +288,21 @@ private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: St
     val ground = if (main) Amber else if (chosen && !bleed) Color(0xFFFFD98A) else if (id.key == Btn.AREA || id.key == Btn.TAB) Color(0xFFEFE3F6) else if (ringed) Color.White else Cream
     Box(place.shadow(if (ringed) 10.dp else 4.dp, shape).background(ground, shape).clip(shape).semantics { selected = chosen }.tap(name, act), Alignment.Center) {
         if (picture != null) {
-            if (id.key == Btn.HERO || id.key == Btn.PREVIEW) Column(horizontalAlignment = Alignment.CenterHorizontally) { Canvas(Modifier.size((picture.width / d).dp, (picture.height / d).dp)) { native { it.drawBitmap(picture, 0f, 0f, null) } }; Label(name) }
+            if (id.key == Btn.HERO || id.key == Btn.PREVIEW) Column(horizontalAlignment = Alignment.CenterHorizontally) { Canvas(Modifier.size((picture.width / d).dp, (picture.height / d).dp)) { native { it.drawBitmap(picture, 0f, 0f, null) } }; if (id.key == Btn.HERO || r.h >= 90) Label(name, r.w, if (id.key == Btn.HERO) 19f else r.h * .2f) }
             else Canvas(Modifier.fillMaxSize()) { native { it.drawBitmap(picture, (size.width - picture.width) / 2, (size.height - picture.height) / 2, null) } }
-        } else if (id.key == Btn.ACTION) Row { for (k in 0..1) Canvas(Modifier.padding(horizontal = 9.dp).size((r.h * .62f).dp)) { if (k == 0) clapper() else start() } }
+        } else if (id.key == Btn.ACTION) Row { val gap = minOf(9f, r.w * .04f); for (k in 0..1) Canvas(Modifier.padding(horizontal = gap.dp).size(minOf(r.h * .62f, r.w * .5f - 2 * gap - 4).dp)) { if (k == 0) clapper() else start() } }
         else if (id.key !in setOf(Btn.HERO, Btn.REEL, Btn.AREA, Btn.TAB, Btn.PANEL, Btn.OPTION, Btn.WORKSHOP, Btn.FILM, Btn.SHELF)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Canvas(Modifier.size((minOf(r.w, r.h) * if (id.key in WORDED) .48f else if (id.key == Btn.DICE || id.key == Btn.MORE) .66f else .54f).dp)) { icon(play, id) }
-            if (id.key in WORDED && r.h >= 90) Label(name)
+            if (id.key in WORDED && r.h >= 90) Label(name, r.w, r.h * .25f)
         }
-        if (id.key == Btn.WORKSHOP || id.key == Btn.FILM || id.key == Btn.SHELF) Text(name, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).background(Cream, RoundedCornerShape(14.dp)).padding(12.dp, 5.dp), Navy, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (id.key == Btn.WORKSHOP || id.key == Btn.FILM || id.key == Btn.SHELF) Text(name, Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).background(Cream, RoundedCornerShape(14.dp)).padding(12.dp, 5.dp), Navy, fontSize = letters(name, 15f, r.w - 26, r.h * .2f), fontWeight = FontWeight.Bold, maxLines = 1)
         // Der Rahmen liegt über dem Bild, sonst verschwände er dahinter.
         Box(Modifier.fillMaxSize().then(if (chosen && bleed || id.key == Btn.OPTION && play.page == Page.COMIC && play.tab == Tab.CAST && chosen) Modifier.border(5.dp, Amber, shape) else Modifier).ring(ringed || id.key == Btn.PANEL && play.swapping && play.panel != id.n && !play.keys, shape))
     }
 }
-@Composable private fun Label(text: String) = Text(text, Modifier.padding(top = 4.dp), Navy, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+/** Auch mit der grössten Schrift bleibt jedes Wort auf seinem Knopf: [wide] und [high] sagen, wie viel Platz es dort hat. */
+@Composable private fun letters(text: String, size: Float, wide: Float, high: Float): TextUnit { val ruler = rememberTextMeasurer(); val style = LocalTextStyle.current
+    return with(LocalDensity.current) { var it = minOf(size.sp.toPx(), high.dp.toPx()).toSp()
+        // Der Abstand zwischen den Buchstaben schrumpft nicht mit, darum wird nachgemessen.
+        repeat(3) { _ -> val long = ruler.measure(text, style.merge(TextStyle(fontSize = it, fontWeight = FontWeight.Bold)), softWrap = false, maxLines = 1).size.width; it *= minOf(1f, wide.dp.toPx() * .97f / long.coerceAtLeast(1)) }; it } }
+@Composable private fun Label(text: String, wide: Float, high: Float) = Text(text, Modifier.padding(top = 4.dp), Navy, fontSize = letters(text, 14f, wide - 4, high), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

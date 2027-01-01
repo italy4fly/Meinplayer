@@ -114,6 +114,16 @@ class DeviceTest {
         bridge.at("home", ""); tick(); ui.activityRule.scenario.recreate(); tick(); loaded(); tick(); assertFalse("__again" in last.orEmpty())
     }
 
+    /** Startbildschirm, dann das Symbol der App: Android schliesst das Spiel dabei ganz. Beim nächsten Mal sind die Sterne der Runde noch da, bis das Kind selbst auf die Startseite geht. */
+    @Test fun theRoundSurvivesClosingTheGame() {
+        fun idle() = shadowOf(android.os.Looper.getMainLooper()).idle()
+        fun fresh(act: (TestJourney) -> Unit) = org.robolectric.Robolectric.buildActivity(TestJourney::class.java).use { c -> c.setup(); val g = c.get(); idle(); assertEquals(START, shadowOf(g.web!!).lastLoadedUrl); g.Bridge().at("home", ""); idle(); shadowOf(g.web!!).webViewClient.onPageFinished(g.web!!, START); idle(); act(g); idle() }
+        loaded(); bridge.save("{\"stars\":5}"); bridge.at("aufgabe", "{\"id\":\"plus\",\"done\":3,\"len\":5}"); tick(); ui.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
+        fresh { g -> assertFalse(g.play.greeting); val s = shadowOf(g.web!!).lastEvaluatedJavascript; assertTrue(s, "__again" in s && "plus" in s); assertEquals("{\"stars\":5}", g.Bridge().load()); g.Bridge().at("aufgabe", g.play.round) }
+        fresh { g -> assertTrue("__again" in shadowOf(g.web!!).lastEvaluatedJavascript); g.Bridge().at("home", "") }
+        fresh { g -> assertTrue(g.play.greeting); assertEquals("", g.play.round); assertFalse("__again" in shadowOf(g.web!!).lastEvaluatedJavascript.orEmpty()) }
+    }
+
     /** Fast quadratisch aufgeklappt entscheidet die Kamera am Rand, ob die Seite hoch oder quer ist. Das Radio richtet sich nach der Seite und nicht nach dem Bildschirm. */
     @Test fun theRadioAsksThePageAndNotTheScreen() {
         // Hier misst sich die Webansicht selbst nicht; ihr Platz ist der, den sie auf dem Gerät ganz füllt.

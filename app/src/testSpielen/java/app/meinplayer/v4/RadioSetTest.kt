@@ -128,6 +128,25 @@ class RadioSetTest {
         r.change("einer") { it.allow(STATIONS[2], true) }; assertEquals("Eingeschaltet bleibt er", listOf(STATIONS[0], STATIONS[2]), open().of("einer").stations); r.change("neu") { it.allow(STATIONS[0], false) }; assertEquals(STATIONS.drop(1), open().of("neu").stations)
     }
 
+    /** Was die Eltern auf einem Gerät auswählen, gilt auf allen. */
+    @Test fun theRulesTravel() {
+        val kids = setOf("a"); class Device(n: String) { val dir = File(folder.root, n).apply { mkdirs() }; val store = app.meinplayer.data.SpielbuchStore(dir) { }; val rules = RadioRules(File(dir, "radio.json"), store) { it() } }
+        val tv = Device("tv"); val tab = Device("tab"); fun sync() { val b = app.meinplayer.data.merge(tv.store.book.value, tab.store.book.value); for (d in listOf(tv, tab)) { d.store.change { b }; d.rules.hear(b, kids) } }
+        tv.rules.change("a") { it.allow(STATIONS[0], false) }; sync(); assertEquals(STATIONS.drop(1), tab.rules.of("a").stations)
+        tab.rules.change("a") { it.allow(STATIONS[0], true).allow(STATIONS[2], false).copy(last = STATIONS[1].id) }; sync(); assertEquals(STATIONS.take(2), tv.rules.of("a").stations); assertEquals(STATIONS[1], tv.rules.of("a").first)
+        tv.rules.change("a") { it.copy(on = false) }; sync(); assertFalse(tab.rules.of("a").on); val b = tab.store.book.value; sync(); assertEquals("Dann ist Ruhe", b, tab.store.book.value)
+        // Ein Sender, von dem das andere Gerät noch nichts wusste, bleibt aus, bis jemand ihn einschaltet.
+        tv.store.change { x -> app.meinplayer.data.Spielbuch(mapOf("a" to x.kids.getValue("a").let { it.copy(stations = it.stations - STATIONS[1].id) })) }; tv.rules.hear(tv.store.book.value, kids); assertTrue(STATIONS[1].id in tv.rules.of("a").off)
+    }
+    /** Nach dem Update steht im Spielbuch, was hier schon eingestellt war, und eine wirkliche Entscheidung geht vor. */
+    @Test fun theUpdateKeepsTheRules() {
+        val file = File(folder.root, "radio.json"); file.writeText("""{"a":{"off":["miniflux"],"last":"wolkenradio"},"b":{"on":false}}"""); val store = app.meinplayer.data.SpielbuchStore(folder.root) { }
+        val r = RadioRules(file, store) { it() }; r.enrol(setOf("a", "b")); r.hear(store.book.value, setOf("a", "b")); val was = r.of("a"); assertFalse(STATIONS[0].id in was.stations.map { it.id }); assertFalse(r.of("b").on)
+        store.change { b -> b.copy(b.kids + ("b" to b.kids.getValue("b").copy(radio = app.meinplayer.data.Timed(true, 5)))) }; r.hear(store.book.value, setOf("a", "b")); assertTrue(r.of("b").on)
+        // Werden zwei Profile eins, gilt das Strengere.
+        r.change("b") { it.allow(STATIONS[2], false) }; r.rename(mapOf("a" to "x", "b" to "x")); assertEquals(setOf(STATIONS[0].id, STATIONS[2].id), r.of("x").off.intersect(STATIONS.map { it.id }.toSet()) - STATIONS[1].id)
+    }
+
     @Test fun theSummaryReadsNaturally() {
         fun text(vararg off: Int) = RadioRule(off = off.map { STATIONS[it].id }.toSet()).summary(true)
         assertEquals("Mini Flux, Wolkenradio und Radio Pilatus", text()); assertEquals("Mini Flux und Radio Pilatus", text(1)); assertEquals("Radio Pilatus", text(0, 1)); assertEquals("Kein Sender gewählt", text(0, 1, 2))

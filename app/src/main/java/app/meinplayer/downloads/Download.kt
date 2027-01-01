@@ -12,6 +12,7 @@ import app.meinplayer.data.Profile
 import app.meinplayer.data.readPatiently
 import app.meinplayer.data.writeSafely
 import app.meinplayer.playback.Playable
+import app.meinplayer.playback.episodeName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -65,7 +66,7 @@ data class Download(
 ) {
     val key get() = movie?.let { Keys.movie(it.id) } ?: Keys.episode(episode!!.id)
     val title get() = movie?.name ?: series!!.name
-    val subtitle get() = episode?.let { "S${it.season} F${it.number} · ${it.title}" } ?: movie?.year?.toString()
+    val subtitle get() = episode?.let { "${episodeName(it.season, it.number)} · ${it.title}" } ?: movie?.year?.toString()
     val adult get() = movie?.adult == true || series?.adult == true || categories.any { it.adult }
 
     /** Kleiner ist kein Film, sondern ein Hinweis des Anbieters: weniger als 120 kbit/s gibt es nicht. */

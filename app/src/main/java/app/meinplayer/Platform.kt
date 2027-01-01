@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import android.content.ClipboardManager
+import android.content.Context
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.annotation.DrawableRes
@@ -45,7 +46,18 @@ val V4 = BuildConfig.V4
 internal val PLAYS_HERE = BuildConfig.V4 && !BuildConfig.REMOTE
 /** "Tippe auf …" oder "Klicke auf …" */
 const val TAP = "Tippe"
-val THIS_DEVICE = if (BuildConfig.TV) "deine Box" else "dein Handy"
+/** Ein Tablet nennt die App nicht „Handy“; das Fold bleibt auch aufgeklappt eines. Der [Graph] weiss es, bevor es jemand liest. */
+internal var onTablet = false
+    private set
+/** „Handy“ oder „Tablet“, für alle Sätze über dieses Gerät. */
+internal val GADGET get() = if (onTablet) "Tablet" else "Handy"
+val THIS_DEVICE get() = if (BuildConfig.TV) "deine Box" else "dein $GADGET"
+/** Es zählt der ganze Bildschirm: In einem geteilten Fenster bleibt ein Tablet ein Tablet. */
+internal fun lookAtDevice(context: Context) {
+    val m = android.util.DisplayMetrics()
+    @Suppress("DEPRECATION") context.getSystemService(android.hardware.display.DisplayManager::class.java).getDisplay(android.view.Display.DEFAULT_DISPLAY)?.getRealMetrics(m)
+    onTablet = !BuildConfig.TV && !BuildConfig.HINGE && minOf(m.widthPixels, m.heightPixels) >= 600 * m.density && m.density > 0
+}
 
 /** Millisekunden seit dem Einschalten; läuft auch weiter, wenn jemand die Uhr stellt. */
 fun sinceBoot(): Long = SystemClock.elapsedRealtime()

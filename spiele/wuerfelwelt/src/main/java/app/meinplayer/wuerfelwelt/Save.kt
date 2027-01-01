@@ -3,6 +3,10 @@ package app.meinplayer.wuerfelwelt
 import android.content.Context
 import app.meinplayer.spiel.Cupboard
 import app.meinplayer.spiel.Flags
+import app.meinplayer.spiel.NOTHING_YET
+import app.meinplayer.spiel.SaveKind
+import app.meinplayer.spiel.count
+import app.meinplayer.spiel.listing
 
 enum class Page { HELLO, WORLD, SHOP, PLANS, ISLES, NIGHT }
 /** Wie weit der Anfang ist: Treppe für den Wolli, Funkelstein, frei, und danach auch der Hinweis auf die Pläne. */
@@ -71,6 +75,19 @@ private fun steps(text: String, world: Cubes): List<Edit> { val out = ArrayDeque
     for (e in text.split(' ').asReversed()) { val n = e.takeWhile { it.isDigit() }; val rest = e.drop(n.length); val cell = n.toIntOrNull()?.takeIf { it < CELLS } ?: break; if (rest.length != 3) break; val old = Block.of(rest[0]) ?: break; val new = Block.of(rest[1]) ?: break
         if (w[cell] != new || new == Block.SEA || new == Block.BED || out.size == KEPT) break; val s = Edit(cell, old, new, rest[2] == '1'); out.addFirst(s); w = w.with(s.back()) }
     return out.toList() }
+
+/** Die Inseln mit ihren Plänen, der Vorrat und was fertig ist; nicht, wohin das Kind schaut, was es in der Hand hat und wie weit der Anfang ist. */
+object CubeSaves : SaveKind {
+    override val form = 1
+    private val fresh by lazy { State().bare() }
+    private fun State.bare() = write(State(isles, away, stock = stock.toSortedMap(), done = done.toSortedSet()))
+    override fun core(text: String) = read(text)?.bare()?.let { if (it == fresh) "" else it }
+    override fun line(text: String) = read(text)?.run {
+        val changed = isles.sumOf { i -> val was = i.land.fresh; (0 until CELLS).count { was[it] != i.world[it] } }
+        // Eine Insel hat jedes Kind; erst was darauf anders ist, sagt etwas über den Stand.
+        listing(count(isles.size, "Insel", "Inseln").takeIf { isles.size > 1 || changed > 0 }, count(changed, "Würfel verändert", "Würfel verändert"), count(done.size, "Plan fertig", "Pläne fertig"))
+    } ?: NOTHING_YET
+}
 
 interface Shelf : Flags { fun load(): State?; fun save(state: State) }
 

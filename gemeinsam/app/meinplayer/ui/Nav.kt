@@ -169,6 +169,22 @@ class NavViewModel : ViewModel() {
     /** Fragt vor dem Verlassen nach, ob etwas verloren gehen soll; true = die Seite kümmert sich. */
     var guard: (() -> Boolean)? = null
 
+    /** Bringt aus dem Besuch der Eltern zurück zum Kind. */
+    private var comeBack: (() -> Unit)? = null
+
+    /** „Für Eltern“ im leeren Kinderprofil, nach der PIN: Eltern geben etwas frei, danach gehört die App wieder dem Kind. */
+    fun letParentsIn(graph: Graph) {
+        val kid = graph.user.active.id
+        val parent = graph.user.family.value.profiles.firstOrNull { !it.child } ?: return
+        comeBack = { graph.switchProfile(kid) }
+        reset(Screen.Access(kid, fromChild = true))
+        graph.user.visiting()
+        graph.switchProfile(parent.id)
+    }
+
+    /** Die Seite ist weg, die App lebt vielleicht noch weiter: Beim nächsten Öffnen stünde sonst das Profil der Eltern offen. */
+    override fun onCleared() { if (stack.any { it is Screen.Access && it.fromChild }) comeBack?.invoke() }
+
     /** Die aktuelle Seite verlassen. Wer aus dem Kinderprofil kam, landet wieder dort. */
     fun leave(graph: Graph) {
         val screen = stack.lastOrNull()

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
+import app.meinplayer.GADGET
 import app.meinplayer.BuildConfig
 import app.meinplayer.core.StreamRelay
 import app.meinplayer.data.Tv
@@ -72,6 +73,10 @@ class CastManager(
     private var line: String? = null
     private var quick = false
     private var playingSince = 0L
+    /** Dieser Titel lief hier schon: Dann ist eine Störung meist nur das Internet, und Warten lohnt sich. */
+    private var worked: String? = null
+    /** Die Adressen, die der Fernseher dafür bekam. */
+    private val asked = HashSet<String>()
     /** Dieses Gerät konnte dem Fernseher keinen Anschluss anbieten. */
     private var closed = false
 
@@ -257,6 +262,8 @@ class CastManager(
     // ---- Laden ----
 
     override fun load(item: Playable, sources: List<CastSource>, startMs: Long, owner: String, line: String?, quick: Boolean) {
+        if (worked != item.key) worked = null
+        asked.clear()
         reloads = 0
         this.owner = owner
         this.line = line
@@ -281,53 +288,96 @@ class CastManager(
             return
         }
         _state.value = CastState(Status.LOADING, positionMs = startMs)
-        relay.upstreamError = 0
-        relay.served = false
-        closed = false
         loading = work({ loading = null; broken(item, sources, startMs) }) {
-            // Kurzer WLAN-Aussetzer: Die Verbindung kommt meist von selbst zurück. Bis dahin wäre jeder Sender "offline".
-            if (session?.isConnected != true || client == null) {
-                _state.value = CastState(Status.LOADING, startMs, notice = "Verbindung unterbrochen, verbinde neu …")
-                if (withTimeoutOrNull(12_000) { while (session?.isConnected != true || client == null) delay(200) } == null) {
-                    releaseRelay()
-                    _state.value = CastState(Status.ERROR, startMs, error = "Die Verbindung zum Fernseher ist abgerissen. ▶ versucht es nochmal.")
-                    return@work
-                }
-                _state.value = CastState(Status.LOADING, startMs)
-            }
-            sources.forEachIndexed { i, source ->
-                if (i > 0) _state.value = CastState(Status.LOADING, startMs, notice = "Versuche einen anderen Weg …")
-                // Mit einem anderen Zugang geht es schneller, als hier jeden Weg abzuklappern.
-                if (quick && refuses(relay.upstreamError)) return@forEachIndexed
-                val url = prepare(source) ?: return@forEachIndexed
-                when (tryLoad(item, source, url, startMs)) {
-                    Outcome.PLAYING -> {
-                        workedRoute = source.route
-                        current = Current(item, sources, source, url)
-                        playingSince = System.currentTimeMillis()
-                        // Der Dienst bleibt: Aus dem Hintergrund ließe er sich für die nächste Folge nicht neu starten. Wie wach, bestimmt publish().
-                        if (source.route == Route.DIRECT) relay.stopLive()
-                        listener?.onSourceChosen(source)
-                        loading = null // ab hier gelten wieder die Meldungen des Fernsehers
-                        update()
-                        return@work
-                    }
-                    Outcome.TAKEN_OVER -> {
-                        loading = null
-                        endedElsewhere()
-                        return@work
-                    }
-                    Outcome.FAILED -> Unit
-                }
+            val until = SystemClock.elapsedRealtime() + Detour.PATIENT_MS
+            // In einer Pause nur, was eben lief: Kommt das Internet gerade zurück, soll das Bild nicht deshalb schlechter werden.
+            var ways = sources
+            while (true) {
+                if (attempt(item, sources, ways, startMs)) return@work
+                if (!patient(item) || SystemClock.elapsedRealtime() > until) break
+                // Ohne den Dienst schliefe das Gerät ein, und niemand versuchte es wieder.
+                RelayService.hold(RelayService.Hold.STREAM)
+                _state.value = CastState(Status.LOADING, startMs, notice = PlaybackController.OFFLINE)
+                if (interrupted()) { loading = null; endedElsewhere(); return@work }
+                ways = sources.filter { it.streamId == sources.first().streamId }
             }
             loading = null // sonst hielte giveUp() den Versuch noch für offen
             broken(item, sources, startMs)
         }
     }
 
+    /** Lief es schon, und liegt es weder am Zugang noch am Format? */
+    private fun patient(item: Playable): Boolean {
+        val http = relay.upstreamError
+        if (worked != item.key || session == null || refuses(http) || http == 404 || http == 410) return false
+        // Mit mehreren Zugängen könnte der Fernseher auch abgewiesen worden sein, ohne es zu sagen: Das klärt dann PlaybackController.
+        return relay.lost || !relay.served && !quick
+    }
+
+    /** Ein paar Sekunden bis zum nächsten Versuch. @return true, wenn inzwischen jemand am Fernseher Schluss gemacht oder etwas anderes gestartet hat */
+    private suspend fun interrupted(): Boolean {
+        repeat(12) {
+            delay(500)
+            val status = client?.mediaStatus
+            val id = status?.mediaInfo?.contentId ?: return@repeat
+            val idle = status.playerState == MediaStatus.PLAYER_STATE_IDLE
+            if (id in asked) { if (idle && status.idleReason == MediaStatus.IDLE_REASON_CANCELED) return true } else if (!idle) return true
+        }
+        return false
+    }
+
+    /** Einmal alle Wege. @return false, wenn keiner ging */
+    private suspend fun attempt(item: Playable, sources: List<CastSource>, ways: List<CastSource>, startMs: Long): Boolean {
+        relay.upstreamError = 0
+        relay.served = false
+        relay.lost = false
+        closed = false
+        // Kurzer WLAN-Aussetzer: Die Verbindung kommt meist von selbst zurück. Bis dahin wäre jeder Sender "offline".
+        if (session?.isConnected != true || client == null) {
+            _state.value = CastState(Status.LOADING, startMs, notice = "Verbindung unterbrochen, verbinde neu …")
+            if (withTimeoutOrNull(12_000) { while (session?.isConnected != true || client == null) delay(200) } == null) {
+                if (patient(item)) return false
+                releaseRelay()
+                _state.value = CastState(Status.ERROR, startMs, error = "Die Verbindung zum Fernseher ist abgerissen. ▶ versucht es nochmal.")
+                return true
+            }
+            _state.value = CastState(Status.LOADING, startMs)
+        }
+        // Beim Warten steht schon da, worauf man wartet.
+        val waiting = _state.value.notice == PlaybackController.OFFLINE
+        ways.forEachIndexed { i, source ->
+            if (i > 0 && !waiting) _state.value = CastState(Status.LOADING, startMs, notice = "Versuche einen anderen Weg …")
+            // Mit einem anderen Zugang geht es schneller, als hier jeden Weg abzuklappern.
+            if (quick && refuses(relay.upstreamError)) return@forEachIndexed
+            val url = prepare(source) ?: return@forEachIndexed
+            asked += url
+            when (tryLoad(item, source, url, startMs)) {
+                Outcome.PLAYING -> {
+                    workedRoute = source.route
+                    worked = item.key
+                    current = Current(item, sources, source, url)
+                    playingSince = System.currentTimeMillis()
+                    // Der Dienst bleibt: Aus dem Hintergrund ließe er sich für die nächste Folge nicht neu starten. Wie wach, bestimmt publish().
+                    if (source.route == Route.DIRECT) relay.stopAll()
+                    listener?.onSourceChosen(source)
+                    loading = null // ab hier gelten wieder die Meldungen des Fernsehers
+                    update()
+                    return true
+                }
+                Outcome.TAKEN_OVER -> {
+                    loading = null
+                    endedElsewhere()
+                    return true
+                }
+                Outcome.FAILED -> Unit
+            }
+        }
+        return false
+    }
+
     /** Kommt vielleicht noch ein anderer Zugang dran, bleibt der Dienst bis [giveUp]: Aus dem Hintergrund ließe er sich nicht neu starten. */
     private fun broken(item: Playable, sources: List<CastSource>, positionMs: Long) {
-        if (quick) relay.stopLive() else releaseRelay()
+        if (quick) relay.stopAll() else releaseRelay()
         _state.value = CastState(Status.ERROR, positionMs, error = failureText(item, sources), refused = refuses(relay.upstreamError), served = relay.served)
     }
 
@@ -344,17 +394,19 @@ class CastManager(
 
     internal fun failureText(item: Playable, sources: List<CastSource>) = when {
         sources.isEmpty() -> "Für diesen Inhalt gibt es keinen Weg zum Fernseher."
-        LanAddress.find(context) == null -> (if (BuildConfig.REMOTE) "Fernbedienung" else "Handy") + " und Fernseher müssen im selben WLAN sein."
-        closed -> (if (BuildConfig.REMOTE) "Die Fernbedienung" else "Dein Handy") + " kann das Bild gerade nicht an den Fernseher weiterreichen. Schliess die App ganz und öffne sie neu."
-        refuses(relay.upstreamError) -> trouble(item, relay.upstreamError, false, null)
+        LanAddress.find(context) == null -> (if (BuildConfig.REMOTE) "Fernbedienung" else GADGET) + " und Fernseher müssen im selben WLAN sein."
+        closed -> (if (BuildConfig.REMOTE) "Die Fernbedienung" else "Dein $GADGET") + " kann das Bild gerade nicht an den Fernseher weiterreichen. Schliess die App ganz und öffne sie neu."
+        session?.isConnected == false -> "Die Verbindung zum Fernseher ist abgerissen. ▶ versucht es nochmal."
+        refuses(relay.upstreamError) || relay.upstreamError >= 500 -> trouble(item, relay.upstreamError, false, null)
+        relay.lost || !item.isLive && worked == item.key && !relay.served -> "Keine Verbindung. Prüfe dein Internet und versuche es erneut."
         item.isLive -> "Der Sender lässt sich auf diesem Gerät gerade nicht abspielen. Er ist vielleicht offline oder nutzt ein Format, das es nicht kennt."
-        else -> "Dieses Gerät kann das Format der Datei nicht abspielen." + if (BuildConfig.REMOTE) "" else " Auf dem Handy läuft sie trotzdem."
+        else -> "Dieses Gerät kann das Format der Datei nicht abspielen." + if (BuildConfig.REMOTE) "" else " Auf dem $GADGET läuft sie trotzdem."
     }
 
     /** Liefert die Adresse, die der Fernseher aufrufen soll, und startet dafür nötigenfalls das Relay. */
     internal suspend fun prepare(source: CastSource): String? {
         // Erst die eigene Verbindung zum Anbieter schließen: Viele Zugänge erlauben nur einen Stream.
-        if (relay.stopLive()) delay(800)
+        if (relay.stopAll()) delay(800)
         if (source.route == Route.DIRECT) return source.url
         val host = LanAddress.find(context) ?: return null
         try { withContext(Dispatchers.IO) { relay.start() } } catch (_: IOException) { closed = true; return null }
@@ -428,7 +480,7 @@ class CastManager(
         }
 
     private fun releaseRelay() {
-        relay.stopLive()
+        relay.stopAll()
         if (timer) RelayService.hold(RelayService.Hold.NONE) else RelayService.stop(context)
     }
 
@@ -518,6 +570,7 @@ class CastManager(
         current = null
         adopted = false
         mayAdopt = false
+        worked = null
         client?.stop()
         releaseRelay()
         _state.value = CastState()

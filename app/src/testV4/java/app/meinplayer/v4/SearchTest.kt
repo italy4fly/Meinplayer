@@ -34,6 +34,7 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowLayoutInfo
 import androidx.window.testing.layout.FoldingFeature
 import androidx.window.testing.layout.WindowLayoutInfoPublisherRule
+import app.meinplayer.GADGET
 import app.meinplayer.AppRobot
 import app.meinplayer.ReminderBell
 import app.meinplayer.Reminders
@@ -143,7 +144,7 @@ class SearchTest : AppRobot() {
         shows("Gemerkt, aber leise"); sheetShot("S7-abgelehnt"); tap("Ist gut so"); gone("Gemerkt, aber leise")
         shot("S8-glocke")
         ui.onNodeWithContentDescription("Suche löschen").performClick(); shows("Eine Sendung vorgemerkt")
-        tap("Erinnerungen"); shows("Dein Handy darf sich nicht melden"); shows("Tatort: Das Haus am See"); shot("S9-erinnerungen")
+        tap("Erinnerungen"); shows("Dein $GADGET darf sich nicht melden"); shows("Tatort: Das Haus am See"); shot("S9-erinnerungen")
         ui.onNodeWithContentDescription("Erinnerung an Tatort: Das Haus am See entfernen").performClick(); shows("Noch keine Erinnerungen"); shot("S10-keine")
         assertTrue(graph.reminders.notes.value.reminders.isEmpty())
     }
@@ -274,7 +275,7 @@ class SearchTest : AppRobot() {
     /** Aufgeklappt aus der Liste der Erinnerungen zur Sendung und wieder zurück. */
     @Test fun fromTheListToTheProgramme() {
         begin(); remind("zdf", "Aktenzeichen XY", now + 5000); ui.runOnUiThread { nav.open(Screen.Reminders) }; shows("Aktenzeichen XY"); tap("Aktenzeichen XY"); shows("Live ansehen"); ui.waitForIdle(); shot("S30-erinnerung-sender")
-        back(); shows("Dein Handy")
+        back(); shows("Dein $GADGET")
     }
 
     @Test @Config(qualifiers = OUTSIDE) fun outside() {

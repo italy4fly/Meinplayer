@@ -21,7 +21,7 @@ import java.io.File
 import app.meinplayer.BuildConfig
 import java.util.UUID
 
-private val phone = if (BuildConfig.REMOTE) "die Fernbedienung" else "das Handy"
+private val phone = if (BuildConfig.REMOTE) "die Fernbedienung" else "dieses Gerät"
 
 @Serializable
 enum class CastMode(val label: String, val description: String) {
@@ -139,6 +139,8 @@ data class Family(
     val expirySeen: Long = 0,
     /** Fernseher: Steht im Wohnzimmer, also braucht auch das Öffnen eines Erwachsenen-Profils die PIN. */
     val lockAdults: Boolean = true,
+    /** Handy, Fold und Tablet: beim Öffnen und nach einer längeren Pause fragen, wer schaut. Gilt nur für dieses Gerät. */
+    val askWho: Boolean = false,
     /** Gelöschte Profile mit Zeitpunkt, damit kein anderes Gerät sie zurückbringt. */
     val removed: Map<String, Long> = emptyMap(),
     val ruleMarks: Map<String, Long> = emptyMap(),
@@ -192,6 +194,9 @@ class UserStore(
     /** Liegt da, solange ein Kind die App benutzt: Ist die Datei daneben kaputt, darf das nichts öffnen. Darin steht, welches Kind. */
     private val childMarker = File(dir, "child-active")
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+    /** Zu wem es nach dem Besuch der Eltern zurückgeht, siehe [visiting]. */
+    @Volatile private var visited: String? = null
+    private var visits = false
 
     /** Eigene Sperre fürs Schreiben: Die Oberfläche soll nie auf den Speicher warten. */
     private val fileLock = Any()
@@ -267,12 +272,19 @@ class UserStore(
     // ---- Familie ----
 
     /** Nicht direkt aufrufen, sondern über [app.meinplayer.Graph.switchProfile]: Vorher muss die Wiedergabe enden. */
-    fun activate(id: String) = commit { f ->
-        if (f.profiles.none { it.id == id }) return@commit f
+    fun activate(id: String) { visited = active.id.takeIf { visits }; visits = false; commit { f -> activate(f, id) } }
+    private fun activate(f: Family, id: String): Family {
+        if (f.profiles.none { it.id == id }) return f
         // Woanders gelöschte Profile gehen, sobald sie niemand mehr benutzt.
         val left = f.profiles.filter { it.id == id || it.id !in f.removed }
-        f.copy(activeId = id, profiles = left, pin = f.pin.takeIf { left.any { it.child } })
+        return f.copy(activeId = id, profiles = left, pin = f.pin.takeIf { left.any { it.child } })
     }
+
+    /**
+     * Vor dem Wechsel aufrufen, wenn Eltern nur kurz aus dem Kinderprofil heraus etwas einstellen („Für Eltern“).
+     * Endet die App dabei, etwa weil Android Platz braucht, gehört sie beim nächsten Start wieder dem Kind. Der nächste Wechsel beendet den Besuch.
+     */
+    fun visiting() { visits = active.child }
 
     fun addProfile(name: String, color: Int, child: Boolean, look: Look? = null): String {
         val id = Family.newId()
@@ -301,6 +313,7 @@ class UserStore(
     fun bigScreen(uhd: Boolean = family.value.uhd, matchRate: Boolean = family.value.matchRate, lockAdults: Boolean = family.value.lockAdults, plainSound: Boolean = family.value.plainSound) =
         commit { it.copy(uhd = uhd, matchRate = matchRate, lockAdults = lockAdults, plainSound = plainSound) }
     fun stillThere(on: Boolean) = commit { it.copy(stillThere = on) }
+    fun askWho(on: Boolean) = commit { it.copy(askWho = on) }
     fun tellOthers(on: Boolean) = commit { it.copy(tellOthers = on) }
     fun expirySeen(at: Long) = commit { it.copy(expirySeen = at) }
     fun introSeen() = commit { it.copy(introSeen = true) }
@@ -381,7 +394,7 @@ class UserStore(
         try {
             val bytes = json.encodeToString(family).toByteArray()
             file.writeSafely(bytes)
-            if (!family.active.child) childMarker.delete()
+            if (!family.active.child && family.children.none { it.id == visited }) childMarker.delete()
             keep(family, bytes)
         } catch (_: java.io.IOException) {
             // Speicher voll: Die App läuft weiter, nur ohne Merken.
@@ -389,7 +402,7 @@ class UserStore(
     }
 
     /** Was aus einem älteren Stand nie zurückkommen darf: gelöschte Profile, eine alte PIN, frühere Freigaben, eine beendete Kopplung. */
-    private fun Family.settled() = listOf(profiles.associate { it.id to (it.child to it.access) }, removed.keys, pin, link, lockAdults)
+    private fun Family.settled() = listOf(profiles.associate { it.id to (it.child to it.access) }, removed.keys, pin, link, lockAdults, askWho)
 
     /** Legt den eben gesicherten Stand zusätzlich als älteren ab: einmal je Start und danach einmal am Tag. */
     private fun keep(family: Family, bytes: ByteArray) {

@@ -37,6 +37,7 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowLayoutInfo
 import androidx.window.testing.layout.FoldingFeature
 import androidx.window.testing.layout.WindowLayoutInfoPublisherRule
+import app.meinplayer.GADGET
 import app.meinplayer.AppRobot
 import app.meinplayer.data.Keys
 import app.meinplayer.playback.PlayState
@@ -319,7 +320,7 @@ class DockTest : AppRobot() {
         until { cast.loads.isNotEmpty() }
         waitFor("Wohnzimmer TV"); assertTrue(!shown("Kleines Bild")); assertTrue(!player.docked.value); assertTrue(screens().isEmpty())
         ui.runOnUiThread { cast.drop(0) }; ui.waitForIdle()
-        assertTrue("Danach wartet die Leiste, kein schwarzes Bild", !shown("Kleines Bild")); waitFor("Auf dem Handy weiterschauen")
+        assertTrue("Danach wartet die Leiste, kein schwarzes Bild", !shown("Kleines Bild")); waitFor("Auf dem $GADGET weiterschauen")
     }
 
     @Test fun backgroundAndReturnKeepItSmall() {

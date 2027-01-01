@@ -54,6 +54,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.meinplayer.GADGET
 import app.meinplayer.R
 import app.meinplayer.Reminder
 import app.meinplayer.Reminders
@@ -125,7 +126,7 @@ private fun Permission(reminders: Reminders) {
     val settings = rememberNotificationSettings()
     if (denied) AlertDialog(
         { denied = false }, title = { Text("Gemerkt, aber leise") },
-        text = { Text("Die Sendung steht bei deinen Erinnerungen. Ohne Erlaubnis für Benachrichtigungen kann sich dein Handy aber nur melden, solange MeinPlayer offen ist.") },
+        text = { Text("Die Sendung steht bei deinen Erinnerungen. Ohne Erlaubnis für Benachrichtigungen kann sich dein $GADGET aber nur melden, solange MeinPlayer offen ist.") },
         confirmButton = { TextButton({ denied = false; settings() }) { Text("Erlauben") } }, dismissButton = { TextButton({ denied = false }) { Text("Ist gut so") } },
     )
 }
@@ -197,12 +198,12 @@ fun RemindersScreen(nav: NavViewModel) {
     LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         if (!allowed && list.isNotEmpty()) item(key = "erlaubnis") {
             Column(Modifier.fillMaxWidth().padding(16.dp, 8.dp).background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(RoundCard)).padding(16.dp)) {
-                Text("Dein Handy darf sich nicht melden", style = MaterialTheme.typography.titleMedium)
+                Text("Dein $GADGET darf sich nicht melden", style = MaterialTheme.typography.titleMedium)
                 Text("Benachrichtigungen sind für MeinPlayer aus. Erinnerungen siehst du darum nur, solange die App offen ist.", Modifier.padding(top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
                 Button(settings, Modifier.heightIn(min = 48.dp), colors = glassButton()) { Text("In den Einstellungen erlauben") }
             }
         }
-        if (list.isEmpty()) item(key = "leer") { Message(R.drawable.ic_bell, "Noch keine Erinnerungen", "Tippe bei einer Sendung, die noch kommt, auf die Glocke. Dein Handy meldet sich dann kurz vor Beginn.") }
+        if (list.isEmpty()) item(key = "leer") { Message(R.drawable.ic_bell, "Noch keine Erinnerungen", "Tippe bei einer Sendung, die noch kommt, auf die Glocke. Dein $GADGET meldet sich dann kurz vor Beginn.") }
         list.groupBy { day(it.start) }.forEach { (day, all) ->
             item(key = day) { Text(day, Modifier.padding(16.dp, 18.dp, 16.dp, 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium) }
             items(all, key = { it.id }) { r ->
@@ -223,7 +224,7 @@ fun RemindersScreen(nav: NavViewModel) {
             }
         }
         if (list.isNotEmpty()) item(key = "wann") {
-            Text("Dein Handy meldet sich etwa zwei Minuten vor Beginn, manchmal etwas früher. Liegt es lange unbenutzt da, kann es sich auch verspäten.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
+            Text("Dein $GADGET meldet sich etwa zwei Minuten vor Beginn, manchmal etwas früher. Liegt es lange unbenutzt da, kann es sich auch verspäten.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
         }
     }
 }

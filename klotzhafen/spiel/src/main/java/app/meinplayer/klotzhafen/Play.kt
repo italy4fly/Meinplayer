@@ -13,7 +13,7 @@ import app.meinplayer.spiel.Turn
 enum class Phase { HELLO, BUILD, MENU, NIGHT }
 enum class Zone { FIELD, TOP, TRAY, POTS }
 enum class Top { MOON, SOUND, WISH, SKIP, UNDO, IDEA, KIRO }
-enum class Tile { START, GO_ON, DONE, WAVES, NEW, WAKE, CLOSE }
+enum class Tile { START, GO_ON, DONE, WAVES, NEW, OLD, WAKE, CLOSE }
 enum class Tone { TOCK, DEEP, SPLASH, LIFT, CLICK, JOY }
 
 const val SOON_WORDS = "Bald ist Feierabend im Hafen. Magst du noch etwas fertig bauen?"
@@ -28,10 +28,16 @@ val TAKE = Kind.entries.size + 1
 
 /** Das ganze Spiel ohne Bild und Ton. Die Fernbedienung lenkt hier hinein, darum kann keine Taste ins Leere gehen. */
 class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resume: Phase? = null, tv: Boolean = false, allowance: Allowance? = null, over: Boolean = false, private val guest: String? = null) : Playing {
-    private var states: List<Town> = shelf.load() ?: listOf(Town.EMPTY)
+    private val saved = shelf.load() ?: State(listOf(Town.EMPTY))
+    private var states = saved.states
+    /** Die weggeräumten Städte, die letzte zuletzt. */
+    var away by mutableStateOf(saved.away); private set
+    /** Alle Städte der Reihe nach, solange nur geblättert wird, und welche davon gerade dasteht. */
+    private var row: List<Town>? = null
+    private var rowAt = 0
     var town by mutableStateOf(states.last()); private set
     val life = Life(town, calm) { ears(if (it == Kind.BOAT) Tone.SPLASH else if (it == Kind.LONG || it == Kind.BRIDGE) Tone.DEEP else Tone.TOCK) }.also { if (guest != null) it.welcome() }
-    private var nextId = (states.flatMap { it.pieces }.maxOfOrNull { it.id } ?: 0) + 1
+    private var nextId = ((states + saved.away).flatMap { it.pieces }.maxOfOrNull { it.id } ?: 0) + 1
 
     var phase by mutableStateOf(resume ?: Phase.HELLO); private set
     var zone by mutableStateOf(Zone.FIELD); private set
@@ -71,7 +77,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     val tops get() = Top.entries.filter { idea != null && words == null || it != Top.WISH && it != Top.SKIP }
     val tiles get() = when (phase) {
         Phase.HELLO -> listOf(Tile.START)
-        Phase.MENU -> listOf(Tile.GO_ON, Tile.DONE, Tile.WAVES, Tile.NEW)
+        Phase.MENU -> listOfNotNull(Tile.GO_ON, Tile.DONE, Tile.WAVES, Tile.NEW, Tile.OLD.takeIf { away.isNotEmpty() })
         Phase.NIGHT -> if (over) listOf(Tile.CLOSE) else listOf(Tile.WAKE, Tile.CLOSE)
         Phase.BUILD -> emptyList()
     }
@@ -150,7 +156,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     private fun take(p: Piece?) { if (p == null) return; ears(Tone.LIFT); change(town.remove(p.id)) }
 
     private fun change(next: Town) {
-        states = (states + next).takeLast(UNDO + 1)
+        row = null; states = (states + next).takeLast(UNDO + 1)
         show()
         val i = idea
         if (i != null && !thanks && i.met(town)) {
@@ -158,9 +164,24 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         }
     }
 
-    private fun show() { full = false; town = states.last(); undoable = states.size > 1; life.show(town); shelf.save(states); aim() }
+    private fun show() { full = false; town = states.last(); undoable = states.size > 1; life.show(town); shelf.save(State(states, away)); aim() }
 
-    fun undo() { if (states.size > 1) { ears(Tone.LIFT); states = states.dropLast(1); show() } }
+    /** Holt der Pfeil die eben weggeräumte Stadt zurück, liegt sie nicht auch noch in der Kiste. */
+    fun undo() { if (states.size > 1) { ears(Tone.LIFT); row = null; states = states.dropLast(1); away = away.filter { it.pieces != states.last().pieces }; show() } }
+
+    private fun towns() = row ?: if (town.pieces.isEmpty()) away else away + town
+    /** Wo in [towns] die Stadt liegt, die als Nächstes kommt: zuerst die zuletzt weggeräumte, dann immer eine ältere, bis alle an der Reihe waren. */
+    private fun nextAt(all: List<Town>) = (if (row != null) rowAt else if (town.pieces.isEmpty()) all.size else all.lastIndex).let { if (it == 0) all.lastIndex else it - 1 }
+    /** Die Stadt auf der Kachel im Menü. */
+    val old get() = if (away.isEmpty()) null else towns().let { it[nextAt(it)] }
+    /** Tauscht die Stadt von jetzt gegen [old]. */
+    private fun fetch() {
+        val all = towns(); val at = nextAt(all); row = all; rowAt = at
+        away = all.filterIndexed { i, _ -> i != at }; states = listOf(all[at]); ears(Tone.LIFT)
+        // Was in der alten Stadt schon steht, wünscht sich niemand mehr.
+        if (idea?.met(all[at]) == true) dropIdea()
+        show()
+    }
 
     fun choose(slot: Int) {
         evening.touch()
@@ -215,8 +236,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
             }
             Tile.NEW -> {
                 phase = Phase.BUILD; zone = Zone.FIELD
-                if (town.pieces.isNotEmpty()) { change(Town.EMPTY); topAt = Top.UNDO; say("Jetzt ist wieder Platz. Der Pfeil holt deine Stadt zurück.") }
+                if (town.pieces.isNotEmpty()) { away = away.stow(town); change(Town.EMPTY); topAt = Top.UNDO; say("Jetzt ist wieder Platz. Der Pfeil holt deine Stadt zurück.") }
             }
+            Tile.OLD -> { phase = Phase.BUILD; zone = Zone.FIELD; fetch() }
             Tile.WAKE -> { life.wake(); phase = Phase.BUILD; zone = Zone.FIELD; say("Guten Morgen."); waves() }
             // Wer mehrmals schnell drückt, soll die Gutenacht noch sehen.
             Tile.CLOSE -> if (life.tick - nightFrom > 90) close()

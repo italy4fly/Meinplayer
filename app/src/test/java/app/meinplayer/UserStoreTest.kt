@@ -76,6 +76,19 @@ class UserStoreTest {
         assertEquals("Mia", open().active.name)
     }
 
+    /** „Für Eltern“ im leeren Kinderprofil: Endet die App mittendrin, steht danach nicht das Profil der Eltern offen. */
+    @Test fun parentsOnlyVisitFromTheChildsProfile() {
+        val store = open(); val parent = store.active.id; val mia = store.addProfile("Mia", 1, child = true)
+        store.activate(mia); store.visiting(); store.activate(parent)
+        assertEquals(parent, store.active.id); assertEquals("Mia", open().active.name)
+        store.editProfile(mia) { it.copy(access = it.access.withItem("movie:1", "x", true)) }; store.flush()
+        assertEquals("Auch nach dem Freigeben", mia, open().active.id); assertEquals(1, open().active.access.allowed.size)
+        // Zurück beim Kind ist der Besuch vorbei: Ein gewöhnlicher Wechsel gilt wieder.
+        store.activate(mia); assertEquals(mia, open().active.id); store.activate(parent); assertEquals(parent, open().active.id)
+        // Gibt es das Kind nicht mehr, wartet niemand auf ein Kinderprofil.
+        store.activate(mia); store.visiting(); store.activate(parent); store.removeProfile(mia); assertEquals(parent, open().active.id); assertEquals(1, open().family.value.profiles.size)
+    }
+
     @Test fun everyPhoneHasItsOwnFirstProfile() {
         val id = open().active.id
         assertEquals("übersteht den Neustart", id, open().active.id)

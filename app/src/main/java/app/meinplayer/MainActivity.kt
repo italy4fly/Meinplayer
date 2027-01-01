@@ -52,6 +52,7 @@ import app.meinplayer.ui.Root
 import app.meinplayer.ui.Screen
 import app.meinplayer.ui.WithIntro
 import app.meinplayer.ui.firstOrder
+import app.meinplayer.ui.WhoAsks
 import app.meinplayer.ui.introFor
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -68,6 +69,7 @@ class MainActivity : FragmentActivity() {
     private var inPip by mutableStateOf(false)
     private val player get() = graph.player
     private val nav: NavViewModel by viewModels()
+    private val asks: WhoAsks by viewModels()
     private var leftAt = 0L
 
     /** Listen und Detailseiten haben quer auf einem Handy keinen Platz. Tablets dürfen sich drehen. */
@@ -210,7 +212,9 @@ class MainActivity : FragmentActivity() {
             // Wer die Fernbedienung nach einer Weile wieder in die Hand nimmt, will Tasten sehen und nicht die Liste von gestern.
             if (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > 120_000) nav.home(graph)
         }
-        player.onForeground()
+        // Fragt die App erst, wer schaut, wartet auch ein Sender auf die Antwort.
+        asks.opened(graph)
+        if (!asks.open) player.onForeground()
         if (PLAYS_HERE) turned()
         if (BuildConfig.HINGE) resumeFilm()
         if (!busy()) graph.repository.refreshIfStale()
@@ -228,6 +232,7 @@ class MainActivity : FragmentActivity() {
         val last = --started == 0
         if (graph.remote && last) { graph.cast.discover(false); graph.buttons.rest() }
         leftAt = SystemClock.elapsedRealtime()
+        asks.left()
         // Zum Wechseln des Bildschirms hält Android die App manchmal kurz an. Zugeklappt und eingesteckt geht dagegen der Bildschirm aus.
         val folding = BuildConfig.HINGE && !isFinishing && !isInPictureInPictureMode && getSystemService(PowerManager::class.java).isInteractive &&
             (FoldGlass.active || turnedAt > 0 && leftAt - turnedAt < 3_000)

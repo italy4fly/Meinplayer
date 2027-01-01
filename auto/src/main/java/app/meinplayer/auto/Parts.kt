@@ -82,9 +82,13 @@ private val Corner = RoundedCornerShape(20.dp)
 internal fun CarTheme(content: @Composable () -> Unit) =
     MaterialTheme(darkColorScheme(primary = Gold, onPrimary = OnGold, background = Night, surface = Night, onSurface = Bright), content = content)
 
+/** „S2 F5“ ist kurz genug für die Anzeige, vorgelesen wären es Buchstaben. */
+internal fun spoken(text: String) = Episode.replace(text) { "Staffel ${it.groupValues[1]}, Folge ${it.groupValues[2]}" }.takeIf { it != text }
+private val Episode = Regex("\\bS(\\d+) F(\\d+)\\b")
+
 @Composable
 internal fun Words(text: String, modifier: Modifier = Modifier, color: Color = Bright, size: TextUnit = 24.sp, bold: Boolean = false, lines: Int = 1, center: Boolean = false) =
-    Text(text, modifier, color, fontSize = size, lineHeight = size * 1.25f, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = if (center) TextAlign.Center else null)
+    Text(text, spoken(text)?.let { say -> modifier.semantics { contentDescription = say } } ?: modifier, color, fontSize = size, lineHeight = size * 1.25f, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = if (center) TextAlign.Center else null)
 
 @Composable
 internal fun CarButton(text: String, modifier: Modifier = Modifier, main: Boolean = false, big: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) = Button(

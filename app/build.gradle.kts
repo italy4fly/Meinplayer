@@ -43,7 +43,7 @@ android {
             isDefault = true
             // Über 32: Diese Nummer trug die Probe zu 4.2, die auf manchen Geräten liegt.
             versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.7"
+            versionName = "4.8"
             buildConfigField("boolean", "DOWNLOADS", "$downloads")
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "false")
@@ -52,7 +52,7 @@ android {
         // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
         create("fold") {
             versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.7 Fold"
+            versionName = "4.8 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "V4", "true")
@@ -62,7 +62,7 @@ android {
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
             versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.7"
+            versionName = "4.8"
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "true")
             buildConfigField("boolean", "GAMES", "false")
@@ -73,7 +73,7 @@ android {
         create("tv") {
             applicationId = "app.meinplayer.tv"
             versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.7"
+            versionName = "4.8"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "true")
         }
@@ -94,6 +94,8 @@ android {
     // Was seit 4.0 auf dem Handy und auf dem Fold gleich ist, prüfen dieselben Tests, jede App auf ihren eigenen Bildschirmgrössen (Sizes.kt).
     for (app in listOf("Handy", "Fold")) sourceSets["test$app"].java.srcDir("src/testV4/java")
     if (downloads) for (app in listOf("handy", "fold")) sourceSets[app].res.srcDir("src/downloads/res")
+    // Das Genreverzeichnis für die Suche. Ohne die Datei darin sucht die App nur mit dem, was der Anbieter nennt.
+    if (suche) for (app in listOf("handy", "fold", "tv")) sourceSets[app].assets.srcDir("src/verzeichnis/assets")
     if (auto) for (app in listOf("handy", "fold")) {
         sourceSets[app].java.srcDir("src/auto/java")
         sourceSets["test" + app.replaceFirstChar(Char::uppercase)].apply { java.srcDirs("src/testAuto/java", "../draht/src/testFakes/java"); resources.srcDir("../draht/src/testFakes/resources") }

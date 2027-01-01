@@ -35,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -76,6 +77,7 @@ import app.meinplayer.ui.GlassSheet
 import app.meinplayer.ui.Group
 import app.meinplayer.ui.Hairline
 import app.meinplayer.ui.LocalBelow
+import app.meinplayer.ui.PinSheet
 import app.meinplayer.ui.RoundCard
 import app.meinplayer.ui.RoundStage
 import app.meinplayer.ui.SlimSlider
@@ -91,20 +93,30 @@ import app.meinplayer.ui.whileSeen
 internal fun GamePage(room: GameRoom) {
     val context = LocalContext.current
     val touch = rememberTouch()
-    val time = room.allotment(context.graph.user.active.id)
+    val family by context.graph.user.family.collectAsStateWithLifecycle()
+    val kid = family.active
+    val time = room.allotment(kid.id)
+    val twice by room.desk.open.collectAsStateWithLifecycle()
+    var asking by remember { mutableStateOf(false) }
+    var more by remember { mutableStateOf(false) }
     val games = room.games.filter { it.id !in time.hidden }
     // Ein einzelnes Spiel steht gross in der Mitte, mehrere teilen sich den Platz.
     LazyVerticalGrid(
         if (games.size == 1) GridCells.Fixed(1) else GridCells.Adaptive(300.dp), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp + LocalBelow.current), horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        item("radio", { GridItemSpan(maxLineSpan) }) { RadioCard(room, context.graph.user.active.id, time.over) }
-        items(games, key = { it.id }) { game -> Box(Modifier.fillMaxWidth(), Alignment.TopCenter) { GameCard(game, time.sleeps(game)) { touch(Feel.SNAP); room.open(context, game) } } }
+        item("radio", { GridItemSpan(maxLineSpan) }) { RadioCard(room, kid.id, time.over) }
+        items(games, key = { it.id }) { game -> Box(Modifier.fillMaxWidth(), Alignment.TopCenter) { GameCard(game, time.sleeps(game), twice.any { it.kid == kid.id && it.game == game.id }) { touch(Feel.SNAP); room.open(context, game) } } }
+        // Ohne PIN gäbe sich das Kind die Zeit selbst.
+        if (time.over && family.pin != null) item("eltern", { GridItemSpan(maxLineSpan) }) { Box(Modifier.fillMaxWidth(), Alignment.Center) { TextButton({ asking = true }) { Text(PARENTS, color = MaterialTheme.colorScheme.onSurfaceVariant) } } }
     }
+    if (asking) PinSheet("Eltern-PIN", { asking = false }) { asking = false; more = true }
+    if (more) MoreSheet(room, kid) { more = false }
 }
 
+/** @param second Es gibt noch einen zweiten Stand, die Eltern haben noch nicht gewählt. */
 @Composable
-private fun GameCard(game: Game, asleep: Boolean, onClick: () -> Unit) {
+private fun GameCard(game: Game, asleep: Boolean, second: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(RoundStage)
     Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().pressable(shape, onClick = onClick).background(MaterialTheme.colorScheme.surfaceContainer).border(1.dp, Hairline, shape).semantics(mergeDescendants = true) { }) {
         Image(painterResource(if (asleep) game.night else game.day), null, Modifier.fillMaxWidth().aspectRatio(16f / 9f), contentScale = ContentScale.Crop)
@@ -112,6 +124,7 @@ private fun GameCard(game: Game, asleep: Boolean, onClick: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(game.title, style = MaterialTheme.typography.headlineSmall)
                 Text(if (asleep) game.asleep else game.line, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (second) Text(SECOND, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
             }
             // Schläft die Stadt, darf man noch hineinschauen, aber nichts lockt mehr.
             if (!asleep) Box(Modifier.size(64.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { AppIcon(R.drawable.ic_play, null, Modifier.size(36.dp), MaterialTheme.colorScheme.onPrimary) }
@@ -175,13 +188,27 @@ internal fun GameSettings(room: GameRoom) {
     var open by remember { mutableStateOf<Profile?>(null) }
     var voice by remember { mutableStateOf(false) }
     var tuning by remember { mutableStateOf<Profile?>(null) }
+    val desk = room.desk
+    val book by room.time.book.collectAsStateWithLifecycle()
+    val choices by desk.open.collectAsStateWithLifecycle(); val kept by desk.kept.collectAsStateWithLifecycle()
+    val lagging by desk.lagging.collectAsStateWithLifecycle(); val stuck by desk.stuck.collectAsStateWithLifecycle()
+    var choosing by remember { mutableStateOf<Pair<Profile, String>?>(null) }
+    var keeping by remember { mutableStateOf(false) }
+    fun kid(id: String) = family.children.firstOrNull { it.id == id }
     Group("Spielen")
-    family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.allotment(kid.id).summary()) { gate { open = kid } }; Entry("Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0)) { gate { tuning = kid } } }
+    // Was auf eine Antwort wartet, steht zuoberst.
+    if (family.link != null) family.children.filter { it.id in book.ask }.forEach { kid -> TogetherNotice(kid, room.allotment(kid.id).limit, { gate { room.time.agree(kid.id) } }) { gate { open = kid } } }
+    choices.forEach { c -> kid(c.kid)?.let { kid -> Entry(openTitle(kid.name, c.cards.size), openText(c.game, c.cards.size)) { gate { choosing = kid to c.game } } } }
+    family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; Entry("Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0 && kid.id !in book.away)) { gate { tuning = kid } } }
+    if (kept.isNotEmpty()) Entry(KEPT, keptLine(kept.sumOf { it.cards.size })) { gate { keeping = true } }
     Entry(VOICE, VOICE_LINE) { gate { voice = true } }
+    (listOf(lagging(lagging).takeIf { it.isNotEmpty() && family.link != null }) + stuck.map { s -> kid(s.kid)?.let { s.text(it.name) } }).filterNotNull().forEach { Text(it, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     if (family.pin == null) Text(NO_PIN, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     open?.let { kid -> TimeSheet(room, kid) { open = null } }
     tuning?.let { kid -> RadioSheet(room, kid) { tuning = null } }
     if (voice) VoiceSheet { voice = false }
+    choosing?.let { (kid, game) -> ChoiceSheet(desk, kid, game) { choosing = null } }
+    if (keeping) KeptSheet(desk, family.children) { keeping = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -209,10 +236,14 @@ private fun VoiceRow(name: String, chosen: Boolean, onChoose: () -> Unit) = Row(
     RadioButton(chosen, null); Text(name, style = MaterialTheme.typography.bodyLarge)
 }
 
+/** Mit anderen Geräten verbunden? */
+@Composable
+private fun linked() = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.link != null
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = GlassSheet(onClose, rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-    val time = room.allotment(kid.id)
+    val time = room.allotment(kid.id); val linked = linked(); val here = room.time.here(kid.id)
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
         Text("Spielzeit für ${kid.name}", Modifier.padding(24.dp, 4.dp), style = MaterialTheme.typography.titleLarge)
@@ -225,6 +256,11 @@ private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Glass
         }
         Text("Jeden Tag", Modifier.padding(24.dp, 8.dp), style = MaterialTheme.typography.labelLarge, color = quietAccent)
         TimeSlider(time.limit) { room.time.limit(kid.id, it) }
+        // Für ein einzelnes Gerät sagt der Regler schon alles.
+        if (time.limit > 0 && (linked || !here)) {
+            HorizontalDivider(Modifier.padding(24.dp, 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            Column(Modifier.padding(horizontal = 8.dp)) { Toggle(HERE, if (linked) HERE_TEXT else null, here) { room.time.here(kid.id, it) } }
+        }
         if (time.limit > 0) room.games.filter { it.choosable }.forEach { game ->
             HorizontalDivider(Modifier.padding(24.dp, 4.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             val on = game.id !in time.hidden
@@ -233,7 +269,7 @@ private fun TimeSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Glass
                 if (on) Toggle(counted(game), FREE_TEXT, game.id !in time.free) { room.time.count(kid.id, game.id, it) }
             }
         }
-        Text(RULES, Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
+        Text(rules(linked), Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
     }
 }
 
@@ -268,6 +304,6 @@ private fun RadioSheet(room: GameRoom, kid: Profile, onClose: () -> Unit) = Glas
             Toggle("Kinderradio", RADIO_TEXT, rule.on) { on -> room.radio.rules.change(kid.id) { it.copy(on = on) } }
             if (rule.on) STATIONS.forEach { s -> Toggle(s.name, null, s.id !in rule.off) { on -> room.radio.rules.change(kid.id) { it.allow(s, on) } } }
         }
-        Text(RADIO_RULES, Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(radioRules(linked()), Modifier.padding(24.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

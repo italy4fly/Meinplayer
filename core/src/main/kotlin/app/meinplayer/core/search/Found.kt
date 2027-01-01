@@ -50,8 +50,9 @@ class Counts internal constructor(
  * @param total so viele sind es insgesamt; [hits] zeigt höchstens so viele wie verlangt
  * @param sorts nur, wonach sich hier wirklich ordnen lässt
  * @param relaxed ist die Seite leer: So viele wären es ohne diesen einen Knopf
+ * @param open so viele Filme passen zu allen übrigen Knöpfen, nur kennt die App ihr Genre nicht: Sie fehlen darum
  */
-class View internal constructor(val hits: List<Hit>, val total: Int, val counts: Counts, val sorts: List<Sort>, val relaxed: Map<Facet, Int>)
+class View internal constructor(val hits: List<Hit>, val total: Int, val counts: Counts, val sorts: List<Sort>, val relaxed: Map<Facet, Int>, val open: Int = 0)
 
 /** Was zu einem Text gefunden wurde. @param meant so wäre es wohl richtig geschrieben: „Meintest du …“; null, wenn nichts zu berichtigen war */
 class Found internal constructor(internal val index: SearchIndex, val query: String, internal val docs: IntArray, private val scores: IntArray?, val meant: String?, private val typos: Set<Int> = emptySet()) {
@@ -71,7 +72,8 @@ class Found internal constructor(internal val index: SearchIndex, val query: Str
         val genres = filter.genres.fold(0) { m, g -> m or g.bit }; val moods = filter.moods.fold(0) { m, g -> m or g.bit }
         val kinds = IntArray(3); val byGenre = IntArray(Genre.entries.size); val byMood = IntArray(Mood.entries.size); val years = IntArray(256)
         val quality = IntArray(6); val rating = IntArray(11); val bySeen = IntArray(2); val german = IntArray(3); val relaxed = IntArray(Facet.entries.size)
-        val left = Ints(256); var lengths = 0; var rated = 0; var dated = 0; var older = 0
+        val left = Ints(256); var lengths = 0; var rated = 0; var dated = 0; var older = 0; var open = 0
+        val guessed = (1 shl Facet.GENRE.ordinal) or (1 shl Facet.MOOD.ordinal)
         for ((i, d) in docs.withIndex()) {
             if (i and 4095 == 0) alive()
             val kind = index.kind(d); val y = t.year[d].toInt(); val r = t.rating[d] / 10
@@ -89,6 +91,7 @@ class Found internal constructor(internal val index: SearchIndex, val query: Str
             filter.german?.let { need(Facet.LANGUAGE, t.language[d].toInt() == if (it) 1 else 2) }
             fun counts(f: Facet) = miss and (1 shl f.ordinal).inv() == 0
             if (miss == 0) { left.add(d); if (t.minutes[d] > 0) lengths++; if (t.rating[d] > 0) rated++; if (y > 0) dated++; if (t.added[d] > 0) older++ }
+            if (miss != 0 && miss and guessed.inv() == 0 && kind == Kind.MOVIE && t.genres[d] == 0 && !index.adult(d)) open++
             if (miss != 0 && Integer.bitCount(miss) > 1) continue
             for (f in Facet.entries) if (counts(f)) relaxed[f.ordinal]++
             if (counts(Facet.KIND)) kinds[kind.ordinal]++
@@ -110,7 +113,7 @@ class Found internal constructor(internal val index: SearchIndex, val query: Str
         val sorts = Sort.entries.filter { when (it) { Sort.BEST -> true; Sort.NAME -> left.count > 1; Sort.NEW -> older > 1; Sort.YEAR -> dated > 1; Sort.RATING -> rated > 1; Sort.LENGTH -> lengths > 1 } }
         alive()
         val order = order(left.done(), sort)
-        return View(order.take(limit).map { index.hit(it, it in typos) }, left.count, counts, sorts, if (left.count > 0) emptyMap() else some(Facet.entries.filter(filter::uses)) { relaxed[it.ordinal] })
+        return View(order.take(limit).map { index.hit(it, it in typos) }, left.count, counts, sorts, if (left.count > 0) emptyMap() else some(Facet.entries.filter(filter::uses)) { relaxed[it.ordinal] }, open)
     }
 
     /** Was nicht bekannt ist, steht hinten. Bei Gleichstand gilt, was besser passt. */

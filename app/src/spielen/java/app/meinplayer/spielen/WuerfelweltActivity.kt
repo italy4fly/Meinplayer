@@ -7,5 +7,5 @@ import app.meinplayer.wuerfelwelt.CubeActivity
 class WuerfelweltActivity : CubeActivity() {
     private val room get() = graph.playroom as? GameRoom
     override fun home() = room?.home("wuerfelwelt")
-    override fun onStop() { super.onStop(); room?.time?.flush() }
+    override fun onStop() { super.onStop(); room?.left(this) }
 }

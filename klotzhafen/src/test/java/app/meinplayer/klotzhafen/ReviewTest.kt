@@ -88,8 +88,8 @@ class ReviewTest {
         val store = Store(ui.activity)
         val worker = Store::class.java.superclass.getDeclaredField("worker").apply { isAccessible = true }.get(store) as java.util.concurrent.ExecutorService
         worker.execute { Thread.sleep(2600) }
-        store.save(listOf(build(Kind.STONE at (0 to 4)))); store.save(listOf(build(Kind.ROOF at (0 to 4))))
-        store.flush(); store.flush(); assertEquals(Kind.ROOF, store.load()!!.last().pieces.single().kind)
+        store.save(State(listOf(build(Kind.STONE at (0 to 4))))); store.save(State(listOf(build(Kind.ROOF at (0 to 4)))))
+        store.flush(); store.flush(); assertEquals(Kind.ROOF, store.load()!!.town.pieces.single().kind)
     }
 
     @Test @Config(qualifiers = "w960dp-h600dp-land-213dpi") fun theFirstStepIsShown() { tap("Los"); play.run(75); shot("p-einladung"); assertTrue(play.inviting); play.touch(4, 0); assertEquals(false, play.inviting); repeat(60) { play.step() }; play.press(Top.KIRO); shot("p-erster-stein") }

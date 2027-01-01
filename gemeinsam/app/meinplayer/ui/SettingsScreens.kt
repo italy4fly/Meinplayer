@@ -2,6 +2,7 @@ package app.meinplayer.ui
 
 import app.meinplayer.PlatformSettings
 import androidx.compose.ui.platform.LocalUriHandler
+import app.meinplayer.THIS_DEVICE
 import app.meinplayer.V4
 import app.meinplayer.ON_PC
 import app.meinplayer.appGraph
@@ -79,11 +80,14 @@ fun SettingsScreen(nav: NavViewModel) {
         load.warnings.forEach { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         rememberGuideInfo(library)?.let { Entry("Fernsehprogramm", it) { graph.repository.reloadGuide() } }
         Entry("Kategorien", "Gilt für alle Profile. Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
-        if (V4 && !graph.remote) Entry("Erinnerungen", "Sendungen, an die dich dein Handy erinnert") { nav.open(Screen.Reminders) }
+        if (V4 && !graph.remote) Entry("Erinnerungen", "Sendungen, an die dich $THIS_DEVICE erinnert") { nav.open(Screen.Reminders) }
         Toggle("Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", s.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
 
         Group("Profile")
         Entry("Geräte abgleichen", syncSummary()) { nav.open(Screen.Devices) }
+        // Mit nur einem Profil gäbe es nichts zu fragen.
+        if (!ON_PC && !graph.remote && (family.profiles.size > 1 || family.askWho))
+            Toggle(ASK_TITLE, (if (family.pin != null) "Für Erwachsene braucht es dann die Eltern-PIN. " else "") + "Auch, wenn ein Erwachsener zehn Minuten weg war, aber nie, solange etwas läuft. Gilt nur für dieses Gerät.", family.askWho) { graph.user.askWho(it) }
 
         PlatformSettings()
 
@@ -110,6 +114,8 @@ fun SettingsScreen(nav: NavViewModel) {
         Entry("Quellcode & Lizenz", "GPL-3.0 · github.com/italy4fly/Meinplayer") {
             runCatching { browser.openUri("https://github.com/italy4fly/Meinplayer") }
         }
+        // Das Verzeichnis dazu haben nur die Geräte mit der neuen Suche.
+        if (!ON_PC && !graph.remote) Info("Filmgenres", "Wikidata (CC0)")
         PoweredBy(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp))
     }
 
@@ -120,6 +126,8 @@ fun SettingsScreen(nav: NavViewModel) {
         dismissButton = { TextButton({ confirmLogout = false }) { Text("Abbrechen") } },
     )
 }
+
+internal const val ASK_TITLE = "Beim Öffnen fragen, wer schaut"
 
 @Composable
 private fun CastModes(selected: CastMode, onSelect: (CastMode) -> Unit) {

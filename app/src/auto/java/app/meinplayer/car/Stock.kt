@@ -39,6 +39,7 @@ import app.meinplayer.draht.Who
 import app.meinplayer.playback.Diary
 import app.meinplayer.playback.KidsGate
 import app.meinplayer.playback.Playable
+import app.meinplayer.playback.episodeShort
 import app.meinplayer.ui.Resume
 import app.meinplayer.ui.Themes
 import app.meinplayer.ui.minutes
@@ -122,7 +123,7 @@ internal class Stock(private val graph: Graph, private val online: () -> Boolean
         .distinctBy { it.series?.id ?: it.movie!!.id }.take(Draht.ROW).map { d -> item(d.movie?.let(::Title) ?: Title(d.series!!), user.data.value, done) }
 
     private fun item(r: Resume, done: List<Download>): Item {
-        val next = if (r.progress.finished) "Nächste Folge" else listOfNotNull(r.progress.episode?.let { "S${r.progress.season} F$it" }, r.remaining).joinToString(" · ")
+        val next = if (r.progress.finished) "Nächste Folge" else listOfNotNull(r.progress.episode?.let { episodeShort(r.progress.season, it) }, r.remaining).joinToString(" · ")
         return item(r.movie?.let(::Title) ?: Title(r.series!!), user.data.value, done).copy(line = next, fraction = r.progress.fraction.takeIf { !r.progress.finished })
     }
 

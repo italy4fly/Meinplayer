@@ -3,6 +3,8 @@ package app.meinplayer.ui
 import app.meinplayer.V4
 import app.meinplayer.TAP
 import app.meinplayer.appGraph
+import app.meinplayer.playback.episodeName
+import app.meinplayer.playback.episodeShort
 import app.meinplayer.rememberElsewhere
 import app.meinplayer.rememberDownloads
 import androidx.compose.foundation.background
@@ -179,10 +181,10 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
         }
         // Das Einzige, was offen ist, steht schon groß darüber.
         if (resume.size > 1 || resume.isNotEmpty() && heroes.none { it is Hero.Continue }) row("Weiterschauen", resume, { it.key }) { r ->
-            val subtitle = r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else "S${r.progress.season} F$it" } ?: r.remaining
+            val subtitle = r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else episodeShort(r.progress.season, it) } ?: r.remaining
             PosterCard(
                 r.name, r.movie?.poster ?: r.series?.poster, subtitle, r.progress.fraction.takeIf { !r.progress.finished }, Modifier.width(posterWidth), if (bigLetters) 2 else 1,
-                onLongClick = { resumeOptions(r) },
+                onLongClick = { resumeOptions(r) }, spoken = r.progress.episode?.takeIf { !r.progress.finished }?.let { episodeName(r.progress.season, it) },
             ) { nav.open(r.screen) }
         }
         // Solange nichts da ist, steht der Weg dorthin nur ganz unten.
@@ -251,7 +253,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
         is Hero.Continue -> {
             val r = hero.resume
             reason = "Mach da weiter, wo du warst"; title = r.name; poster = r.movie?.poster ?: r.series?.poster
-            meta = listOfNotNull(r.progress.episode?.let { "S${r.progress.season} F$it" }, r.remaining).joinToString("  ·  ")
+            meta = listOfNotNull(r.progress.episode?.let { episodeName(r.progress.season, it) }, r.remaining).joinToString("  ·  ")
             progress = r.progress.fraction; action = "Weiterschauen"; onOpen = { nav.open(r.screen) }
             onAction = { r.movie?.let { graph.player.playMovie(it) } ?: continueSeries(r) }
         }

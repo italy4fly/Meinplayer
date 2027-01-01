@@ -104,6 +104,24 @@ internal class CarDetourTest : CarRobot() {
         assertTrue("/berta/" in streamed.last()); alone1(p)
     }
 
+    /** Lief es schon, kann das Gerät das Format: Ein Aussetzer kostet dann nur ein paar Sekunden und nicht den Film. */
+    @Test fun oneGlitchDoesNotEndTheFilm() {
+        arrive(); answer = { long(it) }; var p = play("movie:1"); watch(p); says(p, 600_000, 5_000_000)
+        p = again(p, 600_000, Hitch.FORMAT).play!!; assertEquals("über die Stelle hinweg", 605_000, p.at); watch(p)
+        assertEquals("Gleich nochmals ist es doch das Format", Why.FORMAT, again(p, 605_000, Hitch.FORMAT).no!!.why); alone()
+        val q = play("movie:1"); watch(q); assertEquals("Es lief nie", Why.FORMAT, again(q, 0, Hitch.FORMAT).no!!.why)
+        // Lange genug gut gelaufen: Dann zählt der nächste wieder als erster.
+        var r = play("movie:1"); says(r, 600_000, 5_000_000); r = again(r, 600_000, Hitch.FORMAT).play!!; repeat(6) { says(r, 605_000 + it * 4_200L, 5_000_000); idle(4_200) }; r = again(r, 626_000, Hitch.FORMAT).play!!
+        ask { stop(r.ticket, 0, 0) }; alone()
+    }
+
+    @Test fun oneGlitchInAFileNeither() {
+        arrive(); add("Das Boot"); done("Das Boot"); online.value = false; var p = play(movie("Das Boot")); assertTrue(p.phone)
+        assertEquals("Es lief nie", Why.FORMAT, again(p, 0, Hitch.FORMAT).no!!.why)
+        p = play(movie("Das Boot")); says(p, 4_995_000, 5_000_000); p = again(p, 4_995_000, Hitch.FORMAT).play!!
+        assertEquals("Nie weiter ans Ende", 4_995_000, p.at); assertEquals(Why.FORMAT, again(p, 4_995_000, Hitch.FORMAT).no!!.why)
+    }
+
     // ---- Fortschritt ----
 
     @Test fun progressAndResume() {

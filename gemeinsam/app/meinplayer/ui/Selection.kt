@@ -20,6 +20,8 @@ interface Sieve {
     val ids: List<Int>?
     /** Ändert sich, sobald [ids] zu einem anderen Wunsch gehören: Dann beginnt die Liste wieder oben. */
     val mark: String
+    /** Ein Satz zu Filmen, die nur fehlen, weil niemand ihr Genre nennt; steht unter dem letzten. */
+    val missing: String?
     /** Die Kategorien und daneben der Knopf, darunter, was gerade eingegrenzt ist. */
     @Composable fun Top(categories: @Composable () -> Unit)
     /** Statt der Liste, wenn nichts übrig bleibt: Es gibt immer einen Weg hinaus. */

@@ -1,5 +1,6 @@
 package app.meinplayer.core
 
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -31,17 +32,27 @@ import kotlin.concurrent.withLock
  */
 class StreamRelay(private val client: OkHttpClient, private val cacheDir: File, private val socket: () -> ServerSocket = ::ServerSocket) : Closeable {
 
-    private val secret = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    private fun fresh() = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    @Volatile private var secret = fresh()
     private val pool = ThreadPoolExecutor(0, 32, 30, TimeUnit.SECONDS, SynchronousQueue()) { r ->
         Thread(r, "relay").apply { isDaemon = true }
     }
     private var server: ServerSocket? = null
     @Volatile private var live: LiveSession? = null
 
+    /** Was gerade durchgereicht wird: hier die Verbindung zum Anbieter, dort die zum Fernseher. */
+    private class Pull(val call: Call, private val socket: Socket, val file: Boolean) {
+        /** Beide zu: Ein Fernseher, der nicht mehr liest, hielte den Faden sonst minutenlang beim Schreiben fest. */
+        fun stop() { call.cancel(); runCatching { socket.close() } }
+    }
+    private val pulls = HashSet<Pull>()
+
     /** Mit welchem Fehler der Anbieter zuletzt geantwortet hat; 0 = seit dem Zurücksetzen mit keinem. */
     @Volatile var upstreamError = 0
     /** Der Anbieter hat den Stream herausgegeben; scheitert es trotzdem, liegt es nicht an ihm. */
     @Volatile var served = false
+    /** Der Anbieter war zuletzt gar nicht zu erreichen, oder die Verbindung zu ihm brach ab. */
+    @Volatile var lost = false
 
     val port: Int get() = server?.localPort ?: -1
 
@@ -74,7 +85,7 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File, 
     /** Startet das Zerlegen eines .ts-Live-Streams. Es läuft immer nur einer – mehr Verbindungen erlaubt kaum ein Anbieter. */
     @Synchronized
     fun startLive(host: String, tsUrl: String): LiveSession {
-        stopLive()
+        stopAll()
         val session = LiveSession(tsUrl)
         live = session
         session.start()
@@ -82,18 +93,36 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File, 
         return session
     }
 
-    /** @return true, wenn tatsächlich eine Verbindung zum Anbieter offen war */
+    /**
+     * Schliesst alles, was zum Anbieter offen ist. Auch die bisherigen Adressen gelten nicht mehr: Meldet sich ein verschwundener Fernseher später wieder,
+     * belegt er nicht heimlich den Platz.
+     * @return true, wenn tatsächlich eine Verbindung zum Anbieter offen war
+     */
     @Synchronized
-    fun stopLive(): Boolean {
-        val running = live ?: return false
-        running.close()
+    fun stopAll(): Boolean {
+        val open = live != null || pulls.isNotEmpty()
+        secret = fresh()
+        live?.close()
         live = null
-        return true
+        pulls.forEach { it.stop() }
+        pulls.clear()
+        return open
+    }
+
+    /** @param secret galt, als die Anfrage kam  @return null, wenn inzwischen Schluss ist */
+    @Synchronized
+    private fun pull(request: Request, socket: Socket, secret: String): Pull? {
+        if (secret != this.secret) return null
+        val p = Pull(client.newCall(request), socket, file = request.method == "GET" && !request.url.encodedPath.endsWith(".m3u8", true))
+        // Beim Spulen fragt der Fernseher neu, bevor er die alte Verbindung schliesst. Der Anbieter soll nie zwei sehen.
+        if (p.file) pulls.filter { it.file && it.call.request().url == request.url }.forEach { it.stop(); pulls -= it }
+        pulls += p
+        return p
     }
 
     @Synchronized
     override fun close() {
-        stopLive()
+        stopAll()
         runCatching { server?.close() }
         server = null
     }
@@ -123,11 +152,12 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File, 
             }
             val out = BufferedOutputStream(socket.getOutputStream(), 1 shl 16)
             val parts = path.substringBefore('?').trim('/').split('/')
+            val secret = secret
             when {
                 method == "OPTIONS" -> respond(out, 204, "No Content", emptyMap(), null)
                 method != "GET" && method != "HEAD" -> respond(out, 405, "Method Not Allowed", emptyMap(), null)
                 parts.size < 3 || parts[0] != secret -> notFound(out)
-                parts[1] == "r" -> relay(out, method, parts[2], headers["range"])
+                parts[1] == "r" -> relay(socket, out, method, parts[2], headers["range"], secret)
                 parts[1] == "live" && parts.size == 4 -> serveLive(out, method, parts[2], parts[3])
                 else -> notFound(out)
             }
@@ -139,22 +169,28 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File, 
         }
     }
 
-    private fun relay(out: OutputStream, method: String, encoded: String, range: String?) {
+    private fun relay(socket: Socket, out: OutputStream, method: String, encoded: String, range: String?, secret: String) {
         val target = try {
             String(Base64.getUrlDecoder().decode(encoded)).toHttpUrlOrNull()
         } catch (_: IllegalArgumentException) { null } ?: return notFound(out)
 
         val request = Request.Builder().url(target).header("Accept-Encoding", "identity")
             .apply { range?.let { header("Range", it) }; if (method == "HEAD") head() }.build()
+        val pull = pull(request, socket, secret) ?: return notFound(out)
+        try { pass(out, method, target, pull.call) } finally { synchronized(this) { pulls -= pull } }
+    }
+
+    private fun pass(out: OutputStream, method: String, target: HttpUrl, call: Call) {
         val response = try {
-            client.newCall(request).execute()
+            call.execute()
         } catch (_: IOException) {
+            if (!call.isCanceled()) lost = true
             return respond(out, 502, "Bad Gateway", emptyMap(), null)
         }
         response.use { r ->
             val type = r.header("Content-Type").orEmpty()
             val finalUrl = r.request.url
-            if (r.code >= 400) upstreamError = r.code else served = true
+            if (r.code >= 400) upstreamError = r.code else { served = true; lost = false }
             val isPlaylist = r.isSuccessful && (type.contains("mpegurl", true) ||
                 target.encodedPath.endsWith(".m3u8", true) || finalUrl.encodedPath.endsWith(".m3u8", true))
             if (isPlaylist) {
@@ -170,7 +206,15 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File, 
             headers["Content-Type"] = mediaType(finalUrl, target, type)
             for (h in listOf("Content-Length", "Content-Range", "Accept-Ranges")) r.header(h)?.let { headers[h] = it }
             head(out, r.code, r.message.ifEmpty { "OK" }, headers)
-            if (method != "HEAD") r.body.byteStream().copyTo(out, 1 shl 16)
+            if (method == "HEAD") return
+            val input = r.body.byteStream()
+            val buffer = ByteArray(1 shl 16)
+            while (true) {
+                // Nur wenn der Anbieter abreisst, ist er weg. Legt der Fernseher auf, scheitert das Schreiben.
+                val n = try { input.read(buffer) } catch (e: IOException) { if (!call.isCanceled()) lost = true; throw e }
+                if (n < 0) return
+                out.write(buffer, 0, n)
+            }
         }
     }
 
@@ -258,7 +302,7 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File, 
         @Volatile private var closed = false
         @Volatile internal var failed = false
             private set
-        @Volatile private var call: okhttp3.Call? = null
+        @Volatile private var call: Call? = null
 
         internal fun start() {
             cacheDir.listFiles { f -> f.name.startsWith("relay-") }?.forEach { it.deleteRecursively() }
@@ -277,9 +321,10 @@ class StreamRelay(private val client: OkHttpClient, private val cacheDir: File, 
                     val c = client.newCall(Request.Builder().url(tsUrl).build())
                     call = c
                     if (closed) break
-                    c.execute().use { r ->
+                    val answer = try { c.execute() } catch (e: IOException) { if (!closed) lost = true; throw e }
+                    answer.use { r ->
                         if (!r.isSuccessful) { upstreamError = r.code; throw IOException("HTTP ${r.code}") }
-                        served = true
+                        served = true; lost = false
                         val stream = r.body.byteStream()
                         while (!closed) {
                             val n = stream.read(buffer)

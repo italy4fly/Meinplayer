@@ -6,7 +6,11 @@ import android.content.Context
 import android.os.Bundle
 import app.meinplayer.Graph
 import app.meinplayer.data.SessionState
+import app.meinplayer.data.Spielbuch
+import app.meinplayer.data.SpielbuchStore
+import app.meinplayer.data.Timed
 import app.meinplayer.data.guarded
+import app.meinplayer.data.kid
 import app.meinplayer.data.writeSafely
 import app.meinplayer.sinceBoot
 import app.meinplayer.spiel.Dial
@@ -49,23 +53,64 @@ data class RadioRule(val on: Boolean = true, val off: Set<String> = emptySet(), 
 
 fun RadioRule?.orDefault() = this ?: RadioRule()
 
-/** Was die Eltern je Kind erlaubt haben, wie die Spielzeit nur auf diesem Gerät. */
-class RadioRules(private val file: File, private val aside: (() -> Unit) -> Unit = { thread(name = "Kinderradio", isDaemon = true, block = it) }) {
+/**
+ * Was die Eltern je Kind erlaubt haben. Wie bei der Spielzeit gilt es über das Spielbuch auf allen verbundenen Geräten, und hier bleibt das Letzte stehen.
+ * @param store null = dieses Gerät ganz für sich
+ */
+class RadioRules(private val file: File, private val store: SpielbuchStore? = null, private val aside: (() -> Unit) -> Unit = { thread(name = "Kinderradio", isDaemon = true, block = it) }) {
     private val json = Json { ignoreUnknownKeys = true }
     private val _kids = MutableStateFlow(try { json.decodeFromString<Map<String, RadioRule>>(file.readText()).mapValues { it.value.current() } } catch (_: IOException) { emptyMap() } catch (_: IllegalArgumentException) { emptyMap() })
     val kids: StateFlow<Map<String, RadioRule>> = _kids.asStateFlow()
     fun of(kid: String) = _kids.value[kid].orDefault()
-    fun change(kid: String, by: (RadioRule) -> RadioRule) = keep(_kids.value + (kid to by(of(kid).current())))
+    fun change(kid: String, by: (RadioRule) -> RadioRule) {
+        val was = of(kid).current(); val now = by(was)
+        keep(_kids.value + (kid to now))
+        store?.change { book -> book.kid(kid) { k ->
+            // Wer einen Sender ausschaltet, hat sich alle angesehen: Auch die anderen stehen danach fest, sonst hielte ein anderes Gerät sie für neu.
+            val all = if (now.off == was.off && k.stations.isEmpty()) k.stations else k.stations + STATIONS.mapNotNull { s ->
+                val old = k.stations[s.id]; val on = s.id !in now.off
+                if (on != s.id !in was.off) s.id to Timed(on, store.later(old?.mark)) else if (old == null) s.id to Timed(on, GameTime.OLD) else null
+            }
+            k.copy(
+                radio = if (now.on == was.on) k.radio else Timed(now.on, store.later(k.radio?.mark)), stations = all,
+                lastStation = if (now.last == was.last) k.lastStation else Timed(now.last, store.later(k.lastStation?.mark)),
+            )
+        } }
+    }
+
+    /** Einmal beim Start, siehe [GameTime.enrol]. */
+    fun enrol(kids: Set<String>) { for ((id, r) in _kids.value) if (id in kids) store?.change { book -> book.kid(id) { k ->
+        k.copy(
+            radio = k.radio ?: Timed(false, GameTime.OLD).takeIf { !r.on }, lastStation = k.lastStation ?: Timed(r.last, GameTime.OLD).takeIf { r.last.isNotEmpty() },
+            stations = if (k.stations.isEmpty() && r.off.isNotEmpty()) r.known.associateWith { Timed(it !in r.off, GameTime.OLD) } else k.stations,
+        )
+    } } }
+
+    /** Das Spielbuch hat sich geändert, siehe [GameTime.hear]. */
+    fun hear(book: Spielbuch, kids: Set<String>) {
+        val next = HashMap(_kids.value)
+        for ((id, k) in book.kids) if (id in kids) {
+            val old = of(id).current()
+            // Über einen Sender, den es damals noch nicht gab, entscheiden die Eltern erst noch. Wer einmal ausgewählt hat, bekommt ihn nicht von selbst.
+            val some = k.stations.values.any { !it.value }
+            val off = if (k.stations.isEmpty()) old.off else STATIONS.map { it.id }.filterTo(HashSet()) { k.stations[it]?.value?.not() ?: some }
+            val now = old.copy(on = k.radio?.value ?: old.on, off = off, last = k.lastStation?.value ?: old.last)
+            if (now != old) next[id] = now
+        }
+        keep(next)
+    }
+
     /** Das Profil gibt es nicht mehr. */
     fun forget(kid: String) = keep(_kids.value - kid)
-    fun rename(ids: Map<String, String>) = keep(_kids.value.mapKeys { ids[it.key] ?: it.key })
+    /** Wird aus zwei Profilen eines, gilt das Strengere. */
+    fun rename(ids: Map<String, String>) = keep(_kids.value.entries.groupBy({ ids[it.key] ?: it.key }, { it.value.current() }).mapValues { (_, all) -> all.reduce { a, b -> b.copy(on = a.on && b.on, off = a.off + b.off, last = a.last.ifEmpty { b.last }) } })
     private fun keep(next: Map<String, RadioRule>) { if (next != _kids.value) { _kids.value = next; aside(::write) } }
     @Synchronized private fun write() { try { file.parentFile?.mkdirs(); file.writeSafely(json.encodeToString(_kids.value).toByteArray()) } catch (_: IOException) { } }
 }
 
 /** Das Kinderradio in MeinPlayer: Hier steht, wer es hören darf und was es beendet. */
 class KidsRadio(context: Context, private val graph: Graph, private val room: GameRoom, folder: File) : Radio {
-    val rules = RadioRules(File(folder, "radio.json"))
+    val rules = RadioRules(File(folder, "radio.json"), graph.spielbuch)
     private val set: RadioSet = RadioSet(receiver(context, graph) { onSign(it) }, STATIONS.first(), ::sinceBoot)
     val stand get() = set.stand
     override val tune: StateFlow<Tune> = set.stand.map { it.tune }.stateIn(graph.scope, SharingStarted.Eagerly, Tune.OFF)
@@ -84,8 +129,9 @@ class KidsRadio(context: Context, private val graph: Graph, private val room: Ga
         fun Flow<*>.watch() = onEach { guarded { check() } }.launchIn(graph.scope)
         // Ein Film, ein Sender, auch am Fernseher: Zwei Töne durcheinander verwirren. Danach bleibt das Radio aus.
         graph.player.state.map { it.item?.key }.distinctUntilChanged().onEach { if (it != null) off() }.launchIn(graph.scope)
-        // Solange gespielt wird, ist jemand da, auch wenn das Radio selbst lange niemand berührt.
-        room.time.book.onEach { set.touched() }.watch()
+        // Solange hier gespielt wird, ist jemand da, auch wenn das Radio selbst lange niemand berührt. Was ein anderes Gerät meldet, zählt nicht dazu.
+        room.time.book.map { b -> b.kids.mapValues { it.value.used } }.distinctUntilChanged().onEach { set.touched() }.launchIn(graph.scope)
+        room.time.book.watch()
         graph.user.family.watch(); graph.repository.session.watch(); rules.kids.watch()
         (context.applicationContext as Application).registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: Activity) { seen += a; set.touched(); set.away(false); check() }

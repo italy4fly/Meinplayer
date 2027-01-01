@@ -14,10 +14,11 @@ import app.meinplayer.core.Series
  * @param facts was über einzelne Titel schon bekannt ist
  * @param kids im Kinderprofil: Ein erst später bekanntes Genre kann einen Film wieder ausschliessen
  * @param now Epochensekunden; danach richtet sich, was als neu gilt
+ * @param directory Genres zum Nachschlagen, wo weder die Liste noch die Titelseite eines nennt
  */
 class Content(
     val channels: List<LiveChannel>, val movies: List<Movie>, val series: List<Series>, val categories: (ContentType) -> List<Category>,
-    val facts: Map<String, Fact> = emptyMap(), val kids: KidsPolicy? = null, val now: Long = 0,
+    val facts: Map<String, Fact> = emptyMap(), val kids: KidsPolicy? = null, val now: Long = 0, val directory: GenreDirectory? = null,
 )
 
 /** Ein Treffer; genau eines davon ist da. @param typo nur gefunden, weil ein Tippfehler angenommen wurde */
@@ -129,7 +130,8 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
                 }
                 val m = i as? Movie; val s = i as? Series
                 val f = c.facts[if (m != null) "movie:${m.id}" else "series:${s!!.id}"]?.takeIf { it.name == Fact.name(m?.name ?: s!!.name) }
-                genres = genres or genre(m?.genre ?: s?.genre) or genre(f?.genre)
+                val told = genre(m?.genre ?: s?.genre) or genre(f?.genre)
+                genres = genres or if (told == 0 && m != null && !m.adult) lookedUp(c, m, f) else told
                 val clues = ((f?.cues ?: Cues.of(s?.plot)) + own.flatMap { it.cues }).distinct()
                 if (clues.isNotEmpty()) cues[d] = clues
                 t.genres[d] = genres; t.moods[d] = Mood.of(genres, clues).toShort()
@@ -164,6 +166,23 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
             // Steht beim halben Katalog dasselbe junge Datum, hat der Anbieter ihn nur neu eingelesen. Dann sagt es nichts.
             if (dates.size > 200 && dates.count { it >= t.newest } > dates.size / 2) t.newest = Long.MAX_VALUE
             return index
+        }
+
+        /**
+         * Was das Verzeichnis zu einem Film sagt. Für Kinder zählt daraus nichts Düsteres: Ein Krimi bleibt für sie ein Film ohne Genre, und ein Trickfilm mit Ganoven ist trotzdem ein Trickfilm.
+         * Ausblenden oder freigeben kann das Verzeichnis nichts, das entscheiden allein die Eltern.
+         */
+        private fun lookedUp(c: Content, m: Movie, f: Fact?): Int {
+            val found = c.directory?.genres(m.name, m.year ?: f?.year) ?: 0
+            return if (c.kids == null || found and DARK == 0) found else if (found and GENTLE == 0) 0 else found and DARK.inv()
+        }
+        private val DARK = Genre.HORROR.bit or Genre.THRILLER.bit or Genre.CRIME.bit or Genre.WAR.bit
+        private val GENTLE = Genre.KIDS.bit or Genre.FAMILY.bit or Genre.ANIMATION.bit or Genre.FAIRY.bit
+
+        /** Nummern der Filme, zu denen weder Kategorie noch Liste noch Verzeichnis ein Genre wissen: Nur bei ihnen bringt es eines, den Anbieter zu fragen. */
+        fun unknown(movies: List<Movie>, shelves: List<Category>, directory: GenreDirectory?): Set<Int> {
+            val telling = shelves.filter { Genre.of(it.name) != 0 }.mapTo(HashSet()) { it.id }
+            return movies.filter { m -> m.categoryIds.none(telling::contains) && Genre.of(m.genre) == 0 && (directory?.genres(m.name, m.year) ?: 0) == 0 }.mapTo(HashSet()) { it.id }
         }
 
         /** Kinder: Verrät erst die Titelseite, dass es ein Thriller ist, verschwindet er auch hier wieder. */

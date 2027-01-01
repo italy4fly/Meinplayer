@@ -57,7 +57,8 @@ private fun language(german: Boolean) = if (german) "Deutsch" else "Andere Sprac
 internal fun choices(wish: Selection, counts: Counts, sorts: List<Sort>, total: Int, query: String, usual: Sort): List<PickGroup> {
     val f = wish.filter
     fun <T> many(facet: Facet, title: String, note: String?, offered: Map<T, Int>, chosen: Set<T>, label: (T) -> String, next: (Set<T>) -> app.meinplayer.core.search.Filter) =
-        if (chosen.isEmpty() && !counts.offers(facet)) null
+        // Ein Film kann mehrere Genres haben: Haben alle Treffer dieselben, liesse keines davon etwas weg.
+        if (chosen.isEmpty() && (!counts.offers(facet) || offered.values.all { it >= total })) null
         else PickGroup(facet, title, note, true, (offered.keys + chosen).map { v -> Pick(label(v), offered[v] ?: 0, v in chosen, wish.copy(filter = next(if (v in chosen) chosen - v else chosen + v))) })
     fun <T> one(facet: Facet, title: String, note: String?, offered: Map<T, Int>, chosen: T?, label: (T) -> String, next: (T?) -> app.meinplayer.core.search.Filter) =
         if (chosen == null && (offered.isEmpty() || !counts.offers(facet))) null
@@ -114,6 +115,9 @@ internal fun grouped(n: Int) = n.toString().reversed().chunked(3).joinToString("
 /** Wie weit die App Personen schon kennt. Wer vergeblich sucht, soll wissen, dass es nicht am Namen liegen muss. */
 internal fun honest(known: Int) = if (known == 0) "Wer mitspielt, lernt die App erst nach und nach." else "Wer mitspielt, weiss die App erst bei ${if (known == 1) "einem Titel" else "${grouped(known)} Titeln"}. Es werden nach und nach mehr."
 
+/** Wie viele Filme fehlen, nur weil niemand ihr Genre nennt. Sonst sähe es so aus, als gäbe es nicht mehr. */
+internal fun missing(n: Int): String? = when (n) { 0 -> null; 1 -> "Von einem Film kennt die App das Genre noch nicht. Er fehlt darum hier."; else -> "Von ${grouped(n)} Filmen kennt die App das Genre noch nicht. Sie fehlen darum hier." }
+
 // ---- Suchen ----
 
 /** Das Verzeichnis zu dieser Bibliothek; null, solange es entsteht. Unter dem laufenden Bild wartet es: Die Kraft gehört dann dem Bild. */
@@ -128,7 +132,7 @@ internal fun rememberSeen(): Set<String> { val user by appGraph().user.data.whil
 
 /** Eine fertige Seite der Suche. */
 internal class Finds(
-    val query: String, val wish: Selection, val most: Int, val size: Int, view: View, val meant: String?, why: (Hit) -> String?, val completions: List<Completion>, val known: Int, library: Library,
+    val query: String, val wish: Selection, val most: Int, val size: Int, view: View, val meant: String?, why: (Hit) -> String?, val completions: List<Completion>, val known: Int, library: Library, child: Boolean = false,
 ) {
     // Nur lose gemerkt: Kommt ein neuer Katalog, soll nicht eine alte Suche den ganzen vorigen im Speicher halten.
     private val library = WeakReference(library)
@@ -137,6 +141,8 @@ internal class Finds(
     val movies = by[Kind.MOVIE].orEmpty(); val series = by[Kind.SERIES].orEmpty(); val channels = by[Kind.CHANNEL].orEmpty()
     /** Warum ein Titel dabei ist, wenn man es ihm nicht ansieht. */
     val because: Map<String, String> = (movies + series).mapNotNull { h -> why(h)?.let { h.key to it } }.toMap()
+    /** Ein Satz zu den Filmen, die hier fehlen. Ein Kind kann damit nichts anfangen. */
+    val missing = if (child) null else missing(view.open)?.let { if (movies.isEmpty() && total > 0) "Noch kein Film dazu bekannt. $it" else it }
     fun count(kind: Kind) = if (wish.filter.kinds.isEmpty() || kind in wish.filter.kinds) counts.kinds[kind] ?: 0 else 0
     /** Nur Filme oder nur Serien: Dann füllen sie die Seite, statt in einer Reihe zu stehen. */
     val single get() = wish.filter.kinds.size == 1
@@ -171,7 +177,7 @@ internal fun rememberFinds(library: Library, nav: NavViewModel, index: SearchInd
             val view = found.view(wish.filter, wish.sort, seen, if (wish.filter.kinds.size == 1) most else Int.MAX_VALUE, alive)
             val old = value?.takeIf { same && it.query == query }
             val told = if (query.isBlank()) emptyList() else old?.completions ?: i.complete(found, 5, alive)
-            Finds(query, wish, most, found.size, view, found.meant, found::because, told, i.withPeople, library)
+            Finds(query, wish, most, found.size, view, found.meant, found::because, told, i.withPeople, library, child)
         }.also { nav.kept[PAGE] = it }
     }
     // Ein Kind sieht nie, was es in der neuen Bibliothek nicht mehr gibt, auch nicht für einen Augenblick.
@@ -224,7 +230,7 @@ internal fun rememberMoods(library: Library, index: SearchIndex?): List<Mood> {
 // ---- Listen ----
 
 /** Eine eingegrenzte Film- oder Serienliste. */
-internal class Sieved(val category: String?, val wish: Selection, val ids: List<Int>, val total: Int, val counts: Counts, val sorts: List<Sort>, val relaxed: Map<Facet, Int>)
+internal class Sieved(val category: String?, val wish: Selection, val ids: List<Int>, val total: Int, val counts: Counts, val sorts: List<Sort>, val relaxed: Map<Facet, Int>, val missing: String?)
 internal val LIST_ORDER = Sort.NEW
 internal val Selection.sieves get() = filter.active > 0 || sort != LIST_ORDER
 
@@ -232,7 +238,7 @@ internal val Selection.sieves get() = filter.active > 0 || sort != LIST_ORDER
 @Composable
 internal fun rememberSieved(library: Library, kind: Kind, category: String?, nav: NavViewModel, open: Boolean): Sieved? {
     val wish = if (kind == Kind.MOVIE) nav.movieWish else nav.seriesWish
-    val wanted = open || wish.sieves
+    val wanted = open || wish.sieves; val child = appGraph().user.active.child
     val index by rememberIndex(library, wanted)
     val seen = rememberSeen(); val covered = LocalCovered.current; val page = "liste ${kind.name}"
     val sieved by produceState(nav.kept[page] as? Sieved, index, category, wish, seen, wanted, covered) {
@@ -241,7 +247,7 @@ internal fun rememberSieved(library: Library, kind: Kind, category: String?, nav
         if (covered) return@produceState
         value = withContext(Dispatchers.Default) {
             val context = currentCoroutineContext()
-            i.all(kind, category).view(wish.filter, wish.sort, seen, Int.MAX_VALUE) { context.ensureActive() }.let { v -> Sieved(category, wish, v.hits.map { it.movie?.id ?: it.series!!.id }, v.total, v.counts, v.sorts, v.relaxed) }
+            i.all(kind, category).view(wish.filter, wish.sort, seen, Int.MAX_VALUE) { context.ensureActive() }.let { v -> Sieved(category, wish, v.hits.map { it.movie?.id ?: it.series!!.id }, v.total, v.counts, v.sorts, v.relaxed, if (child) null else missing(v.open)) }
         }.also { nav.kept[page] = it }
     }
     return sieved

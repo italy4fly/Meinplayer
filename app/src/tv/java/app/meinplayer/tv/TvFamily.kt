@@ -1,5 +1,7 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.announcing
+import app.meinplayer.ui.lost
 import app.meinplayer.ui.next
 import app.meinplayer.ui.current
 import app.meinplayer.ui.profileColor
@@ -42,6 +44,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +80,7 @@ import app.meinplayer.ui.AccessEntry
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.Avatar
 import app.meinplayer.ui.NavViewModel
+import app.meinplayer.ui.PinEntry
 import app.meinplayer.ui.PinStep
 import app.meinplayer.ui.PoweredBy
 import app.meinplayer.ui.Screen
@@ -114,7 +118,7 @@ fun TvPin(title: String, onClose: () -> Unit, change: Boolean = false, onDone: (
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(entry.heading(title), style = MaterialTheme.typography.headlineSmall)
-            Text(entry.hint, textAlign = TextAlign.Center, minLines = 2, color = if (entry.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(entry.hint, Modifier.announcing(entry), textAlign = TextAlign.Center, minLines = 2, color = if (entry.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             if (entry.step == PinStep.PASSWORD) {
                 if (entry.busy) CircularProgressIndicator()
                 TvButton("Passwort eintippen", "passwort", Modifier.padding(top = 8.dp)) { typing = true }
@@ -324,7 +328,7 @@ fun TvEditProfile(id: String?, nav: NavViewModel) {
     if (styling) look?.let { l -> TvLook(l, color, { styling = false }, ::wear) }
     if (typing) TvTextDialog("Name", name, { typing = false }, max = 14) { name = it; typing = false; if (existing != null) graph.user.editProfile(existing.id) { p -> p.copy(name = it) } }
     if (createPin) TvPin("Eltern-PIN", { createPin = false }) { createPin = false; save() }
-    if (delete && existing != null) TvConfirm("${name.ifEmpty { existing.name }} löschen?", "Verlauf, Merkliste und Freigaben dieses Profils sind dann weg" + if (family.link != null) ", auch auf deinen anderen Geräten." else ".", "Löschen", { delete = false }) { nav.back(); graph.user.removeProfile(existing.id) }
+    if (delete && existing != null) TvConfirm("${name.ifEmpty { existing.name }} löschen?", lost(existing, family.link != null), "Löschen", { delete = false }) { nav.back(); graph.user.removeProfile(existing.id) }
 }
 
 /** OK blättert ein Merkmal weiter; das Gesicht darüber zeigt sofort, wie es aussieht. */
@@ -366,9 +370,25 @@ fun TvAccess(id: String, onDone: () -> Unit) {
         if (profile.access.confirmed) graph.user.editProfile(profile.id) { it.copy(access = edit(it.access).copy(confirmed = true)) } else suggestion = edit(suggestion)
     }
 
+    var asking by remember { mutableStateOf(false) }
+    DisposableEffect(profile.access.confirmed) {
+        nav.guard = if (profile.access.confirmed) null else ({ asking = true; true })
+        onDispose { nav.guard = null }
+    }
+
     @Composable
     fun Choice(e: AccessEntry) = TvToggle("a/${e.id}", e.name, e.note, e.allowed) { on -> change { it.withItem(e.id, e.name, on) } }
     ParentsOnly(nav) {
+        // Hier drin, damit auch diese Frage nach einer Pause erst wieder die PIN braucht. Der Fokus steht auf dem Knopf, der nichts ändert.
+        if (asking && !profile.access.confirmed) TvDialog("weiter", { asking = false }, 620.dp) {
+            Text("Noch nicht freigegeben", style = MaterialTheme.typography.titleLarge)
+            Text("Ohne Freigabe sieht ${profile.name} nichts, und deine Auswahl geht verloren.", Modifier.padding(top = 8.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                TvButton("Weiter auswählen", "weiter") { asking = false }
+                TvButton("Freigeben", "freigeben", icon = R.drawable.ic_check) { asking = false; save() }
+                TvButton("Verwerfen", "verwerfen") { asking = false; onDone() }
+            }
+        }
         Entry("fertig")
         Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp, end = EdgeX), Arrangement.spacedBy(28.dp)) {
             val left = remember { Group() }.apply { entry = "fertig" }
@@ -427,10 +447,7 @@ fun TvKidsEmpty(nav: NavViewModel, hub: TvHub) {
     TvMessage(R.drawable.ic_star, "Hier ist noch nichts freigegeben.", "Frag Mama oder Papa.", "Für Eltern") { asking = true }
     if (asking) TvPin("Eltern-PIN", { asking = false }) {
         asking = false
-        val kid = graph.user.active.id
-        val parent = graph.user.family.value.profiles.firstOrNull { !it.child } ?: return@TvPin
         hub.forget()
-        nav.reset(Screen.Access(kid, fromChild = true))
-        graph.switchProfile(parent.id)
+        nav.letParentsIn(graph)
     }
 }

@@ -10,5 +10,5 @@ class KlotzhafenActivity : HarbourActivity() {
     override fun home() = room?.home("klotzhafen")
     /** Wer im Heldenkino einen Helden hat, bekommt ihn hier zu Besuch. */
     override fun guest(): Guest? = room?.save("heldenkino", graph.user.active.id)?.let { visitor(this, it) }
-    override fun onStop() { super.onStop(); room?.time?.flush() }
+    override fun onStop() { super.onStop(); room?.left(this) }
 }

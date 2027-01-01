@@ -100,7 +100,7 @@ fun TvLogin() {
                     TvButton(if (family.link == null) "Von einem anderen Gerät übernehmen" else if (busy) "Suche deine Geräte …" else "Von verbundenen Geräten übernehmen", "andere", enabled = !busy) {
                         gate { if (family.link == null) joining = true else scope.launch { result = fetchLogins(graph.logins, graph.sync) } }
                     }
-                    if (family.link != null) Text(result ?: FETCH_HOW, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (family.link != null) Text(result ?: FETCH_HOW, Modifier.announced(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(Modifier.width(300.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
                     val a = address
@@ -129,6 +129,9 @@ private fun Step(number: Int, text: String) = Row(verticalAlignment = Alignment.
 
 private enum class Field(val label: String) { SERVER("Server"), USER("Benutzername"), PASSWORD("Passwort") }
 
+/** Im Wohnzimmer schauen andere mit. Immer gleich viele, damit auch die Länge nichts verrät; lesbar ist das Passwort nur beim Eintippen. */
+private const val DOTS = "••••••••"
+
 @Composable
 private fun ByHand(onBack: () -> Unit) {
     val graph = LocalContext.current.graph
@@ -152,8 +155,8 @@ private fun ByHand(onBack: () -> Unit) {
     Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
         Column(Modifier.width(520.dp), Arrangement.spacedBy(8.dp)) {
             Text("Zugangsdaten eintippen", Modifier.padding(start = 16.dp, bottom = 8.dp), style = MaterialTheme.typography.headlineMedium)
-            Field.entries.forEach { f -> TvEntry(f.name, f.label, values[f] ?: "Noch leer – OK zum Eintippen", enabled = !busy) { editing = f } }
-            Text(error ?: "Die Zugangsdaten werden nur verschlüsselt gespeichert.", Modifier.padding(horizontal = 16.dp), color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Field.entries.forEach { f -> TvEntry(f.name, f.label, values[f]?.let { if (f == Field.PASSWORD) DOTS else it } ?: "Noch leer – OK zum Eintippen", enabled = !busy) { editing = f } }
+            Text(error ?: "Die Zugangsdaten werden nur verschlüsselt gespeichert.", Modifier.padding(horizontal = 16.dp).announced(), color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             val buttons = remember { Group() }.apply { entry = "anmelden" }
             FocusArea(buttons) { area ->
                 Row(area.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

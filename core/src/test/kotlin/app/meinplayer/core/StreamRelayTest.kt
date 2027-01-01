@@ -127,8 +127,66 @@ class StreamRelayTest {
         val data = get(session.url.toHttpUrl().resolve(first)!!.toString()).use { it.body.bytes() }
         assertEquals(0, data.size % 188)
         assertEquals("beginnt mit der PAT", 0, ((data[1].toInt() and 0x1F) shl 8) or data[2].toInt())
-        relay.stopLive()
+        relay.stopAll()
         assertEquals(404, get(session.url).use { it.code })
+    }
+
+    // ---- Nie zwei Verbindungen beim Anbieter ----
+
+    private val open = java.util.concurrent.atomic.AtomicInteger()
+    private val most = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Ein Film ohne Ende, bei einem Anbieter, der seine offenen Verbindungen zählt. Dass eine zu ist, merkt er erst beim nächsten Schreiben. */
+    private fun endless() {
+        upstream.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val until = System.currentTimeMillis() + 1_000
+                while (open.get() > 0 && System.currentTimeMillis() < until) Thread.sleep(5)
+                most.accumulateAndGet(open.incrementAndGet(), ::maxOf)
+                return MockResponse.Builder().body(object : mockwebserver3.MockResponseBody {
+                    override val contentLength = 5_000_000_000
+                    override fun writeTo(sink: okio.BufferedSink) = try { val piece = ByteArray(16_384); while (true) { sink.write(piece); sink.flush() } } finally { open.decrementAndGet() }
+                }).build()
+            }
+        }
+    }
+    private fun until(what: String, test: () -> Boolean) { val end = System.currentTimeMillis() + 5_000; while (!test()) { assertTrue(what, System.currentTimeMillis() < end); Thread.sleep(10) } }
+
+    /** Ein Fernseher, der die Leitung hält, aber nur liest, wenn man es sagt. */
+    private fun tv(url: String, range: String? = null) = java.net.Socket("127.0.0.1", relay.port).apply {
+        soTimeout = 5_000
+        getOutputStream().write("GET ${url.substringAfter("${relay.port}")} HTTP/1.1\r\n${range?.let { "Range: $it\r\n" }.orEmpty()}\r\n".toByteArray()); getOutputStream().flush()
+        assertTrue("Es kommt etwas", getInputStream().read(ByteArray(1_000)) > 0)
+    }
+
+    @Test fun aTvThatStopsReadingDoesNotHoldTheLogin() {
+        endless(); val url = relay.relayUrl("127.0.0.1", upstream.url("/movie/u/p/1.mkv").toString())
+        tv(url).use {
+            // Bis alle Puffer voll sind und das Weiterreichen beim Schreiben hängt.
+            Thread.sleep(1_500); assertEquals(1, open.get())
+            val t = System.nanoTime(); assertTrue(relay.stopAll()); until("Beim Anbieter ist zu") { open.get() == 0 }
+            assertTrue("sofort", (System.nanoTime() - t) / 1_000_000 < 1_000)
+        }
+        assertEquals("Danach ist nichts mehr offen", false, relay.stopAll())
+        assertEquals("Wer später wiederkommt, belegt keinen Platz", 404, get(url).use { it.code }); assertEquals(0, open.get())
+        assertEquals("Selbst aufgelegt ist kein Ausfall", false, relay.lost)
+    }
+
+    @Test fun jumpingReplacesTheOldConnection() {
+        endless(); val url = relay.relayUrl("127.0.0.1", upstream.url("/movie/u/p/1.mkv").toString())
+        tv(url).use { tv(url, "bytes=5000000-").use { tv(url, "bytes=9000000-").use { assertEquals("höchstens eine zugleich", 1, most.get()); assertEquals(1, open.get()) } } }
+        assertTrue(relay.stopAll()); until("zu") { open.get() == 0 }
+    }
+
+    @Test fun knowsWhetherTheProviderIsGone() {
+        fun ask(path: String) = runCatching { get(relay.relayUrl("127.0.0.1", path)).use { it.code to it.body.bytes() } }
+        ask(upstream.url("/movie/u/p/1.mkv").toString()); assertEquals(true to false, relay.served to relay.lost)
+        ask(upstream.url("/gibtsnicht.mkv").toString()); assertEquals(404 to false, relay.upstreamError to relay.lost)
+        ask("http://127.0.0.1:1/x.mkv"); assertTrue("nicht erreichbar", relay.lost)
+        ask(upstream.url("/movie/u/p/1.mkv").toString()); assertEquals("wieder da", false, relay.lost)
+        upstream.dispatcher = object : Dispatcher() { override fun dispatch(request: RecordedRequest) = MockResponse.Builder().body(Buffer().write(ByteArray(900_000))).onResponseBody(mockwebserver3.SocketEffect.CloseSocket()).build() }
+        ask(upstream.url("/movie/u/p/1.mkv").toString()); assertTrue("mitten im Film abgerissen", relay.lost)
+        relay.lost = false; relay.startLive("127.0.0.1", "http://127.0.0.1:1/x.ts").awaitReady(20_000); assertTrue("auch beim Sender", relay.lost)
     }
 
     @Test fun segmenterIsIndependentOfChunkingAndGarbage() {

@@ -57,7 +57,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -318,6 +320,9 @@ fun TvMessage(@DrawableRes icon: Int, title: String, text: String?, action: Stri
         if (action != null) TvButton(action, id, Modifier.padding(top = 24.dp), onClick = onAction)
     }
 }
+
+/** Wird vorgelesen, sobald es erscheint oder sich ändert, auch wenn die Auswahl gerade woanders steht. */
+fun Modifier.announced() = semantics { liveRegion = LiveRegionMode.Polite }
 
 /** Uhrzeit oben rechts, wie man es vom Fernseher kennt. */
 @Composable

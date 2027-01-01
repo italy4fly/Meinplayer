@@ -256,7 +256,8 @@ fun TvTextDialog(title: String, initial: String, onClose: () -> Unit, secret: Bo
     fun add(s: String) { if (digits && !s.all { it in '0'..'9' }) return; if (text.length + s.length <= max) text += s; if (!secret) upper = false }
     TvDialog(if (digits) "t/00" else "t/q", onClose, 620.dp) {
         Column(Modifier.typing({ add(if (upper) it.uppercase() else it.toString()) }) { text = text.dropLast(1) }, Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            // Hier steht auch, wenn etwas an der letzten Eingabe nicht stimmte.
+            Text(title, Modifier.announced(), style = MaterialTheme.typography.titleLarge)
             // Bewusst lesbar: Mit der Fernbedienung vertippt man sich, und Punkte helfen niemandem.
             Box(Modifier.fillMaxWidth().padding(vertical = 8.dp).height(50.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp), Alignment.CenterStart) {
                 Text(text + "│", style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.StartEllipsis, modifier = Modifier.semantics { contentDescription = "Eingabe: $text" })

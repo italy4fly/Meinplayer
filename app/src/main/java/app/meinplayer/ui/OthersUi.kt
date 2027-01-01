@@ -73,7 +73,9 @@ private fun Others.what(e: Elsewhere): String? = e.now.takeIf(::knows)?.let { n 
 internal fun elsewhereLine(): (@Composable () -> Unit)? {
     val graph = LocalContext.current.graph
     val child by graph.user.family.rememberPart { it.active.child }
-    if (child) return null
+    val car by graph.player.guest.collectAsStateWithLifecycle()
+    val driving: (@Composable () -> Unit)? = car?.let { g -> { CarLine(if (child) null else g.item) } }
+    if (child) return driving
     if (!LocalCovered.current) Look(seek = false, every = 45_000)
     // Hier und nicht bei der Zeile: Sie kann mit derselben Antwort verschwinden, und dann erführe niemand, warum nichts geschah.
     val trouble by graph.others.trouble.collectAsStateWithLifecycle()
@@ -84,7 +86,21 @@ internal fun elsewhereLine(): (@Composable () -> Unit)? {
     // Kommt der Katalog erst danach, zählt die Antwort trotzdem.
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val any by graph.others.seen.let { seen -> remember(library) { seen }.rememberPart { all -> all.any { graph.others.knows(it.now) } } }
-    return if (any) ({ ElsewhereLine() }) else null
+    return if (any) ({ Column { driving?.invoke(); ElsewhereLine() } }) else driving
+}
+
+/** Im Auto spielt dieses Gerät selbst ab, zu sehen ist davon hier nichts. @param item null im Kinderprofil: Dort steht nur, dass etwas läuft */
+@Composable
+private fun CarLine(item: Playable?) = Row(
+    Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(RoundedCornerShape(RoundCard)).background(MaterialTheme.colorScheme.surfaceContainer).heightIn(min = 48.dp).padding(16.dp, 10.dp).semantics(mergeDescendants = true) { },
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    val quiet = MaterialTheme.colorScheme.onSurfaceVariant
+    AppIcon(R.drawable.ic_car, null, Modifier.size(22.dp), quiet)
+    Column(Modifier.weight(1f)) {
+        Text("Im Auto läuft gerade etwas", style = if (item == null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall, color = quiet)
+        if (item != null) Text(listOfNotNull(item.title, item.subtitle).joinToString(" · "), style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 @Composable

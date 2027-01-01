@@ -405,8 +405,11 @@ class PlaybackController(
 
     fun retry() {
         val s = _state.value
-        s.item?.takeIf { it !is Playable.External }?.let { begin(it, if (it.isLive) 0 else s.positionMs) }
+        s.item?.takeIf { it !is Playable.External }?.let { begin(chosen(it), if (it.isLive) 0 else s.positionMs) }
     }
+
+    /** Nach einer Störung lief der Sender vielleicht in einer anderen Qualität. Beim nächsten Anlauf gilt wieder die gewählte. */
+    private fun chosen(item: Playable): Playable = if (item is Playable.Live) item.copy(variant = variantOf(item.channel)) else item
 
     // ---- Mit den anderen Geräten ----
 
@@ -504,7 +507,7 @@ class PlaybackController(
             s.status == Status.ENDED -> begin(s.item, 0)
             s.casting -> cast.setPlaying(s.status != Status.PLAYING)
             // Nach dem Trennen vom Fernseher ist lokal noch nichts geladen.
-            _local.value?.mediaItemCount.let { it == null || it == 0 } -> begin(s.item, if (s.item.isLive) 0 else s.positionMs)
+            _local.value?.mediaItemCount.let { it == null || it == 0 } -> begin(chosen(s.item), if (s.item.isLive) 0 else s.positionMs)
             else -> _local.value?.let { p ->
                 // Pausiertes Live-TV wieder am aktuellen Punkt fortsetzen statt Minuten hinterher.
                 if (!p.playWhenReady && s.item.isLive) retry() else p.playWhenReady = !p.playWhenReady
@@ -533,7 +536,7 @@ class PlaybackController(
     fun seekTo(positionMs: Long) {
         val s = _state.value
         if (!s.canSeek) return
-        val target = positionMs.coerceIn(0, s.durationMs)
+        val target = positionMs.coerceIn(0, maxOf(s.positionMs, s.durationMs - Detour.TAIL_MS))
         // Der Film ist am Fernseher schon zu Ende: Zurückspulen heißt, ihn an dieser Stelle neu zu starten. Vorspulen heißt dann nichts mehr.
         if (s.status == Status.ENDED && s.item != null && _local.value == null) {
             if (target < s.durationMs - 1_000) begin(s.item, target)
@@ -649,7 +652,8 @@ class PlaybackController(
         }
         interrupted = false
         saveProgress()
-        val checking = checkJob?.isActive == true && !_state.value.casting
+        // Auch wer eben erst übernimmt oder umschaltet, hat noch keinen Player, den man anhalten könnte.
+        val checking = (checkJob?.isActive == true || zapJob?.isActive == true) && !_state.value.casting
         if (!_state.value.casting) { zapJob?.cancel(); checkJob?.cancel() }
         // Eine Fehlermeldung wartet nur im Vordergrund auf das Netz: Im Hintergrund soll nichts von selbst loslegen.
         if (!s.casting && s.status == Status.ERROR) retryJob?.cancel()
@@ -667,7 +671,7 @@ class PlaybackController(
     fun onForeground() {
         if (graceJob?.isActive == true) { graceJob?.cancel(); graceJob = null; return }
         val s = _state.value
-        if (backgrounded && !s.casting && s.item?.isLive == true) begin(s.item, 0)
+        if (backgrounded && !s.casting && s.item?.isLive == true) begin(chosen(s.item), 0)
         interrupted = backgrounded && !s.casting && s.item?.isLive == false
         backgrounded = false
     }
@@ -761,11 +765,13 @@ class PlaybackController(
             return
         }
         applyChoice(ensurePlayer())
-        prepare(startMs, play = true)
+        prepare(play = true, startMs)
     }
 
-    private fun prepare(startMs: Long, play: Boolean) {
+    /** @param at gelesen erst jetzt: Während neu verbunden wurde, hat vielleicht jemand gespult */
+    private fun prepare(play: Boolean, at: Long = _state.value.positionMs) {
         val item = _state.value.item ?: return
+        val startMs = if (item.isLive) 0 else at
         val source = sources.getOrNull(sourceIndex) ?: return
         val player = ensurePlayer()
         val media = MediaItem.Builder().setUri(source.url)
@@ -903,27 +909,27 @@ class PlaybackController(
             return
         }
         if (!player.playWhenReady) return park()
-        if (fromFile) return fileFailure(item, error)
         val now = SystemClock.elapsedRealtime()
-        if (playingSince > 0 && now - playingSince > 20_000) { retries = 0; lines.settled() }
+        if (playingSince > 0 && now - playingSince > 20_000) { retries = 0; if (!fromFile) lines.settled() }
+        if (fromFile) return fileFailure(item, error)
         val http = generateSequence<Throwable>(error) { it.cause }
             .filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()?.responseCode
         val format = error != null && error.errorCode in 3000..5999
         broke(if (error == null) "weil nichts mehr kam" else "beim Abspielen", error, http)
-        val position = if (item.isLive) 0 else _state.value.positionMs
         if (everWorked && lostAt == 0L) lostAt = now
         val way = Detour.of(Break(
             item.isLive, http, format, error == null, online.value, sourceWorked, everWorked, retries, sourceIndex + 1 < sources.size, now - startedAt, now - lostAt, lines.several, lines.exhausted, lines.awaiting, moved,
         ))
-        if (way == Detour.NET) return awaitNet(position)
+        if (way == Detour.NET) return awaitNet()
         if (way == Detour.HANDED) {
             _state.update { it.copy(status = Status.LOADING, notice = FREEING) }
-            retryJob = work { delay(2_000); fromTheTop(position) }
+            retryJob = work { delay(2_000); fromTheTop() }
             return
         }
-        if (way == Detour.LINE) return changeLine(position)
+        if (way == Detour.LINE) return changeLine()
         val sameSource = way == Detour.SAME
         if (sameSource || way == Detour.NEXT) {
+            if (sameSource && format) skip()
             if (sameSource) retries++ else { sourceIndex++; retries = 0; sourceWorked = false }
             val source = sources[sourceIndex]
             _state.update { s ->
@@ -938,11 +944,11 @@ class PlaybackController(
             retryJob = work {
                 delay(if (sameSource) 500L * retries * retries else 300)
                 retryJob = null
-                prepare(position, play = _local.value?.playWhenReady != false)
+                prepare(play = _local.value?.playWhenReady != false)
             }
             return
         }
-        if (way == Detour.LATER) return later(position)
+        if (way == Detour.LATER) return later()
         player.stop()
         _state.update { it.copy(status = Status.ERROR, notice = null, error = trouble(item, http, format, lines.account), busy = refuses(http)) }
         if (http == 401 || http == 403) scope.launch {
@@ -951,17 +957,27 @@ class PlaybackController(
         }
     }
 
+    /** Über eine beschädigte Stelle hinweg. */
+    private fun skip() = _state.update { if (it.item?.isLive != false || it.durationMs <= 0) it else it.copy(positionMs = (it.positionMs + Detour.SKIP_MS).coerceAtMost(maxOf(it.positionMs, it.durationMs - Detour.TAIL_MS))) }
+
     /** Eine Datei vom Gerät: Da hilft weder Netz noch ein anderer Zugang. „Nochmal versuchen“ nimmt den Stream, falls sie nicht mehr da ist. */
     private fun fileFailure(item: Playable, error: PlaybackException?) {
         broke("beim Abspielen einer Datei", error, null)
-        _local.value?.stop()
         val gone = offline?.file(item) == null
+        if (!gone && sourceWorked && retries < 1) {
+            retries++
+            skip()
+            _state.update { it.copy(status = Status.LOADING) }
+            retryJob = work { delay(500); retryJob = null; prepare(play = _local.value?.playWhenReady != false) }
+            return
+        }
+        _local.value?.stop()
         val decoder = error != null && error.errorCode in 4000..5999
         _state.update { it.copy(status = Status.ERROR, notice = null, error = if (gone) "Der Download ist nicht mehr auf dem Gerät." else if (decoder) trouble(item, null, true, null) else "Der Download lässt sich nicht lesen. Lösche ihn und lade ihn neu.") }
     }
 
     /** Wartet auf das Netz und macht dann an derselben Stelle weiter. */
-    private fun awaitNet(position: Long) {
+    private fun awaitNet() {
         _state.update { it.copy(status = Status.LOADING, notice = OFFLINE, error = null) }
         _local.value?.stop()
         retryJob = work {
@@ -974,17 +990,17 @@ class PlaybackController(
             }
             // Das Netz meldet sich etwas früher, als es wirklich trägt.
             delay(500)
-            fromTheTop(position)
+            fromTheTop()
         }
     }
 
     /** Alle Wege probiert: in Ruhe nochmals von vorn, statt gleich aufzugeben. */
-    private fun later(position: Long) {
+    private fun later() {
         _state.update { it.copy(status = Status.LOADING, notice = OFFLINE, error = null) }
-        retryJob = work { delay(4_000); fromTheTop(position) }
+        retryJob = work { delay(4_000); fromTheTop() }
     }
 
-    private fun fromTheTop(position: Long) {
+    private fun fromTheTop() {
         retryJob = null
         sourceIndex = 0
         retries = 0
@@ -997,11 +1013,11 @@ class PlaybackController(
             val live = s.item as? Playable.Live
             live?.channel?.variants?.firstOrNull { it.streamId == first }?.let { s.copy(item = live.copy(variant = it)) } ?: s
         }
-        prepare(position, play = _local.value?.playWhenReady != false)
+        prepare(play = _local.value?.playWhenReady != false)
     }
 
     /** Der Zugang ist belegt: über einen anderen an derselben Stelle weiter. */
-    private fun changeLine(position: Long) {
+    private fun changeLine() {
         _state.update { it.copy(status = Status.LOADING, notice = "Verbinde neu …") }
         retryJob = work {
             val patient = lines.ghost()
@@ -1027,7 +1043,7 @@ class PlaybackController(
             retries = 0
             sourceWorked = false
             startedAt = SystemClock.elapsedRealtime()
-            prepare(position, play = _local.value?.playWhenReady != false)
+            prepare(play = _local.value?.playWhenReady != false)
         }
     }
 

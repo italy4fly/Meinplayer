@@ -1,6 +1,7 @@
 package app.meinplayer.tv
 
 import androidx.compose.ui.graphics.lerp
+import app.meinplayer.playback.episodeName
 import app.meinplayer.ui.OnStage
 import app.meinplayer.ui.softly
 import app.meinplayer.ui.rememberMood
@@ -151,7 +152,7 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
                 val start = RailWidth + 12.dp
                 if (resume.isNotEmpty()) item("weiter") {
                     TvRow("Weiterschauen", resume, { it.key }, start) { r, id ->
-                        val meta = (if (r.progress.finished) listOf("Nächste Folge") else listOfNotNull(r.progress.episode?.let { "S${r.progress.season} F$it" }, r.remaining)).joinToString("  ·  ")
+                        val meta = (if (r.progress.finished) listOf("Nächste Folge") else listOfNotNull(r.progress.episode?.let { episodeName(r.progress.season, it) }, r.remaining)).joinToString("  ·  ")
                         TvPoster(id, r.name, r.movie?.poster ?: r.series?.poster, Poster, progress = r.progress.fraction.takeIf { !r.progress.finished }, onFocus = { stage = Stage.Of(title(r), "Mach da weiter, wo du warst", meta) }, onLong = { options(r) }) { resume(r) }
                     }
                 }

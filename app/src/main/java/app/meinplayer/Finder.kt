@@ -12,6 +12,7 @@ import app.meinplayer.core.search.Collector
 import app.meinplayer.core.search.Content
 import app.meinplayer.core.search.Fact
 import app.meinplayer.core.search.FactStore
+import app.meinplayer.core.search.GenreDirectory
 import app.meinplayer.core.search.SearchIndex
 import app.meinplayer.core.search.Shelf
 import app.meinplayer.core.search.Shelves
@@ -47,8 +48,12 @@ import java.time.LocalDate
  * Bringt die neue Suche mit dem zusammen, was die App weiss: Katalog, Profil und was über einzelne Titel schon bekannt ist.
  * Das Bekannte bleibt auf dem Gerät und gehört zum Anbieter, nicht zu einem Profil. Wer sich abmeldet, nimmt es mit.
  * @param quiet darf gerade gesammelt werden? null = hier nie; siehe [Finder.quiet]
+ * @param directory Genres zum Nachschlagen; liest jedes Mal die Datei, null = es gibt keine
  */
-class Finder(private val dir: File, private val repository: Repository, private val user: UserStore, private val scope: CoroutineScope, quiet: Flow<Boolean>?) {
+class Finder(
+    private val dir: File, private val repository: Repository, private val user: UserStore, private val scope: CoroutineScope, quiet: Flow<Boolean>?,
+    private val directory: () -> GenreDirectory? = { null },
+) {
     /** Ist die App zu sehen? */
     val visible = MutableStateFlow(false)
 
@@ -82,7 +87,7 @@ class Finder(private val dir: File, private val repository: Repository, private 
             // Unbekanntes Profil: lieber zu streng als einmal zu offen.
             val kids = if (profile == null || profile.child) KidsPolicy(profile?.access ?: KidsAccess(), repository.catalog.value ?: Catalog()) else null
             val context = currentCoroutineContext()
-            val content = Content(library.channels, library.movies, library.series, { t -> when (t) { ContentType.LIVE -> library.liveCategories; ContentType.MOVIE -> library.movieCategories; ContentType.SERIES -> library.seriesCategories } }, store?.all().orEmpty(), kids, System.currentTimeMillis() / 1000)
+            val content = Content(library.channels, library.movies, library.series, { t -> when (t) { ContentType.LIVE -> library.liveCategories; ContentType.MOVIE -> library.movieCategories; ContentType.SERIES -> library.seriesCategories } }, store?.all().orEmpty(), kids, System.currentTimeMillis() / 1000, directory())
             SearchIndex.of(content) { context.ensureActive() }.also { built = Built(library, version, it) }
         }
     } }
@@ -105,10 +110,10 @@ class Finder(private val dir: File, private val repository: Repository, private 
 
     private var queue: Pair<Catalog, Iterator<List<Movie>>>? = null
 
-    /** Zuerst, wonach am ehesten jemand sucht: Beliebtes und Neues. Alles zu erfragen, dauerte Jahre und brächte wenig. */
+    /** Zuerst, wovon noch niemand das Genre kennt, denn das fehlt bei jeder Stimmung. Darin, wonach am ehesten jemand sucht: Beliebtes und Neues. Alles zu erfragen, dauerte Jahre und brächte wenig. */
     private fun line(c: Catalog): Iterator<List<Movie>> {
-        val newest = c.movies.maxOfOrNull { it.added } ?: 0
-        return c.movies.filter { !it.adult }.sortedByDescending { m -> (m.rating?.takeIf { it < 10 } ?: 5.0) + if (newest - m.added < 60 * 86_400L) 2.0 else 0.0 }
+        val newest = c.movies.maxOfOrNull { it.added } ?: 0; val unknown = SearchIndex.unknown(c.movies, c.movieCategories, directory())
+        return c.movies.filter { !it.adult }.sortedByDescending { m -> (m.rating?.takeIf { it < 10 } ?: 5.0) + (if (newest - m.added < 60 * 86_400L) 2.0 else 0.0) + if (m.id in unknown) 100.0 else 0.0 }
             .groupBy { Names.film(it.name).ifEmpty { "${it.id}" } to it.year }.values.take(MOST).iterator()
     }
 

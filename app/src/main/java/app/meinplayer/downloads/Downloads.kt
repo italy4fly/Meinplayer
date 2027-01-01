@@ -560,7 +560,13 @@ class Downloads(
         val series = withContext(Dispatchers.Default) { c.series.firstOrNull { it.id == own.id && Download.same(it.name, own.name) } ?: c.series.filter { (own.year == null || it.year == null || it.year == own.year) && Download.same(it.name, own.name) }.singleOrNull() }
         if (series == null && (stranger || c.series.any { it.id == own.id })) return lost()
         val id = series?.id ?: own.id
-        val all = try { repository.seriesDetails(id)?.episodes.orEmpty() } catch (_: XtreamException) { trouble(d, Hold.SERVER, "Der Anbieter antwortet nicht."); return null }
+        val all = try { repository.seriesDetails(id)?.episodes.orEmpty() } catch (_: XtreamException) {
+            // Ist der ganze Anbieter weg oder nur das Internet, kann die Folge nichts dafür: Dann ruht alles, und sie versucht es danach weiter.
+            if (!net.value.online) return null
+            if (repository.logins.any { l -> try { repository.check(l.id); true } catch (_: XtreamException) { false } }) trouble(d, Hold.SERVER, "Der Anbieter antwortet nicht.")
+            else rest = if (repository.logins.all { repository.states.value[it.id]?.dead == true }) Hold.EXPIRED to clock() + 60 * MINUTE else Hold.SERVER to clock() + STEPS[busyTries.coerceAtMost(STEPS.lastIndex)].also { busyTries++ }
+            return null
+        }
         val now = all.firstOrNull { it.id == e.id && it.season == e.season && it.number == e.number } ?: all.firstOrNull { it.season == e.season && it.number == e.number } ?: return if (all.isEmpty()) d else lost()
         remember(id, all)
         if (id == own.id && now.id == e.id && now.extension == e.extension) return d

@@ -27,7 +27,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -37,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.KeepAwake
 import app.meinplayer.V4
+import app.meinplayer.ON_PC
 import app.meinplayer.R
 import app.meinplayer.appGraph
 import app.meinplayer.data.Family
@@ -122,7 +125,7 @@ fun rememberJoining(): Joining {
     return remember { Joining(graph.sync, { graph.user.family.value }, scope) }
 }
 
-const val SYNC_INTRO = "Favoriten, „Weiterschauen“, Avatare und Freigaben sind dann auf allen Geräten gleich. Der Abgleich läuft verschlüsselt in deinem WLAN, ganz ohne Internet-Konto."
+val SYNC_INTRO = "Favoriten, „Weiterschauen“, Avatare${if (ON_PC) " und Freigaben" else ", Freigaben, Spielstände und Spielzeit"} sind dann auf allen Geräten gleich. Der Abgleich läuft verschlüsselt in deinem WLAN, ganz ohne Internet-Konto."
 const val SYNC_ACCOUNT = "Anbieterzugänge werden nur weitergegeben, wenn das jemand ausdrücklich erlaubt hat. Hat es ein verbundenes Gerät schon erlaubt, gilt das auch für die Zugänge dieses Geräts."
 const val SYNC_WHERE = "Öffne auf dem anderen Gerät „Einstellungen“ → „Geräte abgleichen“ → „Code eingeben“."
 /** Nur ein Gerät ohne Kopplung gibt Codes ein. Ist das andere schon verbunden, geht es nur umgekehrt. */
@@ -161,7 +164,14 @@ fun syncSummary(): String {
     return if (family.link == null) "Favoriten und „Weiterschauen“ auf allen Geräten gleich" else peers.maxOfOrNull { it.at }?.let { "Eingeschaltet · zuletzt ${ago(it, rememberMillis())}" } ?: "Eingeschaltet"
 }
 
-fun Peer.seen(now: Long) = "Abgeglichen ${ago(maxOf(at, 0), maxOf(now, at))}" + if (version.isEmpty()) " · braucht noch das Update auf 3.2" else ""
+fun Peer.seen(now: Long) = "Abgeglichen ${ago(maxOf(at, 0), maxOf(now, at))}" + when {
+    version.isEmpty() -> " · braucht noch das Update auf 3.2"
+    behind -> " · braucht das Update auf 4.8, damit Spielstände und Spielzeit mitgehen"
+    else -> ""
+}
+
+/** Dieses Gerät könnte beim [app.meinplayer.data.Spielbuch] mitmachen, hat aber noch eine Version vor 4.8. Den PC gibt es nur bis 3.2, und er braucht es nicht. */
+val Peer.behind get() = !ON_PC && book == 0 && version.split('.').map { it.toIntOrNull() ?: 0 }.let { v -> v[0] == 4 && v.getOrElse(1) { 0 } < 8 }
 
 /** 123456 → 123 456 */
 fun spaced(code: String) = code.take(3) + " " + code.drop(3)
@@ -245,9 +255,9 @@ private fun HostDialog(onClose: () -> Unit) {
                     Text(if (linked) SYNC_LEAVE else SYNC_REVERSE, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else if (joined != null) {
                     if (done) AppIcon(R.drawable.ic_check, null, Modifier.size(48.dp), MaterialTheme.colorScheme.primary) else Spinner()
-                    joined?.let { Text(if (done) joined(it.name) else almost(it.name), textAlign = TextAlign.Center) }
+                    joined?.let { Text(if (done) joined(it.name) else almost(it.name), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, textAlign = TextAlign.Center) }
                 } else if (lapsed) {
-                    Text(SYNC_LAPSED, textAlign = TextAlign.Center)
+                    Text(SYNC_LAPSED, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, textAlign = TextAlign.Center)
                     Button({ sync.host() }) { Text("Neuer Code") }
                 } else Spinner()
             }
@@ -273,7 +283,7 @@ internal fun JoinDialog(onClose: () -> Unit) {
                             text, { v -> text = v.filter { it in '0'..'9' }.take(6) }, Modifier.fillMaxWidth(), label = { Text("Sechs Ziffern") }, singleLine = true, colors = fieldColors(), isError = joining.error != null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { joining.submit(text) }),
                         )
-                        joining.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        joining.error?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error) }
                     }
                     Joining.Step.SEARCHING -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) { Spinner(Modifier.size(28.dp), strokeWidth = 3.dp); Text("Suche das andere Gerät …") }
                     Joining.Step.WHO -> {

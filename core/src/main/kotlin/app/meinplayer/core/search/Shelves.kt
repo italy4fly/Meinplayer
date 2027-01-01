@@ -16,24 +16,29 @@ object Shelves {
 
     private fun bits(vararg g: Genre) = g.fold(0) { m, x -> m or x.bit }
     private val dark = bits(Genre.HORROR, Genre.THRILLER, Genre.CRIME, Genre.WAR)
+    private val soft = bits(Genre.FAMILY, Genre.FAIRY, Genre.KIDS)
     private fun SearchIndex.film(d: Int) = kind(d) == Kind.MOVIE
     private fun SearchIndex.has(d: Int, mask: Int) = t.genres[d] and mask != 0
+    /** Mit dem Verzeichnis oder ohne: Es darf einen Film in eine Reihe bringen, aber aus keiner nehmen, in die ihn Kategorie oder Anbieter stellen. */
+    private fun SearchIndex.fits(d: Int, any: Int, never: Int) = among(t.own[d], any, never) || among(t.genres[d], any, never)
+    private fun among(genres: Int, any: Int, never: Int) = genres and any != 0 && genres and never == 0
     private fun SearchIndex.feels(d: Int, m: Mood) = t.moods[d].toInt() and m.bit != 0
     private fun SearchIndex.rated(d: Int, least: Int) = t.rating[d] >= least
 
     private val themes = listOf(
         Theme("neu-und-gut", "Neu und gut bewertet", "Kam vor Kurzem dazu", true) { fresh(it) && rated(it, 70) },
         Theme("kurzer-abend", "Für einen kurzen Abend", "Filme von höchstens rund anderthalb Stunden", true) { film(it) && t.minutes[it] in 45..SHORT && !rated0(it, 50) },
-        Theme("familie", "Für die ganze Familie", "Familien-, Trick- und Märchenfilme", true) { film(it) && has(it, bits(Genre.FAMILY, Genre.ANIMATION, Genre.FAIRY, Genre.KIDS)) && !has(it, dark) },
+        // „Zeichentrick“ allein genügt nicht, wenn das Verzeichnis es düsterer weiss.
+        Theme("familie", "Für die ganze Familie", "Familien-, Trick- und Märchenfilme", true) { film(it) && !grown(it) && (among(t.own[it], soft, dark) || among(t.genres[it], soft or Genre.ANIMATION.bit, dark)) },
         Theme("deutsche-klassiker", "Deutsche Klassiker", "Aus den Klassiker- und Heimatfilm-Regalen deines Anbieters") { film(it) && old(it) },
-        Theme("sonntag", "Verregneter Sonntag", "Leichtes und Abenteuerliches, gut bewertet", true) { film(it) && rated(it, 65) && has(it, bits(Genre.COMEDY, Genre.ADVENTURE, Genre.FANTASY, Genre.ROMANCE, Genre.FAMILY)) && !has(it, dark) },
+        Theme("sonntag", "Verregneter Sonntag", "Leichtes und Abenteuerliches, gut bewertet", true) { film(it) && rated(it, 65) && fits(it, bits(Genre.COMEDY, Genre.ADVENTURE, Genre.FANTASY, Genre.ROMANCE, Genre.FAMILY), dark) },
         Theme("wahr", "Wahre Geschichten", "Nach der Beschreibung oder als Biografie geführt") { feels(it, Mood.TRUE) },
         Theme("lachen", "Zum Lachen", "Komödien", true) { feels(it, Mood.FUNNY) },
-        Theme("krimi", "Krimiabend", "Filme und Serien zum Miträtseln") { has(it, Genre.CRIME.bit) && !has(it, Genre.COMEDY.bit) },
-        Theme("nerven", "Nichts für schwache Nerven", "Horror und Thriller") { has(it, bits(Genre.HORROR, Genre.THRILLER)) && !has(it, bits(Genre.COMEDY, Genre.KIDS, Genre.FAMILY, Genre.ANIMATION)) },
+        Theme("krimi", "Krimiabend", "Filme und Serien zum Miträtseln") { fits(it, Genre.CRIME.bit, Genre.COMEDY.bit) },
+        Theme("nerven", "Nichts für schwache Nerven", "Horror und Thriller") { fits(it, bits(Genre.HORROR, Genre.THRILLER), bits(Genre.COMEDY, Genre.KIDS, Genre.FAMILY, Genre.ANIMATION)) },
         Theme("herz", "Fürs Herz", "Liebesgeschichten") { feels(it, Mood.ROMANTIC) },
-        Theme("abenteuer", "Grosse Abenteuer", "Abenteuer und Fantasy", true) { has(it, bits(Genre.ADVENTURE, Genre.FANTASY)) && !has(it, Genre.HORROR.bit) },
-        Theme("staunen", "Zum Staunen", "Dokumentationen", true) { has(it, Genre.DOCU.bit) && !has(it, dark) },
+        Theme("abenteuer", "Grosse Abenteuer", "Abenteuer und Fantasy", true) { fits(it, bits(Genre.ADVENTURE, Genre.FANTASY), Genre.HORROR.bit) },
+        Theme("staunen", "Zum Staunen", "Dokumentationen", true) { fits(it, Genre.DOCU.bit, dark) },
         Theme("achtziger", "Zurück in die 80er", "Filme von 1980 bis 1989") { film(it) && t.year[it] in 1980..1989 },
         Theme("neunziger", "Zurück in die 90er", "Filme von 1990 bis 1999") { film(it) && t.year[it] in 1990..1999 },
         Theme("frueher", "Kino von früher", "Filme aus der Zeit vor 1970") { film(it) && t.year[it] in 1..1969 },
@@ -48,7 +53,7 @@ object Shelves {
     /**
      * @param hidden Schlüssel, die nicht mehr vorkommen sollen: gesehen, angefangen, abgelehnt
      * @param day Tage seit 1970 in der Zeitzone des Geräts
-     * @param child im Kinderprofil fallen Reihen weg, die nichts für Kinder sind
+     * @param child im Kinderprofil fallen Reihen und Filme weg, die nichts für Kinder sind
      */
     fun of(index: SearchIndex, day: Long, hidden: Set<String> = emptySet(), child: Boolean = false, rows: Int = 8, each: Int = 20, alive: () -> Unit = {}): List<Shelf> {
         val date = java.time.LocalDate.ofEpochDay(day)
@@ -57,7 +62,7 @@ object Shelves {
         val order = open.sortedBy { t -> if (t.id == "weihnachten") -2 else if (t.id == "neu-und-gut") -1 else mix(t.id.hashCode(), day) and 0xffff }
         val pools = order.associateWith { theme ->
             alive()
-            val fits = (index.channelCount until index.size).filter { !index.adult(it) && theme.fits(index, it) }
+            val fits = (index.channelCount until index.size).filter { !index.adult(it) && !(child && index.grown(it)) && theme.fits(index, it) }
             fits.sortedWith(compareByDescending<Int> { Search.popular(index, it) }.thenBy { it }).asSequence().filter { index.hit(it).key !in hidden }.distinctBy(index::same).take(POOL)
                 .sortedBy { mix(index.hit(it).key.hashCode(), day) }.toList()
         }.filterValues { it.size >= LEAST }

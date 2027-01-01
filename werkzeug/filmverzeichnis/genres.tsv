@@ -1,4 +1,5 @@
 # Genre bei Wikidata (P136) → Genres der App, häufigste zuerst. Einmal nach dem Namen vorgeschlagen, danach von Hand durchgesehen.
+# ERWACHSEN = kein Genre, sondern ein Zeichen: Kindern wird der Film nicht vorgeschlagen, und er steht nie unter „Für die ganze Familie“.
 # - = sagt nichts, was die App kennt. EROTIK = der Film kommt gar nicht ins Verzeichnis, auch keiner gleichen Namens aus demselben Jahr.
 # Kennung	Name	Genres der App
 Q130232	Filmdrama	DRAMA
@@ -173,7 +174,7 @@ Q15637301	Fantasy-Manga und -Anime	ANIMATION,ANIME,FANTASY
 Q624771	Slapstick	COMEDY
 Q7362831	Romantischer Thriller	ROMANCE,THRILLER
 Q5258881	Werwolffilm	HORROR
-Q2991560	Sexkomödie	EROTIK
+Q2991560	Sexkomödie	COMEDY,ERWACHSEN
 Q116514801	historisches Filmdrama	DRAMA,HISTORY
 Q4220915	novella film	-
 Q1190502	surrealistischer Film	-
@@ -215,7 +216,7 @@ Q5769663	Gothic Film	-
 Q580013	Bruceploitation	ACTION
 Q583768	Frauengefängnisfilm	EROTIK
 Q754803	Wuxia	ACTION
-Q138831212	adult animated film	ANIMATION
+Q138831212	adult animated film	ANIMATION,ERWACHSEN
 Q20650540	Anime-Film	ANIMATION,ANIME
 Q104097073	Transgenderfilm	-
 Q7210294	political drama	DRAMA
@@ -871,7 +872,7 @@ Q1376265	Computerkunst	-
 Q137682494	LGBTQ+ documentary film	DOCU
 Q138020	Französischer Hip-Hop	-
 Q138020407	fetish film	EROTIK
-Q138600175	Animationsserie für ein älteres Publikum	ANIMATION
+Q138600175	Animationsserie für ein älteres Publikum	ANIMATION,ERWACHSEN
 Q1387397	proletarischer Film	-
 Q138828276	absurdist film	COMEDY
 Q138834417	analog horror television series	HORROR

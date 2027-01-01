@@ -35,7 +35,7 @@ class Hit internal constructor(internal val doc: Int, val movie: Movie?, val ser
 class SearchIndex private constructor(private val items: Array<Any>, internal val channelCount: Int, internal val movieCount: Int, private val facts: Map<Int, List<String>>, private val told: Told) {
     /** Je Titel eine Zelle: So passt der ganze Katalog in wenige hundert Kilobyte und ist in einem Zug durchgesehen. */
     internal class Told(val size: Int) {
-        val year = ShortArray(size); val rating = ByteArray(size); val genres = IntArray(size); val moods = ShortArray(size)
+        val year = ShortArray(size); val rating = ByteArray(size); val genres = IntArray(size); /** ohne das Verzeichnis */ val own = IntArray(size); val moods = ShortArray(size)
         /** 0 = unbekannt, sonst Rang + 1 */
         val quality = ByteArray(size); val minutes = ShortArray(size); val added = LongArray(size)
         /** 0 = unbekannt, 1 = deutsch, 2 = andere Sprache */
@@ -58,6 +58,8 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
     internal fun name(d: Int): String = when (val i = items[d]) { is Movie -> i.name; is Series -> i.name; else -> (i as LiveChannel).name }
     internal fun hit(d: Int, typo: Boolean = false) = items[d].let { Hit(d, it as? Movie, it as? Series, it as? LiveChannel, typo) }
     internal fun adult(d: Int) = told.flags[d].toInt() and ADULT != 0
+    /** Nichts, was man Kindern oder der ganzen Familie empfiehlt */
+    internal fun grown(d: Int) = told.flags[d].toInt() and GROWN != 0
     internal fun fresh(d: Int) = told.added[d] >= told.newest
     internal fun cues(d: Int) = facts[d].orEmpty()
     internal fun id(d: Int): Int = when (val i = items[d]) { is Movie -> i.id; is Series -> i.id; else -> -1 }
@@ -91,7 +93,7 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
     }
 
     /** Warum dieser Titel zu dieser Stimmung gehört; null, wenn er es nicht tut. */
-    fun reason(hit: Hit, mood: Mood): String? = mood.reason(told.genres[hit.doc], cues(hit.doc))
+    fun reason(hit: Hit, mood: Mood): String? = if (told.moods[hit.doc].toInt() and mood.bit == 0) null else mood.reason(told.own[hit.doc], cues(hit.doc)) ?: mood.reason(told.genres[hit.doc], cues(hit.doc))
     fun genres(hit: Hit): List<Genre> = Genre.list(told.genres[hit.doc])
     fun moods(hit: Hit): List<Mood> = Mood.entries.filter { told.moods[hit.doc].toInt() and it.bit != 0 }
     /** Wer mitspielt, soweit bekannt; Regie zuletzt. */
@@ -99,6 +101,7 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
 
     companion object {
         internal const val ADULT = 1
+        internal const val GROWN = 2
         private const val DAY = 86_400L
 
         /** Rechnet eine Weile; nie auf dem Hauptfaden. @param alive wirft, sobald es niemand mehr braucht */
@@ -121,9 +124,9 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
                 val i = items[d]
                 val type = when (i) { is Movie -> ContentType.MOVIE; is Series -> ContentType.SERIES; else -> ContentType.LIVE }
                 val ids = when (i) { is Movie -> i.categoryIds; is Series -> i.categoryIds; else -> (i as LiveChannel).categoryIds }
-                val own = ids.mapNotNull { shelves.getValue(type)[it] }
-                t.language[d] = (own.maxOfOrNull { it.language } ?: 0).toByte()
-                var genres = own.fold(0) { m, s -> m or s.genres }
+                val shelved = ids.mapNotNull { shelves.getValue(type)[it] }
+                t.language[d] = (shelved.maxOfOrNull { it.language } ?: 0).toByte()
+                var genres = shelved.fold(0) { m, s -> m or s.genres }
                 if (i is LiveChannel) {
                     t.genres[d] = genres; t.quality[d] = ((i.variants.maxOfOrNull { it.quality.rank } ?: -1) + 1).toByte(); if (i.adult) t.flags[d] = ADULT.toByte()
                     continue
@@ -131,10 +134,15 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
                 val m = i as? Movie; val s = i as? Series
                 val f = c.facts[if (m != null) "movie:${m.id}" else "series:${s!!.id}"]?.takeIf { it.name == Fact.name(m?.name ?: s!!.name) }
                 val told = genre(m?.genre ?: s?.genre) or genre(f?.genre)
-                genres = genres or if (told == 0 && m != null && !m.adult) lookedUp(c, m, f) else told
-                val clues = ((f?.cues ?: Cues.of(s?.plot)) + own.flatMap { it.cues }).distinct()
+                val found = if (m != null && !m.adult) c.directory?.marked(m.name, m.year ?: f?.year) ?: 0 else 0
+                val grown = found and GenreDirectory.ADULTS != 0 || c.kids != null && grim(found) && (genres or told) and SOFT == 0
+                if (grown) t.flags[d] = GROWN.toByte()
+                val own = genres or told; genres = own or if (told != 0) 0 else if (c.kids != null) forKids(found) else found and GenreDirectory.ADULTS.inv()
+                val clues = ((f?.cues ?: Cues.of(s?.plot)) + shelved.flatMap { it.cues }).distinct()
                 if (clues.isNotEmpty()) cues[d] = clues
-                t.genres[d] = genres; t.moods[d] = Mood.of(genres, clues).toShort()
+                t.genres[d] = genres; t.own[d] = own
+                // Das Verzeichnis darf eine Stimmung hinzufügen, aber keine nehmen: Was im Regal „Komödien“ steht, bleibt zum Lachen, auch wenn es darin spukt.
+                t.moods[d] = if (grown && c.kids != null) 0 else (Mood.of(own, clues) or Mood.of(genres, clues)).toShort()
                 t.year[d] = (m?.year ?: s?.year ?: f?.year ?: 0).toShort()
                 // Eine glatte 10 oder 0 heisst meist nur, dass niemand abgestimmt hat.
                 t.rating[d] = ((m?.rating ?: s?.rating)?.takeIf { it > 0 && it < 10 }?.let { Math.round(it * 10).toInt() } ?: 0).toByte()
@@ -169,15 +177,17 @@ class SearchIndex private constructor(private val items: Array<Any>, internal va
         }
 
         /**
-         * Was das Verzeichnis zu einem Film sagt. Für Kinder zählt daraus nichts Düsteres: Ein Krimi bleibt für sie ein Film ohne Genre, und ein Trickfilm mit Ganoven ist trotzdem ein Trickfilm.
+         * Was Kinder von den Genres aus dem Verzeichnis sehen: nur, was sicher für sie ist, also Kinder-, Familien-, Märchen- und Trickfilme, und davon nichts Düsteres.
+         * „Komödie“ allein genügt nicht: So heissen auch derbe Filme ab 16, und kein Verzeichnis kennt sie alle. Dann bleibt es für sie ein Film ohne Genre, wie jeder Krimi. Ein Trickfilm mit Ganoven ist trotzdem ein Trickfilm.
+         * Horror, Thriller und Krieg gibt es auch gezeichnet für Erwachsene: Da genügt „Trickfilm“ nicht. Vorgeschlagen wird so einer nur, wenn Kategorie oder Anbieter ihn Kinder-, Familien- oder Märchenfilm nennen.
          * Ausblenden oder freigeben kann das Verzeichnis nichts, das entscheiden allein die Eltern.
          */
-        private fun lookedUp(c: Content, m: Movie, f: Fact?): Int {
-            val found = c.directory?.genres(m.name, m.year ?: f?.year) ?: 0
-            return if (c.kids == null || found and DARK == 0) found else if (found and GENTLE == 0) 0 else found and DARK.inv()
-        }
-        private val DARK = Genre.HORROR.bit or Genre.THRILLER.bit or Genre.CRIME.bit or Genre.WAR.bit
-        private val GENTLE = Genre.KIDS.bit or Genre.FAMILY.bit or Genre.ANIMATION.bit or Genre.FAIRY.bit
+        private fun forKids(found: Int): Int = if (found and GenreDirectory.ADULTS != 0 || grim(found) || found and GENTLE == 0) 0 else found and DARK.inv()
+        private fun grim(found: Int) = found and GRIM != 0 && found and SOFT == 0
+        private val GRIM = Genre.HORROR.bit or Genre.THRILLER.bit or Genre.WAR.bit
+        private val DARK = GRIM or Genre.CRIME.bit
+        private val SOFT = Genre.KIDS.bit or Genre.FAMILY.bit or Genre.FAIRY.bit
+        private val GENTLE = SOFT or Genre.ANIMATION.bit
 
         /** Nummern der Filme, zu denen weder Kategorie noch Liste noch Verzeichnis ein Genre wissen: Nur bei ihnen bringt es eines, den Anbieter zu fragen. */
         fun unknown(movies: List<Movie>, shelves: List<Category>, directory: GenreDirectory?): Set<Int> {

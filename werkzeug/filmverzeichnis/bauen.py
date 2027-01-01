@@ -27,6 +27,8 @@ NAMEN = [('labels', 'de'), ('labels', 'mul'), ('aliases', 'de'), ('aliases', 'mu
 # Die Reihenfolge der Bits gehört zum Dateiformat (siehe GenreDirectory.kt): nie umstellen, nur hinten ergänzen.
 GENRES = 'ACTION ADVENTURE ANIMATION ANIME BIOGRAPHY DOCU DRAMA FAMILY FANTASY HISTORY HEIMAT HORROR KIDS COMEDY WAR CRIME ROMANCE FAIRY MUSIC MYSTERY SCIFI SPORT THRILLER WESTERN CHRISTMAS'.split()
 BIT = {g: 1 << i for i, g in enumerate(GENRES)}
+ERWACHSEN = 1 << 25  # kein Genre, sondern das Zeichen dahinter: nichts für Kinder. Auch diese Stelle gehört zum Format.
+assert len(GENRES) <= 25
 EROTIK = 1 << 31  # nur hier: Solche Filme kommen nicht hinein.
 
 
@@ -99,7 +101,9 @@ def lies(name):
 def maske(text):
     if text == '-': return 0
     if text == 'EROTIK': return EROTIK
-    return sum(BIT[g] for g in set(text.split(',')))
+    return sum(ERWACHSEN if g == 'ERWACHSEN' else BIT[g] for g in set(text.split(',')))
+
+def namen(m): return ' '.join([g for g in GENRES if m & BIT[g]] + ['ERWACHSEN'] * bool(m & ERWACHSEN))
 
 def filme(ziel):
     """Kennung → Genres, Jahr, Kurzfilm?, Namen und ob es einen deutschen gibt."""
@@ -118,6 +122,9 @@ def filme(ziel):
         if v in genres: F[i]['genres'] |= genres[v]
         else: fremd[v] += 1
     if fremd: print('Nicht in genres.tsv:', fremd.most_common(20))
+    for i, (_, _, was) in lies('erwachsen.tsv').items():
+        if i in F: F[i]['genres'] = F[i]['genres'] & ~ERWACHSEN if was == 'JUGENDFREI' else F[i]['genres'] | {'ERWACHSEN': ERWACHSEN, 'EROTIK': EROTIK}[was]
+        else: print('In erwachsen.tsv, aber kein Film:', i)
     t = nur('P577'); t = t.filter(pc.is_in(t['id'], ids))
     # Gezählt wird das erste Mal, wie bei den Filmdatenbanken der Anbieter.
     for i, z in zip(t['id'].to_pylist(), t['t'].to_pylist()):
@@ -143,16 +150,19 @@ def eintraege(F):
         for k in f['namen']: unter[k].append(i)
     out = {}; weg = collections.Counter()
     for i, f in F.items():
-        if f['kurz'] or not f['jahr'] or not f['deutsch'] or not f['genres'] or f['genres'] & EROTIK: continue
+        if f['kurz'] or not f['jahr'] or not f['deutsch'] or not f['genres'] & ~ERWACHSEN or f['genres'] & EROTIK: continue
         for k in f['namen']:
             m = f['genres']; nah = [F[j] for j in unter[k] if j != i and F[j]['jahr'] and abs(F[j]['jahr'] - f['jahr']) <= 1]
             # Gleicher Titel, fast gleiches Jahr: Dann gilt nur, was für alle stimmt. Unbekannte Namensvettern ohne jeden Artikel zählen nicht.
             if any(j['genres'] & EROTIK for j in nah): weg['erotisch'] += 1; continue
             for j in nah:
                 if j['bekannt']: m &= j['genres']
+            # Beim Zeichen ist es umgekehrt: Trägt es einer der Namensvettern, tragen es alle.
+            m &= ~ERWACHSEN
+            if m and any(j['genres'] & ERWACHSEN for j in nah + [f]): m |= ERWACHSEN
             if not m: weg['uneinig'] += 1; continue
             alt = out.get((k, f['jahr'])); out[k, f['jahr']] = (m & alt[0] if alt else m, len(unter[k]) == 1, (alt[2] if alt else []) + [i])
-    for k in [k for k, v in out.items() if not v[0]]: del out[k]; weg['uneinig'] += 1
+    for k in [k for k, v in out.items() if not v[0] & ~ERWACHSEN]: del out[k]; weg['uneinig'] += 1
     return out, weg
 
 def packen(E):
@@ -177,7 +187,7 @@ def bauen(ziel):
 def zeigen(ziel, zahl=200):
     F = filme(ziel); E, _ = eintraege(F); wahl = random.Random(48).sample(sorted(E), zahl)
     for k, j in wahl:
-        m, einmal, wer = E[k, j]; print(j, F[wer[0]]['titel'], '' if schluessel(F[wer[0]]['titel']) == k else f'[{k}]', '|', ' '.join(g for g in GENRES if m & BIT[g]), '|', 'einmalig' if einmal else '', ' '.join(wer))
+        m, einmal, wer = E[k, j]; print(j, F[wer[0]]['titel'], '' if schluessel(F[wer[0]]['titel']) == k else f'[{k}]', '|', namen(m), '|', 'einmalig' if einmal else '', ' '.join(wer))
 
 def pruefen():
     roh = open(ZIEL, 'rb').read(); version, stand, masken, zahl, summe = struct.unpack('>BIIII', roh[4:21])

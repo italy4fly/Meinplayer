@@ -145,6 +145,6 @@ class SmallWindowTest {
             for (i in 0 until t.size) { val name = t.spoken(i).removeSuffix("."); var m = 0; while (Id(Btn.OPTION, i) !in p.spots().map { it.id }) { tap("Mehr zeigen"); assertTrue(m++ < 3) }; val before = p.film!!; tap(name)
                 assertEquals("$t $name", before.copy(panels = before.panels.mapIndexed { k, q -> if (k == 1) t.put(q, i) else q }), p.film); assertEquals(t.spoken(i), ears.said.last()); assertEquals(1, p.panel); ui.onNodeWithContentDescription(name).assertIsSelected(); n++ } }
         assertEquals(Tab.entries.sumOf { it.size }, n); tap(Tab.CAST.spoken)
-        val f = p.film!!; assertEquals(listOf(3, 2), f.cast.map { it.id }); tap(HEROES[3].called); assertEquals(listOf(3, 4), p.film!!.cast.map { it.id }); assertEquals("Auch ${HEROES[3].called} ist dabei.", ears.said.last()); tap(HEROES[3].called); assertEquals("${HEROES[3].called} macht Pause.", ears.said.last()); assertEquals(listOf(3), p.film!!.cast.map { it.id }); assertEquals(f.panels, p.film!!.panels)
+        val f = p.film!!; assertEquals(listOf(3, 2), f.cast.map { it.id }); tap(HEROES[3].called); assertEquals(listOf(3, 4), p.film!!.cast.map { it.id }); assertEquals("Auch ${HEROES[3].called} ist dabei.", ears.said.last()); tick(1000); tap(HEROES[3].called); assertEquals("${HEROES[3].called} macht Pause.", ears.said.last()); assertEquals(listOf(3), p.film!!.cast.map { it.id }); assertEquals(f.panels, p.film!!.panels)
     }
 }

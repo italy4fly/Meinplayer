@@ -62,7 +62,7 @@ function collect() {
     __choose: choose, __retry: () => { throw AGAIN; }, __place: i => heard.add(i), console, T, made, CSS: { supports: () => true },
     performance: { now: () => clock += 10000 },
     setTimeout: act => { timers.push(act); return timers.length; }, clearTimeout() { }, setInterval: act => { beats.set(beats.size + 1, act); return beats.size; }, clearInterval: id => beats.delete(id),
-    addEventListener() { },
+    addEventListener() { }, ResizeObserver: class { observe() { } },
     document: { documentElement: element(), head: element(), hidden: false, addEventListener() { }, getElementById: id => ids[id] = ids[id] || element(), querySelector: () => element(), querySelectorAll: () => [], createElement: what => { const e = element(); if (what !== "canvas") { made.push(e); return e; } let drawn; e.getContext = () => ({ fillText: c => { drawn = c; } }); e.toDataURL = () => drawn; return e; } },
     Android: {
       load: () => T.save, save() { }, voiceState: () => "loading", voice: g => T.device.has(g) && T.state !== "ready" ? T.state : "ready", more: () => T.more, at() { }, parents() { }, leave() { }, stopSpeaking() { },

@@ -76,6 +76,11 @@ class Stage(private val baker: Baker, private val calm: Boolean) {
     internal var landed = 0; private set
     /** Steht die Insel ganz im Bild? */
     val ready get() = whole
+    /** Steht noch ein Bild von vorher da, aus einer anderen Richtung oder Nähe als [v]? Wird nur verschoben, stimmt das Bild immer. */
+    fun stale(v: View) = sight != null && (late || v.rot != view.rot || v.zoom != view.zoom)
+    private var late = false
+    /** So viel belegen die gemalten Kacheln der Insel, ohne Figuren und Meer. */
+    internal val painted get() = mosaic.bytes
     val memory: Int get() { var n = mosaic.bytes + (sea?.allocationByteCount ?: 0) + (old?.allocationByteCount ?: 0) + (art?.bytes ?: 0); for (k in kits) n += k.bytes; return n }
 
     fun size(p: Port) {
@@ -92,10 +97,10 @@ class Stage(private val baker: Baker, private val calm: Boolean) {
         val p = port ?: return; val s = p.sight(v); val turned = s !== sight
         if (turned || world !== truth) { settleAll(); val woke = sight == null
             // Wer nochmals dreht, bevor alles gemalt ist, sieht weiter das letzte ganze Bild und nicht das leere Meer.
-            if (calm) old = null else if (whole) old = picture() else if (woke && (rested !== world || restedView != v)) old = null; rested = null; truth = world; shown = world; sight = s; val f = kit(s); mosaic.begin(f, s, world, Budget.of(p.w, p.h, p.density).tiles); live = Painter(f, s); whole = false; fade = -1f }
+            if (calm) old = null else if (whole) old = picture() else if (woke && (rested !== world || restedView != v)) old = null; rested = null; truth = world; shown = world; sight = s; val f = kit(s); mosaic.begin(f, s, world, Budget.of(p.w, p.h, p.density).tiles); live = Painter(f, s); whole = false; fade = -1f; if (v.rot != view.rot || v.zoom != view.zoom) late = true }
         view = v; ox = p.originX(v); oy = p.originY(v); need()
     }
-    private fun need() { whole = mosaic.need((-ox).toInt() - EDGE, (-oy).toInt() - EDGE, (wide - ox).toInt() + EDGE, (high - oy).toInt() + EDGE) }
+    private fun need() { whole = mosaic.need((-ox).toInt() - EDGE, (-oy).toInt() - EDGE, (wide - ox).toInt() + EDGE, (high - oy).toInt() + EDGE); if (whole) late = false }
     /** Das jetzige Bild in halber Auflösung. Es bleibt stehen, bis das neue fertig ist. */
     private fun picture(): Bitmap { val b = Bitmap.createBitmap((wide / 2).toInt(), (high / 2).toInt(), Bitmap.Config.ARGB_8888); val c = Canvas(b); c.scale(.5f, .5f); q.colorFilter = null; q.alpha = 255; mosaic.draw(c, ox, oy, wide, high, q, null, 2f); return b }
 

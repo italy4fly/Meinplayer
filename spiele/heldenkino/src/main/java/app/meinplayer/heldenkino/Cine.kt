@@ -40,7 +40,7 @@ class Cine(show: Show, private val w: Float, private val h: Float, private val d
         val x = page.centerX() + (if (inRow == 1) -pw / 2 else if (col == 0) -pw - gap / 2 else gap / 2); val y = page.centerY() + (if (rows == 1) -ph / 2 else if (row == 0) -ph - gap / 2 else gap / 2); out.set(x, y, x + pw, y + ph) }
 
     fun draw(c: Canvas, show: Show, ahead: Float) {
-        show.hold = ready < show.at; if (show.act == Act.PLAY) prepare(show.at + 1)
+        show.hold = ready < show.at; if (show.act == Act.PLAY || show.act == Act.FAR) prepare(show.at + 1)
         val tick = show.tick + ahead; val act = show.act
         val near = if (act == Act.NEAR) ramp(tick, 0f, 75f) else if (act == Act.PLAY) 1f else if (act == Act.FAR) 1 - ramp(tick, 0f, 70f) else 0f
         val open = when (act) { Act.OPEN -> ramp(tick, 14f, 110f); Act.CLOSE -> 1 - ramp(tick, 6f, 110f); Act.DONE -> 0f; else -> 1f }

@@ -65,10 +65,12 @@ class Child(val shelf: FakeShelf = FakeShelf(), val tv: Boolean = false, w: Floa
     fun blockOf(e: Int) = Block.ALL[e shr 12 and 255]
     /** In der Werkstatt folgt das Kind dem, was leuchtet, bis es zurück auf der Insel ist. */
     fun discover() { var n = 0; while (p.page == Page.SHOP) { assertTrue(n++ < 40); val h = p.hint; if (h != null) press(h.key, h.n); wait(60) } }
-    /** Vom Bauplan bis zum Einzug. */
-    fun plan(id: String, hooks: (Int) -> Unit = {}) {
-        val i = PLANS.indexOfFirst { it.id == id }; press(Btn.PLANS); while (Id(Btn.CARD, i) !in p.layout.boxes(p)) press(Btn.NEXT); press(Btn.CARD, i); assertEquals(id, p.plan?.id); var n = 0
-        while (p.plan != null) {
+    /** Schlägt die Pläne auf und tippt auf diesen. */
+    fun choose(id: String) { val i = PLANS.indexOfFirst { it.id == id }; press(Btn.PLANS); while (Id(Btn.CARD, i) !in p.layout.boxes(p)) press(Btn.NEXT); press(Btn.CARD, i) }
+    /** Vom Bauplan bis zum Einzug, oder bis [enough]. */
+    fun plan(id: String, enough: () -> Boolean = { false }, hooks: (Int) -> Unit = {}) {
+        choose(id); assertEquals(id, p.plan?.id); var n = 0
+        while (p.plan != null && !enough()) {
             assertTrue("$id kommt nicht voran, Schicht ${p.layer}", n++ < 400); hooks(n)
             if (p.page == Page.SHOP) { discover(); continue }
             val q = p.sheet; if (q != null) { if (q.full) wait(160) else press(Btn.BUNDLE, q.offer.indexOfLast { it <= q.left }); sheets++; continue }

@@ -51,6 +51,9 @@ class Recipe(val at: Btn, val from: List<Block>)
 val DROPS = listOf(Block.RED, Block.YELLOW, Block.BLUE)
 private val STUFF = listOf(Block.EARTH, Block.SAND, Block.STONE, Block.TRUNK, Block.LEAF, Block.WATER, Block.PLANK, Block.BRICK, Block.GLASS)
 
+/** In diesen Bauten kann ein Wolli wirklich schlafen. */
+private val HOUSES = setOf("haus", "baumhaus", "leuchtturm", "burg")
+
 /** Der allererste Auftrag: eine Treppe aus drei Würfeln vom Fels hinunter. */
 internal val STAIRS = listOf(at(7, 5, 3), at(7, 5, 4), at(8, 5, 3))
 private val PEAK = at(6, 5, 6)
@@ -145,6 +148,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     var leaf by mutableIntStateOf(0); private set
     /** Es wird gerade eine Landschaft für die neue Insel gewählt. */
     var lands by mutableStateOf(false); private set
+    /** Für einen Plan fehlte der Platz, darum steht das Kind jetzt vor den Inseln. */
+    private var full by mutableStateOf(false)
     val canPutAway get() = s.isles.size > 1 && s.away.size < CRATE
     val canFetch get() = s.away.isNotEmpty() && s.isles.size < SPACE
 
@@ -182,14 +187,22 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private var glide: View? = null
     /** Der Rahmen beim freien Bauen und bei der Schaufel, und der Platz im Plan. */
     private var walk = Step(7, 8, 3, 3)
+    /** Der Finger kam, bevor nach dem Drehen das neue Bild da war: Schieben geht, gebaut wird nichts. */
+    private var early = false
+    private var turned = -9999; private var lastRot = view.rot; private var lastZoom = view.zoom
     private var mark = -1
     /** So hoch ist hier gebaut. */
-    private val peak: Int get() { var n = 0; for (y in 0 until SIDE) for (x in 0 until SIDE) n = maxOf(n, world.top(x, y)); return n }
+    private val peak: Int get() { val w = world; var n = 0; for (y in 0 until SIDE) for (x in 0 until SIDE) n = maxOf(n, w.top(x, y)); return n }
     private var wide = view; private var wideOf: View? = null
     private val scene = Scene(); private var fresh = true
 
     /** Ein neuer Ort ist erst nach einem Augenblick berührbar: Wer schnell zweimal tippt, meint nicht den Knopf, der gerade erst unter dem Finger erschienen ist. */
     val settled get() = tick - opened >= 15
+    /** Steht die Welt schon so im Bild, wie [look] sie meint? Das weiss nur die Bühne. */
+    var shown: () -> Boolean = { true }
+    private fun watch() { val v = look; if (v.rot != lastRot || v.zoom != lastZoom) { lastRot = v.rot; lastZoom = v.zoom; turned = tick } }
+    /** Nach dem Drehen steht noch einen Augenblick das alte Bild da, und getroffen würde ein ganz anderer Würfel. Länger als drei Sekunden hält das niemanden auf. */
+    private val blind: Boolean get() { watch(); return tick - turned < 180 && !shown() }
 
     init {
         folk.step(world, false)
@@ -207,7 +220,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     }
 
     fun step() {
-        tick++; idle++
+        tick++; idle++; watch()
         val want = if (page == Page.NIGHT || s.night) 1f else if (ending) .8f else 0f
         dark = if (want > dark) (dark + if (page == Page.NIGHT || s.night) 1f / 240 else .8f / FADE).coerceAtMost(want) else (dark - 1f / 240).coerceAtLeast(want)
         if (page == Page.WORLD || page == Page.HELLO || page == Page.NIGHT) folk.step(world, page == Page.NIGHT || s.night)
@@ -245,10 +258,10 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private fun save() = shelf.save(s.copy(page = page.takeIf { it != Page.HELLO && it != Page.NIGHT } ?: s.page, view = view).also { s = it })
 
     private fun open(to: Page) {
-        page = to; menu = false; large = false; opened = tick; cancel(); picked = null; homeAt = -1; lands = false; if (sheet != null) closeSheet()
+        page = to; menu = false; large = false; opened = tick; cancel(); picked = null; homeAt = -1; lands = false; full = false; if (sheet != null) closeSheet()
         work?.let { work = null }
         if (to == Page.WORLD) arrive() else { errand = null; intro = -1; dueAt = -1 }
-        if (to == Page.PLANS) leaf = (PLANS.indexOfFirst { it.id == isle.site?.plan }.takeIf { it >= 0 } ?: PLANS.indexOfFirst { it.id !in s.done }.coerceAtLeast(0)) / layout.perPage
+        if (to == Page.PLANS) leaf = card() / layout.perPage
         focus = entry(); if (to != Page.HELLO && to != Page.NIGHT) save()
     }
     /** Auf der Insel angekommen: Rahmen, Plan und Anfang stehen bereit. */
@@ -263,13 +276,16 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     /** Was in der Mitte des Bildes liegt. */
     private fun centre() = at(view.x.toInt().coerceIn(0, 15), view.y.toInt().coerceIn(0, 15), 3)
 
+    /** Die Karte, an der es am ehesten weitergeht: ein angefangener Plan, sonst der nächste neue. */
+    private fun card(): Int { val q = isle.site ?: isle.waiting.firstOrNull(); return PLANS.indexOfFirst { if (q != null) it.id == q.plan else it.id !in s.done }.coerceAtLeast(0) }
+
     /** Wo der Rahmen steht, wenn man an einen Ort kommt: auf dem, was man dort als Nächstes tut. */
     private fun entry(): Id = when {
         menu -> Id(Btn.GO_ON)
         sheet != null -> Id(Btn.BUNDLE)
         large -> Id(Btn.MODEL)
         else -> when (page) { Page.HELLO -> Id(Btn.START); Page.NIGHT -> Id(Btn.CLOSE); Page.WORLD -> stranger()?.let { Id(Btn.MAT, mats.indexOf(it)) } ?: Id(Btn.CELL); Page.SHOP -> Id(Btn.STUFF)
-            Page.PLANS -> Id(Btn.CARD, PLANS.indexOfFirst { it.id == isle.site?.plan }.takeIf { it >= 0 } ?: PLANS.indexOfFirst { it.id !in s.done }.coerceAtLeast(0)); Page.ISLES -> if (lands) Id(Btn.LAND) else Id(Btn.ISLE, s.isles.indexOf(isle)) }
+            Page.PLANS -> Id(Btn.CARD, card()); Page.ISLES -> if (lands) Id(Btn.LAND) else Id(Btn.ISLE, s.isles.indexOf(isle)) }
     }
 
     // --- Tasten ---
@@ -308,7 +324,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     val cursor: Int get() = if (jumping) (if (mark >= 0) mark else ahead) else walk.cell(view.rot)
     private fun outdoors(k: Key) {
         if (k == Key.OK) {
-            if (!settled) return
+            if (!settled || blind) return
             if (view.zoom == Zoom.FAR) { view = port.around(view, cursor); return tone(Tone.POP) }
             val c = cursor; if (c < 0) return
             when {
@@ -340,7 +356,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
             Btn.NIGHT -> { s = s.copy(night = !s.night); menu = false; opened = tick; focus = entry(); tone(Tone.POP); say(if (s.night) "Jetzt ist es Nacht. Schau, was alles leuchtet." else "Jetzt ist es wieder Tag."); save() }
             Btn.SOUND -> { sound = !sound; shelf.flag("ton", true, sound); if (sound) { tone(Tone.POP); say("Der Ton ist an.") } else ears.quiet() }
             Btn.FINISH -> night()
-            Btn.WAKE -> { s = s.copy(night = false); folk.mumpel(MumpelAct.AWAY, 0); open(Page.WORLD); say("Guten Morgen.") }
+            Btn.WAKE -> { s = s.copy(night = false); folk.mumpel(MumpelAct.AWAY, 0); say("Guten Morgen."); open(Page.WORLD); if (s.lead == Lead.STAIR) say("Der kleine Wolli möchte herunter. Bau ihm eine Treppe.", true) }
             // Wer mehrmals schnell drückt, soll die Gutenacht noch sehen.
             Btn.CLOSE -> if (tick - nightFrom > 90) closed = true
             Btn.UNDO -> if (page == Page.ISLES) fetch() else undo()
@@ -374,7 +390,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     }
     private fun home() { if (lands) { lands = false; opened = tick; focus = entry() } else open(Page.WORLD) }
     private fun openMenu() { cancel(); menu = true; opened = tick; focus = entry(); tone(Tone.POP); say("Weiterbauen, oder fertig für heute?") }
-    private fun night() { cancel(); menu = false; large = false; if (sheet != null) closeSheet(); save(); page = Page.NIGHT; nightFrom = tick; opened = tick; evening.night(NIGHT_WORDS); folk.sleep(world, view.rot); focus = entry(); say(words ?: if (s.done.isEmpty()) "Fertig für heute. Was du gebaut hast, bleibt stehen. Gute Nacht." else "Fertig für heute. Die Wollis kuscheln sich in deine Häuser. Gute Nacht.") }
+    private fun night() { cancel(); menu = false; large = false; if (sheet != null) closeSheet(); save(); page = Page.NIGHT; nightFrom = tick; opened = tick; evening.night(NIGHT_WORDS); folk.sleep(world, view.rot); focus = entry(); say(words ?: if (s.done.none { it in HOUSES }) "Fertig für heute. Was du gebaut hast, bleibt stehen. Gute Nacht." else "Fertig für heute. Die Wollis kuscheln sich in deine Häuser. Gute Nacht.") }
     fun heard() = evening.heard()
     override fun hidden() { cancel(); if (page != Page.HELLO && page != Page.NIGHT) save() }
     override fun morning() { evening.morning(); if (page == Page.NIGHT) focus = Id(Btn.WAKE) }
@@ -430,8 +446,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     /** Alle Punkte sind Bildpunkte des Bildschirms. Der Finger zeigt zuerst nur, was geschähe; erst das Loslassen gilt. */
     fun down(x: Float, y: Float) {
         cancel(); if (!outside || !settled) return
-        touched(); keys = false; focus = Id(Btn.CELL); down = true; x0 = x; y0 = y; fx = x; fy = y; ax = x; ay = y; before = -1; changed = tick
-        val h = port.hit(world, view, x, y); wet = h == MISS || world[h.cell] == Block.SEA; if (view.zoom == Zoom.NEAR) aimed = target(x, y)
+        touched(); keys = false; focus = Id(Btn.CELL); down = true; early = blind; x0 = x; y0 = y; fx = x; fy = y; ax = x; ay = y; before = -1; changed = tick
+        val h = port.hit(world, view, x, y); wet = h == MISS || world[h.cell] == Block.SEA; if (view.zoom == Zoom.NEAR && !early) aimed = target(x, y)
     }
     fun move(x: Float, y: Float) {
         if (!down || !outside) return
@@ -441,13 +457,14 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         // Auf dem Meer rückt das Bild sofort mit, auf dem Land erst, wenn der Finger weit gezogen wird: Dann will niemand mehr einen einzelnen Würfel treffen.
         val far = hypot(x - x0, y - y0) / port.cube(NEARLY); val drag = wet && far > .35f || far > PULL
         if (drag || view.zoom == Zoom.FAR) { if (drag) { sliding = true; glide = null; aimed = -1; before = -1 }; return }
+        if (early) return
         // Die Wahl wechselt erst, wenn der Finger deutlich weitergerückt ist: Ein zittriger Finger baut trotzdem dort, wo er wollte.
         if (hypot(x - ax, y - ay) < .35f * u) return
         val n = target(x, y); if (n != aimed) { before = aimed; changed = tick; aimed = n; ax = x; ay = y }
     }
     fun lift() {
         if (!down) return
-        val slid = sliding; val c = if (tick - changed < 5 && before >= 0) before else aimed; val x = fx; val y = fy; cancel(); if (slid || !outside) return
+        val slid = sliding; val c = if (tick - changed < 5 && before >= 0) before else aimed; val x = fx; val y = fy; cancel(); if (slid || early || !outside) return
         if (view.zoom == Zoom.FAR) { val h = port.hit(world, view, x, y); if (h != MISS && hypot(x - x0, y - y0) < 24 * port.density) near(h.cell); return }
         if (hand == null) { if (poke(x, y)) return; if (c >= 0) { if (plan != null && empty(c)) offer(c) else dig(c) } else if (wet) tone(Tone.SPLASH) }
         else if (c == HIGH) high() else if (c >= 0) { put(c); lastTick = tick; lastX = x; lastY = y }
@@ -583,12 +600,18 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private fun stranger() = if (plan == null) null else palette.firstOrNull { !knows(it) }
 
     private fun choose(p: Plan) {
+        // Was auf dem alten Bauplatz schon steht, wartet dort.
+        val old = isle.site?.takeIf(::begun); val back = isle.waiting.firstOrNull { it.plan == p.id }
+        if (back != null) site(back, isle.waiting - back + listOfNotNull(old))
         if (isle.site?.plan == p.id) { say("Hier bauen wir weiter."); s = s.copy(busy = true); open(Page.WORLD); near(); return tone(Tone.PAGE) }
-        val site = world.site(p, isle.land, view.rot, centre())
-        if (site == null) { open(Page.ISLES); tone(Tone.HMM); return say("Hier ist kein Platz mehr dafür. Magst du auf eine neue Insel gehen?") }
-        s = s.copy(isles = s.isles.map { if (it.id == isle.id) it.copy(site = site) else it }, busy = true); if (view.rot != site.rot) view = view.copy(rot = site.rot)
+        val waiting = isle.waiting + listOfNotNull(old); val site = world.site(p, isle.land, view.rot, centre(), waiting)
+        if (site == null) { open(Page.ISLES); full = true; tone(Tone.HMM); return say("Hier ist kein Platz mehr dafür. Magst du auf eine neue Insel gehen?") }
+        site(site, waiting); s = s.copy(busy = true); if (view.rot != site.rot) view = view.copy(rot = site.rot)
         say(p.start); intro = tick + INTRO; storeySaid = false; tapSoon = s.done.isEmpty(); open(Page.WORLD); near(); tone(Tone.PAGE)
     }
+    private fun site(q: Site?, waiting: List<Site> = isle.waiting) { val id = isle.id; s = s.copy(isles = s.isles.map { if (it.id == id) it.copy(site = q, waiting = waiting) else it }) }
+    /** Hier hat das Kind schon etwas gesetzt oder ausgerechnet. */
+    private fun begun(q: Site): Boolean { val p = plan(q.plan) ?: return false; return q.asked != 0 || p.cells.any { val c = q.world(p, it and 4095); world[c].ordinal == it shr 12 and 255 && !wild(c) } }
     /** Holt den Bauplatz in die Mitte und legt etwas in die Hand: Wer einen Plan aufschlägt, will bauen und nicht graben. */
     private fun near() { val p = plan ?: return; if (hand == null) palette.firstOrNull(::knows)?.let { hold(it); refresh() }; val q = isle.site!!; glide = null; view = port.around(view, q.world(p, at(p.wide / 2, p.deep / 2, (p.high / 2).coerceAtMost(2)))); above(); atPlace() }
     /** Auf niedrigen Handys rückt ein tiefer Bauplatz hinauf, bis auch seine vorderste Reihe über dem Regal steht. */
@@ -626,7 +649,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     }
     private fun finish(p: Plan) {
         val q = isle.site!!; val best = p.cells.map { q.world(p, it and 4095) + 256 }.filter { world.stands(it) }.maxByOrNull { it.cz } ?: beside(q.world(p, 0)) ?: centre()
-        s = s.copy(done = s.done + p.id, busy = false, isles = s.isles.map { if (it.id == isle.id) it.copy(site = null) else it }); storeyOf = -1; storeySaid = false; intro = -1; dueAt = -1; tapSoon = false
+        site(null); s = s.copy(done = s.done + p.id, busy = false); storeyOf = -1; storeySaid = false; intro = -1; dueAt = -1; tapSoon = false
         folk.movesIn(best); cheer(q.world(p, at(p.wide / 2, p.deep / 2, (p.high / 2).coerceAtMost(15)))); tone(Tone.JOY); say(p.done + " Ein Wolli zieht ein."); glow()
         refresh(); drawer = hand?.drawer ?: drawer; walk = world.settle(best, hand == null, view.rot); if (focus.key != Btn.CELL) focus = Id(Btn.CELL); save()
     }
@@ -639,7 +662,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private fun right(a: Ask): Int { var n = a.need; for (i in 0 until plot.wants) { val e = plot.want[i]; if (e and Scene.DONE == 0 && e shr 12 and 255 == a.block.ordinal) n-- }; return n }
     /** Das Blatt rechnet nur. Gesetzt wird jeder Würfel vom Kind, und was es an einen Platz gestellt hat, bleibt dort. Wer schneller war, wird nicht mehr gefragt. */
     private fun openSheet() {
-        val a = ask() ?: return; if (right(a) != a.have || !knows(a.block)) return; val site = isle.site!!; s = s.copy(isles = s.isles.map { if (it.id == isle.id) it.copy(site = site.copy(asked = site.asked or (1 shl layer))) else it })
+        val a = ask() ?: return; if (right(a) != a.have || !knows(a.block)) return; isle.site!!.let { site(it.copy(asked = it.asked or (1 shl layer))) }
         cancel(); sheet = Sheet(a); opened = tick; focus = entry(); counting = -9999; sheetEnd = -1; tone(Tone.PAGE); say(a.wants(), true); save()
     }
     private fun bundle(i: Int) {
@@ -697,6 +720,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         menu || large || sheet != null -> null
         page == Page.WORLD -> stranger()?.let { Id(Btn.MAT, mats.indexOf(it)) } ?: if (spark && hand != null) Id(Btn.SHOVEL) else if (glowPlans && plan == null) Id(Btn.PLANS) else null
         page == Page.SHOP -> errand?.takeIf { work == null && homeAt < 0 }?.let(::recipe)?.let { r -> if (r.at == Btn.DROP) Id(Btn.DROP, DROPS.indexOf(r.from[if (picked == r.from[0]) 1 else 0])) else if (picked == r.from[0]) Id(r.at) else Id(Btn.STUFF, stuff.indexOf(r.from[0])) }
+        // Alle Plätze sind besetzt: Erst wenn eine Insel in die Kiste geht, gibt es eine neue.
+        page == Page.ISLES -> Id(Btn.AWAY).takeIf { full && !lands && s.isles.size == SPACE && canPutAway }
         else -> null
     }
 

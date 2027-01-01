@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,8 +53,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.meinplayer.spiel.AMBER
@@ -117,7 +121,7 @@ fun Blocks(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
     if (buttons) key(play.page) {
         // Die Karten einer Seite gehören nur ihr: Wer weitergeht, gibt ihren Speicher wieder frei.
         val cards = remember(w, h, d) { Baker() }; val cardModel = remember(w, h, d) { Model() }; DisposableEffect(cards) { onDispose { cards.close() } }
-        if (play.menu || play.large || play.sheet != null) Box(Modifier.fillMaxSize().shield().background(Color(if (play.menu) 0x99142A4A else 0xB3183452)).then(if (play.large) Modifier.tap("Schliessen") { play.tap(Id(Btn.MODEL)) } else Modifier))
+        if (play.menu || play.large || play.sheet != null) Box(Modifier.fillMaxSize().shield().background(Color(if (play.menu) 0x99142A4A else 0xB3183452)).then(if (play.large) Modifier.tap("Schliessen") { if (play.settled) play.tap(Id(Btn.MODEL)) } else Modifier))
         play.sheet?.let { q -> val r = layout.sheet(q.ask.need); Box(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp).shadow(8.dp, RoundedCornerShape(28.dp)).background(Cream, RoundedCornerShape(28.dp))) }
         if (play.keys) layout.sign(play)?.let { r -> Canvas(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp).graphicsLayer { clock.value; val k = if (play.tick < play.signEnd && !play.calm) 1.12f + .12f * sin(play.tick * .10f) else 1f; scaleX = k; scaleY = k }.semantics { contentDescription = "Mit der Zurück-Taste zum Regal" }) { backKey() } }
         for ((id, box) in boxes) key(play.menu, id) { Item(play, id, box, d, baker, model, cards, cardModel, clock) }
@@ -139,17 +143,19 @@ private fun DrawScope.dusk() { drawRect(Color(0xFF55407A)); drawCircle(Color(0x4
 private fun World(play: Play, stage: Stage, layout: Layout, tv: Boolean, d: Float, clock: State<Float>, baker: Baker) {
     val star = baker.get(listOf("stern", d)) { Tiles.star(26 * d) }; val finger = baker.get(listOf("finger", d, tv)) { Tiles((72 * d).toInt(), (72 * d).toInt()).finger(tv) }
     // Wer die Insel verlässt, braucht ihre Kacheln nicht: Der Speicher gehört dann der Werkstatt und den Karten.
-    DisposableEffect(stage) { onDispose { stage.sleep() } }
+    DisposableEffect(stage) { play.shown = { !stage.stale(play.look) }; onDispose { play.shown = { true }; stage.sleep() } }
     val pen = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     Canvas(Modifier.fillMaxSize().graphicsLayer().semantics { contentDescription = "Insel" }.pointerInput(Unit) {
         // Ein Finger baut oder schiebt, zwei Finger verschieben und wechseln zwischen nah und fern. War einmal ein zweiter dabei, baut dieser Griff nichts mehr.
         awaitEachGesture {
-            val first = awaitFirstDown(); play.down(first.position.x, first.position.y); var many = false; var span = 0f; var cx = 0f; var cy = 0f; var ended = false
+            val first = awaitFirstDown(); play.down(first.position.x, first.position.y); var many = false; var count = 1; var span = 0f; var cx = 0f; var cy = 0f; var ended = false
             try { while (true) {
                 val e = awaitPointerEvent(); var n = 0; var sx = 0f; var sy = 0f; for (c in e.changes) if (c.pressed) { n++; sx += c.position.x; sy += c.position.y }; if (n == 0) { ended = true; break }
                 if (n > 1) { sx /= n; sy /= n; var r = 0f; for (c in e.changes) if (c.pressed) r += hypot(c.position.x - sx, c.position.y - sy) / n
-                    if (!many) { many = true; play.cancel(); span = r } else { play.pan(sx - cx, sy - cy); if (r > span * 1.3f + 8 * d) { play.pinch(true); span = r } else if (r < span / 1.3f - 8 * d) { play.pinch(false); span = r } }; cx = sx; cy = sy }
-                else if (!many) { val c = e.changes.first { it.pressed }; play.move(c.position.x, c.position.y) } else span = 0f.also { cx = sx; cy = sy }
+                    // Kommt ein Finger dazu oder geht einer, springt die Mitte: Dann wird nur neu gemessen.
+                    if (n != count) { if (!many) { many = true; play.cancel() }; span = r } else { play.pan(sx - cx, sy - cy); if (r > span * 1.3f + 8 * d) { play.pinch(true); span = r } else if (r < span / 1.3f - 8 * d) { play.pinch(false); span = r } }; cx = sx; cy = sy }
+                else if (!many) { val c = e.changes.first { it.pressed }; play.move(c.position.x, c.position.y) }
+                count = n
                 for (c in e.changes) c.consume()
             } } finally { if (ended && !many) play.lift() else play.cancel() }
         }
@@ -174,12 +180,12 @@ private fun Workshop(play: Play, l: Layout, d: Float, clock: State<Float>) {
     Canvas(Modifier.fillMaxSize()) { val foot = l.pot.bottom.coerceAtMost(size.height / d) * d - 26 * d; drawRect(Brush.verticalGradient(listOf(Color(0xFFFBE6C2), Color(0xFFF2CC98)))); val b = 74 * d; var x = 0f; while (x < size.width) { drawLine(Color(0x22A8703A), Offset(x, 0f), Offset(x, foot), 2 * d); x += b }; drawRect(Brush.verticalGradient(listOf(Color(0xFFB57F50), Color(0xFF8E5F3E)), foot, size.height), Offset(0f, foot)); drawRect(Color(0xFFD9A46C), Offset(0f, foot), Size(size.width, 8 * d)) }
     val work = play.work; val pick = play.picked; val drops = if (work?.at == Btn.DROP) work.from else listOfNotNull(pick?.takeIf { it in DROPS })
     val busy = work != null
-    fun size(r: Rect4) = (r.w * d).toInt() to (r.h * d).toInt()
+    fun size(r: Rect4) = (r.w * d).toInt().coerceAtLeast(8) to (r.h * d).toInt().coerceAtLeast(8)
     val (w, h) = size(l.saw); val (pw, ph) = size(l.pot)
     val saw = baker.get(listOf("saege", w, h, work?.at == Btn.SAW)) { Tiles(w, h).saw(work?.at == Btn.SAW) }
     val oven = baker.get(listOf("ofen", w, h, work?.at == Btn.OVEN)) { Tiles(w, h).oven(work?.at == Btn.OVEN) }
     val pot = baker.get(listOf("topf", pw, ph)) { Tiles(pw, ph).pot() }; val spoon = remember(pw, ph) { Tiles(pw, ph) }
-    val cs = (minOf(l.saw.w, l.saw.h / 1.15f) * .24f * d).toInt(); val from = work?.from?.firstOrNull()?.takeIf { work.at != Btn.DROP }; val cube = from?.let { baker.get(listOf(it, cs)) { model.cube(it, cs) } }; val out = work?.to?.let { baker.get(listOf(it, cs)) { model.cube(it, cs) } }
+    val cs = (minOf(l.saw.w, l.saw.h / 1.15f) * .24f * d).toInt().coerceAtLeast(4); val from = work?.from?.firstOrNull()?.takeIf { work.at != Btn.DROP }; val cube = from?.let { baker.get(listOf(it, cs)) { model.cube(it, cs) } }; val out = work?.to?.let { baker.get(listOf(it, cs)) { model.cube(it, cs) } }
     for ((i, r) in listOf(l.saw, l.oven, l.pot).withIndex()) { val b = listOf(saw, oven, pot)[i]
         Box(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp).background(Color(0x66FFFFFF), RoundedCornerShape(26.dp)).then(if (i == 2) Modifier.tap("Farbtopf") { play.tap(Id(Btn.POT)) } else Modifier)) { Canvas(Modifier.fillMaxSize().clip(RoundedCornerShape(26.dp))) { b?.let { m -> native { it.drawBitmap(m, 0f, 0f, null); if (i == 2) spoon.stir(it, drops.getOrNull(0), drops.getOrNull(1)) } } } } }
     val pen = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
@@ -252,12 +258,17 @@ private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, model: Mo
     Box(place.shadow(if (ringed) 10.dp else 4.dp, shape).background(if (main) Amber else if (chosen) Color(0xFFFFD98A) else if (ringed) Color.White else Cream, shape).clip(shape).semantics { selected = chosen }.tap(name, act), Alignment.Center) {
         if (picture != null) Canvas(Modifier.fillMaxSize()) { native { val x = (size.width - picture.width / fine) / 2; val y = (size.height - picture.height / fine) / 2; if (fine == 1f) it.drawBitmap(picture, x, y, null) else it.drawBitmap(picture, null, android.graphics.RectF(x, y, size.width - x, size.height - y), PICTURE) } }
         else if (id.key == Btn.NEW) Canvas(Modifier.size((minOf(r.w, r.h) * .46f).dp)) { fresh() }
-        else if (id.key !in setOf(Btn.CARD, Btn.ISLE, Btn.LAND)) Column(horizontalAlignment = Alignment.CenterHorizontally) { Canvas(Modifier.size((minOf(r.w, r.h) * if (id.key in WORDED) .50f else if (id.key == Btn.DROP) .84f else .56f).dp)) { icon(play, id) }; if (id.key in WORDED && r.h >= 90) Text(name, Modifier.padding(top = 4.dp), Navy, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        // Ein Bleistift steckt auf dem Plan, an dem gerade gebaut wird.
-        if (id.key == Btn.CARD && play.isle.site?.plan == PLANS[id.n].id) Canvas(Modifier.align(Alignment.TopEnd).padding(6.dp).size((r.h * .30f).dp)) { pen() }
+        else if (id.key !in setOf(Btn.CARD, Btn.ISLE, Btn.LAND)) Column(horizontalAlignment = Alignment.CenterHorizontally) { Canvas(Modifier.size((minOf(r.w, r.h) * if (id.key in WORDED) .50f else if (id.key == Btn.DROP) .84f else .56f).dp)) { icon(play, id) }; if (id.key in WORDED && r.h >= 90) Text(name, Modifier.padding(top = 4.dp), Navy, fontSize = letters(name, r.w - 8, r.h * .25f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        // Ein Bleistift steckt auf jedem Plan, an dem hier schon gebaut wird.
+        if (id.key == Btn.CARD && play.isle.run { listOfNotNull(site) + waiting }.any { it.plan == PLANS[id.n].id }) Canvas(Modifier.align(Alignment.TopEnd).padding(6.dp).size((r.h * .30f).dp)) { pen() }
         Box(Modifier.fillMaxSize().then(if (chosen) Modifier.border(5.dp, Amber, shape) else Modifier).ring(ringed, shape))
     }
 }
+/** Auch mit der grössten Schrift bleibt jedes Wort auf seinem Knopf: [wide] und [high] sagen, wie viel Platz es dort hat. */
+@Composable private fun letters(text: String, wide: Float, high: Float): TextUnit { val ruler = rememberTextMeasurer(); val style = LocalTextStyle.current
+    return with(LocalDensity.current) { var it = minOf(14.sp.toPx(), high.dp.toPx()).toSp()
+        // Der Abstand zwischen den Buchstaben schrumpft nicht mit, darum wird nachgemessen.
+        repeat(3) { _ -> val long = ruler.measure(text, style.merge(TextStyle(fontSize = it, fontWeight = FontWeight.Bold)), softWrap = false, maxLines = 1).size.width; it *= minOf(1f, wide.dp.toPx() * .97f / long.coerceAtLeast(1)) }; it } }
 private val PICTURE = Paint(Paint.FILTER_BITMAP_FLAG)
 
 /** Eine Kachel im Regal: Was in der Hand liegt, hebt sich. */

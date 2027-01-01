@@ -115,7 +115,8 @@ def NOT(t): return Tone(t.adult, t.child, True)
 # Gemessen an den Bildern aus PicturesTest. Die zweite Tür ist auch getroffen, wenn es nur drei sind: Dann sind sie breiter.
 DOOR, DOOR_TWO, BEHIND, MAIN = Tone((45, 53, 64), (65, 51, 37)), Tone((43, 51, 62), (59, 46, 32)), Tone((18, 27, 37), (30, 26, 23)), Tone(LIGHT, GOLD)
 # Links oben (bis 720 × 95 und 260 × 195) liegt die Schrift des Fensters, rechts davon scheint die Leiste des Handys durch: dort nichts prüfen.
-AT_START = ((45, 385), DOOR), ((350, 400), DOOR_TWO)
+# Die dunklen Knöpfe im laufenden Film liegen an denselben Stellen und sehen gleich aus. Nur dort steht dazwischen der helle Hauptknopf.
+AT_START = ((45, 385), DOOR), ((350, 400), DOOR_TWO), ((255, 402), NOT(MAIN))
 AT_ROWS = ((350, 400), NOT(DOOR_TWO)), (POSTER, NOT(BEHIND))
 AT_FILM = ((262, 378), MAIN),
 AT_EPISODES = ((500, 262), Tone((34, 41, 50), (46, 36, 26))), ((245, 385), NOT(MAIN))

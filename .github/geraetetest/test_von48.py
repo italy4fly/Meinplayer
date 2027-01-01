@@ -19,6 +19,7 @@ def owner():
     return next(p for p in read("family.json")["profiles"] if not p.get("child"))
 def snapshot():
     """Alles, was nach dem Update noch gleich sein muss. Weggelassen ist nur, was sich auch ohne Update ändert: wann zuletzt abgeglichen wurde."""
+    vault = root(f"cat /data/data/{PKG}/shared_prefs/vault.xml"); assert b'"zugaenge"' in vault, "Kein gespeicherter Zugang: Zwei leere Dateien wären auch gleich"
     family, link, notes, time_, book, loads = (read(p) for p in ("family.json", "geraete.json", "am-geraet.json", "spielen/zeit.json", "spielbuch.json", "downloads/liste.json"))
     return dict(
         profile=family, erinnerungen=notes, geraete=link and dict(id=link["id"], peers=sorted((p["id"], p["name"]) for p in link.get("peers", []))),
@@ -26,7 +27,7 @@ def snapshot():
         spielbuch=book and dict(me=book["me"], kids={k: {n: v.get(n) for n in ("limit", "shown", "counts", "radio", "stations", "saves")} for k, v in book.get("book", {}).get("kids", {}).items()}),
         radio=read("spielen/radio.json"), spiele=sums("spielen/*.txt"), texte=sums("spielbuch/*.txt"),
         downloads=loads and [(d["id"], d.get("stage"), d.get("total")) for d in loads["items"]], dateien=files() if ART in ("handy", "fold") else None,
-        zugang=hashlib.sha256(root(f"cat /data/data/{PKG}/shared_prefs/vault.xml")).hexdigest(), googletv=sums("googletv.key"),
+        zugang=hashlib.sha256(vault).hexdigest(), googletv=sums("googletv.key"),
     )
 def differences(a, b, at=""):
     """Wo sich zwei Stände unterscheiden. Die Werte selbst stehen nur gekürzt da."""

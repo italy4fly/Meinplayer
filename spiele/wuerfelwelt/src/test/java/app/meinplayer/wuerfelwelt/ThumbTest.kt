@@ -60,10 +60,22 @@ class ThumbTest {
     @Test fun theThumbMayLeaveFirst() { show(); val o = edges[0]; act { down(0, o) }; go(500); act { down(1, on(block)) }; go(100); act { up(0) }; go(100); assertEquals(world, play.world); act { up(1) }; go(100); assertEquals(Block.AIR, play.world[block]) }
     /** Der Daumen sucht sich zwischendurch einen neuen Halt. */
     @Test fun aThumbMayShift() { show(); val o = edges[0]; act { down(0, o) }; go(500); act { down(1, on(block)) }; go(160); act { up(1) }; go(600); act { moveTo(0, o + Offset(0f, 20 * d)) }; go(100); val once = play.world; act { down(1, on(block - 256)) }; go(160); act { up(1) }; go(160); assertNotEquals(once, play.world); act { up(0) } }
+    /** Hier trifft ein Finger Land und keinen Knopf. */
+    private fun hits(o: Offset) = play.port.hit(play.world, play.view, o.x, o.y).let { it != MISS && play.world.digs(it.cell) } && play.layout.boxes(play).values.none { o.x / d in it.x - 1..it.right + 1 && o.y / d in it.y - 1..it.bottom + 1 }
+    /** Schiebt das Bild, bis an einer dieser Stellen Land liegt. */
+    private fun ashore(all: List<Offset>): Offset { var n = 0; while (all.none(::hits) && n++ < 20) { play.pan(-60 * d, 0f); go(100) }; return all.first(::hits) }
+    /** Beide Hände halten das Gerät: Hebt ein Daumen ab und dann der andere, ist nichts weg, auch wenn unter ihnen Land liegt. Tippt der zweite nur kurz, gilt es. */
+    @Test fun bothHandsHold() { show(); val right = ashore((20..75).map { Offset(w - 4 * d, h * it / 100f) }); val left = Offset(4 * d, h * .45f)
+        for (one in 0..1) { act { down(0, left) }; go(500); act { down(1, right) }; go(2500); act { up(one) }; go(100); act { up(1 - one) }; go(200); assertEquals("$one", world, play.world) }
+        act { down(0, left) }; go(500); act { down(1, right) }; go(150); act { up(1) }; go(100); act { up(0) }; go(200); assertNotEquals("kurz getippt", world, play.world) }
+    /** Ein Wisch vom Rand, mit dem das System zurückgeht, oder ein Anruf nimmt dem Spiel den Finger weg. Das war kein Tipp. */
+    @Test fun whatTheSystemTakesAwayDoesNothing() { show(); val o = ashore((20..75).map { Offset(w - 4 * d, h * it / 100f) }); val left = Offset(4 * d, h * .45f)
+        for (p in listOf(on(block), o)) { act { down(0, p) }; go(100); act { cancel() }; go(200); assertEquals("$p", world, play.world) }
+        act { down(0, left) }; go(500); act { down(1, o) }; go(100); act { cancel() }; go(200); assertEquals(world, play.world)
+        act { down(0, o) }; go(100); act { up(0) }; go(200); assertNotEquals("Ein Tipp gilt danach wieder", world, play.world) }
     /** Liegt er lange allein dort und hebt dann ab, geschieht nichts, weder mit der Schaufel noch mit einer Farbe. Ein kurzer Tipp am Rand gilt wie immer. */
     @Test fun aThumbAloneDoesNothing() { show(); val land = (4..90).map { Offset(w - 4 * d, h * it / 100f) }
-        fun hits(o: Offset) = play.port.hit(play.world, play.view, o.x, o.y).let { it != MISS && play.world.digs(it.cell) } && play.layout.boxes(play).values.none { o.x / d in it.x - 1..it.right + 1 && o.y / d in it.y - 1..it.bottom + 1 }
-        var n = 0; while (land.none(::hits) && n++ < 20) { play.pan(-60 * d, 0f); go(100) }; val o = land.first(::hits)
+        val o = ashore(land)
         for (hand in listOf(Btn.SHOVEL, Btn.MAT)) { play.press(Id(hand)); go(600); act { down(0, o) }; go(1700); act { up(0) }; go(200); assertEquals("$hand", world, play.world); act { down(0, o) }; go(120); act { up(0) }; go(200); assertNotEquals("$hand: kurz getippt", world, play.world); again() } }
 
     /** Zwei Finger, von denen einer am Rand beginnt, schieben und zoomen weiterhin, ob der zweite gleich kommt oder spät. */

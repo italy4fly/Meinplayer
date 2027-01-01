@@ -150,7 +150,7 @@ private fun DrawScope.dusk() { drawRect(Color(0xFF55407A)); drawCircle(Color(0x4
 
 // --- Die Welt ---
 
-/** So nah am Rand hält ein Daumen das Gerät, so wenig rückt er dabei, und so lange ruht er, bis er keiner der Finger mehr ist; alles in dp und Millisekunden. Hebt er nach [ALONE] wieder ab, hat er nur gehalten. */
+/** So nah am Rand hält ein Daumen das Gerät, so wenig rückt er dabei, und so lange ruht er, bis er keiner der Finger mehr ist; alles in dp und Millisekunden. Wer nach [ALONE] dort wieder abhebt, ohne sich gerührt zu haben, hat nur gehalten. */
 private const val RIM = 24; private const val SLIP = 8; private const val REST = 300L; private const val ALONE = 1500L
 
 @Composable
@@ -167,6 +167,9 @@ private fun World(play: Play, stage: Stage, layout: Layout, tv: Boolean, d: Floa
             val rim = RIM * d; fun edge(p: Offset) = p.x < rim || p.y < rim || p.x > size.width - rim || p.y > size.height - rim
             // Wo der Daumen ruht, ob er noch ruht, und wer er ist, sobald ein Finger dazukommt. [busy] ist an, solange neben ihm ein Finger aufliegt.
             var rest = first.position; var still = edge(first.position); var thumb: PointerId? = null; var busy = true
+            // Seit wann und wo der einzelne Finger aufliegt, der jetzt gilt. Liegt er selbst nur ruhig am Rand, ist er der andere Daumen.
+            var from = first.position; var at = first.uptimeMillis; var calm = still
+            fun held(now: Long) = calm && now - at > ALONE
             try { while (true) {
                 val e = awaitPointerEvent(); var n = 0; var all = 0; var sx = 0f; var sy = 0f; var since = 0L; for (c in e.changes) if (c.pressed) all++
                 for (c in e.changes) if (c.id == first.id) {
@@ -176,14 +179,14 @@ private fun World(play: Play, stage: Stage, layout: Layout, tv: Boolean, d: Floa
                     if (still && !many && thumb == null && all == 2 && c.pressed && since > REST) { thumb = c.id; play.cancel(); busy = false }
                 }
                 for (c in e.changes) if (c.pressed && c.id != thumb) { n++; sx += c.position.x; sy += c.position.y }
-                if (thumb != null && n == 0 && all == 1) { if (busy) { if (many) play.cancel() else play.lift() }; busy = false; for (c in e.changes) c.consume(); continue }
-                // Hat er lange allein geruht, war auch das kein Tipp.
-                if (n == 0) { ended = busy && !(still && thumb == null && since > ALONE); break }
-                if (!busy) { busy = true; many = false; count = 1; val c = e.changes.first { it.pressed && it.id != thumb }; play.down(c.position.x, c.position.y) }
+                if (thumb != null && n == 0 && all == 1) { if (busy) { if (many || held(e.changes[0].uptimeMillis)) play.cancel() else play.lift() }; busy = false; for (c in e.changes) c.consume(); continue }
+                // Hat er lange allein geruht, war auch das kein Tipp. Und nimmt das System den Griff weg, etwa weil jemand vom Rand her zurückwischt, kommt das Abheben schon verbraucht an.
+                if (n == 0) { ended = busy && !held(e.changes[0].uptimeMillis) && e.changes.none { it.isConsumed }; break }
+                if (!busy) { busy = true; many = false; count = 1; val c = e.changes.first { it.pressed && it.id != thumb }; from = c.position; at = c.uptimeMillis; calm = edge(from); play.down(from.x, from.y) }
                 if (n > 1) { sx /= n; sy /= n; var r = 0f; for (c in e.changes) if (c.pressed && c.id != thumb) r += hypot(c.position.x - sx, c.position.y - sy) / n
                     // Kommt ein Finger dazu oder geht einer, springt die Mitte: Dann wird nur neu gemessen.
                     if (n != count) { if (!many) { many = true; play.cancel() }; span = r } else { play.pan(sx - cx, sy - cy); if (r > span * 1.3f + 8 * d) { play.pinch(true); span = r } else if (r < span / 1.3f - 8 * d) { play.pinch(false); span = r } }; cx = sx; cy = sy }
-                else if (!many) { val c = e.changes.first { it.pressed && it.id != thumb }; play.move(c.position.x, c.position.y) }
+                else if (!many) { val c = e.changes.first { it.pressed && it.id != thumb }; if (hypot(c.position.x - from.x, c.position.y - from.y) > SLIP * d) calm = false; play.move(c.position.x, c.position.y) }
                 count = n
                 for (c in e.changes) c.consume()
             } } finally { if (ended && !many) play.lift() else play.cancel() }

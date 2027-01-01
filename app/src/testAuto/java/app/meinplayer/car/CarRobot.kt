@@ -60,9 +60,10 @@ internal abstract class CarRobot : DownloadRobot() {
                 val path = request.url.encodedPath
                 if (path.endsWith(".php") || path.endsWith(".xml") || path.startsWith("/cover") || path.startsWith("/szene")) return usual.dispatch(request)
                 streamed += path
-                // Dass die alte zu ist, merkt der Server erst beim nächsten Schreiben. So viel Zeit bekommt er, mehr nicht.
-                val until = System.currentTimeMillis() + 400
-                while (open.get() > 0 && System.currentTimeMillis() < until) Thread.sleep(5)
+                // Dass die alte zu ist, merkt der Server erst beim nächsten Schreiben, üblich sind 2 bis 25 ms. So viel Zeit bekommt er, mehr nicht.
+                // Gezählt in Schritten und nicht nach der Uhr: Steht der ganze Prüfrechner eine halbe Sekunde still, kann in der Zeit auch die App nichts schliessen.
+                var left = 80
+                while (open.get() > 0 && left-- > 0) Thread.sleep(5)
                 most.accumulateAndGet(open.get() + 1, ::maxOf)
                 return answer(request) ?: if (path.startsWith("/live/")) flow() else usual.dispatch(request)
             }

@@ -27,6 +27,13 @@ def find(text, exact=True):
     for n in reversed(screen()):
         if any((v == text) if exact else (text in v) for v in (n.get("text"), n.get("content-desc"))): return n
 
+def legible():
+    """Wer nur einmal nachsieht, ob etwas da ist, braucht einen Bildschirm, der sich gerade lesen lässt. Bewegt sich noch etwas, misslingt das auf dem Fold öfter."""
+    for _ in range(12):
+        if nodes := screen(): return nodes
+        time.sleep(1)
+    return []
+
 IN_THE_WAY = []  # Was ein Gerät ausser unserer App von sich aus zeigt, siehe tasten.py
 def until(what, probe, secs=40):
     end = time.time() + secs
@@ -151,7 +158,7 @@ def busy(*users):
 def unlock():
     """Koppeln ist Sache der Eltern: Ist eine PIN gesetzt und eine Weile her, fragt die App danach."""
     time.sleep(1)
-    if find("Vier Ziffern", False):
+    if any("Vier Ziffern" in (n.get("text") or "") for n in legible()):
         for d in "2580": tap(d)
 
 def share(peer):

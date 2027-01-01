@@ -34,13 +34,20 @@ def explain(what, error):
     try: shot(f"fehler-{n}")
     except (SystemExit, Exception) as e: print("Kein Bild:", e)
 
+def crashed(where):
+    """Ein Absturz gehört in den Schritt, in dem er geschah, auch wenn dieser schon aus einem anderen Grund gescheitert ist. Sonst fände ihn erst ein späterer und hielte ihn für seinen eigenen."""
+    try: new = troubles()
+    except (SystemExit, Exception) as e: print("Nach Abstürzen liess sich nicht schauen:", e, flush=True); return
+    if new: BAD.append(f"{where}: abgestürzt oder hängen geblieben: {new[0][:250]}"); print(f"--- ABSTURZ, {where}:", *new[:12], sep="\n", flush=True)
+
 def step(what, act, repair=None, need=6):
-    """Führt [act] aus. Danach geht es in jedem Fall weiter; [repair] stellt nach einem Fehler einen bekannten Ort her. [need] sind die Minuten, die es höchstens dauern soll: Was nicht mehr ganz hineinpasst, beginnt gar nicht erst, sonst bräche GitHub den Lauf ab und die Liste der Fehler fehlte. Antwortet der Emulator nicht mehr, hat alles Weitere keinen Sinn."""
+    """Führt [act] aus; ein Absturz dabei ist immer ein Fehler. Danach geht es in jedem Fall weiter; [repair] stellt nach einem Fehler einen bekannten Ort her. [need] sind die Minuten, die es höchstens dauern soll: Was nicht mehr ganz hineinpasst, beginnt gar nicht erst, sonst bräche GitHub den Lauf ab und die Liste der Fehler fehlte. Antwortet der Emulator nicht mehr, hat alles Weitere keinen Sinn."""
     at = time.time(); print(f"\n=== {what} (Minute {(at - BEGAN) / 60:.0f})", flush=True)
     if at - BEGAN + need * 60 > LAST * 60: BAD.append(f"{what}: nicht mehr drangekommen, es braucht bis zu {need} Minuten, und nach {LAST} ist Schluss"); print("Keine Zeit mehr dafür", flush=True); return False
-    try: act(); print(f"=== gut: {what}, {time.time() - at:.0f} s", flush=True); return True
+    crashed(f"Noch vor „{what}“")
+    try: act(); healthy(); print(f"=== gut: {what}, {time.time() - at:.0f} s", flush=True); return True
     except (SystemExit, Exception) as e:
-        BAD.append(f"{what}: {str(e) or type(e).__name__}"[:400]); explain(what, e)
+        BAD.append(f"{what}: {str(e) or type(e).__name__}"[:400]); explain(what, e); crashed(what)
         if "antwortet nicht mehr" in str(e): finish()
         if repair:
             try: repair()
@@ -60,13 +67,39 @@ def finish():
 
 def sheet(key):
     """Alle Bilder eines Spiels auf einem Bogen, zum schnellen Durchsehen."""
-    files = sorted(f for f in os.listdir(OUT) if f.startswith(key + "-") and f.endswith(".png") and os.path.getsize(f"{OUT}/{f}") > 100)[:24]
+    bogen(key, pictures(key)[:24])
+def pictures(key): return sorted(f for f in os.listdir(OUT) if f.startswith(key + "-") and f.endswith(".png") and os.path.getsize(f"{OUT}/{f}") > 100)
+def bogen(key, files):
     if not files: return
     cells = "".join(f"[{i}]scale=420:420:force_original_aspect_ratio=decrease,pad=424:424:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{i}];" for i in range(len(files)))
     wide = min(4, len(files)); high = -(-len(files) // wide); to = f"{OUT}/bogen-{key}.jpg"
     graph = cells + "".join(f"[v{i}]" for i in range(len(files))) + f"concat=n={len(files)}:v=1:a=0,tile={wide}x{high}"
     subprocess.run(["ffmpeg", "-v", "error", "-y", *(a for f in files for a in ("-i", f"{OUT}/{f}")), "-filter_complex", graph, "-frames:v", "1", "-q:v", "6", to], check=True, timeout=120)
     print("Auf dem Bogen:", *files); print(f"BILD bogen-{key} {base64.b64encode(open(to, 'rb').read()).decode()}", flush=True)
+
+class Photos:
+    """Nimmt nebenher etwa alle acht Sekunden ein Bild auf, bis [enough] kommt. Scheitert der Block vorher, stehen alle auf Bogen im Protokoll, dazu jeder Blick mit Beginn und Dauer: So ist zu unterscheiden, ob die App etwas nicht gezeigt oder ob der Test es nicht gelesen hat."""
+    def __init__(self, key, every=8): self.key, self.every, self.looks, self.on = key, every, [], True
+    def __enter__(self): self.began = time.time(); self.hand = threading.Thread(target=self.run, daemon=True); self.hand.start(); return self
+    def run(self):
+        while self.on:
+            at = time.time()
+            try: snap(f"{self.key}-{at - self.began:04.0f}s")
+            except (SystemExit, Exception) as e: print("Kein Bild nebenher:", e, flush=True)
+            while self.on and time.time() < at + self.every: time.sleep(.2)
+    def look(self):
+        """Wie screen(), und es merkt sich, wann und wie lange."""
+        at = time.time(); nodes = screen(); self.looks.append((at - self.began, time.time() - at, len(nodes))); return nodes
+    def enough(self): self.on = False; self.hand.join(30)
+    def __exit__(self, kind, *_):
+        missed = self.on and kind is not None; self.enough(); files = pictures(self.key)
+        if missed:
+            blank = [d for _, d, n in self.looks if not n]
+            print(f"{len(self.looks)} Blicke, davon {len(blank)} misslungen, der längste {max((d for _, d, _ in self.looks), default=0):.1f} s. Sekunde+Dauer:", " ".join(f"{a:.0f}+{d:.1f}" + ("" if n else "LEER") for a, d, n in self.looks)[:6000], flush=True)
+            for i in range(0, len(files), 24):
+                try: bogen(f"{self.key}-{i // 24 + 1}", files[i:i + 24])
+                except Exception as e: print("Kein Bogen:", e)
+        for f in files: os.remove(f"{OUT}/{f}")
 
 # --- Dateien der App ---
 
@@ -127,6 +160,11 @@ def wait(n): steps(n, PKG)
 def named(nodes=None):
     """Alles mit Namen auf dem Bildschirm."""
     return {(n.get("content-desc") or n.get("text")): n for n in (screen() if nodes is None else nodes) if n.get("content-desc") or n.get("text")}
+def sight(secs=40):
+    """Ein Blick, auf dem wirklich etwas steht. Dass etwas fehlt, beweist nur so einer: Auf einem misslungenen fehlt alles."""
+    end = time.time() + secs
+    while not (seen := named()): assert time.time() < end, f"Der Bildschirm war {secs} Sekunden lang nicht zu lesen"; time.sleep(.3)
+    return seen
 def box(n): return list(map(int, re.findall(r"-?\d+", n["bounds"])))
 def size(): return tuple(map(int, re.findall(r"(\d+)x(\d+)", shell("dumpsys window displays | grep -m1 -o 'cur=[0-9x]*'"))[-1]))
 def press_all(*names, pause=.8):
@@ -244,6 +282,7 @@ def wild(title, minutes, reopen, salt=0):
     """Tippt [minutes] Minuten lang herum. Geht das Kind dabei aus dem Spiel hinaus, öffnet [reopen] es wieder. Dieselbe Zahl ergibt dieselben Ereignisse."""
     rng = random.Random(f"{SEED}/{title}/{salt}"); end = time.time() + minutes * 60; me, blocks, out, last = pid(), 0, 0, []
     print(f"Wild in {title}: Zahl {SEED}/{title}/{salt}, {minutes:.1f} Minuten", flush=True); shell(f"dumpsys gfxinfo {PKG} reset"); began = time.time()
+    old = troubles(); assert not old, f"{title} ist schon vor dem wilden Tippen abgestürzt:\n" + "\n".join(old[:12])
     with open(f"{OUT}/wild-{GAMES[title]}-{salt}.txt", "a") as log:
         while time.time() < end:
             if not front(title):

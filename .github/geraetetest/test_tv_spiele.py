@@ -13,8 +13,8 @@ def change(a, b):
     x, y = picture(a)[160 * 25:160 * 65], picture(b)[160 * 25:160 * 65]
     return sum(abs(p - q) > 24 for p, q in zip(x, y)) / max(len(x), 1)
 def on_rail(who):
-    """In die Leiste, egal wo man steht."""
-    until("in der Leiste", lambda: any((focus() or "?").startswith(r) for r in RAIL + who) or press("links"))
+    """In die Leiste, egal wo man steht. Ein Blick je Taste: Er dauert auf dem Emulator bis zu zwei Sekunden."""
+    until("in der Leiste", lambda: (focus() or "?").startswith(RAIL + tuple(who)) or press("links"), 90)
 
 print(adb("install", "-r", "Alt.apk"))
 shell("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")

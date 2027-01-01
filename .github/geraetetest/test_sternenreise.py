@@ -133,14 +133,14 @@ def evening():
     nearly_over(220); to_cards(); enter(); said = False; end = time.time() + 14 * 60; last = time.time()
     while not said and time.time() - last < 75 and not find("Jetzt landet die Rakete", False):
         if find(SOON[T], False): said = True; print("ok   Der Satz vom Feierabend steht da", flush=True); picture("20-feierabend")
-    if (n := find("Verstanden")) is not None: tap_node(n); time.sleep(1); assert not find(SOON[T], False), "Ein Tipp auf den Satz räumt ihn nicht weg"
+    if (n := find("Verstanden")) is not None: tap_node(n); time.sleep(1); assert not any(SOON[T] in t for t in sight()), "Ein Tipp auf den Satz räumt ihn nicht weg"
     open_task("Zählen")
     while not find("Jetzt landet die Rakete", False):
         assert time.time() < end, f"Nach 14 Minuten ist es noch nicht Nacht. Satz gesehen: {said}, zu lesen {texts()}"; seen = named()
         if not said and any(SOON[T] in t for t in seen): said = True; print("ok   Der Satz vom Feierabend steht da", flush=True); picture("20-feierabend")
         if time.time() - last > 20 and (n := seen.get("Aufgabe nochmal anhören")) is not None: last = time.time(); tap_node(n)
         time.sleep(1.5)
-    assert said, "Es wurde Nacht, ohne dass der Satz vom Feierabend zu sehen war"; time.sleep(4); picture("22-nacht"); assert not find("Weiterspielen"), "Nach Feierabend lässt sich noch weiterspielen"; tap("Fertig"); until("Zurück bei den Spielen", outside); scroll_to(ASLEEP[T], False); picture("23-karte-schlaeft"); unlimited(); to_cards()
+    assert said, "Es wurde Nacht, ohne dass der Satz vom Feierabend zu sehen war"; time.sleep(4); picture("22-nacht"); assert "Weiterspielen" not in sight(), "Nach Feierabend lässt sich noch weiterspielen"; tap("Fertig"); until("Zurück bei den Spielen", outside); scroll_to(ASLEEP[T], False); picture("23-karte-schlaeft"); unlimited(); to_cards()
 def begin():
     """Der Anfang, und einmal ohne jede Verbindung nach draussen gezählt."""
     print("Webansicht:", shell("dumpsys package com.google.android.webview | grep -m1 versionName").strip()); print(adb("install", "-r", APK))

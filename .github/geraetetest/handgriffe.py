@@ -100,9 +100,11 @@ def scroll_to(text, exact=True):
     until(f"„{text}“ auf der Startseite", probe, 90)
 
 def greeted():
-    """Steht die Begrüssung auf der Startseite? Auf einem niedrigen Handy kommt sie erst nach der Reihe mit den laufenden Sendern und damit vielleicht unter dem Rand: dann ein kleines Stück hinunter, die Reihe bleibt dabei im Bild."""
+    """Steht die Begrüssung auf der Startseite? Auf einem niedrigen Handy kommt sie erst nach der Reihe mit den laufenden Sendern und damit vielleicht unter dem Rand: dann ein kleines Stück hinunter. Auf dem Fold steht sie darüber, erscheint aber manchmal erst nach der Reihe: Ist die Reihe schon weggewischt, geht es darum wieder ganz nach oben."""
     if find("Deine Startseite lernt dich kennen"): return True
-    if find("Jetzt im Fernsehen"): w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1]); shell(f"input swipe {w // 2} {h * 65 // 100} {w // 2} {h * 53 // 100} 600")
+    w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1]); swipe = lambda a, b: shell(f"input swipe {w // 2} {h * a // 100} {w // 2} {h * b // 100} 600")
+    if find("Jetzt im Fernsehen"): swipe(65, 53)
+    elif find("Zum Entdecken") or find("Neue Filme"): swipe(30, 80); swipe(30, 80); time.sleep(1); return find("Deine Startseite lernt dich kennen")
 
 def snap(name):
     """Nur ablegen, ohne es ins Protokoll zu schreiben."""

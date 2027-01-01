@@ -20,7 +20,7 @@ def to_cards():
 def enter(title, start=True):
     """Öffnet das Spiel von seiner Karte aus."""
     if not outside(): to_cards()
-    scroll_to(title); tap(title); until(f"{title} ist offen", lambda: front(title) and (find("Los") or find("Tschüss"))); wait(30)
+    at_cards(on_cards); scroll_to(title); tap(title); until(f"{title} ist offen", lambda: front(title) and (find("Los") or find("Tschüss"))); wait(30)
     if start: tap("Los"); wait(40)
 def menu_exit(seen):
     """Der Knopf im Menü, der den Tag beendet: in der Würfelwelt heisst er kürzer."""

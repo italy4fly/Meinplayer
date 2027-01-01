@@ -34,7 +34,7 @@ def journey(what):
 
 def enter(title=T, start=True):
     if not outside(): to_cards()
-    journey("Die Sternenreise ist offen"); time.sleep(1.5)
+    at_cards(on_cards); journey("Die Sternenreise ist offen"); time.sleep(1.5)
 def leave(title=T):
     """Hinaus mit der Zurück-Taste und dem Knopf „Fertig“ auf der ersten Seite, höchstens sechsmal zurück."""
     for backs in range(8):

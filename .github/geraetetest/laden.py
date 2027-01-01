@@ -21,6 +21,9 @@ def tab(name):
     """Der Reiter: unten in der Leiste oder links am Rand, nie die Überschrift."""
     hits = until(f"Reiter „{name}“", lambda: [n for n in screen() if name in (n.get("text"), n.get("content-desc"))])
     tap_node(max(hits, key=lambda n: int(re.findall(r"\d+", n.get("bounds"))[1])))
+def at_cards(there):
+    """Beim wilden Tippen trifft nach dem Schliessen noch ein Tipp die Leiste: Dann liegt eine andere Seite vorn als „Spielen“."""
+    if not there(): tab("Spielen"); until("Die Spiele liegen da", there)
 def wifi(): return "Transports: WIFI" in shell("dumpsys connectivity") or "TRANSPORT_WIFI" in shell("dumpsys connectivity | grep -E 'TRANSPORT_WIFI|WIFI CONNECTED'")
 def allow():
     """Beim ersten Mal fragt Android, ob die App Mitteilungen zeigen darf."""

@@ -6,6 +6,7 @@ import app.meinplayer.Playroom
 import app.meinplayer.data.Family
 import app.meinplayer.data.Peer
 import app.meinplayer.data.built
+import app.meinplayer.data.chosen
 import app.meinplayer.data.kid
 import app.meinplayer.data.shelf
 import app.meinplayer.klotzhafen.Phase
@@ -68,6 +69,18 @@ class TvSavesPageTest : TvRobot() {
         focusOn("Abbrechen"); right(); focusOn("Löschen"); ok(); until("gelöscht") { book.shelf(kid, "klotzhafen").aside.isEmpty() }; assertEquals(mine, hafen().readText()); see("Gerade liegt hier nichts."); focusOn("Fertig"); ok(); until("zu") { !sees("Gerade liegt") }
     }
 
+    /** Die Rückfrage steht noch da: Erst baut das Kind am selben Stand weiter, beim nächsten Mal hat inzwischen jemand anders gewählt. */
+    @Test fun somethingHappensWhileParentsChoose() {
+        val theirs = two(); switchTo(parent); settings(); goTo("Zwei Spielstände von Mia"); ok(); see("Eltern-PIN"); type("2580"); focusOn("1 Teil im Hafen"); down(); focusOn("2 Teile im Hafen"); ok(); see("Mit dem Stand vom Tablet (Wohnzimmer)")
+        fun shelf(edit: (app.meinplayer.data.Shelf) -> app.meinplayer.data.Shelf) { ui.runOnUiThread { graph.spielbuch.change { b -> b.shelf(kid, "klotzhafen", edit) } }; pause(300) }
+        val sha = graph.spielbuch.put("x$theirs"); shelf { s -> s.built(s.heads.first { it.by == "Tablet (Wohnzimmer)" }, "Tablet (Wohnzimmer)", System.currentTimeMillis(), sha, "Tablet (Wohnzimmer)", 1, "3 Teile im Hafen") }
+        focusOn("Abbrechen"); right(); focusOn("Weiterspielen"); ok(); see("Erledigt."); assertEquals("3 Teile im Hafen", book.shelf(kid, "klotzhafen").heads.single().line); ok(); until("zu") { focus().isNotEmpty() && !sees("Erledigt.") }
+
+        from("Handy (Mama)", "y$theirs", "4 Teile im Hafen", hours = 1); goTo("Zwei Spielstände von Mia"); ok(); until("offen") { "Teile" in focus() }; until("Handy") { if ("4 Teile" in focus()) true else { down(); false } }; ok(); see("Mit dem Stand vom Handy (Mama)")
+        val five = graph.spielbuch.put("z$theirs"); shelf { s -> s.chosen(s.heads.first { it.by != "Handy (Mama)" }.id, "Fold", System.currentTimeMillis()).built(null, "Fold", System.currentTimeMillis(), five, "Fold", 1, "5 Teile im Hafen") }
+        focusOn("Abbrechen"); right(); focusOn("Weiterspielen"); ok(); see("Inzwischen hat sich etwas geändert"); until("Auswahl") { "Teile" in focus() }; pause(300); shot("staende-noch-einmal"); assertFalse(sees("Erledigt.")); assertEquals(2, book.shelf(kid, "klotzhafen").heads.size); back(); goTo("Zwei Spielstände von Mia")
+    }
+
     /** Drei Stände, einer davon zu neu, und auch über ein Spiel, das es am Fernseher nicht gibt. */
     private fun three(name: String, letters: Float = 1f) {
         val s = two(); from("Handy (Mama)", "x$s", "14 Teile im Hafen, 2 Gäste", hours = 300, form = 9); from("Tablet (Wohnzimmer)", "a", "3 Sterne", "sternenreise"); from("Handy (Mama)", "b", "5 Sterne, 1 Sticker", "sternenreise", 3); link()
@@ -94,7 +107,10 @@ class TvSavesPageTest : TvRobot() {
             (room.time.javaClass.getDeclaredField("_book").apply { isAccessible = true }.get(room.time) as MutableStateFlow<Book>).value = Book(mapOf(kid to Allotment(limit = 45))); room.time.enrol(setOf(kid))
             (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(Peer("1", "Tablet (Wohnzimmer)", "", 0, 0, "4.7"), Peer("2", "PC", "", 0, 0, "3.2"))
         }
-        settings(); assertFalse(sees("Gilt neu für alle")); link(); see("Gilt neu für alle Geräte zusammen."); see("Auf „Tablet (Wohnzimmer)“ wird"); assertFalse(sees("„PC“")); goTo("Gilt neu"); pause(300); shot("zusammen-einstellungen")
+        settings(); assertFalse(sees("Gilt neu für alle")); link(); see("Auf „Tablet (Wohnzimmer)“ wird"); assertFalse(sees("„PC“")); pause(300); assertFalse("Die Frage wartet auf das letzte Gerät", sees("Gilt neu für alle"))
+        goTo("Kinderradio für Mia"); ok(); see("Eltern-PIN"); type("2580"); see("Auf „Tablet (Wohnzimmer)“ gilt sie erst"); pause(300); shot("radio-hinweis"); back(); ui.runOnUiThread { graph.pin.lock() }
+        @Suppress("UNCHECKED_CAST") ui.runOnUiThread { (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(Peer("1", "Tablet (Wohnzimmer)", "", 0, 0, "4.8", book = 1)) }
+        see("Gilt neu für alle Geräte zusammen."); up(12); goTo("Gilt neu"); pause(300); shot("zusammen-einstellungen")
         ok(); see("Eltern-PIN"); type("2580"); focusOn("Passt"); see("Neu gilt die Spielzeit für alle Geräte zusammen: 45 Minuten am Tag für Mia."); pause(300); shot("zusammen"); down(); focusOn("Ändern"); ok(); focusOn("45 Minuten"); back(); goTo("Gilt neu"); ok(); focusOn("Passt"); ok(); until("gesehen") { !sees("Gilt neu") }; assertEquals(45, book.kid(kid).limit!!.value); until("Fokus") { focus().isNotEmpty() }
     }
 }

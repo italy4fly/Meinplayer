@@ -6,6 +6,8 @@ interface SaveKind {
     val form: Int
     /** Nur was das Kind geschaffen hat, ohne Seite, Blick, Nacht und Rückgängig: Gleich heisst, dass niemand etwas gebaut hat. null = unlesbar, "" = noch nichts gebaut. */
     fun core(text: String): String?
+    /** Fängt [now] von vorn an, statt [was] weiterzuführen? Dann wird der bisherige Stand aufgehoben, sonst verschwände er auf allen Geräten. */
+    fun anew(was: String, now: String) = core(now) == "" && core(was) != ""
     /** Für die Eltern, etwa „14 Teile im Hafen“. */
     fun line(text: String): String
 }

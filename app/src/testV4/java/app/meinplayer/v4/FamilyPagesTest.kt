@@ -159,7 +159,7 @@ class FamilyPagesTest : AppRobot() {
         // Der PC endet mit 3.2, ein unbekannter Text ist keine Fassung.
         listOf("", "3.2", "3.2 Final", "4.8", "4.10", "5.0", "?").forEach { assertFalse(it, peer(it).behind) }
         assertFalse(peer("4.7", 1).behind)
-        assertTrue(peer("4.7").seen(0).endsWith("braucht das Update auf 4.8, damit Spielstände und Spielzeit mitgehen")); assertTrue(peer("").seen(0).endsWith("Update auf 3.2")); assertFalse("Update" in peer("3.2 Final").seen(0))
+        assertTrue(peer("4.7").seen(0).endsWith("braucht das Update auf 4.8, damit Spielstände, Spielzeit und Kinderradio mitgehen")); assertTrue(peer("").seen(0).endsWith("Update auf 3.2")); assertFalse("Update" in peer("3.2 Final").seen(0))
         login(); act { graph.user.lead("AAAA"); nav.open(Screen.Devices) }
         put(graph.sync, "_peers", listOf(peer("4.7"), peer("4.8", 1).copy(id = "y", name = "Fernbedienung (Pixel)"))); waitFor("braucht das Update auf 4.8"); shot("G-geraete"); assertEquals(1, count("Update auf 4.8"))
         act { graph.user.unlink() }; waitFor("Freigaben, Spielstände und Spielzeit sind dann auf allen Geräten gleich"); shot("G-abgleich")

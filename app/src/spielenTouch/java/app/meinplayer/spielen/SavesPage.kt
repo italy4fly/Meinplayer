@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import app.meinplayer.ui.Hairline
 import app.meinplayer.ui.RoundCard
 import app.meinplayer.ui.quietAccent
 import app.meinplayer.ui.rememberNow
+import kotlinx.coroutines.launch
 
 // Spielstände für die Eltern, am Handy, Tablet und Fold. Hierher führt immer der Weg über die PIN.
 
@@ -74,24 +76,30 @@ private fun SaveBox(card: SaveCard, buttons: @Composable () -> Unit) {
 @Composable
 internal fun ChoiceSheet(desk: SaveDesk, kid: Profile, game: String, onClose: () -> Unit) {
     val all by desk.open.collectAsStateWithLifecycle()
-    val choice = all.firstOrNull { it.kid == kid.id && it.game == game }
+    val now = all.firstOrNull { it.kid == kid.id && it.game == game }
+    var last by remember { mutableStateOf(now) }
     var sure by remember { mutableStateOf<SaveCard?>(null) }
+    var working by remember { mutableStateOf(false) }
     var done by remember { mutableStateOf(false) }
+    var again by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     if (done) return Sheet("${TITLES[game]} für ${kid.name}", null, onClose) {
         Row(Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(16.dp), Alignment.CenterVertically) { AppIcon(R.drawable.ic_check, null, tint = MaterialTheme.colorScheme.primary); Text(DONE, style = MaterialTheme.typography.bodyLarge) }
         Button(onClose, Modifier.align(Alignment.End)) { Text(READY) }
     }
     // Inzwischen hat jemand auf einem anderen Gerät gewählt.
+    val choice = now ?: last.takeIf { working }
     if (choice == null) { LaunchedEffect(Unit) { onClose() }; return }
     val n = choice.cards.size
     Sheet(WHICH, whichText(kid.name, game, n), onClose) {
-        choice.cards.forEach { card -> SaveBox(card) { if (!card.tooNew) Button({ sure = card }) { Text(GO_ON) } } }
+        if (again) Text(AGAIN, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+        choice.cards.forEach { card -> SaveBox(card) { if (!card.tooNew) Button({ sure = card }, enabled = !working) { Text(GO_ON) } } }
         TextButton(onClose, Modifier.align(Alignment.CenterHorizontally)) { Text(LATER) }
     }
     sure?.let { card ->
         AlertDialog(
             { sure = null }, title = { Text(sure(card.device)) }, text = { Text(sureText(n) + if (desk.busy(game)) " $STILL_OPEN" else "") },
-            confirmButton = { TextButton({ sure = null; done = true; desk.choose(kid.id, game, card.id) }) { Text(GO) } }, dismissButton = { TextButton({ sure = null }) { Text(CANCEL) } },
+            confirmButton = { TextButton({ sure = null; last = choice; working = true; scope.launch { if (desk.choose(kid.id, game, card)) done = true else again = true; working = false } }) { Text(GO) } }, dismissButton = { TextButton({ sure = null }) { Text(CANCEL) } },
         )
     }
 }

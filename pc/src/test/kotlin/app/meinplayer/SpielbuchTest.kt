@@ -141,6 +141,24 @@ class SpielbuchTest {
         assertEquals(2, both.heads.size); assertEquals(1, both.joined { it.sha }.heads.size); assertEquals(listOf("s2"), both.aside.map { it.sha })
     }
 
+    /** Profil gelöscht, neu angelegt und wieder verbunden: Das Gerät heisst noch gleich, sein neuer Stand hat mit dem alten aber nichts zu tun. */
+    @Test fun `neu angefangen enthaelt nichts Aelteres`() {
+        val old = Shelf().build(null, "a", "stadt", 100); val new = Shelf().build(null, "a", "stein", 200); val open = old.with(new)
+        assertEquals(setOf("stadt", "stein"), open.heads.map { it.sha }.toSet())
+        // Auch wer daran weiterbaut, verdrängt den anderen nicht.
+        assertEquals(setOf("stadt", "haus"), open.with(new.build(new.heads.single(), "b", "haus", 300)).heads.map { it.sha }.toSet())
+        assertEquals("Gewählt ist gewählt", 1, open.chosen(open.heads.first().id, "b", 400).with(open).heads.size)
+    }
+
+    @Test fun `waehrend der Rueckfrage weitergebaut`() {
+        val a = Shelf().build(null, "a", "s1"); val b = Shelf().build(null, "b", "s2"); val open = a.with(b); fun Shelf.pick(h: Head) = chosen(h.id, "c", 900, h.vv)
+        val on = open.with(a.build(a.heads.single(), "a", "s3")); val done = on.pick(a.heads.single()); assertEquals("Gilt für den weitergebauten", listOf("s3"), done.heads.map { it.sha }); assertEquals(listOf("s2"), done.aside.map { it.sha })
+        // Gewählt haben inzwischen andere, und danach wurde noch einmal getrennt gebaut: Der neue enthält zwar den gezeigten, es ist aber der andere.
+        val other = on.chosen(b.heads.single().id, "d", 500).with(b.build(b.heads.single(), "b", "s4", 600)); assertEquals(2, other.heads.size); assertEquals(other, other.pick(a.heads.single()))
+        val two = on.with(a.build(a.heads.single(), "e", "s5")); assertEquals("Zwei Fortsetzungen: Da muss jemand hinschauen", two, two.pick(a.heads.single()))
+        assertEquals("Nie gesehen", on, on.chosen("x", "c", 900, mapOf("z" to 1L)))
+    }
+
     /** Vier Geräte bauen, wählen, holen zurück und löschen durcheinander. Kein Text verschwindet, solange ihn niemand überbaut oder löscht. */
     @Test fun `kein Stand geht verloren`() {
         repeat(400) { seed ->
@@ -154,7 +172,7 @@ class SpielbuchTest {
             repeat(60) {
                 val g = names.random(r); val s = at.getValue(g); now += r.nextLong(-50, 100)
                 when (r.nextInt(9)) {
-                    0, 1, 2 -> { val sha = "t${n++}"; val from = base[g]; from?.let { over += it.sha }; at[g] = s.build(from, g, sha, now); made += sha; base[g] = at.getValue(g).heads.first { it.sha == sha } }
+                    0, 1, 2 -> { val sha = "t${n++}"; val from = base[g].takeIf { r.nextInt(6) > 0 }; from?.let { over += it.sha }; at[g] = if (from == null) s.with(Shelf().build(null, g, sha, now)) else s.build(from, g, sha, now); made += sha; base[g] = at.getValue(g).heads.first { it.sha == sha } }
                     3 -> if (s.heads.size > 1) { at[g] = s.chosen(s.heads.random(r).id, g, now); base[g] = at.getValue(g).heads.single() }
                     4 -> if (s.aside.isNotEmpty()) { at[g] = s.fetched(s.aside.random(r).id, g, now); base[g] = at.getValue(g).heads.single() }
                     5 -> if (s.aside.isNotEmpty()) { val h = s.aside.random(r); deleted += h.sha; at[g] = s.dropped(h.id, now) }

@@ -142,6 +142,46 @@ class BuchhalterTest {
         tv.keeper.choose("b", "hafen", heads.first { tv.store.text(it.sha) == "!alt|1" }.id); assertEquals("!alt|1", tv.file("b").readText())
         tv.keeper.forget("b"); assertTrue(tv.saves.listFiles()!!.isEmpty())
     }
+    /** Jeder der beiden Stände war schon für sich abgelegt, der eine lange nach dem anderen. */
+    @Test fun twoFiledTownsMeetWhenRenaming() {
+        val tv = Device("tv"); tv.build("!alt|1", "a"); tv.keeper.tidy(); tv.build("!neu|1", "b"); tv.keeper.tidy(); tv.move("a", "b"); tv.keeper.tidy()
+        assertEquals(setOf("!alt|1", "!neu|1"), tv.store.book.value.shelf("b", "hafen").heads.map { tv.store.text(it.sha) }.toSet()); assertEquals("!neu|1", tv.file("b").readText())
+    }
+    /** Profil gelöscht, neu angelegt, ein Stein gebaut und wieder verbunden: Die alte Stadt auf dem Fernseher bleibt. */
+    @Test fun aTownBuiltAnewDoesNotSwallowTheOldOne() {
+        val tv = Device("tv"); val tab = Device("tab"); tab.build("!haus,kran,see|1"); sync(tv, tab); assertEquals("!haus,kran,see|1", tv.now)
+        tab.keeper.forget("a"); tab.store.change { app.meinplayer.data.Spielbuch() }; tab.store.base("a", "hafen", null); tab.build("!stein|1", "b"); tab.keeper.tidy(); tab.move("b", "a"); sync(tv, tab)
+        assertEquals("!haus,kran,see|1", tv.now); assertEquals("!stein|1", tab.now); for (d in listOf(tv, tab)) assertEquals(setOf("!haus,kran,see|1", "!stein|1"), d.lines())
+    }
+    private fun Device.move(old: String, new: String) { val ids = mapOf(old to new); keeper.rename(ids) { store.change { b -> b.kids.entries.fold(app.meinplayer.data.Spielbuch()) { all, (id, k) -> merge(all, app.meinplayer.data.Spielbuch(mapOf((ids[id] ?: id) to k))) } } } }
+
+    /** Nach dem Update liegt auf jedem Gerät eine Datei, die noch nie im Spielbuch stand. Was zuletzt gespielt wurde, sagt sie selbst und nicht der Tag des Updates. */
+    @Test fun anOldFileKeepsItsDay() {
+        val day = 24 * 3_600_000L; val tab = Device("tab"); val tv = Device("tv"); tab.build("!stein|1"); val november = clock; clock += 60 * day; tv.build("!haus,kran|1"); val yesterday = clock; clock += day
+        // Das Tablet mit dem alten Stand bekommt das Update zuletzt.
+        tv.keeper.tidy(); clock += 3_600_000; tab.keeper.tidy(); val fresh = Device("neu"); sync(tv, tab, fresh)
+        val cards = tv.store.book.value.choices(listOf("a"), listOf("hafen"), tv.kinds).single().cards; assertEquals(listOf("Tablet tv" to yesterday, "Tablet tab" to november), cards.map { it.device to it.at })
+        assertEquals("Wer noch nichts hat, bekommt den wirklich jüngeren", "!haus,kran|1", fresh.now)
+        // Eine Uhr, die einmal vorging, oder gar keine Zeit: dann gilt jetzt.
+        for ((n, wrong) in listOf(clock + 99 * day, 0L).withIndex()) { val d = Device("falsch$n"); d.build("!x|1"); val now = clock; d.file().setLastModified(if (n == 0) wrong + now else 0); d.keeper.tidy(); assertEquals(now, d.shelf.heads.single().at) }
+    }
+
+    /** „Alles zurücksetzen“ gilt auf allen Geräten. Der bisherige Stand liegt danach bei den aufgehobenen. */
+    @Test fun startingOverKeepsTheOldOne() {
+        val tv = Device("tv"); val tab = Device("tab"); tv.build("!haus|1"); sync(tv, tab); tv.build("!haus,kran|1"); sync(tv, tab); tab.build("!|1"); sync(tv, tab); assertEquals("!|1", tv.now)
+        for (d in listOf(tv, tab)) { assertEquals(1, d.shelf.heads.size); assertEquals(listOf("!haus,kran|1"), d.shelf.aside.map { d.store.text(it.sha) }) }; val b = tv.store.book.value; repeat(3) { sync(tv, tab) }; assertEquals(b, tv.store.book.value)
+        tv.keeper.fetchBack("a", "hafen", tv.shelf.aside.single().id); sync(tv, tab); assertEquals("!haus,kran|1", tv.now); assertEquals("!haus,kran|1", tab.now)
+        // Wer bloss weiterbaut, hebt nichts auf.
+        val n = tab.shelf.aside.size; tab.build("!haus|1"); sync(tv, tab); assertEquals(n, tv.shelf.aside.size)
+    }
+
+    /** Die Eltern lesen noch die Rückfrage, da baut das Kind am selben Stand weiter: Die Wahl gilt trotzdem. */
+    @Test fun choosingWhileTheChildBuildsOn() {
+        val tv = Device("tv"); val tab = Device("tab"); val fon = Device("fon"); tv.build("!tv|1"); tab.build("!tab|1"); sync(tv, tab, fon); val cards = fon.store.book.value.choices(listOf("a"), listOf("hafen"), fon.kinds).single().cards; val card = cards.first { it.device == "Tablet tab" }
+        tab.open += "hafen"; repeat(3) { tab.build("!tab,$it|1"); sync(tab, fon) }; assertTrue(fon.shelf.heads.none { it.id == card.id }); assertTrue(fon.keeper.choose("a", "hafen", card.id, card.vv)); tab.open.clear(); sync(tv, tab, fon)
+        for (d in listOf(tv, tab, fon)) { assertEquals("!tab,2|1", d.now); assertEquals(1, d.shelf.heads.size) }; assertEquals(listOf("!tv|1"), tv.shelf.aside.map { tv.store.text(it.sha) })
+        val b = fon.store.book.value; assertFalse("Hier gibt es nichts mehr zu wählen", fon.keeper.choose("a", "hafen", card.id, card.vv)); assertEquals(b, fon.store.book.value)
+    }
     /** Was nicht ins Spielbuch passt, bleibt wenigstens als Datei liegen. */
     @Test fun aSecondTownTooBigForTheBookIsKept() {
         val tv = Device("tv"); tv.build("!" + "x".repeat(3_000_000), "a"); tv.build("!neu|1", "b"); tv.keeper.rename(mapOf("a" to "b")) { }; assertEquals("!neu|1", tv.file("b").readText()); assertEquals(1, tv.saves.listFiles()!!.count { ".zweiter" in it.name })

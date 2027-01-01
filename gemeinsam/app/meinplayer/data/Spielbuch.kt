@@ -44,7 +44,7 @@ data class Ten(val mark: Long, val day: Long)
 /**
  * Ein Spielstand, wie er im Regal steht. Der Text dazu liegt für sich, siehe [SpielbuchStore.text].
  * @param id einmalig, auch wenn derselbe Stand zurückgeholt und wieder weggelegt wird
- * @param vv je Gerät ([SpielbuchStore.me]), wie weit es daran gebaut hat. Enthält ein Stand den anderen, ersetzt er ihn; sonst wurde getrennt gebaut.
+ * @param vv je Gerät ([SpielbuchStore.me]), wie weit es daran gebaut hat, und dazu eine eigene Kennung für den Anfang: Was neu begonnen wurde, enthält nichts Früheres, auch nicht vom selben Gerät. Enthält ein Stand den anderen, ersetzt er ihn; sonst wurde getrennt gebaut.
  * @param by Name des Geräts, auf dem er entstand, etwa „Fernseher (Google TV)“
  * @param form Fassung des Spiels, das ihn schrieb. Eine unbekannte wird aufgehoben und weitergegeben, aber nie geöffnet.
  * @param line was darin steckt. Schreibt das Gerät, das den Stand gemacht hat: Nicht jedes kennt jedes Spiel.
@@ -153,9 +153,15 @@ private fun Shelf.after(from: List<Head>, me: String, now: Long): Map<String, Lo
 /**
  * Auf dem Gerät [me] wurde weitergebaut.
  * @param from der Stand, von dem es dort ausging; null = keiner. Kam inzwischen von woanders ein anderer, stehen danach beide da.
+ * @param at wann zuletzt daran gebaut wurde. Nach einem Update oder Absturz liegt das weit vor [now].
+ * @param keep hebt [from] auf: Es wurde nicht weitergebaut, sondern von vorn begonnen
  */
-fun Shelf.built(from: Head?, me: String, now: Long, sha: String, by: String, form: Int, line: String): Shelf =
-    copy(heads = heads + Head(fresh(), after(listOfNotNull(from), me, now), sha, now, by, form, line)).tidy()
+fun Shelf.built(from: Head?, me: String, now: Long, sha: String, by: String, form: Int, line: String, at: Long = now, keep: Boolean = false): Shelf {
+    val all = after(listOfNotNull(from), me, now)
+    val h = Head(fresh(), if (from == null) all + (fresh() to 1) else all, sha, at, by, form, line)
+    val rest = if (keep && from != null && aside.none { it.sha == from.sha }) away(listOf(from), h, now) else this
+    return rest.copy(heads = heads + h).tidy()
+}
 
 /** Legt [away] zu den aufgehobenen. Gibt es davon schon einen mit demselben Inhalt, bleibt nur der neue. */
 private fun Shelf.away(away: List<Head>, kept: Head, now: Long): Shelf {
@@ -164,9 +170,16 @@ private fun Shelf.away(away: List<Head>, kept: Head, now: Long): Shelf {
     return copy(aside = aside - twice.toSet() + put, dropped = dropped + twice.associate { it.id to now })
 }
 
-/** Die Eltern wählen: Mit [id] geht es überall weiter, die anderen werden aufgehoben. Wer inzwischen anderswo weiterbaut, dessen Stand kommt später wieder dazu. */
-fun Shelf.chosen(id: String, me: String, now: Long): Shelf {
-    val h = heads.firstOrNull { it.id == id && heads.size > 1 } ?: return this
+/**
+ * Die Eltern wählen: Mit [id] geht es überall weiter, die anderen werden aufgehoben. Wer inzwischen anderswo weiterbaut, dessen Stand kommt später wieder dazu.
+ * @param vv wie weit der gewählte war, als die Eltern ihn sahen: Baut das Kind währenddessen daran weiter, gilt die Wahl für das, was daraus wurde
+ * @return dasselbe Regal, wenn es nichts zu wählen gibt oder nicht mehr klar ist, was gemeint war
+ */
+fun Shelf.chosen(id: String, me: String, now: Long, vv: Map<String, Long>? = null): Shelf {
+    if (heads.size < 2) return this
+    val h = heads.firstOrNull { it.id == id } ?: vv?.let { heads.singleOrNull { h -> h.vv holds it } }
+        // Liegt er schon bei den aufgehobenen, hat jemand anders gewählt, und der jetzige enthält ihn nur darum.
+        ?.takeIf { id !in dropped && aside.none { a -> a.vv holds vv } } ?: return this
     return away(heads - h, h, now).copy(heads = listOf(h.copy(id = fresh(), vv = after(heads, me, now)))).tidy()
 }
 

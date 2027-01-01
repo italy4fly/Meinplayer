@@ -366,6 +366,13 @@ class JourneyInAppTest : GameRobot() {
         family(); val s = ActivityScenario.launch(app.meinplayer.spielen.SternenreiseActivity::class.java)
         s.onActivity { it.play.askParents() }; ui.waitForIdle(); waitFor("Eltern-PIN"); typePin("2580"); ui.waitForIdle(); until { var open = true; s.onActivity { open = it.play.asking }; !open }; s.close()
     }
+    /** „Alles zurücksetzen“ gleich nach dem Spielen, und der neue Name dazu: Was das Kind bis eben gesammelt hat, liegt bei den aufgehobenen Ständen. */
+    @Test fun resettingKeepsTheStars() {
+        family(); val s = ActivityScenario.launch(app.meinplayer.spielen.SternenreiseActivity::class.java); fun shelf() = graph.spielbuch.book.value.kids[kid]?.saves?.get("sternenreise")
+        s.onActivity { it.store.save("{\"stickers\":[\"🚀\",\"🦊\"],\"stars\":45}"); it.store.flush(); it.play.askParents() }; ui.waitForIdle(); waitFor("Eltern-PIN"); typePin("2580"); until { shelf()?.heads?.singleOrNull()?.line == "45 Sterne, 2 Sticker" }
+        s.onActivity { it.store.save("{\"name\":\"Kind\",\"stickers\":[],\"stars\":0}"); it.store.flush() }; s.close(); until { shelf()?.aside?.size == 1 }
+        assertEquals("45 Sterne, 2 Sticker", shelf()!!.aside.single().line); assertEquals("Noch keine Sterne", shelf()!!.heads.single().line)
+    }
 }
 
 /** Die Stimme, die in den Spielen spricht: Die Eltern hören sie sich an und suchen eine aus. */

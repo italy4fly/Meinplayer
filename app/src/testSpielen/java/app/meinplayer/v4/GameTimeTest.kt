@@ -187,10 +187,21 @@ class GameTimeTest {
         for (d in listOf(off, twenty, more)) { assertEquals(45, d.time.of("a").limit); assertTrue("wuerfelwelt" in d.time.of("a").hidden); assertTrue("Die Eltern sehen es noch", "a" in d.time.book.value.ask) }; assertFalse(off.time.here("a")); assertTrue(more.time.here("a"))
         val less = device("weniger", 30); sync(less, more); assertEquals(30, more.time.of("a").limit)
         // Einmal „Passt“ genügt für alle Geräte.
-        twenty.time.agree("a"); sync(off, twenty, more, less); for (d in listOf(off, twenty, more, less)) assertTrue(d.time.book.value.ask.isEmpty()); assertEquals(1, setOf(off, twenty, more, less).map { it.time.of("a").limit }.toSet().size)
+        sync(off, twenty, more, less); twenty.time.agree("a"); sync(off, twenty, more, less); for (d in listOf(off, twenty, more, less)) { assertTrue(d.time.book.value.ask.isEmpty()); assertEquals("Die kleinere", 30, d.time.of("a").limit) }; assertEquals(1, setOf(off, twenty, more, less).map { it.time.of("a").limit }.toSet().size)
         off.restart(); assertFalse("Und fragt nie wieder", "a" in off.time.book.value.ask); assertFalse(off.time.here("a"))
         // Jede wirkliche Entscheidung geht vor.
         val late = device("spaet", 10); less.time.limit("a", 60); sync(less, late); assertEquals(60, late.time.of("a").limit)
+    }
+
+    /** „Passt“ auf dem Handy, und erst Tage später bekommt der Fernseher das Update: Seine eigene Zeit gilt nicht mehr. Das sehen die Eltern dort noch einmal. */
+    @Test fun aLimitFromALateDeviceIsNotReplacedInSilence() {
+        fun device(name: String, limit: Int) = File(folder.root, name).apply { mkdirs() }.let { File(it, "zeit.json").writeText("""{"kids":{"a":{"limit":$limit,"day":0,"used":0}}}""") }.let { Device(name).also { d -> d.time.enrol(KIDS); d.hear() } }
+        val phone = device("handy", 60); phone.time.agree("a"); val tv = device("fernseher", 30); assertEquals(30, tv.time.of("a").limit); sync(phone, tv); assertEquals(60, tv.time.of("a").limit); assertTrue("a" in tv.time.book.value.ask); assertTrue(phone.time.book.value.ask.isEmpty())
+        repeat(2) { sync(phone, tv) }; tv.restart(); sync(phone, tv); assertTrue("Auch nach einem Neustart", "a" in tv.time.book.value.ask); tv.time.agree("a"); sync(phone, tv); tv.restart(); assertTrue(tv.time.book.value.ask.isEmpty()); assertEquals(60, tv.time.of("a").limit)
+        // Dasselbe oder gar nichts eingestellt: nichts zu fragen. Und was jemand seither wirklich geändert hat, gilt ohne Frage.
+        for ((n, d) in listOf(device("gleich", 60), device("nichts", 20)).withIndex()) { sync(phone, d); assertTrue("$n", d.time.book.value.ask.isEmpty()) }
+        val late = device("spaet", 30); sync(phone, late); assertTrue("a" in late.time.book.value.ask); phone.time.limit("a", 45); sync(phone, late); assertTrue(late.time.book.value.ask.isEmpty()); assertEquals(45, late.time.of("a").limit)
+        val last = device("zuletzt", 10); sync(phone, last); assertTrue(last.time.book.value.ask.isEmpty())
     }
 
     @Test fun whatParentsDecideReachesEveryDevice() {

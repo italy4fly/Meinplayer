@@ -71,6 +71,19 @@ module.exports = ({ browser, chromium, open, several, solve, check, SIZES, out }
       for (const how of ["Maus", "Enter"]) { let [q] = await fresh(); await send("touchStart", at(q, 1)); await send("touchMove", at(q, 1, 20, 0)); await send("touchEnd"); [q] = await fresh(); if (how === "Maus") await p.mouse.click(q.x, q.y); else { await p.evaluate(([x, y]) => document.elementFromPoint(x, y).closest("button").focus(), [q.x, q.y]); await p.keyboard.press("Enter"); } await p.waitForTimeout(60); check(await state() === "1,0,1", `${name} ${id}: ${how} nach einem Ausrutscher: ${await state()}`); }
     })),
 
+    // Passt eine Aufgabe nicht in ein kleines geteiltes Fenster, rollt sie auch, wenn der Finger auf einer Antwort beginnt. Gleitet er dabei weg, ist das keine Antwort; ein Ausrutscher zur Seite aber schon.
+    kleinesFenster: () => several([[[411, 440], "plus"], [[411, 220], "count"], [[320, 320], "letters"]], ([size, id]) => on(size, { seed: 11 }, async (p, o) => {
+      const cdp = await o.ctx.newCDPSession(p), send = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints }), name = size.join("x");
+      await p.evaluate(id => { store.settings.sound = false; store.games[id].level = 3; }, id); await start(p, id); await p.waitForTimeout(200);
+      const drag = async (dx, dy) => { const q = await p.evaluate(() => { const r = document.querySelector("#options button").getBoundingClientRect(); return { x: r.x + r.width / 2, y: Math.min(r.y + r.height / 2, innerHeight - 12), id: 1 }; }); await send("touchStart", q); for (let i = 1; i <= 8; i++) { await send("touchMove", { ...q, x: q.x + dx * i / 8, y: q.y + dy * i / 8 }); await p.waitForTimeout(16); } await send("touchEnd"); await p.waitForTimeout(200); };
+      const look = () => p.evaluate(() => [document.getElementById("s-game").scrollTop, task.errors + (task.solved ? 1 : 0)]);
+      check(await p.evaluate(() => { const s = document.getElementById("s-game"); return s.scrollHeight - s.clientHeight > 20; }), `${name} ${id}: Passt ganz hinein, der Fall prüft nichts`);
+      await drag(0, -90); let [top, answers] = await look(); check(top > 15 && !answers, `${name} ${id}: Gerollt ${top}, Antworten ${answers}`);
+      await p.evaluate(() => { document.getElementById("s-game").scrollTop = 0; task.quietUntil = 0; }); await drag(16, 0); [, answers] = await look(); check(answers === 1, `${name} ${id}: Zur Seite gerutscht, Antworten ${answers}`);
+      // Das Fenster wird wieder gross: Dann zählt auch ein Rutschen nach oben.
+      await p.setViewportSize({ width: 960, height: 600 }); await p.waitForTimeout(200); check(await p.evaluate(() => getComputedStyle(document.querySelector("#options button")).touchAction) === "none", `${name} ${id}: Rollt noch im grossen Fenster`);
+    })),
+
     // Nach dem Weglegen und nach der Nacht hört das Kind die Erklärung noch einmal, denn lesen kann es sie nicht.
     erklaerungWieder: async () => {
       await on(ALL["fold-zu"], {}, async p => { for (const again of [false, true]) {

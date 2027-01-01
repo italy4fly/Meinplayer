@@ -110,6 +110,10 @@
   // Meldet der Browser denselben Tipp danach auch noch, war er schon.
   window.addEventListener("click", e => { if (!e.isTrusted || !e.detail || performance.now() >= spent) return; spent = 0; e.preventDefault(); e.stopImmediatePropagation(); }, true);
 
+  // In einem kleinen geteilten Fenster passt eine Aufgabe nicht immer ganz hinein. Dann muss sie sich auch rollen lassen, wenn der Finger auf einer Antwort beginnt.
+  const rolls = new ResizeObserver(() => { const s = $("s-game"); s.classList.toggle("rolls", s.scrollHeight > s.clientHeight); });
+  for (const id of ["s-game", "task", "stage", "options"]) rolls.observe($(id));
+
   // Die App weiss immer, wo das Kind gerade ist: Der Abend wartet, bis eine Aufgabe fertig ist.
   const show0 = show;
   show = name => {
@@ -181,6 +185,7 @@
   css.textContent = `
     /* Sonst hielte der Browser ein kleines Rutschen für den Anfang des Blätterns und nähme den Finger weg. */
     #options button { touch-action: none; }
+    .rolls #options button { touch-action: pan-y; }
     @media (orientation: landscape) and (max-height: 430px) {
       #s-home { gap: 5px; padding-top: 6px; padding-bottom: 6px; }
       #s-home .group { gap: 4px; }

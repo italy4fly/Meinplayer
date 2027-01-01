@@ -10,6 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.graphics.lerp
 import app.meinplayer.ui.rail
+import app.meinplayer.ui.painted
 import app.meinplayer.ui.accentText
 import app.meinplayer.ui.CountRebuild
 import app.meinplayer.ui.LiveRed
@@ -59,6 +60,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
@@ -293,14 +295,15 @@ fun TvPlayer(state: PlayState, nav: NavViewModel = viewModel()) {
                 update = { it.player = player; it.resizeMode = aspect.mode }, onRelease = { it.player = null }, modifier = Modifier.fillMaxSize().semantics { contentDescription = "Video" },
             )
 
-            if (state.status == Status.LOADING) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            // Etwas über der Mitte: Darunter liegt die Bedienung, und der Hinweis soll nicht an sie stossen.
+            if (state.status == Status.LOADING) Column(Modifier.align(BiasAlignment(0f, -0.3f)).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(20.dp)).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color.White)
                 state.notice?.let { Text(it, Modifier.padding(top = 14.dp).announced(), style = MaterialTheme.typography.titleMedium) }
             }
             if (state.status == Status.PAUSED && layer == Layer.NONE) AppIcon(R.drawable.ic_pause, "Angehalten", Modifier.align(Alignment.Center).size(72.dp).background(Color.Black.copy(alpha = 0.5f), CircleShape).padding(14.dp))
 
             AnimatedVisibility(!broken && (layer == Layer.INFO || layer == Layer.CONTROLS), Modifier.fillMaxSize(), fadeIn(), fadeOut()) {
-                Overlay(state, sheet != null, layer == Layer.CONTROLS, scrubbing, target, before?.takeIf { it.channel.key != live?.channel?.key }, controller, onBefore = { b -> watched = live; controller.playLive(b.channel, b.siblings) }, onScrub = ::scrub, onOk = { commit(); controller.togglePlay() }, onChannels = { show(Layer.CHANNELS) }, onSheet = { sheet = it }, onPanel = { panel = it })
+                Overlay(state, sheet != null || typed.isNotEmpty() || missing != null, layer == Layer.CONTROLS, scrubbing, target, before?.takeIf { it.channel.key != live?.channel?.key }, controller, onBefore = { b -> watched = live; controller.playLive(b.channel, b.siblings) }, onScrub = ::scrub, onOk = { commit(); controller.togglePlay() }, onChannels = { show(Layer.CHANNELS) }, onSheet = { sheet = it }, onPanel = { panel = it })
             }
             if (broken && layer != Layer.CHANNELS) Problem(state, controller) { show(Layer.CHANNELS) }
 
@@ -338,9 +341,17 @@ private fun Overlay(
     val live = item as? Playable.Live
     val library by graph.repository.library.collectAsStateWithLifecycle()
     val user by graph.user.data.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = if (controls) 0.65f else 0.35f), 0.25f to Color.Transparent, if (live == null && controls) 0.32f to Color.Transparent else 0.45f to Color.Transparent, (if (live == null && controls) 0.58f else 0.8f) to Color.Black.copy(alpha = 0.58f), 1f to Color.Black.copy(alpha = 0.94f)))) {
+    Box(Modifier.fillMaxSize().painted(controls) { strong ->
+        val high = size.height * 0.25f; val top = Brush.verticalGradient(0f to Color.Black.copy(alpha = if (strong) 0.65f else 0.35f), 1f to Color.Transparent, endY = high)
+        onDrawBehind { drawRect(top, size = size.copy(height = high)) }
+    }) {
         if (!aside) Clock(Modifier.align(Alignment.TopEnd).padding(EdgeX, EdgeY))
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = EdgeX, end = EdgeX, bottom = 22.dp)) {
+        // Der Schatten hängt am Titel und nicht am Bildschirm: So ist er auch mit grosser Schrift über einem weissen Bild dunkel genug.
+        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().painted(live == null) { title ->
+            val rise = (if (title) 130.dp else 60.dp).toPx(); val all = rise + size.height; val at = rise / all
+            val dark = Brush.verticalGradient(0f to Color.Transparent, at * 0.5f to Color.Black.copy(alpha = if (title) 0.26f else 0.14f), at to Color.Black.copy(alpha = if (title) 0.60f else 0.34f), (at + 0.3f).coerceAtMost(0.9f) to Color.Black.copy(alpha = 0.66f), 1f to Color.Black.copy(alpha = 0.94f), startY = -rise, endY = size.height)
+            onDrawBehind { drawRect(dark, Offset(0f, -rise), size.copy(height = all)) }
+        }.padding(start = EdgeX, end = EdgeX, bottom = 22.dp)) {
             if (live == null) {
                 Text(item.title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 item.subtitle?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.92f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -445,12 +456,12 @@ private fun Problem(state: PlayState, controller: PlaybackController, onChannels
         AppIcon(R.drawable.ic_error, null, Modifier.size(48.dp))
         Text(state.item?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
         Text(state.error.orEmpty(), Modifier.width(560.dp).announced(), style = MaterialTheme.typography.titleMedium, color = Color.White.copy(alpha = 0.85f), textAlign = TextAlign.Center)
-        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(top = 8.dp), Arrangement.spacedBy(20.dp)) {
             TvButton("Nochmal versuchen", "nochmal", icon = R.drawable.ic_refresh) { controller.retry() }
             if (state.item is Playable.Live) TvButton("Senderliste", "sender", icon = R.drawable.ic_list, onClick = onChannels)
             TvButton("Zurück", "zurueck") { controller.collapse() }
         }
-        if (state.item is Playable.Live && controller.canStep(1)) Text("▲▼ nächster Sender", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
+        if (state.item is Playable.Live && controller.canStep(1)) Text("▲▼ nächster Sender", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
     }
 }
 

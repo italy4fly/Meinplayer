@@ -169,7 +169,7 @@ private fun RadioRow(room: GameRoom, kid: String, night: Boolean) {
                         // Wer noch nicht liest, sieht am Rahmen, welcher Sender spielt.
                         if (on && !focused) Box(Modifier.matchParentSize().border(4.dp, MaterialTheme.colorScheme.primary, shape))
                     }
-                    Text(s.name, Modifier.padding(top = 6.dp), if (on) MaterialTheme.colorScheme.primary else quiet, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    Text(s.name, Modifier.padding(top = 10.dp), if (on) MaterialTheme.colorScheme.primary else quiet, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
             // Immer gleich breit: Sonst rutschten die Bilder bei jedem neuen Satz zur Seite.

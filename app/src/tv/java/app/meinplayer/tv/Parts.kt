@@ -3,6 +3,7 @@ package app.meinplayer.tv
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.ScrollState
 import app.meinplayer.ui.Hairline
+import app.meinplayer.ui.LocalChild
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
@@ -47,6 +48,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -69,6 +72,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -122,16 +128,26 @@ internal fun Modifier.knob() = painted(Unit) { val fill = Brush.verticalGradient
 internal fun Modifier.halo(on: Boolean, round: Dp? = null, tight: Boolean = false): Modifier {
     if (!on) return this
     val accent = MaterialTheme.colorScheme.primary; val line = lerp(accent, Color.White, 0.42f)
-    return drawBehind {
-        val r = round?.toPx() ?: (size.minDimension / 2); val wide = (if (tight) 2.dp else 3.dp).toPx(); val gap = (if (tight) 1.dp else 2.5.dp).toPx()
-        fun ring(out: Float, width: Float, color: Color, alpha: Float) = drawRoundRect(color, Offset(-out, -out), Size(size.width + 2 * out, size.height + 2 * out), CornerRadius(r + out), Stroke(width), alpha)
-        val step = 1.dp.toPx()
-        if (!tight) for (i in 0 until GLOW) ring(gap + wide + i * step, 2 * step, accent, 0.30f * (1f - i / GLOW.toFloat()).let { it * it })
-        ring(gap / 2, gap, Deep, 0.9f); ring(gap + wide / 2, wide, line, 1f)
+    return painted(HaloLook(accent, line, round, tight)) { (accent, line, round, tight) ->
+        val r = round?.toPx() ?: (size.minDimension / 2); val wide = (if (tight) 2.dp else 3.dp).toPx(); val gap = (if (tight) 1.dp else 2.5.dp).toPx(); val step = 1.dp.toPx()
+        val soft = Stroke(2 * step); val dark = Stroke(gap); val bright = Stroke(wide)
+        onDrawBehind {
+            fun ring(out: Float, pen: Stroke, color: Color, alpha: Float) = drawRoundRect(color, Offset(-out, -out), Size(size.width + 2 * out, size.height + 2 * out), CornerRadius(r + out), pen, alpha)
+            if (!tight) for (i in 0 until GLOW) ring(gap + wide + i * step, soft, accent, 0.30f * (1f - i / GLOW.toFloat()).let { it * it })
+            ring(gap / 2, dark, Deep, 0.9f); ring(gap + wide / 2, bright, line, 1f)
+        }
     }
 }
 
+private data class HaloLook(val accent: Color, val line: Color, val round: Dp?, val tight: Boolean)
+
 private const val GLOW = 8
+/** So weit steht ein Titel unter seinem Bild, damit der Ring frei bleibt. */
+val Under = 13.dp
+/** So weit stehen Knöpfe auseinander: Der leuchtende Ring braucht Platz bis zum Nachbarn. */
+val Apart = 16.dp
+/** So viel bleibt am Rand einer rollenden Reihe für den Schein frei. */
+val Room = 16.dp
 
 /** Überschriften und Angaben, die nur begleiten. */
 val quiet: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
@@ -159,7 +175,8 @@ fun Modifier.press(source: MutableInteractionSource, enabled: Boolean = true, on
 fun TvCard(id: String, modifier: Modifier, onFocus: () -> Unit = {}, onLong: (() -> Unit)? = null, onClick: () -> Unit, content: @Composable BoxScope.(Boolean) -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val scale = grow(focused, 1.07f, source)
+    // Ring und Schein zeigen schon, wo man ist: Wächst die Kachel mehr, stösst sie an ihre Nachbarn und an den Titel darunter.
+    val scale = grow(focused, 1.05f, source)
     Box(modifier.zIndex(if (focused) 1f else 0f).graphicsLayer { scaleX = scale; scaleY = scale }.halo(focused, Round).spot(id, onFocus).press(source, onLong = onLong, onClick = onClick)) {
         Box(Modifier.fillMaxSize().clip(shape)) { content(focused) }
         Box(Modifier.matchParentSize().border(1.dp, Hairline, shape))
@@ -194,7 +211,8 @@ fun TvIcon(@DrawableRes icon: Int, label: String, id: String, modifier: Modifier
             Modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.35f }.halo(focused).spot(id).clip(CircleShape).then(if (focused) Modifier.background(Here) else Modifier.knob()).rim(CircleShape)
                 .press(source, enabled, onClick = onClick).size(if (big) 58.dp else 48.dp).semantics { contentDescription = label }, Alignment.Center,
         ) { AppIcon(icon, null, Modifier.size(if (big) 32.dp else 25.dp), if (focused) OnHere else mark ?: if (on) accentText else Color.White) }
-        Text(label, Modifier.padding(top = 10.dp).graphicsLayer { alpha = if (focused) 1f else 0f }, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1, softWrap = false)
+        // Breiter als der Knopf darf er sein, denn daneben steht gerade keiner.
+        Text(label, Modifier.padding(top = 10.dp).wrapContentWidth(unbounded = true).widthIn(max = 180.dp).graphicsLayer { alpha = if (focused) 1f else 0f }, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -244,7 +262,7 @@ fun TvPoster(id: String, title: String, poster: String?, width: Dp, modifier: Mo
             if (progress != null && progress > 0.01f) Bar(progress, Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape))
         }
         if (caption != null) Text(
-            if (loaded) title else caption, Modifier.padding(start = 2.dp, top = 8.dp), style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            if (loaded) title else caption, Modifier.padding(start = 2.dp, top = Under), style = MaterialTheme.typography.labelLarge, color = if (on) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -289,7 +307,7 @@ fun TvChannelLine(channel: LiveChannel, number: Int?, id: String, playing: Boole
             }
             Text(current?.title.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Auf der hellen Zeile dunkler und ohne helle Spitze: Nur so sieht man von weitem, wo der Balken endet.
-            val here = LocalContentColor.current == OnHere; val strong = MaterialTheme.colorScheme.primary.let { if (here) lerp(it, Color.Black, 0.38f) else it }
+            val here = LocalContentColor.current == OnHere; val strong = MaterialTheme.colorScheme.primary.let { if (here) lerp(it, Color.Black, if (LocalChild.current) 0.58f else 0.38f) else it }
             Bar(current?.progress(now) ?: 0f, Modifier.padding(top = 4.dp).height(3.dp).clip(CircleShape).graphicsLayer { alpha = if (current != null) 1f else 0f }, LocalContentColor.current.copy(alpha = 0.18f), strong, if (here) strong else lerp(strong, Color.White, 0.45f))
         }
     }
@@ -348,7 +366,14 @@ internal fun Modifier.fading(scroll: ScrollState) = painted(scroll) { scroll ->
     // Dieselben Farben, die das Glas darunter oben und unten hat.
     val h = 18.dp.toPx(); val top = Color(0xFF272E38); val low = Color(0xFF1E242D); val end = size.height - h
     val above = Brush.verticalGradient(listOf(top, top.copy(alpha = 0f)), 0f, h); val below = Brush.verticalGradient(listOf(low.copy(alpha = 0f), low), end, size.height)
-    onDrawWithContent { drawContent(); if (scroll.canScrollBackward) drawRect(above, size = Size(size.width, h)); if (scroll.canScrollForward) drawRect(below, Offset(0f, end), Size(size.width, h)) }
+    // Endet die Liste zufällig genau zwischen zwei Zeilen, sähe man den Auslauf nicht: Ein kleiner Pfeil sagt, dass noch etwas kommt.
+    val w = 9.dp.toPx(); val d = 5.dp.toPx(); val gap = 5.dp.toPx(); val x = size.width / 2; val pen = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round); val color = Color.White.copy(alpha = 0.8f)
+    val up = Path().apply { moveTo(x - w, gap + d); lineTo(x, gap); lineTo(x + w, gap + d) }; val down = Path().apply { moveTo(x - w, size.height - gap - d); lineTo(x, size.height - gap); lineTo(x + w, size.height - gap - d) }
+    onDrawWithContent {
+        drawContent()
+        if (scroll.canScrollBackward) { drawRect(above, size = Size(size.width, h)); drawPath(up, color, style = pen) }
+        if (scroll.canScrollForward) { drawRect(below, Offset(0f, end), Size(size.width, h)); drawPath(down, color, style = pen) }
+    }
 }
 
 class TvAction(@param:DrawableRes val icon: Int?, val label: String, val detail: String? = null, val selected: Boolean = false, val onClick: () -> Unit)
@@ -366,7 +391,7 @@ fun TvMenu(title: String, actions: List<TvAction>, aside: Boolean = false, above
 fun TvConfirm(title: String, text: String, yes: String, onClose: () -> Unit, onYes: () -> Unit) = TvDialog("nein", onClose) {
     Text(title, style = MaterialTheme.typography.titleLarge)
     Text(text, Modifier.padding(top = 8.dp, bottom = 20.dp), color = dim())
-    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Apart)) {
         TvButton("Abbrechen", "nein", onClick = onClose)
         TvButton(yes, "ja") { onClose(); onYes() }
     }
@@ -392,5 +417,5 @@ fun Modifier.announced() = semantics { liveRegion = LiveRegionMode.Polite }
 fun Clock(modifier: Modifier = Modifier) = Text("${clock(rememberNow())}", modifier.drawBehind {
     // Über weissen Bildern braucht die Uhr einen dunklen Grund; über dunklen sieht man ihn kaum.
     val out = Size(size.width + 24.dp.toPx(), size.height + 10.dp.toPx())
-    drawRoundRect(Color.Black.copy(alpha = 0.5f), Offset(-12.dp.toPx(), -5.dp.toPx()), out, CornerRadius(out.height / 2))
+    drawRoundRect(Color.Black.copy(alpha = 0.6f), Offset(-12.dp.toPx(), -5.dp.toPx()), out, CornerRadius(out.height / 2))
 }, style = MaterialTheme.typography.titleMedium, color = Color.White)

@@ -48,7 +48,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -74,6 +73,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -132,7 +132,8 @@ fun TvRoot(hub: TvHub = viewModel()) {
     // Ohne die laufende Stelle: Sonst entstünde alles über dem Bild zweimal je Sekunde neu.
     val play by graph.player.state.rememberPart { it.calm() }
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    // Ohne eigenen Grund: Das Fenster hat schon einen, und darüber malt jede Seite ihren. Ein Anstrich weniger in jedem Bild.
+    Box(Modifier.fillMaxSize()) { CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         when (session) {
             SessionState.Starting -> Box(Modifier.fillMaxSize().ground(), Alignment.Center) { PoweredBy(Modifier.height(80.dp)) }
             SessionState.LoggedOut -> Box(Modifier.fillMaxSize().ground()) { TvLogin() }
@@ -148,7 +149,7 @@ fun TvRoot(hub: TvHub = viewModel()) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable
@@ -267,7 +268,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
         ) { t -> away { if (visiting) nav.leave(graph); if (nav.stack.isEmpty() && nav.tab == t) into() else nav.select(t) } }
         val expiry = rememberExpiry()
         if (expiry != null && !covered && !load.loading && nav.stack.isEmpty() && nav.tab == Tab.HOME) Text(
-            expiryText(expiry.first, expiry.second), Modifier.align(Alignment.TopEnd).padding(end = EdgeX, top = 56.dp).smoked(CircleShape).padding(14.dp, 6.dp),
+            expiryText(expiry.first, expiry.second), Modifier.align(Alignment.TopEnd).padding(end = EdgeX - 12.dp, top = EdgeY + 30.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) + 10.dp).smoked(CircleShape).padding(14.dp, 6.dp),
             style = MaterialTheme.typography.labelLarge,
         )
         if (load.loading && library?.isEmpty == false) Row(Modifier.align(Alignment.BottomEnd).padding(end = EdgeX, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -329,14 +330,16 @@ private fun Rail(spots: Spots, here: String, child: Boolean, playroom: Playroom?
     val width by animateDpAsState(if (open) 230.dp else RailWidth, tween(180), label = "Leiste")
     val shade by animateFloatAsState(if (open) 1f else 0f, tween(180), label = "Schatten")
     val base = MaterialTheme.colorScheme.background
+    // Bis über die Namen hinaus deckend: Ein Filmtitel, der darunter durchscheint, stört beim Lesen.
+    val dark = if (child) Color(0xFF0F0B07) else Color(0xFF070A10)
     val places = remember { mutableStateMapOf<String, Pair<Float, Float>>() }
     var focus by remember { mutableStateOf<String?>(null) }
     val drop = rememberDrop(focus?.takeIf { open }?.let(places::get), quick = 2_600f, slow = 900f)
     val item = remember { RailPlaces({ id, at -> places[id] = at }, { id, on -> if (on) focus = id else if (focus == id) focus = null }) }
     CompositionLocalProvider(LocalSpots provides spots, LocalRail provides item) {
         // Die Reihen ziehen hier unten durch; ohne Grund wären die Symbole auf den Plakaten nicht zu erkennen.
-        Box(Modifier.fillMaxHeight().width(RailWidth).background(Brush.horizontalGradient(0f to base.copy(alpha = 0.88f), 0.7f to base.copy(alpha = 0.7f), 1f to base.copy(alpha = 0f))))
-        Box(Modifier.fillMaxHeight().width(460.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to Color(0xFF070A10), 0.5f to Color(0xF2070A10), 1f to Color.Transparent)))
+        Box(Modifier.fillMaxHeight().width(RailWidth).background(Brush.horizontalGradient(0f to base.copy(alpha = 0.88f), 0.4f to base.copy(alpha = 0.7f), 0.7f to base.copy(alpha = 0.34f), 1f to base.copy(alpha = 0f))))
+        Box(Modifier.fillMaxHeight().width(460.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to dark, 0.52f to dark, 1f to dark.copy(alpha = 0f))))
         Column(
             Modifier.fillMaxHeight().width(width).onFocusChanged { open = it.hasFocus; onFocus(it.hasFocus) }
                 .focusProperties { 

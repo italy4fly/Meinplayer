@@ -528,6 +528,10 @@ def two_cards():
     for _ in range(4): shell("input swipe 400 500 400 1200 300"); time.sleep(1)
     until("Zwei Karten sind zu sehen", lambda: {"Klotzhafen", "Heldenkino"} <= named().keys() or shell("input swipe 400 900 400 500 400") is None); seen = named(); spot = lambda n: "{} {}".format((n[0] + n[2]) // 2, (n[1] + n[3]) // 2)
     shell(f"input tap {spot(box(seen['Klotzhafen']))} & input tap {spot(box(seen['Heldenkino']))} & wait"); time.sleep(6); healthy(); both = [t for t in ("Klotzhafen", "Heldenkino") if pages(t)]; print("Offen:", both)
+    # Zwei Tipps aus zwei Befehlen sind für Android ein einziger springender Finger. Dreht sich dabei gerade der Bildschirm, hält das System das manchmal für den Wisch zum Startbildschirm und bleibt halb darin hängen:
+    # Das Spiel ist zu sehen, aber die Tasten bekommt der Startbildschirm. Echte Finger können das nicht. Zu Ende geführt, geht es danach vom App-Symbol aus weiter.
+    if any("auncher" in l for l in resumed()):
+        print("Der Startbildschirm hängt halb darüber: einmal Home, dann das App-Symbol", flush=True); shell("input keyevent 3"); time.sleep(3); open_app(); time.sleep(4); until("Wieder bei der App", lambda: not any("auncher" in l for l in resumed()) and (outside() or any(front(t) for t in both))); healthy()
     for _ in range(2):
         t = next((t for t in both if front(t)), None)
         if t: leave(t) if len(both) == 1 else shell("input keyevent 4")

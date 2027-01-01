@@ -13,13 +13,15 @@ def adb(*a, check=False, raw=False):
 
 def shell(cmd): return adb("shell", cmd)
 
+BLIND = 0.0  # Sekunden, die misslungene Blicke bisher gekostet haben
 def screen():
     """Alles auf dem Bildschirm. Misslingt das Auslesen, ist die Liste leer; das heisst nicht, dass nichts zu sehen war. Darum steht es mit seiner Dauer im Protokoll."""
     at = time.time(); answer = shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1")
     xml = adb("exec-out", "cat", "/sdcard/u.xml")
+    global BLIND
     try: nodes = [n.attrib for n in ET.fromstring(xml).iter("node")] if xml.startswith("<?xml") else []
     except ET.ParseError as e: nodes = []; answer += f" {e}"
-    if not nodes: print(f"Blick misslungen nach {time.time() - at:.1f} s, {len(xml)} Zeichen: {' '.join(answer.split())[:200]}", flush=True)
+    if not nodes: BLIND += time.time() - at; print(f"Blick misslungen nach {time.time() - at:.1f} s, {len(xml)} Zeichen: {' '.join(answer.split())[:200]}", flush=True)
     return nodes
 
 def find(text, exact=True):
@@ -36,8 +38,9 @@ def legible():
 
 IN_THE_WAY = []  # Was ein Gerät ausser unserer App von sich aus zeigt, siehe tasten.py
 def until(what, probe, secs=40):
-    end = time.time() + secs
-    while time.time() < end:
+    """Wartet, bis es stimmt. Zeit, in der sich der Bildschirm gar nicht lesen liess, zählt nicht mit, aber höchstens zwei Minuten lang: Über die App sagt ein misslungener Blick nichts."""
+    end, blind = time.time() + secs, BLIND
+    while time.time() < end + min(120, BLIND - blind):
         r = probe()
         if r: print("ok  ", what, flush=True); return r
         # Der Startbildschirm langsamer Emulatoren und Android selbst melden sich gern als "reagiert nicht" – unsere App darf das nicht.

@@ -27,6 +27,7 @@ def find(text, exact=True):
     for n in reversed(screen()):
         if any((v == text) if exact else (text in v) for v in (n.get("text"), n.get("content-desc"))): return n
 
+IN_THE_WAY = []  # Was ein Gerät ausser unserer App von sich aus zeigt, siehe tasten.py
 def until(what, probe, secs=40):
     end = time.time() + secs
     while time.time() < end:
@@ -34,6 +35,7 @@ def until(what, probe, secs=40):
         if r: print("ok  ", what, flush=True); return r
         # Der Startbildschirm langsamer Emulatoren meldet sich gern als "reagiert nicht" – unsere App darf das nicht.
         if find("Launcher isn't responding", False): tap_node(find("Wait") or find("Close app"))
+        for clear in IN_THE_WAY: clear()
         time.sleep(1)
     shot("fehler"); print("\n".join(sorted({n.get("text") or n.get("content-desc") for n in screen()} - {""})))
     raise SystemExit("FEHLT: " + what)
@@ -74,6 +76,12 @@ def shot(name):
     snap(name)
     small = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale='if(gt(iw*1.1,ih),640,300)':-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
     print(f"BILD {name} {base64.b64encode(small).decode()}", flush=True)
+
+def lit(name):
+    """Das Foto [name], neu gemacht, zeigt wirklich ein helles Bild und nicht eine schwarze Fläche. Dass geladen wird und Ton kommt, sagt darüber nichts.
+    Der Emulator verliert manchmal für ein Foto das Bild des Videos („Failed to find ColorBuffer: 0“), darum mit until fragen: Eine App ohne Bild bleibt schwarz."""
+    shot(name); raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale=64:64", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+    return len(raw) > 0 and sum(v > 60 for v in raw) > len(raw) * 0.25
 
 # ---- Abschnitte, die nicht voneinander abhängen ----
 
@@ -352,10 +360,12 @@ def connect(app, peer, open_page):
     def misled():
         """Das Netz des Emulators schreibt in Antworten manchmal die Adresse eines seiner Namensdienste (10.0.2.3 bis 6) statt der des Rechners. Dort nimmt niemand ab, in echten Netzen gibt es das nicht."""
         tried = re.findall(r"Koppeln mit ([\d.]+):", adb("logcat", "-d", "-s", "MeinPlayer"))
-        return find("Verbindung ist abgebrochen", False) and tried and set(tried) <= {"10.0.2.3", "10.0.2.4", "10.0.2.5", "10.0.2.6"}
+        return tried and set(tried) <= {"10.0.2.3", "10.0.2.4", "10.0.2.5", "10.0.2.6"}
     def asked():
-        if misled(): return "umgekehrt"
-        if find("Verbindung ist abgebrochen", False) or find("Kein Gerät gefunden", False): print("Netz:", shell("ip route; ip neigh"), adb("logcat", "-d", "-s", "MeinPlayer")[-2500:]); print("Protokoll:", open(peer.log).read()[-1500:]); shot("sync-fehler"); raise SystemExit("FEHLT: Verbindung zur Gegenstelle")
+        # Nur einmal nachsehen: Erschiene die Meldung zwischen zwei Blicken, gälte die falsche Adresse als Fehler der App.
+        broken = find("Verbindung ist abgebrochen", False)
+        if broken and misled(): return "umgekehrt"
+        if broken or find("Kein Gerät gefunden", False): print("Netz:", shell("ip route; ip neigh"), adb("logcat", "-d", "-s", "MeinPlayer")[-2500:]); print("Protokoll:", open(peer.log).read()[-1500:]); shot("sync-fehler"); raise SystemExit("FEHLT: Verbindung zur Gegenstelle")
         return find("Wer ist „Ich“?")
     if until("Frage, wer das ist", asked) == "umgekehrt":
         print("ok   Emulator nennt eine falsche Adresse, darum zeigt die App den Code", flush=True)
@@ -417,9 +427,5 @@ def show_code(peer):
     until("Gegenstelle kennt die App", peer.sees("GERAETE", ":8898"))
 
 def reached(peer, what):
-    """Die Gegenstelle ruft von sich aus an, wie es Fernseher und PC tun."""
-    peer.say("favorit movie:3")
-    def probe():
-        if "(" in peer.last("ERREICHT"): return True
-        peer.say("jetzt"); time.sleep(4)
-    until(what, probe)
+    """Die Gegenstelle ruft von sich aus an, wie es Fernseher und PC tun. Es zählt nur eine Runde, die jetzt erst beginnt: Beim Koppeln hat sie die App schon einmal erreicht."""
+    peer.say("favorit movie:3"); peer.meet(what)

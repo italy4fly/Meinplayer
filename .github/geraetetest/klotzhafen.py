@@ -99,12 +99,17 @@ else: key(OK)
 time.sleep(2); shot("6-weiter")
 again = change("3-gebaut", "6-weiter"); print("WIEDER DA", again); assert again < built / 2, "Die Stadt ist nach dem Neustart nicht dieselbe"
 print("ok   Die Stadt steht noch")
+# Zurück beim Bauen öffnet das Menü, noch einmal zurück baut man weiter.
+shell("input keyevent 4"); time.sleep(2); shot("6-menue"); menu = change("6-weiter", "6-menue"); print("MENÜ", menu); assert front() and menu > 0.1, "Zurück öffnet kein Menü"
+shell("input keyevent 4"); time.sleep(2); assert front(), "Zurück im Menü wirft aus dem Spiel"
 if KIND == "tablet": print(shell(f"monkey -p {PKG} --pct-touch 80 --pct-motion 20 --throttle 40 -v -s 7 1500")[-160:])
 else: print(shell(f"monkey -p {PKG} --pct-nav 60 --pct-majornav 40 --throttle 40 -v -s 7 600")[-160:])
 time.sleep(2); shot("7-wild")
 crash = adb("logcat", "-d", "-b", "crash")
 assert PKG not in crash, crash[-4000:]
 assert "ANR in " + PKG not in adb("logcat", "-d"), "Das Spiel hing"
+# Wild gewischt geht am Tablet auch die Leiste des Systems auf, samt ihren Fenstern. Die nähmen sonst die Zurück-Taste an.
+shell("cmd statusbar collapse; am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS"); time.sleep(2)
 if not front(): start()
 shell("input keyevent 4"); time.sleep(2); shot("8-zurueck")
 print("BILDER am Ende", frames())

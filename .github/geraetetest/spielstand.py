@@ -68,10 +68,13 @@ def settings(entry, exact=True):
 
 # ---- Ein Spiel öffnen und verlassen ----
 
+def to_top(w, h):
+    """Die Seite mit den Spielen nach oben holen. Nicht mit „input swipe“: Braucht das Gerät zum Hinlegen des Fingers länger als der ganze Wisch dauert, etwa gleich nach einem Spiel im Querformat,
+    fällt jede Bewegung aus, und aus dem Wisch wird ein Tipp auf die Karte darunter. Einzeln geschickt, kommt die Bewegung immer an."""
+    for _ in range(3): shell("; ".join(f"input motionevent {what} {w // 2} {h * y // 100}" for what, y in (("DOWN", 25), ("MOVE", 40), ("MOVE", 60), ("MOVE", 80), ("UP", 80))))
 def open_game(game):
     title, activity = GAMES[game]; w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
-    for _ in range(3): shell(f"input swipe {w // 2} {h * 35 // 100} {w // 2} {h * 70 // 100} 200")
-    scroll_to(title, False); tap(title, False); until(f"{title} ist offen", lambda: front(activity), 60)
+    to_top(w, h); scroll_to(title, False); tap(title, False); until(f"{title} ist offen", lambda: front(activity), 60)
     # Die Sternenreise ist eine Webseite, sie sagt nicht immer, was darauf steht.
     if game == "sternenreise": time.sleep(10)
     else: until(f"{title} sagt hallo", lambda: find("Los"), 60); time.sleep(2)
@@ -79,7 +82,9 @@ def leave():
     """Hinaus, wie es das Spiel anbietet: zurück, und im Menü „Fertig für heute“ und im Gute-Nacht-Bild „Tschüss“."""
     def probe():
         if front("MainActivity"): return True
-        n = next((n for t in ("Tschüss", "Fertig für heute", "Fertig") if (n := find(t)) is not None), None)
+        # Alles aus einer Lesung: Dreimal nachsehen dauert auf einem langsamen Gerät über eine halbe Minute. Und lässt sich der Bildschirm gerade nicht lesen, wird nichts gedrückt: Ein blindes Zurück schlösse das Menü wieder.
+        nodes = screen(); n = next((n for t in ("Tschüss", "Fertig für heute", "Fertig") for n in reversed(nodes) if t in (n.get("text"), n.get("content-desc"))), None)
+        if not nodes: return
         if n is not None: tap_node(n)
         else: shell("input keyevent 4")
         time.sleep(3)

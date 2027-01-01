@@ -39,6 +39,9 @@ class Line:
         say('ZWEI VERBINDUNGEN',s.number,s.name,'neben',*[f'{l.number} {l.name}' for l in old])
     def __exit__(s,*a):
         with Line.lock: s.over=True; Line.open.remove(s); say('STREAM ZU',s.number,s.name)
+def genre(i):
+    """Was auf der Seite eines Films steht. Die App holt diese Seiten nach und nach von selbst und glaubt ihnen mehr als ihrem Verzeichnis: Hiesse alles Komödie, gehörte nach zehn Minuten auch „Das Boot“ zum Lachen."""
+    return ("Komödie","Krieg, Drama","Komödie, Drama","Thriller","Drama","Science-Fiction","Horror","Thriller","Drama")[i] if i<len(MV) else "Familie, Komödie" if i==50 else "Heimat"
 def api(q,host):
     a=q.get('action',[None])[0]
     if a is None: return {"user_info":{"auth":1,"status":"Active","exp_date":str(now+9000000),"max_connections":"1","active_cons":"1" if q.get("username",[""])[0] in BUSY else "0","allowed_output_formats":["m3u8","ts"]},"server_info":{}}
@@ -46,7 +49,7 @@ def api(q,host):
     if a=='get_live_streams': return [{"num":i+1,"name":f"DE ★ {n} {t}","stream_id":i*10+k,"stream_icon":f"http://{host}/logo.png" if n in ("Das Erste","KiKA") else "","category_id":"4" if 'ORF' in n else "1" if i<8 else "2","tv_archive":0} for i,n in enumerate(CH) for k,t in enumerate(["ᴴᴰ","ᶠᴴᴰ"])]+[{"num":99,"name":"UK: BBC","stream_id":999,"category_id":"3"}]
     if a=='get_vod_categories': return [{"category_id":"20","category_name":"DE - KLASSIKER"},{"category_id":"23","category_name":"DE - KINDERFILME"},{"category_id":"24","category_name":"DE - HEIMATFILME"}]
     if a=='get_vod_streams': return [{"name":"DE - "+n,"stream_id":i,"stream_icon":"","rating":"7.5","added":str(now-i),"category_id":"20","container_extension":"mkv"} for i,n in enumerate(MV)]+[{"name":"DE - Das Sams (2001)","stream_id":50,"stream_icon":"","rating":"7.0","added":str(now-999),"category_id":"23","container_extension":"mkv"}]+[{"name":f"DE - Heimatfilm {i}","stream_id":1000+i,"stream_icon":f"http://{host}/logo.png","rating":"5.0","added":str(now-5000-i),"category_id":"24","container_extension":"mkv"} for i in range(600)]
-    if a=='get_vod_info': return {"info":{"plot":"Ein Testfilm.","genre":"Komödie","duration_secs":300},"movie_data":{"container_extension":"mkv"}}
+    if a=='get_vod_info': return {"info":{"plot":"Ein Testfilm.","genre":genre(int(q.get("vod_id",["0"])[0])),"duration_secs":300},"movie_data":{"container_extension":"mkv"}}
     if SHOWS and a=='get_series_categories': return [{"category_id":"30","category_name":"DE - KINDERSERIEN"}]
     if SHOWS and a=='get_series': return [{"series_id":7,"name":"DE - Bergdorf (2020)","cover":f"http://{host}/logo.png","rating":"7.5","last_modified":str(now),"category_id":"30"}]
     if SHOWS and a=='get_series_info': return {"info":{"plot":"Eine Testserie.","genre":"Familie"},"episodes":{str(n):[{"id":str(i),"season":t,"episode_num":e,"title":f"Bergdorf - S{t:02}E{e:02} - {name}","container_extension":"mkv","info":{"duration_secs":300}} for i,t,e,name in EP if t==n] for n in (1,2)}}

@@ -4,6 +4,8 @@ set -e
 here=$(dirname "$0"); media=$(mktemp -d)
 bild="-f lavfi -i testsrc2=s=640x360:r=25 -f lavfi -i sine=440:r=48000 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -g 50 -b:v 400k -ac 2"
 ffmpeg -v error $bild -c:a mp2 -t 150 "$media/live.ts" & ffmpeg -v error $bild -c:a ac3 -t 300 "$media/movie.mkv" & ffmpeg -v error -f lavfi -i sine=330:r=44100 -b:a 128k -ac 2 -t 60 "$media/radio.mp3" & wait
+# Nach dem Test schaltet der Ablauf den Emulator aus. Einmal sagte der nur „bye bye“ und blieb dann stehen, bis nach einer Stunde alles abgebrochen wurde, obwohl der Test längst bestanden war.
+setsid bash -c "while kill -0 $$; do sleep 5; done; sleep 120; pkill -9 qemu-system" < /dev/null > /dev/null 2>&1 &
 python3 -u "$here/server.py" "$media" > "$media/server.log" 2>&1 & server=$!
 trap 'kill $server; sudo dmesg | grep -iE "oom|killed|segfault|qemu" | tail -5; timeout 60 adb logcat -d -b crash | cut -c1-300 | grep -B2 -A12 -E "FATAL|Caused by" | head -60; timeout 60 adb logcat -d -s AndroidRuntime:E ExoPlayerImplInternal:E MeinPlayer:V | tail -60; tail -30 "$media/server.log"' EXIT
 if [ "$3" = test_fernbedienung.py ]; then

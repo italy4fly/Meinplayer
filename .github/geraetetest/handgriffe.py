@@ -69,6 +69,12 @@ def shot(name):
     small = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale='if(gt(iw*1.1,ih),640,300)':-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
     print(f"BILD {name} {base64.b64encode(small).decode()}", flush=True)
 
+def lit(name):
+    """Das Foto [name], neu gemacht, zeigt wirklich ein helles Bild und nicht eine schwarze Fläche. Dass geladen wird und Ton kommt, sagt darüber nichts.
+    Der Emulator verliert manchmal für ein Foto das Bild des Videos („Failed to find ColorBuffer: 0“), darum mit until fragen: Eine App ohne Bild bleibt schwarz."""
+    shot(name); raw = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale=64:64", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True).stdout
+    return len(raw) > 0 and sum(v > 60 for v in raw) > len(raw) * 0.25
+
 # ---- Abschnitte, die nicht voneinander abhängen ----
 
 FAILED = []

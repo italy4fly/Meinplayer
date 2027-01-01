@@ -76,7 +76,7 @@ until("Sender läuft", playing)
 until("Ton (MP2)", sound)
 time.sleep(12)
 assert playing(), "Wiedergabe ist stehen geblieben"
-shot("4-player")
+until("Der Sender ist auch zu sehen", lambda: lit("4-player"))
 
 shell("input keyevent 3")
 until("Bild im Bild", pinned)
@@ -103,7 +103,7 @@ until("Film läuft", playing)
 until("Ton (AC-3)", sound)
 time.sleep(45)
 assert playing(), "Film ist stehen geblieben"
-shot("6-film")
+until("Der Film ist auch zu sehen", lambda: lit("6-film"))
 finish("film", film=True)
 until("Fortsetzen angeboten", lambda: find("Weiterschauen", False) or find("Fortsetzen", False))
 shot("7-fortsetzen")

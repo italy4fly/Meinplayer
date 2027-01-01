@@ -331,7 +331,8 @@ class PicturesTest {
 
     private fun phone(name: String, result: Boolean, good: Boolean = false) {
         app.store.clear()
-        if (result) listOf("Geöffnet auf einer zweiten Anzeige (Auto): 1548 × 583 px, 160 dpi, 60 Hz", "Berührung angekommen", "Film gestartet bei 0:00, gestreamt", "Erstes Bild an die Anzeige übergeben (1280 × 720)", "Ton läuft",
+        if (result) listOf("Geöffnet auf einer zweiten Anzeige (Auto): 1548 × 583 px, 160 dpi, 60 Hz", "Berührung angekommen", "Film gestartet bei 0:00, gestreamt", "Erstes Bild an die Anzeige übergeben (1280 × 720, 50 Bilder/s, H.264, Decoder c2.beispiel.avc in Hardware)", "Ton läuft",
+            "Gespielt 0:42, etwa 50 Bilder/s: 785 Bilder verloren, 1315 gezeigt, fast alle auf einmal nach 0:23; 1 Unterbruch, zusammen 2,5 s",
             "Angehalten bei 0:42: Seite nicht mehr im Vordergrund, Handy dunkel und gesperrt", "Seite nicht mehr sichtbar, Handy dunkel und gesperrt", "Geht nicht: der Zugang ist belegt", "Neuer Versuch bei 0:42 (es kam nichts mehr)", "GPS-Sperre: Das Auto rollt").forEach(app.store::log)
         val checks = checks(if (good) Tie.READY else Tie.MISSING, if (good) fake.home else null, good)
         ui.setContent { PhoneScreen(app.store, checks, good, null, {}, {}, {}, result) }; ui.waitForIdle(); ui.onNode(isRoot()).captureRoboImage("${System.getProperty("bilder")}/$name.png"); ui.onAllNodesWithText("Film starten").assertCountEquals(0)

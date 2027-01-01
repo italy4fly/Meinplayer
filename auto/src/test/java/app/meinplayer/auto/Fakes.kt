@@ -21,7 +21,6 @@ class FakeFilm : Film {
     override var positionMs = 0L
     override var durationMs = 90_000L
     override val size = "1280 × 720"
-    override var dropped = 0
     var open = false
     var starts = 0
     var seeks = 0

@@ -119,7 +119,8 @@ def klotzhafen():
         pick("Ein Baustein"); press("ok", "runter", "rechts", "rechts", "rechts", "hoch", "ok"); pick("Ein Dach"); wait(20); picture(T, "03-dach"); change(T, "02-leer", "03-dach")
         press("runter", *["links"] * 4); picture(T, "04-topf"); press("hoch", "rechts", "rechts"); see("Farbe Grün"); wait(20); picture(T, "05-farben"); press("ok", "rechts"); until("Nach dem Farbwechsel ist es noch ein Dach, und die Töpfe sind zu", lambda: picked("Ein Dach") and not find("Farbe Grün")); press("ok"); wait(20); picture(T, "05-gruenes-dach"); change(T, "03-dach", "05-gruenes-dach")
     def hook():
-        press("runter", *["rechts"] * 11, "hoch"); pick("Wegnehmen"); wait(20); picture(T, "06-haken"); press("ok"); wait(20); picture(T, "06-weggenommen"); change(T, "06-haken", "06-weggenommen"); press("runter", *["links"] * 10, "hoch"); pick("Ein Baustein")
+        # Der Rahmen kommt beim Dach ins Regal zurück. Der Haken liegt sieben Plätze weiter und ist der letzte; noch einmal rechts führte wieder zum Farbtopf.
+        press("runter", *["rechts"] * 7, "hoch"); pick("Wegnehmen"); wait(20); picture(T, "06-haken"); press("ok"); wait(20); picture(T, "06-weggenommen"); change(T, "06-haken", "06-weggenommen"); press("runter", *["links"] * 10, "hoch"); pick("Ein Baustein")
     def wish():
         # Oben steht der Rahmen zuerst auf Kiro, links davon liegt die Idee.
         press("hoch", "links", "ok"); until("Ein Wunsch steht da", lambda: find("Wunsch weglegen")); wait(30); picture(T, "07-wunsch"); press("links", "links", "links"); audible("Der Wunsch", lambda: press("ok"), lambda: press("ok")); press("rechts", "ok"); until("Der Wunsch ist weggelegt", lambda: not find("Wunsch", False)); press("runter")

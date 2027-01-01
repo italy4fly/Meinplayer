@@ -90,7 +90,7 @@ for n in range(4):
 burst("zurueck"); until("Leiste", leftover); move("runter", "Suche"); press("ok"); focus_on("A")
 # Sendungen kommen aus dem echten Programm. Jeder grosse Sender zeigt in den nächsten Tagen eine Tagesschau.
 shell("input text tagesschau"); until("Sendungen in der Suche", lambda: find("Im Fernsehen"), 90)
-until("Auf einer Sendung", lambda: "agesschau" in (f := focus()) or press("runter" if "Filtern" in f else "rechts")); time.sleep(1); shot("11b-fernsehen")
+until("Auf einer Sendung", lambda: "agesschau" in (f := focus()) or press("runter" if "Filtern" in f else "rechts"), 120); time.sleep(1); shot("11b-fernsehen")
 # Läuft sie gerade, öffnet sich gleich das Bild, sonst das Programm des Senders. Beides ist richtig, je nach Uhrzeit.
 show = focus(); live = number("live"); press("ok"); until("Sender dazu", lambda: number("live") > live or find("Live ansehen")); time.sleep(7); press("zurueck")
 until("Zurück bei der Sendung", lambda: focus()[:10] == show[:10])

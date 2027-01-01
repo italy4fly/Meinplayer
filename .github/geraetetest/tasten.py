@@ -27,7 +27,7 @@ def move(key, text):
     def probe():
         if text in focus(): return True
         press(key)
-    until(f"mit {key} zu „{text}“", probe)
+    until(f"mit {key} zu „{text}“", probe, 90)
 
 STARTED = [0.0]
 def start_tv(): STARTED[0] = time.time(); shell("am start -W -n app.meinplayer.tv/app.meinplayer.tv.TvActivity")

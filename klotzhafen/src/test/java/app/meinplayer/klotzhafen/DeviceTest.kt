@@ -97,7 +97,7 @@ class DeviceTest {
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun televisionWithRemote() {
         assertTrue("Der Rahmen ist von Anfang an da", play.keys)
         press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(Phase.BUILD, play.phase)
-        press(KeyEvent.KEYCODE_DPAD_CENTER); press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_RIGHT, 3); press(KeyEvent.KEYCODE_DPAD_CENTER, 2)
+        press(KeyEvent.KEYCODE_DPAD_CENTER); press(KeyEvent.KEYCODE_DPAD_DOWN); press(KeyEvent.KEYCODE_DPAD_RIGHT, 3); press(KeyEvent.KEYCODE_DPAD_CENTER); tick(400); press(KeyEvent.KEYCODE_DPAD_CENTER)
         assertEquals(listOf(Kind.STONE, Kind.ROOF), play.town.pieces.map { it.kind })
         press(KeyEvent.KEYCODE_DPAD_RIGHT, 30); assertEquals(COLS - 1, play.col)
         press(KeyEvent.KEYCODE_DPAD_UP); press(KeyEvent.KEYCODE_DPAD_CENTER); assertTrue(play.life.kiro.running)
@@ -174,7 +174,7 @@ class DeviceTest {
     @Test fun theHookTakesTheBoatAndNotTheHouse() {
         tap("Los"); tapField(4); tapField(4); tap("Ein Schiff"); tapField(4); assertEquals(1, play.town.boats.size); tick(4000); tap("Wegnehmen")
         val field = ui.onNodeWithContentDescription("Hafen"); val d = ui.activity.resources.displayMetrics.density; val sea = field.fetchSemanticsNode().size.let { Layout(it.width.toFloat(), it.height.toFloat(), 92 * d, d, 6 * d).sea / it.height }
-        tapField(4, sea); assertEquals(0, play.town.boats.size); assertEquals(2, play.town.heights[4])
+        tapField(4, sea); assertEquals(0, play.town.boats.size); assertEquals(2, play.town.heights[4]); tick(400)
         // An der leeren Kaimauer zeigt der Rahmen auf keinen Stein, und Loslassen nimmt auch keinen.
         field.performTouchInput { down(Offset(width * 4.5f / COLS, height * sea)) }; tick(); assertEquals(null, play.target); field.performTouchInput { up() }; tick(); assertEquals(2, play.town.heights[4])
     }

@@ -25,6 +25,8 @@ interface Ears { fun play(tone: Tone); fun waves(on: Boolean); fun say(text: Str
 /** Reihenfolge im Regal: Farbtopf, Bausteine, Greifhaken. */
 const val POT = 0
 val TAKE = Kind.entries.size + 1
+/** So viele Schritte nach der Wahl im Regal zählt OK noch nicht: Wer doppelt drückt, will wählen und nicht gleich bauen oder wegnehmen. */
+const val SETTLE = 21
 
 /** Das ganze Spiel ohne Bild und Ton. Die Fernbedienung lenkt hier hinein, darum kann keine Taste ins Leere gehen. */
 class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resume: Phase? = null, tv: Boolean = false, allowance: Allowance? = null, over: Boolean = false, private val guest: String? = null) : Playing {
@@ -74,6 +76,10 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     override val greeting get() = phase == Phase.HELLO
     override val quiet get() = phase == Phase.HELLO || phase == Phase.MENU
     private var nightFrom = 0
+    /** Wann OK aus dem Regal in den Hafen geführt hat, mit dem Greifhaken auch aus dem Menü. */
+    private var arrived = -SETTLE
+    /** Eben ging es von einem Ende des Regals zum anderen. Wer die Taste weiter hält, bleibt dort. */
+    private var leapt = false
 
     /** Solange der Satz vom Feierabend dasteht, ist der Wunsch dahinter nicht zu sehen und darum auch nicht anzuwählen. Beim Dank fehlt das Kreuz. */
     val tops get() = Top.entries.filter { idea != null && words == null || it != Top.WISH && it != Top.SKIP }.let { if (thanks) it - Top.SKIP else it }
@@ -134,7 +140,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         // Gemeint ist genau, was beim Loslassen auch weggenommen wird: am Wasser also nur ein Schiff.
         if (taking) target = under(at, row)
     }
-    private fun under(at: Int, row: Int) = if (row < 0) town.boatAt(at) else town.at(at, row) ?: town.column(at).firstOrNull()
+    private fun under(at: Int, row: Int) = if (row < 0) life.boatAt(at) ?: town.boatAt(at) else town.at(at, row) ?: town.column(at).firstOrNull()
     fun leave() { evening.touch(); hover = false }
 
     /** [row] ist die Etage unter dem Finger, -1 das Wasser davor. */
@@ -157,7 +163,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         }
     }
 
-    private fun take(p: Piece?) { if (p == null) return; ears(Tone.LIFT); change(town.remove(p.id)) }
+    /** Ist da nichts, antwortet wenigstens ein leiser Klick. */
+    private fun take(p: Piece?) { if (p == null) return ears(Tone.CLICK); ears(Tone.LIFT); change(town.remove(p.id)) }
 
     private fun change(next: Town) {
         row = null; states = (states + next).takeLast(UNDO + 1)
@@ -199,7 +206,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     }
     private fun closePots() { if (zone == Zone.POTS) zone = Zone.TRAY }
 
-    fun paint(c: Int) { evening.touch(); color = c; ears(Tone.CLICK); say(COLOR_NAMES[c]); zone = Zone.TRAY; if (taking) { taking = false; trayAt = kind.ordinal + 1 }; aim() }
+    fun paint(c: Int) { evening.touch(); color = c; ears(Tone.CLICK); say(COLOR_NAMES[c]); zone = Zone.TRAY; build(); aim() }
+    /** Den Greifhaken weglegen: Jetzt gilt wieder der Stein von vorher. */
+    private fun build() { if (taking) { taking = false; trayAt = kind.ordinal + 1 } }
 
     // --- Knöpfe ---
 
@@ -239,7 +248,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
                 waves = !waves; shelf.flag("wellen", false, waves); waves()
             }
             Tile.NEW -> {
-                phase = Phase.BUILD; zone = Zone.FIELD
+                // Am leeren Ufer gibt es nichts wegzunehmen, also wird wieder gebaut.
+                phase = Phase.BUILD; zone = Zone.FIELD; build(); aim()
                 if (town.pieces.isNotEmpty()) { away = away.stow(town); change(Town.EMPTY); topAt = Top.UNDO; say("Jetzt ist wieder Platz. Der Pfeil holt deine Stadt zurück.") }
             }
             Tile.OLD -> { phase = Phase.BUILD; zone = Zone.FIELD; fetch() }
@@ -268,14 +278,18 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
 
     // --- Fernbedienung ---
 
-    override fun key(k: Key) {
+    override fun key(k: Key) = key(k, false)
+    override fun pressed(k: Key) = key(k, true)
+    private fun key(k: Key, fresh: Boolean) {
         evening.touch()
-        if (!keys) { keys = true; if (phase == Phase.BUILD && zone == Zone.FIELD && k != Key.OK) { aim(); return } }
+        // Nach dem Finger zeigt die erste Taste nur den Rahmen, auch OK: Sonst ginge etwas weg, das niemand gewählt sah.
+        if (!keys) { keys = true; if (phase == Phase.BUILD && zone == Zone.FIELD) { aim(); return } }
         hover = false
         if (phase != Phase.BUILD) return when (k) {
             Key.LEFT -> tileAt = (tileAt - 1).coerceAtLeast(0)
             Key.RIGHT -> tileAt = (tileAt + 1).coerceAtMost(tiles.lastIndex)
-            Key.OK -> press(tiles[tileAt.coerceIn(tiles.indices)])
+            // Wer das Menü mit einem doppelten Druck verlässt, nimmt mit dem Greifhaken nicht gleich etwas weg.
+            Key.OK -> { if (taking) arrived = life.tick; press(tiles[tileAt.coerceIn(tiles.indices)]) }
             else -> Unit
         }
         when (zone) {
@@ -284,7 +298,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
                 Key.RIGHT -> aimAt(col + 1)
                 Key.UP -> if (taking && deep > 0) deep-- else zone = Zone.TOP
                 Key.DOWN -> if (taking && deep < town.column(col).lastIndex) deep++ else { zone = Zone.TRAY; before = kind; shelfFound = true }
-                Key.OK -> if (taking) take(target) else put()
+                Key.OK -> if (life.tick - arrived < SETTLE) Unit else if (taking) take(target) else put()
             }
             Zone.TOP -> when (k) {
                 Key.LEFT, Key.RIGHT -> { val all = tops; topAt = all[(all.indexOf(topAt) + if (k == Key.LEFT) -1 else 1).coerceIn(all.indices)] }
@@ -293,24 +307,30 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
                 Key.OK -> press(topAt)
             }
             Zone.TRAY -> when (k) {
-                Key.LEFT -> walk(trayAt - 1)
-                Key.RIGHT -> walk(trayAt + 1)
+                Key.LEFT, Key.RIGHT -> {
+                    val to = trayAt + if (k == Key.LEFT) -1 else 1
+                    if (fresh) { leapt = to !in POT..TAKE; if (leapt) leap() else walk(to) } else if (!leapt) walk(to)
+                }
                 Key.UP -> if (trayAt == POT) zone = Zone.POTS else zone = Zone.FIELD
                 Key.DOWN -> Unit
-                Key.OK -> if (trayAt == POT) choose(POT) else zone = Zone.FIELD
+                Key.OK -> if (trayAt == POT) choose(POT) else enter()
             }
             Zone.POTS -> when (k) {
                 Key.LEFT -> color = (color - 1).coerceAtLeast(0)
                 Key.RIGHT -> color = (color + 1).coerceAtMost(COLORS - 1)
                 // Nach der Farbe geht es gleich zum Bauen, mit dem Stein von vorher.
-                Key.OK, Key.UP -> { paint(color); trayAt = if (taking) TAKE else kind.ordinal + 1; zone = Zone.FIELD }
+                Key.OK, Key.UP -> { paint(color); trayAt = if (taking) TAKE else kind.ordinal + 1; if (k == Key.OK) enter() else zone = Zone.FIELD }
                 Key.DOWN -> zone = Zone.TRAY
             }
         }
         if (zone == Zone.POTS || zone == Zone.FIELD) aim()
     }
 
+    private fun enter() { zone = Zone.FIELD; arrived = life.tick }
     private fun aimAt(c: Int) { col = c.coerceIn(0, COLS - 1); deep = 0; aim() }
+
+    /** Vom Farbtopf nach links liegt der Greifhaken und vom Greifhaken nach rechts der Farbtopf: So ist beides nah. */
+    private fun leap() { if (trayAt == POT) choose(TAKE) else { taking = false; trayAt = POT; aim() } }
 
     /** Im Regal gilt sofort, was den Rahmen hat: ein Tastendruck weniger. */
     private fun walk(to: Int) { val t = to.coerceIn(POT, TAKE); if (t == trayAt) return; val from = before; val left = t < trayAt; if (t == POT) { trayAt = POT; kind = from } else { choose(t); if (left) before = from } }

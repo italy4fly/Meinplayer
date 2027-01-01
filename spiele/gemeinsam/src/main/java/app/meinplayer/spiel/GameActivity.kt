@@ -126,7 +126,7 @@ abstract class GameActivity<P : Playing, S : Cupboard<*>, T : Any> : ComponentAc
             else -> return super.dispatchKeyEvent(event)
         }
         // Eine gehaltene OK-Taste wählt nur einmal, gehaltene Pfeile laufen weiter.
-        if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || (key != Key.OK && event.repeatCount % 2 == 0)) && !toRadio(key)) play.key(key)
+        if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || (key != Key.OK && event.repeatCount % 2 == 0)) && !toRadio(key)) { if (event.repeatCount == 0) play.pressed(key) else play.key(key) }
         return true
     }
 

@@ -96,6 +96,10 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
         val e = if (b.fromY > to) t * t else t * t * (3 - 2 * t)
         return b.fromY + (to - b.fromY) * e
     }
+    /** Das Schiff, das gerade vor dieser Spalte zu sehen ist, auch wenn es noch unterwegs ist. */
+    fun boatAt(col: Int) = blocks.firstOrNull { it.piece.kind == Kind.BOAT && !it.gone && it.wait == 0 && x(it).let { x -> col + .5f >= x && col + .5f < x + it.piece.kind.w } }?.piece
+    /** Wo der Stein gerade zu sehen ist. Wird bei jedem Bild gefragt, darum ohne Iterator. */
+    fun x(p: Piece, ahead: Float): Float { for (i in blocks.indices) { val b = blocks[i]; if (!b.gone && b.piece.id == p.id) return x(b, ahead) }; return p.x.toFloat() }
     private fun part(b: Block, ahead: Float) = if (b.span == 0 || b.gone) (if (b.gone) 0f else 1f) else ((b.span - b.left + if (b.wait > 0) 0f else ahead) / b.span).coerceIn(0f, 1f)
 
     private fun settlePeople() {

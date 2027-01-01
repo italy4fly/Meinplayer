@@ -108,6 +108,12 @@ import app.meinplayer.playback.Status
 
 @Composable
 fun Root(inPip: Boolean) {
+    val family by LocalContext.current.graph.user.family.whileSeen()
+    ForChild(family.active.child) { Shell(inPip) }
+}
+
+@Composable
+private fun Shell(inPip: Boolean) {
     val graph = LocalContext.current.graph
     val session by graph.repository.session.collectAsStateWithLifecycle()
     // Ohne die laufende Stelle: Wer sie zeigt, holt sie sich selbst.
@@ -115,7 +121,7 @@ fun Root(inPip: Boolean) {
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
     val docked by graph.player.docked.collectAsStateWithLifecycle()
     val asks: WhoAsks = viewModel()
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize().ground(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         when (session) {
             SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { PoweredBy() }
             SessionState.LoggedOut -> LoginScreen()
@@ -184,11 +190,11 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
     // Auf der Seite eines Titels taucht sein Cover den ganzen Raum in Farbe, sonst fällt nur von oben etwas Licht herein.
     val deep = !split && (screen is Screen.MovieDetail || screen is Screen.SeriesDetail)
     val paneGlow = nav.besideGlow.takeIf { split }
-    val paneLight = animateColorAsState(paneGlow?.top?.copy(alpha = if (beside is Screen.Guide) 0.3f else 0.55f) ?: Color.Transparent, tween(600), label = "Licht rechts")
-    val paneShade = animateColorAsState(paneGlow?.bottom?.copy(alpha = if (beside is Screen.Guide) 0.15f else 0.35f) ?: Color.Transparent, tween(600), label = "Schatten rechts")
+    val paneLight = animateColorAsState(paneGlow?.top?.copy(alpha = if (beside is Screen.Guide) 0.18f else 0.28f) ?: Color.Transparent, tween(600), label = "Licht rechts")
+    val paneShade = animateColorAsState(paneGlow?.bottom?.copy(alpha = if (beside is Screen.Guide) 0.10f else 0.14f) ?: Color.Transparent, tween(600), label = "Schatten rechts")
     val paneGround = MaterialTheme.colorScheme.surfaceContainerLow
-    val light by animateColorAsState(glow?.top?.copy(alpha = if (deep) 0.75f else 0.55f) ?: Color.Transparent, tween(600), label = "Licht")
-    val shade by animateColorAsState(glow?.bottom?.takeIf { deep || keys }?.copy(alpha = 0.7f) ?: Color.Transparent, tween(600), label = "Schatten")
+    val light by animateColorAsState(glow?.top?.copy(alpha = if (deep) 0.30f else 0.24f) ?: Color.Transparent, tween(600), label = "Licht")
+    val shade by animateColorAsState(glow?.bottom?.takeIf { keys }?.copy(alpha = 0.30f) ?: Color.Transparent, tween(600), label = "Schatten")
     val backdrop = rememberBackdrop()
     // Seiten zum Blättern laufen unter der Leiste durch. Wo unten etwas feststeht oder getippt wird, bleibt sie frei.
     val under = !keys && (screen == null || showsTitle || playing)
@@ -217,9 +223,9 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
 
     Scaffold(
         // Das Licht des wichtigsten Titels fällt von oben in den Raum.
-        Modifier.background(MaterialTheme.colorScheme.background).drawBehind {
+        Modifier.drawBehind {
             drawRect(shade)
-            drawRect(Brush.verticalGradient(listOf(light, light.copy(alpha = 0f)), endY = size.height * 0.6f))
+            drawRect(Brush.verticalGradient(listOf(light, light.copy(alpha = 0f)), endY = size.height * 0.45f))
             // Die rechte Seite liegt als eigenes Blatt neben dem Scharnier. Rechts reicht es über den Rand hinaus.
             if (split) {
                 val at = Offset((RAIL + left + SEAM).toPx(), 0f)
@@ -227,7 +233,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                 val round = CornerRadius(RoundStage.toPx())
                 drawRoundRect(paneGround, at, sheet, round)
                 drawRoundRect(paneShade.value, at, sheet, round)
-                drawRoundRect(Brush.verticalGradient(listOf(paneLight.value, paneLight.value.copy(alpha = 0f)), endY = size.height * 0.6f), at, sheet, round)
+                drawRoundRect(Brush.verticalGradient(listOf(paneLight.value, paneLight.value.copy(alpha = 0f)), endY = size.height * 0.45f), at, sheet, round)
             }
         },
         containerColor = Color.Transparent,
@@ -471,13 +477,13 @@ private fun TabItem(label: String, @DrawableRes icon: Int, selected: Boolean, mo
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(0.45f, 700f), label = "Druck")
-    val color by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else 0.82f), label = "Farbe")
+    val color by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else 0.74f), label = "Farbe")
     Column(
         modifier.selectable(selected, source, null, role = Role.Tab, onClick = onClick).padding(horizontal = if (tight) 2.dp else 5.dp).graphicsLayer { scaleX = scale; scaleY = scale },
         Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
-        // Der offene Reiter ist die eine Stelle in der Leiste, die leuchtet.
-        AppIcon(icon, null, Modifier.size(24.dp), if (BuildConfig.V4 && selected) MaterialTheme.colorScheme.primary else color)
+        // Der offene Reiter liegt auf der helleren Kapsel; bei Kindern leuchtet sein Zeichen warm.
+        AppIcon(icon, null, Modifier.size(24.dp), if (selected && LocalChild.current) MaterialTheme.colorScheme.primary else color)
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize * (if (tight) labelScale().coerceAtMost(1.2f) else labelScale()) / LocalDensity.current.fontScale.coerceAtLeast(1f), lineHeight = if (BuildConfig.V4) 1.2.em else it.lineHeight) }) { TabLabel(label) }
     }
 }

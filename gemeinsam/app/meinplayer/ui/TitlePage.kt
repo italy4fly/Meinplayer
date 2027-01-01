@@ -274,7 +274,7 @@ private fun Picture(name: String, poster: String?, backdrop: String?, modifier: 
     var scene by remember(backdrop) { mutableStateOf(false) }
     val over = animateFloatAsState(if (scene) 1f else 0f, tween(400), label = "Szenenbild")
     val covered by remember { derivedStateOf { over.value == 1f } }
-    Box(modifier.clip(RoundedCornerShape(RoundStage)).cover(name, mood)) {
+    Box(modifier.clip(RoundedCornerShape(RoundStage)).border(1.dp, Rim, RoundedCornerShape(RoundStage)).cover(name, mood)) {
         if (!covered) {
             if (poster != null) Artwork(poster, name, Modifier.align(Alignment.Center).padding(vertical = 16.dp).fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(cardShape).border(1.dp, Hairline, cardShape))
             else Artwork(null, name, Modifier.fillMaxSize())
@@ -302,11 +302,11 @@ private fun Facts(rating: Double?, facts: List<String?>) = Row(horizontalArrange
     )
 }
 
-/** Der eine Knopf in Amber. Solange noch nicht feststeht, was er tut, dreht sich darin der Kreis. */
+/** Der eine helle Knopf. Solange noch nicht feststeht, was er tut, dreht sich darin der Kreis. */
 @Composable
 private fun MainButton(main: Main?) {
     val device = startsOn()
-    Button({ main?.onClick?.invoke() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = main != null, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+    Button({ main?.onClick?.invoke() }, Modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = main != null, colors = mainButton(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
         if (main == null) return@Button Spinner(Modifier.size(24.dp), MaterialTheme.colorScheme.onSurfaceVariant, 2.dp)
         AppIcon(if (device != null && main.icon == R.drawable.ic_play) R.drawable.ic_cast_connected else main.icon, null, Modifier.size(24.dp))
         Spacer(Modifier.width(8.dp))
@@ -364,7 +364,7 @@ private fun People(label: String, names: List<String>, onOpen: (String) -> Unit)
 }
 
 @Composable
-private fun Name(text: String, does: String, onClick: () -> Unit) = Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(Glass).clickable(onClickLabel = does, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
+private fun Name(text: String, does: String, onClick: () -> Unit) = Box(Modifier.heightIn(min = 48.dp).clip(CircleShape).background(Glass).border(1.dp, Hairline, CircleShape).clickable(onClickLabel = does, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp, vertical = 8.dp), Alignment.Center) {
     Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -415,7 +415,7 @@ private fun EpisodeCard(e: Episode, fallback: String?, progress: Progress?, next
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     val state = if (next) "Als Nächstes" else if (progress?.finished == true) "Gesehen" else null
     Column(Modifier.width(episodeWidth).pressable(cardShape, onClick = onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(cardShape).border(if (next) 2.dp else 1.dp, if (next) OnStage else Hairline, cardShape)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(cardShape).border(if (next) 2.dp else 1.dp, if (next) MaterialTheme.colorScheme.primary else Hairline, cardShape)) {
             // Nummer und Titel stehen darunter: Vorlesen soll sie nur einmal.
             Artwork(e.image ?: fallback, "Folge ${e.number}", Modifier.fillMaxSize().clearAndSetSemantics { }, label = Label.CENTER)
             if (progress?.finished == true) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))

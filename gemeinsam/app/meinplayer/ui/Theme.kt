@@ -2,10 +2,12 @@ package app.meinplayer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -19,32 +21,64 @@ import androidx.compose.ui.unit.dp
 import app.meinplayer.V4
 import app.meinplayer.core.Names
 
-internal val Colors = darkColorScheme(
-    primary = Color(0xFFF5B84B),
-    onPrimary = Color(0xFF2A1C00),
-    primaryContainer = Color(0xFF4A3510),
-    onPrimaryContainer = Color(0xFFFFE0A8),
-    secondary = Color(0xFF9DB2D6),
+/**
+ * Entwurf: zwei Farben stehen zur Wahl. BLAU ist die Vorlage, GOLD behält das bisherige Gold als Akzent.
+ * Umschalten: hier, oder für die Bilder mit -Pentwurf=blau|gold.
+ */
+enum class ColorWay { BLUE, GOLD }
+val LOOK = if (System.getProperty("entwurf") == "gold") ColorWay.GOLD else ColorWay.BLUE
+
+/** Tiefer Grund, helles Glas, Weiss für die Hauptsache. */
+val Deep = Color(0xFF0F1115)
+val HighlightWhite = Color(0xFFE6E8EC)
+private val Gold = Color(0xFFF5B84B)
+private val OnGold = Color(0xFF2A1C00)
+
+private fun scheme(accent: Color, on: Color, tint: Color, light: Color) = darkColorScheme(
+    primary = accent,
+    onPrimary = on,
+    primaryContainer = tint,
+    // Der Akzent für Schrift und kleine Zeichen: heller, damit er auch auf Glas gut zu lesen ist.
+    onPrimaryContainer = light,
+    secondary = Color(0xFFA9BCD6),
     onSecondary = Color(0xFF0F1B30),
-    secondaryContainer = Color(0xFF26344D),
-    onSecondaryContainer = Color(0xFFDCE6FA),
+    secondaryContainer = Color(0xFF2A3442),
+    onSecondaryContainer = HighlightWhite,
     tertiary = Color(0xFFFF6B5E),
-    background = Color(0xFF0B0F17),
-    onBackground = Color(0xFFEDF1F8),
-    surface = Color(0xFF0B0F17),
-    onSurface = Color(0xFFEDF1F8),
-    surfaceVariant = Color(0xFF1A2231),
-    onSurfaceVariant = Color(0xFFA6B1C4),
-    surfaceContainerLowest = Color(0xFF070A10),
-    surfaceContainerLow = Color(0xFF111723),
-    surfaceContainer = Color(0xFF141B28),
-    surfaceContainerHigh = Color(0xFF1A2231),
-    surfaceContainerHighest = Color(0xFF222C3E),
-    outline = Color(0xFF55617A),
-    outlineVariant = Color(0xFF29344A),
+    background = Deep,
+    onBackground = HighlightWhite,
+    surface = Deep,
+    onSurface = HighlightWhite,
+    surfaceVariant = Color(0xFF222832),
+    onSurfaceVariant = Color(0xFFB9C2CF),
+    surfaceContainerLowest = Color(0xFF0A0C10),
+    surfaceContainerLow = Color(0xFF13161C),
+    surfaceContainer = Color(0xFF1A1F28),
+    surfaceContainerHigh = Color(0xFF222832),
+    surfaceContainerHighest = Color(0xFF2C343F),
+    outline = Color(0xFF637083),
+    outlineVariant = Color(0xFF303845),
     error = Color(0xFFFF8A80),
     onError = Color(0xFF3B0A06),
 )
+private val Warm = scheme(Gold, OnGold, Color(0xFF4A3510), Color(0xFFFFD58A))
+internal val Colors = if (LOOK == ColorWay.GOLD) Warm else scheme(Color(0xFF4A8FE7), Color(0xFF06121F), Color(0xFF1B3A63), Color(0xFFA3CBFF))
+
+/** Im Bereich der Kinder bleibt es in beiden Farben warm. */
+val LocalChild = staticCompositionLocalOf { false }
+
+@Composable
+fun ForChild(child: Boolean, content: @Composable () -> Unit) = MaterialTheme(if (child) Warm else Colors, typography = MaterialTheme.typography) {
+    CompositionLocalProvider(LocalChild provides child, content = content)
+}
+
+/** Akzent für Schrift und kleine Zeichen. */
+val accentText @Composable get() = MaterialTheme.colorScheme.onPrimaryContainer
+/** Der eine grosse Knopf: hell wie in der Vorlage, bei Kindern golden. */
+val mainFill @Composable get() = if (LocalChild.current) MaterialTheme.colorScheme.primary else HighlightWhite
+@Composable
+fun mainButton() = ButtonDefaults.buttonColors(mainFill, onMain, Glass, MaterialTheme.colorScheme.onSurfaceVariant)
+val onMain @Composable get() = if (LocalChild.current) MaterialTheme.colorScheme.onPrimary else Deep
 
 private val Type = Typography().run {
     copy(
@@ -86,7 +120,19 @@ fun Modifier.ambience(a: Ambience, alpha: Float = 1f): Modifier = drawWithCache 
     onDrawBehind { drawRect(base, alpha = alpha); drawRect(glow, alpha = alpha) }
 }
 
-val Hairline = Color.White.copy(alpha = 0.08f)
+/** Zwölf Prozent Weiss: die feine Kante jeder Fläche. */
+val Hairline = Color.White.copy(alpha = 0.12f)
+
+/** Der Raum hinter allem: fast schwarz, mit zwei weiten, blauen Lichtern, bei Kindern warmen. Nur gemalt. */
+@Composable
+fun Modifier.ground(): Modifier = ground(LocalChild.current)
+private fun Modifier.ground(warm: Boolean): Modifier = drawWithCache {
+    val GlowNear = Color(if (warm) 0xFF52381A else 0xFF1D3E59); val GlowFar = Color(if (warm) 0xFF33261A else 0xFF17293C)
+    val far = size.maxDimension.coerceAtLeast(1f)
+    val near = Brush.radialGradient(0f to GlowNear.copy(alpha = 0.85f), 0.5f to GlowNear.copy(alpha = 0.32f), 1f to GlowNear.copy(alpha = 0f), center = Offset(size.width, size.height * 0.12f), radius = far * 0.62f)
+    val low = Brush.radialGradient(0f to GlowFar.copy(alpha = 0.9f), 0.5f to GlowFar.copy(alpha = 0.36f), 1f to GlowFar.copy(alpha = 0f), center = Offset(0f, size.height * 0.86f), radius = far * 0.5f)
+    onDrawBehind { drawRect(Deep); drawRect(near); drawRect(low) }
+}
 
 // ---- Ruhige Bühne: nur mit V4 ----
 
@@ -129,3 +175,5 @@ fun Modifier.cover(name: String, a: Ambience = coverOf(name)): Modifier = drawWi
 val profileColors = listOf(0xFFF5B84B, 0xFF7FB2FF, 0xFF7ED6A5, 0xFFF29BB2, 0xFFB79CF5, 0xFFFF9A6B).map(::Color)
 fun profileColor(index: Int): Color = profileColors[Math.floorMod(index, profileColors.size)]
 val OnProfile = Color(0xFF101622)
+/** Wer noch keinen Namen und keine Farbe gewählt hat, trägt Glas: Gold gehört den Kindern. */
+val NamelessFill = Brush.verticalGradient(listOf(Color(0xFF3C5675), Color(0xFF263A54)))

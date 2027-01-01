@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.foundation.border
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.LocalActivity
@@ -160,7 +161,7 @@ internal fun FilmMark(movie: Movie, library: Library, details: MovieDetails?, wi
     Mark(d, Playable.Film(movie), { filmWish(d, movie, library, details) }) { entry, onClick ->
         if (wide) Labelled(if (entry == null) "Herunterladen" else entry.words(), modifier, entry, onClick)
         else FilledTonalIconButton(
-            onClick, modifier.size(48.dp).semantics { contentDescription = if (entry == null) "Film herunterladen" else "Download"; if (entry != null) stateDescription = entry.words() },
+            onClick, modifier.size(48.dp).border(1.dp, Rim, CircleShape).semantics { contentDescription = if (entry == null) "Film herunterladen" else "Download"; if (entry != null) stateDescription = entry.words() },
             colors = IconButtonDefaults.filledTonalIconButtonColors(Glass, Color.White),
         ) { Sign(entry) }
     }
@@ -581,11 +582,12 @@ internal fun DownloadSettings() {
     val gate = rememberParentGate()
     val free by produceState<Long?>(null, all) { value = withContext(Dispatchers.IO) { d.room()?.free } }
     val used = remember(all) { d.all.value.sumOf { it.have } }
-    Group("Downloads")
-    Entry("Belegter Speicher", listOfNotNull(if (used == 0L) "Noch nichts geladen" else size(used), free?.let { "${size(it)} frei" }).joinToString("  ·  ")) { nav.open(Screen.Downloads) }
-    Toggle("Nur im WLAN laden", "Schont dein Datenvolumen", book.wifiOnly, d::wifiOnly)
-    Toggle("Gesehene Folgen löschen", "Von selbst, sobald du eine geladene Folge fertig geschaut hast. Filme bleiben.", book.tidy, d::tidy)
-    if (kids) Toggle("Kinder dürfen selbst laden", if (book.kids) "Alles, was für sie freigegeben ist. Löschen geht nur mit Eltern-PIN." else "Laden und Löschen geht nur mit Eltern-PIN.", book.kids) { on -> gate { d.kids(on) } }
+    Group("Downloads") {
+        Entry("Belegter Speicher", listOfNotNull(if (used == 0L) "Noch nichts geladen" else size(used), free?.let { "${size(it)} frei" }).joinToString("  ·  ")) { nav.open(Screen.Downloads) }
+        Toggle("Nur im WLAN laden", "Schont dein Datenvolumen", book.wifiOnly, d::wifiOnly)
+        Toggle("Gesehene Folgen löschen", "Von selbst, sobald du eine geladene Folge fertig geschaut hast. Filme bleiben.", book.tidy, d::tidy)
+        if (kids) Toggle("Kinder dürfen selbst laden", if (book.kids) "Alles, was für sie freigegeben ist. Löschen geht nur mit Eltern-PIN." else "Laden und Löschen geht nur mit Eltern-PIN.", book.kids) { on -> gate { d.kids(on) } }
+    }
 }
 
 /** Gefragt wird einmal, gleich nach der ersten Bestellung: Da versteht jeder, wofür es gut ist. Ein Nein ist in Ordnung, geladen wird trotzdem. */

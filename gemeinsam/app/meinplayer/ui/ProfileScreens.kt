@@ -2,6 +2,12 @@
 
 package app.meinplayer.ui
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.runtime.LaunchedEffect
 import app.meinplayer.ui.Face
 import androidx.compose.foundation.focusable
@@ -57,7 +63,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -107,13 +112,14 @@ import kotlinx.coroutines.withContext
 @Composable
 fun Avatar(profile: Profile, size: Dp, modifier: Modifier = Modifier, active: Boolean = false) {
     val color = profileColor(profile.color)
+    val nameless = profile.id.isNotEmpty() && !profile.child && profile.look == null && profile.color == 0 && profile.name == Family.DEFAULT_NAME
     Box(modifier.size(size)) {
         Box(
-            (if (active) Modifier.border(3.dp, color, CircleShape).padding(6.dp) else Modifier).fillMaxSize().clip(CircleShape).background(color),
+            (if (active) Modifier.border(3.dp, if (nameless) Color.White.copy(alpha = 0.7f) else color, CircleShape).padding(6.dp) else Modifier).fillMaxSize().clip(CircleShape).then(if (nameless) Modifier.background(NamelessFill).border(1.dp, Rim, CircleShape) else Modifier.background(color)),
             Alignment.Center,
         ) {
             if (profile.look != null) Face(profile.look, color, Modifier.fillMaxSize())
-            else if (profile.name == Family.DEFAULT_NAME) AppIcon(R.drawable.ic_person, null, Modifier.size(size * 0.55f), OnProfile)
+            else if (profile.name == Family.DEFAULT_NAME) AppIcon(R.drawable.ic_person, null, Modifier.size(size * 0.55f), if (nameless) HighlightWhite else OnProfile)
             else Text(
                 profile.name.take(1).uppercase(), color = OnProfile, fontWeight = FontWeight.Bold,
                 style = if (size > 50.dp) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleMedium,
@@ -175,14 +181,19 @@ fun ProfileSheet(nav: NavViewModel, onClose: () -> Unit) {
 /** Alle Gesichter der Familie zum Antippen. @param active dieses ist hervorgehoben */
 @Composable
 internal fun Faces(profiles: List<Profile>, active: String?, size: Dp = 76.dp, modifier: Modifier = Modifier, onPick: (Profile) -> Unit) =
-    FlowRow(modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(16.dp), maxItemsInEachRow = 3) {
+    FlowRow(modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(12.dp), maxItemsInEachRow = 3) {
         profiles.forEach { p ->
-            Column(
-                Modifier.width(size + 20.dp).pressable(RoundedCornerShape(16.dp)) { onPick(p) }.padding(vertical = 8.dp),
+            val here = p.id == active; // Gold gehört hier den Kindern: Ist es auch der Akzent, ist der Rahmen weiss.
+            val line = if (LOOK == ColorWay.GOLD || LocalChild.current) HighlightWhite else MaterialTheme.colorScheme.primary; val tile = RoundedCornerShape(RoundStage)
+            Box { Column(
+                // Kinder leuchten warm. Wer gerade schaut, trägt Rahmen und Haken.
+                Modifier.width(size + 28.dp).pressable(RoundedCornerShape(RoundStage)) { onPick(p) }.pane(RoundedCornerShape(RoundStage), warm = p.child).then(if (here) Modifier.background(line.copy(alpha = 0.16f)).border(2.5.dp, line, tile) else Modifier).padding(horizontal = 8.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Avatar(p, size, active = p.id == active)
+                Avatar(p, size, active = here)
                 Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+                if (here) Box(Modifier.align(Alignment.TopEnd).padding(7.dp).size(22.dp).background(line, CircleShape), Alignment.Center) { AppIcon(R.drawable.ic_check, null, Modifier.size(16.dp), tint = Deep) }
             }
         }
     }
@@ -195,7 +206,11 @@ internal fun StopsThere(p: Profile, onClose: () -> Unit, onYes: () -> Unit) = Al
 
 @Composable
 private fun Line(icon: Int, text: String, onClick: () -> Unit) = Row(
-    Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
+    // Was es noch nicht gibt, hat erst einen gestrichelten Rand.
+    Modifier.fillMaxWidth().then(if (icon == R.drawable.ic_add) Modifier.padding(horizontal = 16.dp, vertical = 4.dp).drawBehind {
+        val w = 1.5.dp.toPx(); val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
+        drawRoundRect(Color.White.copy(alpha = 0.36f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(20.dp.toPx()), style = Stroke(w, pathEffect = dash))
+    }.clip(RoundedCornerShape(20.dp)) else Modifier).clickable(onClick = onClick).padding(horizontal = if (icon == R.drawable.ic_add) 8.dp else 24.dp, vertical = 16.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp),
 ) { AppIcon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant); Text(text, style = MaterialTheme.typography.bodyLarge) }
 
@@ -262,7 +277,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
                             ' ' -> Spacer(Modifier.size(72.dp))
                             '<' -> Box(Modifier.size(72.dp).clip(CircleShape).clickable(enabled) { entry.erase() }, Alignment.Center) { AppIcon(R.drawable.ic_backspace, "Ziffer löschen") }
                             else -> Box(
-                                Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).clickable(null, ripple(), enabled, role = Role.Button) { touch(Feel.SOFT); entry.press(c) }, Alignment.Center,
+                                Modifier.size(72.dp).clip(CircleShape).background(Glass).border(1.dp, Rim, CircleShape).clickable(null, ripple(), enabled, role = Role.Button) { touch(Feel.SOFT); entry.press(c) }, Alignment.Center,
                             ) { Text(c.toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.35f)) }
                         }
                     }
@@ -544,7 +559,7 @@ private fun Choice(title: String, text: String?, on: Boolean, onChange: (Boolean
         Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (text != null) Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    Switch(on, null)
+    GlassSwitch(on, null)
 }
 
 @Composable
@@ -557,7 +572,7 @@ private fun CategoryLine(category: Category, on: Boolean, open: Boolean, onOpen:
         Text(if (open) "Titel ausblenden" else "Titel ansehen", style = MaterialTheme.typography.bodySmall, color = quietAccent)
     }
     val touch = rememberTouch()
-    Switch(on, { onChange(it); touch(if (it) Feel.ON else Feel.OFF) }, Modifier.semantics { contentDescription = "${category.name} freigeben" })
+    GlassSwitch(on, { onChange(it); touch(if (it) Feel.ON else Feel.OFF) }, Modifier.semantics { contentDescription = "${category.name} freigeben" })
 }
 
 /** Aus der Detailseite heraus: einzelne Titel und Sender für ein Kind freigeben. */

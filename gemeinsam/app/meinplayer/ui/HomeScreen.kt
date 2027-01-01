@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.ui.BiasAlignment
 import app.meinplayer.V4
 import app.meinplayer.TAP
 import app.meinplayer.appGraph
@@ -58,6 +59,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.heading
@@ -164,7 +168,7 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
                 }
             }
         } else if (hero != null) item(key = "hero") {
-            HeroCard(hero, library, nav, if (heroes.size > 1) ({ nav.heroIndex++ }) else null) {
+            HeroCard(hero, library, nav, if (heroes.size > 1) ({ nav.heroIndex++ }) else null, tall = V4) {
                 when (hero) { is Hero.Continue -> resumeOptions(hero.resume); is Hero.Pick -> suggestionOptions(hero.suggestion.title); else -> Unit }
             }
         }
@@ -280,8 +284,8 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
     val shape = RoundedCornerShape(if (V4) RoundStage else 24.dp)
     val buttons = @Composable { modifier: Modifier ->
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onAction, Modifier.weight(1f).height(52.dp)) {
-                if (busy) Spinner(Modifier.size(22.dp), MaterialTheme.colorScheme.onPrimary, 2.dp)
+            Button(onAction, Modifier.weight(1f).height(52.dp), colors = mainButton()) {
+                if (busy) Spinner(Modifier.size(22.dp), LocalContentColor.current, 2.dp)
                 else {
                     // Bei sehr großer Schrift zählt das Wort mehr als das Symbol.
                     if (LocalDensity.current.fontScale < 1.3f) { AppIcon(R.drawable.ic_play, null, Modifier.size(22.dp)); Spacer(Modifier.width(8.dp)) }
@@ -289,31 +293,39 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
                 }
             }
             if (onNext != null) FilledTonalIconButton(
-                onNext, Modifier.size(52.dp), colors = IconButtonDefaults.filledTonalIconButtonColors(Color.White.copy(alpha = 0.14f), Color.White),
+                onNext, Modifier.size(52.dp).border(1.dp, Rim, CircleShape), colors = IconButtonDefaults.filledTonalIconButtonColors(GlassStrong, Color.White),
             ) { AppIcon(R.drawable.ic_refresh, "Anderer Vorschlag") }
         }
     }
     if (tall) {
+        // Neben der Liste füllt die Bühne ihren Platz. Auf dem Handy ist sie knapp vier Zehntel des Bildschirms hoch und wächst mit grosser Schrift.
+        val filling = LocalStage.current != null && LocalRoom.current == Room.WIDE
+        val low = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
         val mood = rememberMood(hero.name, hero.art).softly()
         // Unten so dunkel, dass die Schrift auf jedem Plakat gleich gut zu lesen ist.
-        val ground = lerp(mood.bottom, MaterialTheme.colorScheme.surfaceContainerLowest, 0.35f)
-        Box((onOpen?.let { Modifier.pressable(shape, onOptions, "Optionen", it) } ?: Modifier.clip(shape)).fillMaxSize().cover(hero.name, mood)
+        val ground = lerp(mood.bottom, MaterialTheme.colorScheme.surfaceContainerLowest, 0.90f)
+        Box((if (filling) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 4.dp)).then(onOpen?.let { Modifier.pressable(shape, onOptions, "Optionen", it) } ?: Modifier.clip(shape))
+            .then(if (filling) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(min = (low * 0.38f).coerceIn(232.dp, 400.dp))).cover(hero.name, mood).border(1.dp, Rim, shape)
             // Als ein Bild gerundet, sonst blitzt ein helles Plakat an den Ecken unter dem dunklen Grund hervor.
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-            if (poster != null) Artwork(poster, title, Modifier.fillMaxWidth().aspectRatio(2f / 3f))
-            else if (hero is Hero.Habit) ChannelLogo(hero.channel, Modifier.padding(20.dp).size(112.dp, 72.dp))
+            if (poster != null) Box(Modifier.matchParentSize()) { Artwork(poster, title, Modifier.fillMaxWidth().wrapContentHeight(BiasAlignment.Vertical(-0.6f), unbounded = true).aspectRatio(2f / 3f)) }
+            else if (hero is Hero.Habit && filling) ChannelLogo(hero.channel, Modifier.padding(20.dp).size(112.dp, 72.dp))
             // Aufgestellt und mit grosser Schrift zählt jede Zeile: Der Knopf muss ganz bleiben.
             val tight = (LocalStage.current?.height ?: 999.dp) / LocalDensity.current.fontScale < 300.dp
             // Der dunkle Grund hängt am Text und nicht an der Karte. So trägt er auch einen langen Titel in grosser Schrift.
             Column(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().drawBehind {
-                    val up = 110.dp.toPx(); val all = size.height + up
-                    drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.5f * up / all to ground.copy(alpha = 0.4f), 0.8f * up / all to ground.copy(alpha = 0.74f), up / all to ground.copy(alpha = 0.86f), (up / all + 0.25f).coerceAtMost(1f) to ground, startY = -up, endY = size.height), Offset(0f, -up), Size(size.width, all))
+                    // Weit und weich: Die Landschaft läuft bis zu den Knöpfen weiter. Hinter der ersten Zeile reicht es auch auf einem weissen Plakat.
+                    val up = 130.dp.toPx(); val all = size.height + up; val at = up / all
+                    drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.35f * at to ground.copy(alpha = 0.10f), 0.7f * at to ground.copy(alpha = 0.38f), at to ground.copy(alpha = 0.66f), (at + 1f) / 2 to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0.86f), startY = -up, endY = size.height), Offset(0f, -up), Size(size.width, all))
                 }.graphicsLayer { alpha = fade.value }.padding(20.dp), Arrangement.spacedBy(6.dp),
             ) {
-                Text(reason, style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis, autoSize = if (tight) fitting(MaterialTheme.typography.labelLarge) else null)
+                // Auf dem Handy steht das Logo in der Reihe, über dem dunklen Grund und nie unter der Schrift.
+                if (hero is Hero.Habit && !filling) ChannelLogo(hero.channel, Modifier.padding(bottom = 6.dp).size(96.dp, 62.dp))
+                if (hero is Hero.Habit && program != null) LiveBadge(Modifier.padding(bottom = 2.dp))
+                Text(reason, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis, autoSize = if (tight) fitting(MaterialTheme.typography.labelLarge) else null)
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (!meta.isNullOrEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = OnStage, maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis)
+                if (!meta.isNullOrEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.92f), maxLines = if (tight) 1 else 2, overflow = TextOverflow.Ellipsis)
                 progress?.let { Bar(it, Modifier.padding(top = 6.dp).clip(CircleShape), Color.White.copy(alpha = 0.2f)) }
                 buttons(Modifier.padding(top = 10.dp))
             }
@@ -351,7 +363,7 @@ private fun NowCard(channel: LiveChannel, onClick: () -> Unit) {
     val now = rememberNow()
     val current = rememberPrograms(channel).firstOrNull { now in it.start until it.end }
     var logo by remember(channel.logo) { mutableStateOf(false) }
-    Column(Modifier.width(if (LocalRoom.current == Room.WIDE) 248.dp else 224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).border(1.dp, Hairline, cardShape).then(if (V4) Modifier.background(MaterialTheme.colorScheme.surfaceContainer) else Modifier.ambience(rememberMood(channel.name, channel.logo).softly())).padding(14.dp), Arrangement.SpaceBetween) {
+    Column(Modifier.width(if (LocalRoom.current == Room.WIDE) 248.dp else 224.dp).heightIn(min = 132.dp).pressable(cardShape, onClick = onClick).pane(cardShape).padding(14.dp), Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             // Immer in voller Größe laden, aber erst Platz beanspruchen, wenn es das Logo wirklich gibt.
             if (channel.logo != null) Box(Modifier.layout { image, _ ->
@@ -376,7 +388,7 @@ private fun NowList(channels: List<LiveChannel>, height: Dp, modifier: Modifier,
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     // So viele, wie ganz hineinpassen: Eine halbe Zeile am Rand sähe nach Versehen aus.
     val count = ((height - 68.dp * scale) / (68.dp * scale)).toInt().coerceIn(2, 6)
-    Column(modifier.fillMaxHeight().clip(RoundedCornerShape(RoundStage)).background(MaterialTheme.colorScheme.surfaceContainer).padding(bottom = 8.dp)) {
+    Column(modifier.fillMaxHeight().pane(RoundedCornerShape(RoundStage)).padding(bottom = 8.dp)) {
         SectionTitle("Jetzt im Fernsehen", action = "Alle", onAction = onAll)
         channels.take(count).forEach { c -> key(c.key) { NowRow(c, Modifier.weight(1f), { onGuide(c) }) { onPlay(c) } } }
         repeat(count - channels.size) { Spacer(Modifier.weight(1f)) }
@@ -426,7 +438,7 @@ private fun SmallHint(icon: Int, title: String, text: String, onClose: () -> Uni
     val shape = RoundedCornerShape(RoundCard)
     val wide = LocalRoom.current == Room.WIDE
     Row(
-        Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(MaterialTheme.colorScheme.surfaceContainer)
+        Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().pane(shape)
             .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

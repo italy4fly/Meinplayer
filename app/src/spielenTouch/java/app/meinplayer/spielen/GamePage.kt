@@ -195,16 +195,17 @@ internal fun GameSettings(room: GameRoom) {
     var choosing by remember { mutableStateOf<Pair<Profile, String>?>(null) }
     var keeping by remember { mutableStateOf(false) }
     fun kid(id: String) = family.children.firstOrNull { it.id == id }
-    Group("Spielen")
-    // Was auf eine Antwort wartet, steht zuoberst.
-    // Zählt noch ein Gerät für sich, wartet die Frage: Seine Zeit kennt hier niemand.
-    if (family.link != null && lagging.isEmpty()) family.children.filter { it.id in book.ask }.forEach { kid -> TogetherNotice(kid, room.allotment(kid.id).limit, { gate { room.time.agree(kid.id) } }) { gate { open = kid } } }
-    choices.forEach { c -> kid(c.kid)?.let { kid -> Entry(openTitle(kid.name, c.cards.size), openText(c.game, c.cards.size)) { gate { choosing = kid to c.game } } } }
-    family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; Entry("Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0 && kid.id !in book.away)) { gate { tuning = kid } } }
-    if (kept.isNotEmpty()) Entry(KEPT, keptLine(kept.sumOf { it.cards.size })) { gate { keeping = true } }
-    Entry(VOICE, VOICE_LINE) { gate { voice = true } }
-    (listOf(lagging(lagging).takeIf { it.isNotEmpty() && family.link != null }) + stuck.map { s -> kid(s.kid)?.let { s.text(it.name) } }).filterNotNull().forEach { Text(it, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    if (family.pin == null) Text(NO_PIN, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Group("Spielen") {
+        // Was auf eine Antwort wartet, steht zuoberst.
+        // Zählt noch ein Gerät für sich, wartet die Frage: Seine Zeit kennt hier niemand.
+        if (family.link != null && lagging.isEmpty()) family.children.filter { it.id in book.ask }.forEach { kid -> TogetherNotice(kid, room.allotment(kid.id).limit, { gate { room.time.agree(kid.id) } }) { gate { open = kid } } }
+        choices.forEach { c -> kid(c.kid)?.let { kid -> Entry(openTitle(kid.name, c.cards.size), openText(c.game, c.cards.size)) { gate { choosing = kid to c.game } } } }
+        family.children.forEach { kid -> Entry("Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; Entry("Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0 && kid.id !in book.away)) { gate { tuning = kid } } }
+        if (kept.isNotEmpty()) Entry(KEPT, keptLine(kept.sumOf { it.cards.size })) { gate { keeping = true } }
+        Entry(VOICE, VOICE_LINE) { gate { voice = true } }
+        (listOf(lagging(lagging).takeIf { it.isNotEmpty() && family.link != null }) + stuck.map { s -> kid(s.kid)?.let { s.text(it.name) } }).filterNotNull().forEach { Text(it, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        if (family.pin == null) Text(NO_PIN, Modifier.padding(16.dp, 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     open?.let { kid -> TimeSheet(room, kid) { open = null } }
     tuning?.let { kid -> RadioSheet(room, kid) { tuning = null } }
     if (voice) VoiceSheet { voice = false }
@@ -283,7 +284,7 @@ private fun TimeSlider(limit: Int, onSet: (Int) -> Unit) {
         Text(choice(chosen), style = MaterialTheme.typography.headlineMedium)
         Text(if (chosen == 0) OFF_TEXT else if (chosen >= Allotment.ALL) LIMITLESS_TEXT else "am Tag", style = MaterialTheme.typography.bodyMedium, color = quiet)
         SlimSlider(
-            Allotment.place(chosen) / Allotment.SPAN, { chosen = Allotment.at(it * Allotment.SPAN) }, "Spielzeit am Tag", Modifier.padding(top = 8.dp).semantics { stateDescription = choice(chosen) }, reach = 48.dp,
+            Allotment.place(chosen) / Allotment.SPAN, { chosen = Allotment.at(it * Allotment.SPAN) }, "Spielzeit am Tag", Modifier.padding(top = 8.dp).semantics { stateDescription = choice(chosen) }, reach = 48.dp, ticks = TENS, marks = SCALE.map { Allotment.place(it) / Allotment.SPAN },
         ) { if (chosen != limit) onSet(chosen) }
         // Der Griff bleibt mit seiner Mitte zehn Punkte vom Rand weg, die Skala darum auch.
         Layout({ SCALE.forEach { Text(if (it > Allotment.MOST) "∞" else "$it", style = MaterialTheme.typography.labelMedium, color = quiet) } }, Modifier.fillMaxWidth().clearAndSetSemantics { }) { marks, room ->
@@ -293,6 +294,8 @@ private fun TimeSlider(limit: Int, onSet: (Int) -> Unit) {
     }
 }
 private val SCALE = listOf(0, 60, 120, 180, Allotment.MOST, Allotment.ALL)
+/** Ein feiner Strich für jede Zehnerstufe dazwischen. */
+private val TENS = (0..Allotment.MOST step 10).filter { it !in SCALE }.map { Allotment.place(it) / Allotment.SPAN }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

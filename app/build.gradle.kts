@@ -148,6 +148,8 @@ android {
             // Jede App legt ihre Bilder in einen eigenen Ordner, sonst überschrieben sie sich gegenseitig.
             it.systemProperty("bilder", "build/outputs/roborazzi" + (listOf("Fold", "Fernbedienung").firstOrNull { f -> f in it.name }?.let { f -> "/" + f.lowercase() } ?: ""))
             it.systemProperty("roborazzi.test.record", "true")
+            // Entwurf fürs neue Aussehen: -Pentwurf=jetzt|blau|gold, siehe Theme.kt und EntwurfTest.
+            providers.gradleProperty("entwurf").orNull?.let { e -> it.systemProperty("entwurf", e) }
             // Schreibt die Satzliste für die Erzählerin neu, statt sie nur zu prüfen, siehe werkzeug/stimme/README.md.
             if (providers.gradleProperty("saetze").isPresent) it.systemProperty("saetze", "neu")
             it.inputs.files(rootDir.resolve("werkzeug/stimme/saetze.txt"), rootDir.resolve("spiele/sternenreise/src/main/assets/sternenreise/stimme.txt"))

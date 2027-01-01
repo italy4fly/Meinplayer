@@ -10,7 +10,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -21,7 +26,21 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Licht von links oben auf einer Glaskante, ein schwächerer Widerschein rechts unten. */
-val Rim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.38f), 0.35f to Color.White.copy(alpha = 0.10f), 0.7f to Color.White.copy(alpha = 0.05f), 1f to Color.White.copy(alpha = 0.22f))
+val Rim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.40f), 0.35f to Color.White.copy(alpha = 0.14f), 0.7f to Color.White.copy(alpha = 0.10f), 1f to Color.White.copy(alpha = 0.22f))
+
+private val PaneFill = Brush.verticalGradient(listOf(Color(0xFFA9C1DC).copy(alpha = 0.16f), Color(0xFFA9C1DC).copy(alpha = 0.09f)))
+// Grosse Flächen sind dunkler als das Licht dahinter und leben von ihrer Kante.
+private val DeepFill = Brush.verticalGradient(listOf(Color(0xFFA9C1DC).copy(alpha = 0.13f), Color(0xFFA9C1DC).copy(alpha = 0.06f)))
+private val DeepBase = Color(0xFF161920).copy(alpha = 0.58f)
+private val WarmFill = Brush.verticalGradient(listOf(Color(0xFFF0A33C).copy(alpha = 0.44f), Color(0xFFC07A26).copy(alpha = 0.34f)))
+private val WarmRim = Brush.verticalGradient(listOf(Color(0xFFFFD58A), Color(0xFFF0A33C).copy(alpha = 0.75f)))
+
+/** Eine Fläche aus Glas: heller Schimmer von oben, feine Kante, und oben ein Lichtstreif. Gemalt statt weichgezeichnet, darum überall gleich schnell. @param warm für die Kinder  @param small für Felder und Zeilen: heller, damit man sie auf einer grossen Fläche noch sieht */
+fun Modifier.pane(shape: Shape, warm: Boolean = false, small: Boolean = false): Modifier = clip(shape).then(if (warm || small) Modifier else Modifier.background(DeepBase)).background(if (warm) WarmFill else if (small) PaneFill else DeepFill).border(1.dp, if (warm) WarmRim else Rim, shape).drawWithCache {
+    val shine = Brush.horizontalGradient(0.05f to Color.Transparent, 0.24f to Color.White.copy(alpha = 0.22f), 0.38f to Color.White.copy(alpha = 0.62f), 0.52f to Color.White.copy(alpha = 0.22f), 0.78f to Color.Transparent, startX = 0f, endX = size.width.coerceAtLeast(1f))
+    val line = 1.dp.toPx()
+    onDrawWithContent { drawContent(); drawRect(shine, size = Size(size.width, line)) }
+}
 
 /** Ein Tropfen zwischen zwei Kanten. Die vordere eilt voraus, die hintere kommt nach: So zieht er sich beim Gleiten in die Länge. */
 class Drop internal constructor(at: Pair<Float, Float>?) {
@@ -57,7 +76,7 @@ fun Modifier.dropBehindColumn(drop: Drop, inset: Dp) = drawBehind {
     val width = (size.width - 2 * gap) * (1f - 0.16f * drop.stretch())
     val at = Offset((size.width - width) / 2, top)
     val round = CornerRadius(minOf(width, height, 48.dp.toPx()) / 2)
-    drawRoundRect(Color.White.copy(alpha = 0.17f), at, Size(width, height), round, alpha = drop.alpha.value)
+    drawRoundRect(Color.White.copy(alpha = 0.20f), at, Size(width, height), round, alpha = drop.alpha.value)
     val line = 1.dp.toPx()
     drawRoundRect(
         Brush.linearGradient(0f to Color.White.copy(alpha = 0.42f), 0.5f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.24f), start = at, end = Offset(at.x + width, top + height)),
@@ -76,7 +95,7 @@ fun Modifier.dropBehind(drop: Drop, inset: Dp) = drawBehind {
     val height = (size.height - 2 * gap) * (1f - 0.16f * stretch)
     val at = Offset(left, (size.height - height) / 2)
     val round = CornerRadius(minOf(width, height) / 2)
-    drawRoundRect(Color.White.copy(alpha = 0.17f), at, Size(width, height), round, alpha = drop.alpha.value)
+    drawRoundRect(Color.White.copy(alpha = 0.20f), at, Size(width, height), round, alpha = drop.alpha.value)
     val line = 1.dp.toPx()
     drawRoundRect(
         Brush.linearGradient(0f to Color.White.copy(alpha = 0.42f), 0.5f to Color.White.copy(alpha = 0.06f), 1f to Color.White.copy(alpha = 0.24f), start = at, end = Offset(left + width, at.y + height)),

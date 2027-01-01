@@ -92,13 +92,13 @@ internal fun MoviePage(session: Session) = Column(Modifier.page().padding(bottom
         BoxWithConstraints(Modifier.fillMaxHeight()) { Cover(session.lists, film.item.key, film.item.title, film.item.picture, Modifier.width((maxHeight * 2 / 3).coerceAtMost(most)).aspectRatio(2 / 3f), film.item.fraction) }
         Column(Modifier.weight(1f).fillMaxHeight(), Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(12.dp)) {
-                film.line?.let { Words(it, color = Gold, lines = 2) }
+                film.line?.let { Words(it, color = accentText, lines = 2) }
                 film.plot?.let { Words(it, Modifier.widthIn(max = 900.dp), Bright, lines = 4) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (film.at < 60_000) CarButton("Abspielen", Modifier.widthIn(min = 200.dp), main = true, big = true) { session.start(film, false) }
+                if (film.at < 60_000) CarButton("Abspielen", Modifier.widthIn(min = 200.dp), light = true, big = true) { session.start(film, false) }
                 else {
-                    CarButton("Weiter bei ${film.at / 60_000} Min.", main = true, big = true) { session.start(film, false) }
+                    CarButton("Weiter bei ${film.at / 60_000} Min.", light = true, big = true) { session.start(film, false) }
                     CarButton("Von vorne", big = true) { session.start(film, true) }
                 }
             }
@@ -121,7 +121,7 @@ internal fun SeriesPage(session: Session) = Column(Modifier.page(), Arrangement.
             if (all.seasons.size > 1) SignButton(Sign.PLUS, "Nächste Staffel", enabled = i in 0 until all.seasons.lastIndex) { session.lists.series(id, all.seasons[i + 1]) }
         }
     }
-    if (slot.failed && session.lists.season != null) Words("Das hat gerade nicht geklappt. Versuch es nochmals.", color = Gold, lines = 2)
+    if (slot.failed && session.lists.season != null) Words("Das hat gerade nicht geklappt. Versuch es nochmals.", color = accentText, lines = 2)
     if (all == null || all.text != null || all.episodes.isEmpty()) Empty(slot, all?.text) { slot.refresh() }
     else if (season != all.season) Box(Modifier.fillMaxSize(), Alignment.Center) { Turning() } else EpisodeList(session, all)
 }
@@ -146,13 +146,13 @@ private fun EpisodeList(session: Session, all: Episodes) {
 private fun EpisodeRow(e: Episode, next: Boolean, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 88.dp).tile(next).clickable(role = Role.Button, onClick = onClick).padding(20.dp, 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
 ) {
-    Words("${e.number}", Modifier.widthIn(min = 44.dp), if (next) Gold else Soft, bold = true)
+    Words("${e.number}", Modifier.widthIn(min = 44.dp), if (next) accentText else Soft, bold = true)
     Column(Modifier.weight(1f), Arrangement.spacedBy(8.dp)) {
         Words(e.title, color = if (e.seen) Soft else Bright, lines = 2)
         e.fraction?.let { Meter(it, Modifier.fillMaxWidth()) }
     }
     e.line?.let { Words(it, Modifier.widthIn(max = 180.dp), Soft) }
-    if (e.seen) Glyph(Sign.SEEN, Soft, 24.dp) else if (next) Glyph(Sign.PLAY, Gold, 28.dp)
+    if (e.seen) Glyph(Sign.SEEN, Soft, 24.dp) else if (next) Glyph(Sign.PLAY, accentText, 28.dp)
 }
 
 // ---- Live-TV ----
@@ -168,7 +168,7 @@ internal fun LivePage(session: Session) = Row(Modifier.page(), Arrangement.space
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) { SignButton(Sign.BACK, "Zurück", onClick = session::back); Words("Live-TV", size = 30.sp, bold = true) }
         LazyColumn(Modifier.weight(1f), rememberLazyListState(), Below, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(groups, { it.id }) { g ->
-                Box(Modifier.fillMaxWidth().heightIn(min = Touch).tile(g.id == chosen).clickable(role = Role.Button) { lists.channels(g.id) }.padding(16.dp, 8.dp), Alignment.CenterStart) { Words(g.title, color = if (g.id == chosen) Bright else Soft, bold = g.id == chosen, lines = 2) }
+                Box(Modifier.fillMaxWidth().heightIn(min = Touch).tile(g.id == chosen).clickable(role = Role.Button) { lists.channels(g.id) }.padding(16.dp, 8.dp), Alignment.CenterStart) { Words(g.title, color = if (g.id == chosen) accentText else Soft, bold = g.id == chosen, lines = 2) }
             }
         }
     }

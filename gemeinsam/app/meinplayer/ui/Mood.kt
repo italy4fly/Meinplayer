@@ -101,8 +101,8 @@ fun Ambience.softly(): Ambience {
 // ---- Milchglas ----
 
 /** Durchscheinende Flächen auf farbigem Grund: so nehmen Karten und Tasten das Licht der Seite an. */
-val Glass = Color.White.copy(alpha = 0.07f)
-val GlassStrong = Color.White.copy(alpha = 0.16f)
+val Glass = Color(0xFFB4C8E0).copy(alpha = 0.13f)
+val GlassStrong = Color(0xFFD3E0F0).copy(alpha = 0.22f)
 
 /** So viel verdeckt die Leiste unten. Listen laufen darunter durch und enden erst darüber. */
 val LocalBelow = staticCompositionLocalOf { 0.dp }

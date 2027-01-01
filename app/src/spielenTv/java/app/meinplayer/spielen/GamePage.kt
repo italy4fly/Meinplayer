@@ -1,5 +1,9 @@
 package app.meinplayer.spielen
 
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import app.meinplayer.ui.rail
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -247,9 +251,14 @@ private fun TimeSlider(limit: Int, onSet: (Int) -> Unit, onClose: () -> Unit) {
         true
     }) { save(); onClose() }
     val full = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth().height(16.dp)) {
-        val r = size.height / 2; val x = r + (size.width - 2 * r) * Allotment.place(chosen) / Allotment.SPAN; val thick = 5.dp.toPx()
-        drawLine(Color.White.copy(alpha = .22f), Offset(r, r), Offset(size.width - r, r), thick, StrokeCap.Round); drawLine(full, Offset(r, r), Offset(x, r), thick, StrokeCap.Round); drawCircle(full, r, Offset(x, r))
+    Canvas(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth().height(28.dp)) {
+        val r = size.height / 2; val long = size.width - 2 * r; val x = r + long * Allotment.place(chosen) / Allotment.SPAN; val thick = 7.dp.toPx(); val tip = lerp(full, Color.White, .5f)
+        // Ein Strich je zehn Minuten, längere an beiden Enden.
+        fun mark(place: Float, h: Float) { val at = r + long * place / Allotment.SPAN; drawLine(Color.White.copy(alpha = if (at <= x) .6f else .38f), Offset(at, r - h / 2), Offset(at, r + h / 2), 1.5.dp.toPx(), StrokeCap.Round) }
+        for (m in Allotment.STEP until Allotment.MOST + 1 step Allotment.STEP) mark(Allotment.place(m), 15.dp.toPx())
+        mark(0f, 22.dp.toPx()); mark(Allotment.SPAN.toFloat(), 22.dp.toPx())
+        inset(r, 0f, r, 0f) { rail(Allotment.place(chosen) / Allotment.SPAN, r - thick / 2, thick, full, tip, Color(0xFF59636F)) }
+        drawCircle(full, r + 3.dp.toPx(), Offset(x, r), .22f); drawCircle(Color(0xFF59677A), r - 2.dp.toPx(), Offset(x, r)); drawCircle(tip, r - 6.dp.toPx(), Offset(x, r)); drawCircle(Color.White, r - 3.dp.toPx(), Offset(x, r), style = Stroke(2.dp.toPx()))
     }
     Row(Modifier.fillMaxWidth().padding(16.dp, 6.dp), Arrangement.SpaceBetween) { listOf("Aus", "Uneingeschränkt").forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = quiet) } }
 }

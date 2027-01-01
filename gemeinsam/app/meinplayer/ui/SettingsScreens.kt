@@ -30,7 +30,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Switch
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -71,51 +72,56 @@ fun SettingsScreen(nav: NavViewModel) {
     val gate = rememberParentGate()
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
-        Group("Inhalte")
-        val counts = library?.let { "${it.channels.size} Sender · ${it.movies.size} Filme · ${it.series.size} Serien" }
-        Entry(
-            "Inhalte aktualisieren",
-            load.step ?: load.error ?: listOfNotNull(counts, library?.loadedAt?.takeIf { it > 0 }?.let { "Stand: ${day(it / 1000)}, ${clock(it / 1000)} Uhr" }).joinToString("\n"),
-        ) { graph.repository.refresh() }
-        load.warnings.forEach { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-        rememberGuideInfo(library)?.let { Entry("Fernsehprogramm", it) { graph.repository.reloadGuide() } }
-        Entry("Kategorien", "Gilt für alle Profile. Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
-        if (V4 && !graph.remote) Entry("Erinnerungen", "Sendungen, an die dich $THIS_DEVICE erinnert") { nav.open(Screen.Reminders) }
-        Toggle("Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", s.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
+        Group("Inhalte") {
+            val counts = library?.let { "${it.channels.size} Sender · ${it.movies.size} Filme · ${it.series.size} Serien" }
+            Entry(
+                "Inhalte aktualisieren",
+                load.step ?: load.error ?: listOfNotNull(counts, library?.loadedAt?.takeIf { it > 0 }?.let { "Stand: ${day(it / 1000)}, ${clock(it / 1000)} Uhr" }).joinToString("\n"),
+            ) { graph.repository.refresh() }
+            load.warnings.forEach { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 2.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            rememberGuideInfo(library)?.let { Entry("Fernsehprogramm", it) { graph.repository.reloadGuide() } }
+            Entry("Kategorien", "Gilt für alle Profile. Automatisch nur Deutsches. Hier kannst du einzelne Kategorien ein- oder ausblenden.") { nav.open(Screen.Categories(ContentType.LIVE)) }
+            if (V4 && !graph.remote) Entry("Erinnerungen", "Sendungen, an die dich $THIS_DEVICE erinnert") { nav.open(Screen.Reminders) }
+            Toggle("Erwachsenen-Inhalte ausblenden", "Auch in Suche und Favoriten", s.hideAdult) { on -> graph.user.settings { it.copy(hideAdult = on) } }
+        }
 
-        Group("Profile")
-        Entry("Geräte abgleichen", syncSummary()) { nav.open(Screen.Devices) }
-        // Mit nur einem Profil gäbe es nichts zu fragen.
-        if (!ON_PC && !graph.remote && (family.profiles.size > 1 || family.askWho))
-            Toggle(ASK_TITLE, "Auch, wenn ein Erwachsener zehn Minuten weg war, aber nie, solange etwas läuft. " + (if (family.pin != null) "Für Erwachsene braucht es dann die Eltern-PIN. Kinderprofile öffnen sich ohne, auch das eines Geschwisters. " else "") + "Gilt nur für dieses Gerät.", family.askWho) { graph.user.askWho(it) }
+        Group("Profile") {
+            Entry("Geräte abgleichen", syncSummary()) { nav.open(Screen.Devices) }
+            // Mit nur einem Profil gäbe es nichts zu fragen.
+            if (!ON_PC && !graph.remote && (family.profiles.size > 1 || family.askWho))
+                Toggle(ASK_TITLE, "Auch, wenn ein Erwachsener zehn Minuten weg war, aber nie, solange etwas läuft. " + (if (family.pin != null) "Für Erwachsene braucht es dann die Eltern-PIN. Kinderprofile öffnen sich ohne, auch das eines Geschwisters. " else "") + "Gilt nur für dieses Gerät.", family.askWho) { graph.user.askWho(it) }
+        }
 
         PlatformSettings()
 
-        Group("Wiedergabe")
-        Toggle("Nächste Folge automatisch starten", null, s.autoNext) { on -> graph.user.settings { it.copy(autoNext = on) } }
-        if (!graph.remote) Toggle(STILL_TITLE, "Fragt nach, wenn vier Stunden lang niemand etwas gedrückt hat", family.stillThere) { graph.user.stillThere(it) }
-        if (!ON_PC) Toggle("Tasten und Tippen spüren", "Feine Vibration, je nach Taste verschieden", s.haptics) { on -> graph.user.settings { it.copy(haptics = on) } }
+        Group("Wiedergabe") {
+            Toggle("Nächste Folge automatisch starten", null, s.autoNext) { on -> graph.user.settings { it.copy(autoNext = on) } }
+            if (!graph.remote) Toggle(STILL_TITLE, "Fragt nach, wenn vier Stunden lang niemand etwas gedrückt hat", family.stillThere) { graph.user.stillThere(it) }
+            if (!ON_PC) Toggle("Tasten und Tippen spüren", "Feine Vibration, je nach Taste verschieden", s.haptics) { on -> graph.user.settings { it.copy(haptics = on) } }
 
-        Toggle("Logo und Klang beim Start", null, s.intro) { on -> graph.user.settings { it.copy(intro = on) } }
+            Toggle("Logo und Klang beim Start", null, s.intro) { on -> graph.user.settings { it.copy(intro = on) } }
+        }
 
         if (!ON_PC) CastModes(s.castMode) { mode -> graph.user.settings { it.copy(castMode = mode) } }
 
-        Group("Konto")
-        account?.let { a ->
-            Info("Status", (if (a.status.equals("active", true)) "Aktiv" else a.status) + if (a.isTrial) " (Test)" else "")
-            Info("Läuft ab", a.expiresAt?.let(::date) ?: "unbegrenzt")
-            a.maxConnections?.let { Info("Gleichzeitige Streams", "$it" + (a.activeConnections?.let { n -> " ($n gerade aktiv)" } ?: "")) }
+        Group("Konto") {
+            account?.let { a ->
+                Info("Status", (if (a.status.equals("active", true)) "Aktiv" else a.status) + if (a.isTrial) " (Test)" else "")
+                Info("Läuft ab", a.expiresAt?.let(::date) ?: "unbegrenzt")
+                a.maxConnections?.let { Info("Gleichzeitige Streams", "$it" + (a.activeConnections?.let { n -> " ($n gerade aktiv)" } ?: "")) }
+            }
+            Entry("Anbieterzugänge", loginsSummary(ring)) { gate { nav.open(Screen.Logins) } }
+            Entry("Dieses Gerät abmelden", "Entfernt alle Zugänge nur von hier") { gate { confirmLogout = true } }
         }
-        Entry("Anbieterzugänge", loginsSummary(ring)) { gate { nav.open(Screen.Logins) } }
-        Entry("Dieses Gerät abmelden", "Entfernt alle Zugänge nur von hier") { gate { confirmLogout = true } }
 
-        Group("Über")
-        Info("Version", BuildConfig.VERSION_NAME)
-        Entry("Quellcode & Lizenz", "GPL-3.0 · github.com/italy4fly/Meinplayer") {
-            runCatching { browser.openUri("https://github.com/italy4fly/Meinplayer") }
+        Group("Über") {
+            Info("Version", BuildConfig.VERSION_NAME)
+            Entry("Quellcode & Lizenz", "GPL-3.0 · github.com/italy4fly/Meinplayer") {
+                runCatching { browser.openUri("https://github.com/italy4fly/Meinplayer") }
+            }
+            // Das Verzeichnis dazu haben nur die Geräte mit der neuen Suche.
+            if (!ON_PC && !graph.remote) Info("Filmgenres", "Wikidata (CC0)")
         }
-        // Das Verzeichnis dazu haben nur die Geräte mit der neuen Suche.
-        if (!ON_PC && !graph.remote) Info("Filmgenres", "Wikidata (CC0)")
         PoweredBy(Modifier.align(Alignment.CenterHorizontally).padding(top = 16.dp))
     }
 
@@ -131,16 +137,17 @@ internal const val ASK_TITLE = "Beim Öffnen fragen, wer schaut"
 
 @Composable
 private fun CastModes(selected: CastMode, onSelect: (CastMode) -> Unit) {
-    Group("Übertragen auf Google-Geräte")
-    CastMode.entries.forEach { mode ->
-        Row(
-            Modifier.fillMaxWidth().selectable(selected == mode, role = Role.RadioButton) { onSelect(mode) }
-                .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected == mode, null)
-            Column(Modifier.padding(start = 16.dp)) {
-                Text(mode.label, style = MaterialTheme.typography.bodyLarge)
-                Text(mode.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Group("Übertragen auf Google-Geräte") {
+        CastMode.entries.forEach { mode ->
+            Row(
+                Modifier.fillMaxWidth().selectable(selected == mode, role = Role.RadioButton) { onSelect(mode) }
+                    .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected == mode, null)
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text(mode.label, style = MaterialTheme.typography.bodyLarge)
+                    Text(mode.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -148,8 +155,12 @@ private fun CastModes(selected: CastMode, onSelect: (CastMode) -> Unit) {
 
 @Composable
 internal fun Group(title: String) = Text(
-    title, Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = quietAccent,
+    title, Modifier.padding(start = 28.dp, top = 22.dp, bottom = 4.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = quietAccent,
 )
+
+/** Ein Abschnitt auf einer eigenen Glasfläche. */
+@Composable
+internal fun Group(title: String, content: @Composable ColumnScope.() -> Unit) { Group(title); Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 4.dp).fillMaxWidth().pane(RoundedCornerShape(22.dp)).padding(vertical = 4.dp), content = content) }
 
 @Composable
 internal fun Entry(title: String, text: String?, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(16.dp, 12.dp)) {
@@ -172,7 +183,7 @@ internal fun Toggle(title: String, text: String?, on: Boolean, onChange: (Boolea
         if (text != null) Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Spacer(Modifier.width(12.dp))
-    Switch(on, null)
+    GlassSwitch(on, null)
 }
 
 /** Feinsteuerung des Deutsch-Filters. Änderungen werden beim Verlassen der Seite geladen. */
@@ -243,7 +254,7 @@ fun CategoriesScreen(initial: ContentType) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(on, null, enabled = !(c.adult && user.settings.hideAdult))
+                    GlassSwitch(on, null, enabled = !(c.adult && user.settings.hideAdult))
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             }

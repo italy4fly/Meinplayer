@@ -58,6 +58,8 @@ android {
             it.systemProperty("manifest", "build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml")
             it.systemProperty("bilder", "build/outputs/roborazzi")
             it.systemProperty("roborazzi.test.record", "true")
+            // Entwurf fürs neue Aussehen, wie in :app.
+            providers.gradleProperty("entwurf").orNull?.let { e -> it.systemProperty("entwurf", e) }
             it.systemProperty("robolectric.dependency.repo.id", "mirror")
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
         }

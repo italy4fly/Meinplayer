@@ -119,7 +119,7 @@ private val STEPS = listOf(
 @Composable
 internal fun PhoneScreen(store: Store, checks: List<Check>, allowed: Boolean, hint: String?, onGps: () -> Unit, onSettings: () -> Unit, onShare: () -> Unit, startWithResult: Boolean = false) = CarTheme {
     var result by rememberSaveable { mutableStateOf(startWithResult) }
-    Box(Modifier.fillMaxSize().background(Night).safeDrawingPadding(), Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().ground().safeDrawingPadding(), Alignment.TopCenter) {
         if (result) { BackHandler { result = false }; ResultPage(store, onShare) { result = false } }
         else GuidePage(store, checks, allowed, hint, onGps, onSettings) { result = true }
     }
@@ -133,19 +133,19 @@ private fun Sheet(content: @Composable ColumnScope.() -> Unit) =
 private fun GuidePage(store: Store, checks: List<Check>, allowed: Boolean, hint: String?, onGps: () -> Unit, onSettings: () -> Unit, onResult: () -> Unit) = Sheet {
     Heading("MeinPlayer Auto")
     Body("Serien, Filme und Live-TV aus MeinPlayer auf der Anzeige in deinem geparkten Auto. Hier auf dem Handy läuft nichts.")
-    checks.forEach { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(24.dp), Alignment.Center) { if (it.good) Glyph(Sign.SEEN, Gold, 20.dp) else Glyph(Sign.MINUS, Soft, 16.dp) }; Text(it.text, Modifier.weight(1f), if (it.good) Bright else Soft, fontSize = 17.sp, lineHeight = 24.sp) } }
+    checks.forEach { Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.size(24.dp), Alignment.Center) { if (it.good) Glyph(Sign.SEEN, accentText, 20.dp) else Glyph(Sign.MINUS, Soft, 16.dp) }; Text(it.text, Modifier.weight(1f), if (it.good) Bright else Soft, fontSize = 17.sp, lineHeight = 24.sp) } }
     Heading("So kommt sie ins Auto", small = true)
     STEPS.forEachIndexed { i, step ->
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("${i + 1}.", Modifier.widthIn(min = 24.dp), color = Gold, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
+            Text("${i + 1}.", Modifier.widthIn(min = 24.dp), color = accentText, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
             Text(step, color = Bright, fontSize = 17.sp, lineHeight = 24.sp)
         }
     }
     PhoneButton("Android Auto öffnen", true, onSettings)
-    hint?.let { Text(it, color = Gold, fontSize = 16.sp, lineHeight = 22.sp) }
+    hint?.let { Text(it, color = accentText, fontSize = 16.sp, lineHeight = 22.sp) }
     Heading("Während der Fahrt", small = true)
     Body("Android Auto schliesst die App, sobald du losfährst. Mit dem Standort sperrt sie sich zusätzlich selbst, wenn das Auto rollt. Gelesen wird nur das Tempo, nur solange die Seite im Auto offen ist, und nichts davon wird gespeichert oder geteilt.")
-    if (allowed) Text("Standort ist erlaubt, die zusätzliche Sperre ist bereit.", color = Gold, fontSize = 17.sp, lineHeight = 24.sp)
+    if (allowed) Text("Standort ist erlaubt, die zusätzliche Sperre ist bereit.", color = accentText, fontSize = 17.sp, lineHeight = 24.sp)
     else PhoneButton("Standort erlauben (freiwillig)", false, onGps)
     Heading("Etwas geht nicht?", small = true)
     PhoneButton(if (store.events.isEmpty()) "Bericht ansehen" else "Bericht ansehen (${store.events.size})", false, onResult)
@@ -173,5 +173,5 @@ private fun Body(text: String) = Text(text, color = Soft, fontSize = 17.sp, line
 @Composable
 private fun PhoneButton(text: String, main: Boolean, onClick: () -> Unit) = Button(
     onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp),
-    colors = ButtonDefaults.buttonColors(if (main) Gold else Raised, if (main) Night else Bright),
+    colors = ButtonDefaults.buttonColors(if (main) accent else Raised, if (main) Night else Bright),
 ) { Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }

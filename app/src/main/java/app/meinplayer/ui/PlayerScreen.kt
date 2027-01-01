@@ -2,6 +2,17 @@
 
 package app.meinplayer.ui
 
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.runtime.DisposableEffect
@@ -151,6 +162,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     var locked by remember { mutableStateOf(false) }
     var channels by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
+    var panel by remember { mutableIntStateOf(0) }
     var aspect by remember { mutableStateOf(Aspect.FIT) }
     var hint by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var hintAt by remember { mutableLongStateOf(0L) }
@@ -371,13 +383,13 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
             // Aufgestellt liegen die Knöpfe unten auf dem Tisch.
             table != null -> Unit
             thumbs -> androidx.compose.animation.AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
-                ThumbControls(state, controller, posture.seam, desk, tools, ::touch, activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }) { dragging = it }
+                ThumbControls(state, controller, posture.seam, desk, tools, ::touch, activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, { panel = it }) { dragging = it }
             }
             else -> androidx.compose.animation.AnimatedVisibility(controls, enter = fadeIn(), exit = fadeOut()) {
                 Controls(
                     state, controller, onTouch = ::touch, onLock = { locked = true; touch() }, onChannels = { if (tall) wanted = true else channels = true }.takeIf { !desk },
                     onDesk = { wanted = !wanted; touch() }.takeIf { tall && (desk || state.item !is Playable.Live) }, deskOpen = desk,
-                    onSheet = { sheet = it }, onAspect = ::nextAspect,
+                    onSheet = { sheet = it }, onPanel = { panel = it }, onAspect = ::nextAspect,
                     onPip = activity?.takeIf { it.canPip }?.let { a -> { a.enterPip() } }, onRotate = activity?.takeIf { turns }?.let { a -> { a.toggleOrientation() } }, onDrag = { dragging = it }, tools = tools,
                 )
             }
@@ -406,7 +418,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
         }
 
         if (!desk) ChannelPanel(channels, state, controller) { channels = false }
-        sheet?.let { OptionsSheet(it, state, controller) { sheet = null } }
+        sheet?.let { OptionsSheet(it, state, controller, if (desk) 0 else panel) { sheet = null } }
     }
         if (desk) {
             if (table != null) Spacer(Modifier.height(table.second - table.first))
@@ -417,7 +429,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
 
 @Composable
 private fun Controls(
-    state: PlayState, controller: PlaybackController, onTouch: () -> Unit, onLock: () -> Unit, onChannels: (() -> Unit)?, onDesk: (() -> Unit)?, deskOpen: Boolean, onSheet: (Sheet) -> Unit,
+    state: PlayState, controller: PlaybackController, onTouch: () -> Unit, onLock: () -> Unit, onChannels: (() -> Unit)?, onDesk: (() -> Unit)?, deskOpen: Boolean, onSheet: (Sheet) -> Unit, onPanel: (Int) -> Unit,
     onAspect: () -> Unit, onPip: (() -> Unit)?, onRotate: (() -> Unit)?, onDrag: (Boolean) -> Unit, tools: Tools,
 ) {
     CountRebuild("Player")
@@ -425,7 +437,7 @@ private fun Controls(
     val live = item as? Playable.Live
     // Oben und unten dunkel genug zum Lesen, in der Mitte bleibt das Bild sichtbar.
     val scrim = Brush.verticalGradient(
-        0f to Color.Black.copy(alpha = 0.8f), 0.3f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Black.copy(alpha = 0.25f), 1f to Color.Black.copy(alpha = 0.88f),
+        0f to Color.Black.copy(alpha = 0.78f), 0.3f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Black.copy(alpha = 0.2f), 1f to Color.Black.copy(alpha = 0.6f),
     )
     Box(Modifier.fillMaxSize().background(scrim).safeDrawingPadding()) {
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -447,7 +459,8 @@ private fun Controls(
             Transport(state, controller, onTouch = onTouch)
         }
 
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(horizontal = 12.dp)) {
+        // Unter dem Bild steht bei Live-TV schon alles: Dann gibt es hier keine leere Fläche.
+        Column(Modifier.align(Alignment.BottomStart).then(if (live != null && deskOpen) Modifier.fillMaxWidth().padding(horizontal = 12.dp) else Modifier.onSizeChanged { onPanel(it.height) }.playerPanel().padding(horizontal = 12.dp, vertical = 4.dp))) {
             SoundHint(controller)
             // Unter dem Bild steht das Programm schon ausführlich.
             if (live != null) { if (!deskOpen) NowNext(live) } else SeekBar(state, controller, onDrag, onTouch)
@@ -479,12 +492,12 @@ internal class Tools(val place: Tool?, val heart: Tool?, val rest: List<Tool>) {
 /** Aufgeklappt bleibt das Bild frei: oben nur Zurück, Titel und Übertragen, unten die Zeit und die Leiste für beide Daumen. */
 @Composable
 private fun ThumbControls(
-    state: PlayState, controller: PlaybackController, seam: androidx.compose.ui.unit.Dp?, deskOpen: Boolean, tools: Tools, onTouch: () -> Unit, onPip: (() -> Unit)?, onDrag: (Boolean) -> Unit,
+    state: PlayState, controller: PlaybackController, seam: androidx.compose.ui.unit.Dp?, deskOpen: Boolean, tools: Tools, onTouch: () -> Unit, onPip: (() -> Unit)?, onPanel: (Int) -> Unit, onDrag: (Boolean) -> Unit,
 ) {
     CountRebuild("Player")
     val item = state.item ?: return
     val live = item as? Playable.Live
-    val scrim = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.24f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))
+    val scrim = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.24f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))
     // Steht darunter noch etwas, gehört der untere Rand des Geräts nicht zum Bild.
     Box(Modifier.fillMaxSize().background(scrim).windowInsetsPadding(if (deskOpen) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top) else WindowInsets.safeDrawing)) {
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -496,8 +509,8 @@ private fun ThumbControls(
             CastButton()
             if (onPip != null) ActionIcon(R.drawable.ic_pip, "Bild im Bild", onClick = onPip)
         }
-        Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
-            Column(Modifier.padding(horizontal = 20.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).onSizeChanged { onPanel(it.height) }.playerPanel()) {
+            Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 6.dp)) {
                 SoundHint(controller)
                 // Unter dem Bild steht das Programm schon ausführlich.
                 if (live == null) SeekBar(state, controller, onDrag, onTouch) else if (!deskOpen) { NowNext(live); Spacer(Modifier.height(8.dp)) }
@@ -548,7 +561,7 @@ internal fun Transport(state: PlayState, controller: PlaybackController, scale: 
     if (steps) BigIcon(R.drawable.ic_next, if (live) "Nächster Sender" else "Nächste Folge", controller.canStep(1), scale) { onTouch(); controller.step(1) }
 }
 
-/** Der einzige Knopf in Amber: Auf ihn kommt es an. */
+/** Der einzige helle Knopf: Auf ihn kommt es an. */
 @Composable
 internal fun PlayPause(state: PlayState, controller: PlaybackController, size: androidx.compose.ui.unit.Dp, onTouch: () -> Unit) = Box(Modifier.size(size + 12.dp), Alignment.Center) {
     if (state.status == Status.LOADING) CircularProgressIndicator(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.primary, strokeWidth = 3.dp)
@@ -688,10 +701,22 @@ internal fun ChannelList(item: Playable.Live, controller: PlaybackController, on
 
 // ---- Auswahl-Fenster ----
 
+/** In einem kleinen Fenster rückt das Gewählte von selbst ins Blickfeld. */
+private val LocalSmallWindow = staticCompositionLocalOf { false }
+
+/** @param panel Höhe des Bedienfelds darunter, in Pixeln */
 @Composable
-internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackController, onClose: () -> Unit) {
-    GlassSheet(onClose) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackController, panel: Int = 0, onClose: () -> Unit) {
+    // Quer und aufgeklappt genügt ein kleines Fenster über dem Bedienfeld: Das Bild bleibt daneben zu sehen. Hochkant kommt es von unten, in Reichweite des Daumens.
+    val around = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current; val small = around.width > around.height || with(density) { around.width.toDp() } >= 600.dp
+    // Auf einem flachen Bild stehen Ton und Untertitel nebeneinander, sonst lägen die Untertitel unter dem Rand.
+    val beside = small && sheet == Sheet.TRACKS && with(density) { around.width.toDp() >= 640.dp && around.height.toDp() < 480.dp } && controller.tracks.collectAsStateWithLifecycle().value.choices(C.TRACK_TYPE_TEXT).isNotEmpty()
+    val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = if (small) { c -> CompositionLocalProvider(LocalSmallWindow provides true) { GlassPopover(onClose, with(density) { panel.toDp() }, if (beside) 600.dp else 340.dp, c) } } else { c -> GlassSheet(onClose, content = c) }
+    frame {
+        val scroll = rememberScrollState()
+        // Was noch kommt, läuft unten weich aus.
+        Column((if (small) Modifier.drawWithContent { drawContent(); if (scroll.canScrollForward) { val h = 36.dp.toPx(); drawRect(Brush.verticalGradient(listOf(Color(0x001B202B), Color(0xFF1B202B)), size.height - h, size.height), Offset(0f, size.height - h)) } } else Modifier).verticalScroll(scroll).padding(bottom = if (sheet == Sheet.TRACKS) 12.dp else 16.dp)) {
             when (sheet) {
                 Sheet.QUALITY -> (state.item as? Playable.Live)?.let { item ->
                     SheetTitle("Qualität")
@@ -699,7 +724,7 @@ internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackCo
                         Option(v.label, v.rawName, v.streamId == item.variant.streamId) { onClose(); controller.playLive(item.channel, item.siblings, v) }
                     }
                 }
-                Sheet.TRACKS -> TrackOptions(controller, onClose)
+                Sheet.TRACKS -> TrackOptions(controller, beside, onClose)
                 Sheet.SOUND -> {
                     val live = state.item as? Playable.Live
                     SheetTitle("Kein Ton am Fernseher?")
@@ -718,11 +743,11 @@ internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackCo
                     rememberNow() // die Restzeit soll auch weiterlaufen, wenn das Fenster offen bleibt
                     at?.let {
                         val left = ((it - android.os.SystemClock.elapsedRealtime()) / 60_000 + 1).coerceAtLeast(1)
-                        Option("Timer ausschalten", "Stoppt in etwa $left Min.", false) { onClose(); controller.setSleepTimer(null) }
+                        Option("Timer ausschalten", "Stoppt in etwa $left Min.", null, false) { onClose(); controller.setSleepTimer(null) }
                     }
                     val graph = LocalContext.current.graph
                     if (graph.remote && graph.buttons.control != null) Text("Danach geht auch der Fernseher aus.", Modifier.padding(horizontal = 24.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    listOf(15, 30, 45, 60, 90, 120).forEach { m -> Option("$m Minuten", null, false) { onClose(); controller.setSleepTimer(m) } }
+                    listOf(15, 30, 45, 60, 90, 120).forEach { m -> Option("$m Minuten", null, null, false) { onClose(); controller.setSleepTimer(m) } }
                 }
             }
         }
@@ -732,14 +757,21 @@ internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackCo
 @Composable
 private fun SheetTitle(text: String) = Text(text, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), style = MaterialTheme.typography.titleLarge)
 
+/** @param selected null bei einem Befehl: Er lässt sich nicht auswählen und hat keinen Punkt  @param choice ob in der Liste etwas zur Wahl steht, sonst rückt nichts ein */
 @Composable
-private fun Option(title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Option(title: String, detail: String?, selected: Boolean?, choice: Boolean = true, onClick: () -> Unit) {
+    val near = remember { BringIntoViewRequester() }
+    if (selected == true && LocalSmallWindow.current) LaunchedEffect(Unit) { near.bringIntoView() }
+    Row(Modifier.fillMaxWidth().bringIntoViewRequester(near).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 24.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        val dot = if (selected == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        // Der Punkt im Kreis sagt es auch ohne Farbe.
+        if (choice) Canvas(Modifier.padding(end = 16.dp).size(20.dp).then(if (selected == true) Modifier.semantics { contentDescription = "Ausgewählt" } else Modifier)) {
+            if (selected != null) drawCircle(dot, size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx())); if (selected == true) drawCircle(dot, 5.dp.toPx())
+        }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (selected) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (selected == true) accentText else LocalContentColor.current)
             if (detail != null) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (selected) AppIcon(R.drawable.ic_check, "Ausgewählt", tint = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -755,24 +787,27 @@ internal fun trackLabel(group: Tracks.Group, index: Int, number: Int): String {
 internal fun surround(group: Tracks.Group, index: Int) = when (group.getTrackFormat(index).channelCount) { 6 -> "5.1"; 8 -> "7.1"; else -> null }
 
 @Composable
-private fun TrackOptions(controller: PlaybackController, onClose: () -> Unit) {
+private fun TrackOptions(controller: PlaybackController, beside: Boolean, onClose: () -> Unit) {
     val tracks by controller.tracks.collectAsStateWithLifecycle()
     val audio = tracks.choices(C.TRACK_TYPE_AUDIO)
     val text = tracks.choices(C.TRACK_TYPE_TEXT)
+    val sound = @Composable {
     SheetTitle("Ton")
     val quiet by controller.soundHint.collectAsStateWithLifecycle()
-    quiet?.let { Text(it, Modifier.padding(horizontal = 24.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.primary) }
-    if (audio.isEmpty()) Option("Keine Auswahl verfügbar", null, false, onClose)
+    quiet?.let { Text(it, Modifier.padding(horizontal = 24.dp, vertical = 6.dp), color = accentText) }
+    if (audio.isEmpty()) Option("Keine Auswahl verfügbar", null, null, false, onClose)
     audio.forEachIndexed { n, (g, i) ->
         Option(trackLabel(g, i, n + 1), surround(g, i), g.isTrackSelected(i)) { onClose(); controller.selectTrack(g, i) }
     }
     val plain = LocalContext.current.graph.user.family.collectAsStateWithLifecycle().value.plainSound
-    Option(if (plain) "Einfachen Ton ausschalten" else "Kein Ton? Einfachen Ton einschalten", "Startet die Wiedergabe kurz neu", false) { onClose(); controller.plainSound(!plain) }
-    if (text.isNotEmpty()) {
+    Option(if (plain) "Einfachen Ton ausschalten" else "Kein Ton? Einfachen Ton einschalten", "Startet die Wiedergabe kurz neu", null) { onClose(); controller.plainSound(!plain) }
+    }
+    val titles = @Composable { if (text.isNotEmpty()) {
         SheetTitle("Untertitel")
         Option("Aus", null, text.none { (g, i) -> g.isTrackSelected(i) }) { onClose(); controller.disableSubtitles() }
         text.forEachIndexed { n, (g, i) -> Option(trackLabel(g, i, n + 1), null, g.isTrackSelected(i)) { onClose(); controller.selectTrack(g, i) } }
-    }
+    } }
+    if (beside) Row { Column(Modifier.weight(1f)) { sound() }; Column(Modifier.weight(1f)) { titles() } } else { sound(); titles() }
 }
 
 // ---- Fernbedienung für den Fernseher ----

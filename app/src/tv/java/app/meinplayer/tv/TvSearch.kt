@@ -1,5 +1,9 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.Hairline
+import app.meinplayer.ui.Rim
+import app.meinplayer.ui.pane
+import app.meinplayer.ui.accentText
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -92,9 +96,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal fun RowScope.KeyCap(id: String, label: String, weight: Float = 1f, icon: Int? = null, on: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    val color = if (focused) OnHere else if (on) MaterialTheme.colorScheme.primary else Color.White
+    val color = if (focused) OnHere else if (on) accentText else Color.White
     Box(
-        Modifier.weight(weight).height(40.dp).spot(id).clip(RoundedCornerShape(10.dp)).background(if (focused) Here else Color.White.copy(alpha = 0.08f)).press(source, onClick = onClick).semantics { contentDescription = label }, Alignment.Center,
+        Modifier.weight(weight).height(40.dp).halo(focused, 11.dp, tight = true).spot(id).clip(RoundedCornerShape(11.dp)).then(if (focused) Modifier.background(Here) else Modifier.background(KnobFill)).border(1.dp, Hairline, RoundedCornerShape(11.dp)).press(source, onClick = onClick).semantics { contentDescription = label }, Alignment.Center,
     ) { if (icon != null) AppIcon(icon, null, Modifier.size(20.dp), color) else Text(label, color = color, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
 }
 
@@ -132,7 +136,7 @@ internal fun ShowCard(hit: ProgramSearch.Hit, id: String, now: Long, onLong: () 
     val live = now in p.start until p.end
     val time = moment(p.start, p.end, now) + if (live) "  ·  noch ${minutes((p.end - now).toInt().coerceAtLeast(60))}" else ""
     TvCard(id, Modifier.size(236.dp, ShowHeight).semantics { contentDescription = "${p.title}, $time, ${hit.channel.name}" }, onLong = onLong, onClick = onClick) {
-        val ground = if (live) Modifier.ambience(rememberMood(hit.channel.name, hit.channel.logo).softly()) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        val ground = if (live) Modifier.ambience(rememberMood(hit.channel.name, hit.channel.logo).softly()) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).background(KnobFill)
         Column(Modifier.fillMaxSize().then(ground).padding(12.dp), Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChannelLogo(hit.channel, Modifier.size(52.dp, 32.dp))
@@ -189,10 +193,10 @@ fun TvSearch(library: Library, nav: NavViewModel) {
     val keys = remember { Group() }.apply { entry = "t/a" }
     val results = remember { Group() }
     var inside by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
+    Row(Modifier.fillMaxSize().padding(start = ContentStart).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
         FocusArea(keys) { area ->
             Column(area.width(280.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth().height(48.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(48.dp).pane(CircleShape, small = true).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(R.drawable.ic_search, null, Modifier.padding(end = 10.dp).size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(query.ifEmpty { "Was suchst du?" }, style = MaterialTheme.typography.titleMedium, color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White, maxLines = 1, overflow = TextOverflow.StartEllipsis)
                 }

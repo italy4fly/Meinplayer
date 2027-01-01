@@ -70,7 +70,7 @@ class DemoServer {
     @Volatile var epgStep = 3600L
     /** Malt die Cover: Nummer, erste und zweite Farbe. */
     var painter: (Int, Int) -> ByteArray = { _, _ -> ByteArray(0) }
-    private val coverColors = listOf(0xFFE2662B to 0xFF1B6E8C, 0xFF134B7A to 0xFFBFD9E8, 0xFFC2203A to 0xFFF4D35E, 0xFFD9A21B to 0xFFB3122A, 0xFF4F7F4A to 0xFFD8D2B0, 0xFF6E6E6E to 0xFFBDBDBD)
+    var coverColors = listOf(0xFFE2662B to 0xFF1B6E8C, 0xFF134B7A to 0xFFBFD9E8, 0xFFC2203A to 0xFFF4D35E, 0xFFD9A21B to 0xFFB3122A, 0xFF4F7F4A to 0xFFD8D2B0, 0xFF6E6E6E to 0xFFBDBDBD)
     private fun cover(id: Int) = coverColors[id % coverColors.size].let { (a, b) -> okio.Buffer().write(painter(a.toInt(), b.toInt())) }
     /** Bringt der Anbieter neue Filme, verschwinden die alten. */
     @Volatile var movieEdition = 0
@@ -85,7 +85,10 @@ class DemoServer {
     val guide get() = http.url("/programm.xml").toString()
 
     private val now = System.currentTimeMillis() / 1000
-    private fun b64(s: String) = Base64.getEncoder().encodeToString(s.toByteArray())
+    /** Für Bilder, die man herzeigt: erfundene Namen statt der wirklichen. */
+    @Volatile var renames: List<Pair<String, String>> = emptyList()
+    private fun renamed(s: String) = renames.fold(s) { t, (a, b) -> t.replace(a, b) }
+    private fun b64(s: String) = Base64.getEncoder().encodeToString(renamed(s).toByteArray())
 
     private val channels = listOf("Das Erste", "ZDF", "RTL", "SAT.1", "ProSieben", "VOX", "kabel eins", "RTLZWEI", "3sat", "ARTE", "Tele 5", "DMAX", "ServusTV", "ORF 1", "SRF 1", "KiKA", "Super RTL")
     private val movies = listOf("Der Schuh des Manitu (2001)", "Das Boot (1981)", "Good Bye, Lenin! (2003)", "Lola rennt (1998)", "Das Leben der Anderen (2006)", "Im Westen nichts Neues (2022)", "Metropolis (1927)", "Nosferatu (1922)", "Victoria (2015)", "Toni Erdmann (2016)", "Systemsprenger (2019)", "Der Untergang (2004)")
@@ -111,7 +114,7 @@ class DemoServer {
                 if (epgDown && request.url.queryParameter("action") == "get_short_epg") return MockResponse(code = 500)
                 if (epgEmpty && request.url.queryParameter("action") in setOf("get_short_epg", "get_simple_data_table")) return MockResponse(body = """{"epg_listings":[]}""")
                 if (request.url.queryParameter("action") in setOf("get_vod_info", "get_series_info")) { details?.await(30, java.util.concurrent.TimeUnit.SECONDS); if (detailsDown) return MockResponse(code = 500) }
-                return MockResponse(body = answer(request))
+                return MockResponse(body = renamed(answer(request)))
             }
         }
         http.start()

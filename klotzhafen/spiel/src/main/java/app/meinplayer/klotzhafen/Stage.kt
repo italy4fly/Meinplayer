@@ -229,7 +229,8 @@ class Stage(val at: Layout, private val guest: Guest? = null) {
     fun aim(c: Canvas, life: Life, piece: Piece, taking: Boolean, ahead: Float, claw: Boolean = taking) {
         c.save(); c.translate(at.left, 0f)
         val boat = piece.kind == Kind.BOAT
-        val l = piece.x * cw; val r = l + piece.kind.w * cw
+        // Ein Schiff lässt sich auch unterwegs greifen, der Rahmen fährt dann mit.
+        val l = (if (boat && taking) life.x(piece, ahead) else piece.x.toFloat()) * cw; val r = l + piece.kind.w * cw
         val b = if (boat) at.sea + ch * .06f else at.base - piece.y * ch; val t = b - ch * if (boat) 1.1f else piece.kind.h.toFloat()
         val pulse = .5f + .5f * life.sway(.07f, 0f, ahead)
         if (!taking) {

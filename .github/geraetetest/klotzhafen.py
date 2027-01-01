@@ -65,7 +65,7 @@ if KIND == "tablet":
         for x in xs: tap(x, 0.5)
 else:
     for tile in (1, 3, 4, 7, 10):
-        key(DOWN); [key(RIGHT) for _ in range(2)]; key(OK)
+        key(DOWN); [key(RIGHT) for _ in range(2)]; key(OK); time.sleep(1)  # Ein schnelles zweites OK nach der Wahl zählt nicht
         key(OK, RIGHT, OK, RIGHT, OK)
 time.sleep(3); shot("3-gebaut")
 built = change("2-leer", "3-gebaut"); print("GEBAUT", built); assert built > 0.03, "Es wurde nichts gebaut"

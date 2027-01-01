@@ -38,9 +38,9 @@ class PlayTest {
         val p = play(tv = true)
         assertEquals(Zone.FIELD, p.zone); p.key(Key.OK); assertEquals(1, p.town.pieces.size)
         p.keys(Key.DOWN); assertEquals(Zone.TRAY, p.zone); repeat(2) { p.key(Key.RIGHT) }; assertEquals(Kind.WINDOW, p.kind)
-        p.keys(Key.OK, Key.OK); assertEquals(Kind.WINDOW, p.town.at(p.col, 1)!!.kind)
+        p.key(Key.OK); p.run(SETTLE); p.key(Key.OK); assertEquals(Kind.WINDOW, p.town.at(p.col, 1)!!.kind)
         p.key(Key.DOWN); repeat(20) { p.key(Key.LEFT) }; assertEquals(POT, p.trayAt); p.key(Key.OK); assertEquals(Zone.POTS, p.zone)
-        p.keys(Key.RIGHT, Key.RIGHT, Key.OK); assertEquals(2, p.color); assertEquals(Zone.FIELD, p.zone); p.key(Key.OK); assertEquals(2, p.town.at(p.col, 2)!!.color); assertEquals("Der Stein von vorher", Kind.WINDOW, p.town.at(p.col, 2)!!.kind)
+        p.keys(Key.RIGHT, Key.RIGHT, Key.OK); assertEquals(2, p.color); assertEquals(Zone.FIELD, p.zone); p.run(SETTLE); p.key(Key.OK); assertEquals(2, p.town.at(p.col, 2)!!.color); assertEquals("Der Stein von vorher", Kind.WINDOW, p.town.at(p.col, 2)!!.kind)
         // Mit dem Greifhaken wandert der Rahmen in der Spalte nach unten bis zum untersten Stein.
         p.key(Key.DOWN); repeat(20) { p.key(Key.RIGHT) }; assertTrue(p.taking); p.keys(Key.UP, Key.DOWN, Key.DOWN); val low = p.target!!; assertEquals(0, low.y)
         p.key(Key.OK); assertTrue(p.town.pieces.none { it.id == low.id })
@@ -152,7 +152,7 @@ class PlayTest {
 
     @Test fun aNewColourKeepsThePiece() {
         val p = play(tv = true); p.key(Key.DOWN); repeat(3) { p.key(Key.RIGHT) }; assertEquals(Kind.ROOF, p.kind); repeat(4) { p.key(Key.LEFT) }; assertEquals(POT, p.trayAt); p.keys(Key.OK, Key.RIGHT, Key.OK)
-        assertEquals(Zone.FIELD, p.zone); assertEquals("Das Fach dazu leuchtet", Kind.ROOF.ordinal + 1, p.trayAt); p.key(Key.OK); assertEquals(listOf(Kind.ROOF to 1), p.town.pieces.map { it.kind to it.color })
+        assertEquals(Zone.FIELD, p.zone); assertEquals("Das Fach dazu leuchtet", Kind.ROOF.ordinal + 1, p.trayAt); p.run(SETTLE); p.key(Key.OK); assertEquals(listOf(Kind.ROOF to 1), p.town.pieces.map { it.kind to it.color })
         // Wer auf dem Weg nach links stehen bleibt und baut, hat sich neu entschieden.
         p.keys(Key.DOWN, Key.LEFT, Key.UP); assertEquals(Kind.WINDOW, p.kind); p.key(Key.DOWN); repeat(3) { p.key(Key.LEFT) }; p.keys(Key.OK, Key.UP); assertEquals(Kind.WINDOW, p.kind)
     }
@@ -161,6 +161,29 @@ class PlayTest {
         p.key(Key.RIGHT); assertEquals(Top.SKIP, p.topAt); p.key(Key.OK); assertNull(p.idea); assertEquals(Top.IDEA, p.topAt); assertEquals(Zone.TOP, p.zone)
     }
     @Test fun theFirstArrowAfterAFingerOnlyShowsTheFrame() { val p = play(); p.touch(4, 0); assertFalse(p.keys); p.key(Key.LEFT); assertTrue(p.keys); assertEquals(4, p.col); p.key(Key.LEFT); assertEquals(3, p.col) }
+    /** Auch OK: Sonst ginge ein Stein weg oder käme einer dazu, ohne dass je ein Rahmen zu sehen war. */
+    @Test fun theFirstOkAfterAFingerOnlyShowsTheFrame() {
+        val p = play(); repeat(2) { p.touch(4, 0) }
+        for (slot in listOf(TAKE, 1)) { p.touch(7, 0); p.choose(slot); p.hover(4, 0); p.leave(); val before = p.town.pieces; p.key(Key.OK); assertTrue(p.keys); assertEquals(before, p.town.pieces); p.key(Key.OK); assertEquals(before.size + if (slot == TAKE) -1 else 1, p.town.pieces.size) }
+    }
+    /** Wer im Regal doppelt drückt, wählt nur. Im Hafen selbst zählt danach jeder Druck. */
+    @Test fun aDoubleOkInTheShelfOnlyChooses() {
+        for (gap in listOf(0, 3, 8, 12, 20)) for (taking in listOf(true, false)) {
+            val p = Play(FakeShelf(listOf(build(*Array(3) { Kind.STONE at (0 to 5) }))), ears, false, tv = true); p.press(Tile.START); p.key(Key.DOWN); repeat(if (taking) TAKE - 1 else 2) { p.key(Key.RIGHT) }; val n = p.town.pieces.size; p.key(Key.OK); assertEquals(Zone.FIELD, p.zone)
+            p.run(gap); p.key(Key.OK); assertEquals("Nach $gap Schritten", n, p.town.pieces.size); p.run(SETTLE - gap); p.keys(Key.OK, Key.OK); assertEquals(n + if (taking) -2 else 2, p.town.pieces.size)
+        }
+        val q = play(tv = true); q.key(Key.DOWN); q.key(Key.LEFT); q.keys(Key.OK, Key.RIGHT, Key.OK); assertEquals(Zone.FIELD, q.zone); q.key(Key.OK); assertTrue("Nach der Farbe auch", q.town.pieces.isEmpty())
+    }
+    /** Wo nichts liegt, ist wenigstens ein leiser Klick zu hören, mit der Fernbedienung und mit dem Finger. */
+    @Test fun theHookOnAnEmptySpotAnswers() {
+        val p = play(tv = true); p.choose(TAKE); ears.tones.clear(); ears.said.clear(); p.key(Key.OK); assertEquals(listOf(Tone.CLICK), ears.tones); p.touch(6, 0); p.touch(6, -1); assertEquals(List(3) { Tone.CLICK }, ears.tones); assertTrue(ears.said.isEmpty() && !p.undoable)
+    }
+    /** Neu angefangen wird mit Bauen, und der Rahmen im Regal steht auch dort. */
+    @Test fun aNewTownPutsTheHookAway() {
+        for (full in listOf(true, false)) { val p = play(tv = true); if (full) p.touch(4, 0); p.choose(Kind.WINDOW.ordinal + 1); p.choose(TAKE); p.press(Top.MOON); p.press(Tile.NEW); assertFalse(p.taking); assertEquals(Kind.WINDOW.ordinal + 1, p.trayAt); assertEquals(Kind.WINDOW, p.ghost!!.kind); p.touch(5, 0); assertEquals(Kind.WINDOW, p.town.pieces.single().kind); p.undo() }
+    }
+    /** Ein schneller Finger räumt das letzte Stück weg und baut nicht gleich ein neues. */
+    @Test fun afterTheLastPieceTheHookStays() { val p = play(); p.touch(4, 0); p.choose(TAKE); p.touch(4, 0); p.touch(4, 0); assertTrue(p.taking && p.town.pieces.isEmpty()) }
     @Test fun downAndBackLeaveTheColours() {
         val p = play(tv = true)
         for (leave in listOf({ p.key(Key.DOWN) }, { p.back() })) { p.key(Key.DOWN); repeat(12) { p.key(Key.LEFT) }; p.key(Key.OK); assertEquals(Zone.POTS, p.zone); leave(); assertEquals(Zone.TRAY, p.zone); assertEquals(Phase.BUILD, p.phase); assertEquals(POT, p.trayAt); p.key(Key.UP); assertEquals(Zone.POTS, p.zone); p.key(Key.UP); assertEquals(Zone.FIELD, p.zone) }

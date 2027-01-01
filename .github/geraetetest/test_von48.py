@@ -157,7 +157,9 @@ def remote():
     shell(f"am force-stop {PKG}"); start(); until("Die Tasten", keys, 60); time.sleep(3); shot("von48-1-alt"); away(); old = snapshot()
     rich(old, ("Fernseher", old["profile"].get("tv")), ("Draht zum Fernseher", (old["profile"].get("controls") or {}).get("test", {}).get("token")), ("Schlüssel für Google TV", old["googletv"]), ("Farbe", owner().get("color") is not None))
 
-    update(); start(); until("Nach dem Update gleich die Tasten, ohne eine Frage", keys, 60); time.sleep(4); shot("von48-2-neu"); away()
+    # Neu in 4.9 und nur einmal: Gekoppelt soll sie auch im Akkubetrieb weitergeben.
+    ASKS = "Auch im Akkubetrieb weitergeben?"; update(); start(); until("Nach dem Update kommt nur die Frage nach dem Akkubetrieb", lambda: find(ASKS), 60); shot("von48-2-frage"); tap("Nein"); until("Danach gleich die Tasten", lambda: keys() and not find(ASKS), 60); time.sleep(4); shot("von48-3-neu"); away()
+    old["profile"]["reachAsked"] = True  # Das ist die gemerkte Antwort, und mehr darf sich nicht geändert haben.
     step("Alles Gespeicherte ist noch da und unverändert", lambda: compare(old))
     def obeys():
         start(); until("Die Tasten", keys); asked, loud, known = (len(lines(f"SAMSUNG {t}")) for t in ("verbunden fragt", "KEY_VOLUP", "verbunden mit Schlüssel")); tap("Lauter")

@@ -38,7 +38,6 @@ interface Film {
     /** 0 = unbekannt */
     val durationMs: Long
     val size: String
-    val dropped: Int
     fun open(play: Play, host: Host)
     fun play()
     fun pause()
@@ -348,8 +347,8 @@ class Session(val film: Film, val lock: SpeedLock, private val store: Store, val
     fun interrupt(reason: String) { if (running) { stopHere(reason); top() } }
 
     private fun stopHere(reason: String) {
-        val p = place(); val lost = film.dropped; release()
-        store.log("Angehalten" + (if (live) "" else " bei ${clockText(p)}") + ": $reason" + if (lost > 0) " (verlorene Bilder: $lost)" else "")
+        val p = place(); release()
+        store.log("Angehalten" + (if (live) "" else " bei ${clockText(p)}") + ": $reason")
     }
 
     fun speed(kmh: Float) {

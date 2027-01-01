@@ -32,6 +32,13 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import kotlin.concurrent.thread
 
+/** Robolectric kennt keine Decoder; diese beiden sagen nur, dass es sie gäbe. */
+internal fun someDecoders() {
+    fun one(name: String, type: String, w: Int = 0) = MediaCodecInfoBuilder.newBuilder().setName(name).setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(MediaFormat().apply { setString(MediaFormat.KEY_MIME, type) }).setProfileLevels(arrayOf(MediaCodecInfo.CodecProfileLevel().apply { profile = if (w > 0) MediaCodecInfo.CodecProfileLevel.AVCProfileHigh else MediaCodecInfo.CodecProfileLevel.AACObjectLC; level = if (w > 0) MediaCodecInfo.CodecProfileLevel.AVCLevel51 else 0 })).apply { if (w > 0) setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)) }.build()).build()
+    androidx.media3.exoplayer.mediacodec.MediaCodecUtil.clearDecoderInfoCache()
+    ShadowMediaCodecList.addCodec(one("test.avc", "video/avc", 1)); ShadowMediaCodecList.addCodec(one("test.aac", "audio/mp4a-latm"))
+}
+
 /** Der echte Player und die echte Leitung gegen die erfundene Haupt-App. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -42,12 +49,7 @@ class PlayerTest {
     private val exo = ExoFilm(app, log::add).also { it.ear = object : FilmEar { override fun hitch(hitch: Hitch) { hitches += hitch }; override fun ended() { ends++ }; override fun paused() = Unit } }
     private val player get() = exo.player!!
 
-    /** Robolectric kennt keine Decoder; diese beiden sagen nur, dass es sie gäbe. */
-    @Before fun decoders() {
-        fun one(name: String, type: String, w: Int = 0) = MediaCodecInfoBuilder.newBuilder().setName(name).setCapabilities(MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder().setMediaFormat(MediaFormat().apply { setString(MediaFormat.KEY_MIME, type) }).setProfileLevels(arrayOf(MediaCodecInfo.CodecProfileLevel().apply { profile = if (w > 0) MediaCodecInfo.CodecProfileLevel.AVCProfileHigh else MediaCodecInfo.CodecProfileLevel.AACObjectLC; level = if (w > 0) MediaCodecInfo.CodecProfileLevel.AVCLevel51 else 0 })).apply { if (w > 0) setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)) }.build()).build()
-        androidx.media3.exoplayer.mediacodec.MediaCodecUtil.clearDecoderInfoCache()
-        ShadowMediaCodecList.addCodec(one("test.avc", "video/avc", 1)); ShadowMediaCodecList.addCodec(one("test.aac", "audio/mp4a-latm"))
-    }
+    @Before fun decoders() = someDecoders()
     @After fun close() = exo.close()
 
     private fun start(key: String, at: Long? = null): Play = host.start(Wish(key, at = at)).play!!.also { exo.open(it, host) }

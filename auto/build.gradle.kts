@@ -52,6 +52,8 @@ android {
     testOptions.unitTests {
         isIncludeAndroidResources = true
         all {
+            // Jede Testklasse bekommt ihren eigenen Prozess: Reste des laufenden Bildes aus einem Test hielten sonst manchmal die Anzeigen-Meldungen eines anderen auf.
+            it.forkEvery = 1
             it.testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             // Geprüft wird das Manifest, das wirklich ausgeliefert wird; in dem für Tests stehen fremde Einträge der Testwerkzeuge.
             it.dependsOn("processReleaseMainManifest")

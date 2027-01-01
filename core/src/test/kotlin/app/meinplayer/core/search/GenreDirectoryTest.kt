@@ -18,7 +18,7 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 
 class GenreDirectoryTest {
-    private val order = "ACTION ADVENTURE ANIMATION ANIME BIOGRAPHY DOCU DRAMA FAMILY FANTASY HISTORY HEIMAT HORROR KIDS COMEDY WAR CRIME ROMANCE FAIRY MUSIC MYSTERY SCIFI SPORT THRILLER WESTERN CHRISTMAS".split(' ')
+    private val order = "ACTION ADVENTURE ANIMATION ANIME BIOGRAPHY DOCU DRAMA FAMILY FANTASY HISTORY HEIMAT HORROR KIDS COMEDY WAR CRIME ROMANCE FAIRY MUSIC MYSTERY SCIFI SPORT THRILLER WESTERN CHRISTMAS ERWACHSEN".split(' ')
     /** Schreibt die Datei so, wie es bauen.py tut. Titel|Jahr|Genres, mit * = diesen Titel gibt es nur einmal */
     private fun file(vararg rows: String): ByteArray {
         val all = rows.map { it.split('|') }; val mixes = all.map { it[2].removeSuffix("*") }.distinct()
@@ -81,7 +81,7 @@ class GenreDirectoryTest {
     private val look = GenreDirectory(file("Die Lachnummer|2000|COMEDY*", "Der Kommissar|2000|CRIME,DRAMA*", "Kleine Ganoven|2000|CRIME,ANIMATION,COMEDY*", "Vom Anbieter|2000|HORROR*", "Nur Trick|2000|ANIMATION*", "Verboten|2000|COMEDY*", "Mit Seite|2000|HORROR*"))
     private val facts = listOf(Fact("movie:8", Fact.name("Mit Seite"), 1, "Liebe")).associateBy { it.id }
     private fun index(movies: List<Movie> = films, kids: KidsPolicy? = null, directory: GenreDirectory? = look) = SearchIndex.of(Content(emptyList(), movies, emptyList(), { if (it == app.meinplayer.core.ContentType.MOVIE) shelves else emptyList() }, facts, kids, 1000, directory))
-    private fun SearchIndex.known(id: Int) = all(Kind.MOVIE).hits().first { it.movie!!.id == id }.let(::genres)
+    private fun SearchIndex.known(id: Int) = all(Kind.MOVIE).hits(100).first { it.movie!!.id == id }.let(::genres)
 
     @Test fun `was der Anbieter nennt, gilt, und nur sonst wird nachgeschlagen`() {
         val i = index()
@@ -112,6 +112,58 @@ class GenreDirectoryTest {
         for (h in i.all(Kind.MOVIE).hits().filter { it.movie!!.id != 5 }) { assertNull(h.movie!!.genre); assertTrue(kids.needsGenre(h.movie)) }
     }
 
+    // ---- Nichts für Kinder ----
+
+    private val types = listOf("NEUHEITEN", "ZEICHENTRICK", "KOMÖDIEN").mapIndexed { i, n -> Category("${i + 1}", "DE | $n", n, Language.GERMAN) }
+    /** Genug für vier Reihen, und weniger, als eine Reihe zur Auswahl ansieht */
+    private val good = List(70) { film(100 + it, "Heiteres Abenteuer Nummer $it") }
+    private val puppets = film(200, "Haus der Puppen"); private val crooks = film(201, "Kleine Ganoven")
+    private val grim = listOf(film(300, "Untote im Zug"), film(301, "Der Feldzug"), film(302, "Wer bin ich wirklich"))
+    private val rude = film(310, "Die freche Wurst"); private val party = film(311, "Die letzte Party")
+    private val stock = GenreDirectory(file(*good.map { "${it.name}|2000|ANIMATION,COMEDY*" }.toTypedArray(), "Haus der Puppen|2000|ANIMATION,FAMILY,COMEDY,HORROR*", "Kleine Ganoven|2000|CRIME,ANIMATION,COMEDY*",
+        "Untote im Zug|2000|ANIMATION,HORROR,COMEDY*", "Der Feldzug|2000|ANIMATION,DOCU,WAR,COMEDY*", "Wer bin ich wirklich|2000|ANIMATION,THRILLER,COMEDY*", "Die freche Wurst|2000|ANIMATION,COMEDY,ERWACHSEN*", "Die letzte Party|2000|COMEDY,ERWACHSEN*"))
+    private fun stock(movies: List<Movie>, child: Boolean): SearchIndex {
+        val kids = if (child) KidsPolicy(KidsAccess(categories = types.map { Grant("MOVIE:${it.id}", it.rawName) }), Catalog(movieCategories = types, movies = movies)) else null
+        if (kids != null) assertTrue("Die Eltern haben alles davon erlaubt", movies.all(kids::allows))
+        return SearchIndex.of(Content(emptyList(), movies, emptyList(), { if (it == app.meinplayer.core.ContentType.MOVIE) types else emptyList() }, emptyMap(), kids, 1000, stock))
+    }
+    /** Alles, was in zwei Monaten in dieser Reihe steht; ohne Namen in irgendeiner. */
+    private fun SearchIndex.shown(child: Boolean, row: String? = null) = (20_000L..20_060L).flatMap { Shelves.of(this, it, child = child) }.filter { row == null || it.id == row }.flatMap { it.hits }.map { it.movie!!.id }.toSet()
+    private fun SearchIndex.feeling(m: Mood) = everything.view(Filter(moods = setOf(m))).hits.map { it.movie!!.id }.toSet()
+
+    @Test fun `ein düsterer Trickfilm wird Kindern nicht empfohlen`() {
+        val i = stock(good + puppets + crooks + grim, true)
+        for (g in grim) assertEquals("${g.name} bleibt ein Film ohne Genre", emptyList<Genre>(), i.known(g.id))
+        assertEquals("Ausgeblendet wird er nicht", 75, i.all(Kind.MOVIE).size); assertEquals("Ein Trickfilm mit Ganoven ist trotzdem einer", setOf(Genre.ANIMATION, Genre.COMEDY), i.known(201).toSet()); assertEquals("Familien-Grusel auch", setOf(Genre.ANIMATION, Genre.FAMILY, Genre.COMEDY), i.known(200).toSet())
+        val calm = (good + puppets + crooks).map { it.id }.toSet(); assertEquals(calm, i.feeling(Mood.FUNNY)); for (row in listOf("familie", "lachen")) assertTrue(row, i.shown(true, row).let { it.isNotEmpty() && calm.containsAll(it) })
+    }
+
+    @Test fun `was für Erwachsene gedacht ist, steht nie unter Familie und bei Kindern nirgends vorn`() {
+        val child = stock(good + rude + party, true); for (id in listOf(310, 311)) { assertEquals(emptyList<Genre>(), child.known(id)); assertFalse(id in child.feeling(Mood.FUNNY)); assertFalse(id in child.shown(true)) }
+        val adult = stock(good + rude + party, false); assertEquals("Erwachsene finden ihn", setOf(Genre.ANIMATION, Genre.COMEDY), adult.known(310).toSet()); assertTrue(adult.feeling(Mood.FUNNY).containsAll(listOf(310, 311)))
+        assertTrue(adult.shown(false, "familie").isNotEmpty()); assertFalse(310 in adult.shown(false, "familie")); assertTrue(adult.shown(false, "lachen").containsAll(listOf(310, 311)))
+        assertEquals("Das Zeichen selbst ist kein Genre", "ANIMATION,COMEDY", stock.of("Die freche Wurst", 2000)); assertEquals(Genre.ANIMATION.bit or Genre.COMEDY.bit, stock.genres("Die freche Wurst", 2000))
+        assertFalse("Eine ältere Datei kennt das Zeichen nicht", d.adults("Titel der Reise", 2019)); assertFalse(d.adults("Gibt es nicht", 2000))
+    }
+
+    @Test fun `auch wenn Kategorie oder Anbieter Trickfilm oder Komödie sagen`() {
+        for (shelf in listOf("2", "3")) for (genre in listOf(null, "Animation, Komödie")) {
+            val bad = (grim + rude + party).map { it.copy(categoryIds = listOf(shelf), genre = genre) }; val i = stock(good + bad, true); val ids = bad.map { it.id }.toSet()
+            assertEquals("$shelf $genre: vorn", emptySet<Int>(), i.shown(true) intersect ids); assertEquals("$shelf $genre: Stimmung", emptySet<Int>(), i.feeling(Mood.FUNNY) intersect ids); assertEquals("Zu finden bleibt alles", 75, i.all(Kind.MOVIE).size)
+            assertFalse("$shelf $genre", 310 in stock(good + bad, false).shown(false, "familie"))
+        }
+        val told = grim[0].copy(genre = "Familie, Animation"); assertTrue("Nennt der Anbieter den Film selbst einen Familienfilm, zählt das", told.id in stock(good + told, true).shown(true)); assertFalse("Beim Zeichen für Erwachsene zählt es nicht", 310 in stock(good + rude.copy(genre = "Familie, Animation"), true).shown(true))
+    }
+
+    @Test fun `das Verzeichnis nimmt einem Film keine Stimmung, die er schon hatte`() {
+        val shelves = listOf(Category("1", "DE | KOMÖDIEN", "Komödien", Language.GERMAN), Category("2", "DE | HORROR", "Horror", Language.GERMAN)); val films = listOf(film(1, "Blöder Schrecken"), film(2, "Trauriger Clown"), film(3, "Blöder Schrecken", shelf = "2"), film(4, "Flucht", shelf = "2"))
+        fun index(d: GenreDirectory?) = SearchIndex.of(Content(emptyList(), films, emptyList(), { if (it == app.meinplayer.core.ContentType.MOVIE) shelves else emptyList() }, emptyMap(), null, 1000, d))
+        val without = index(null); val with = index(GenreDirectory(file("Blöder Schrecken|2000|HORROR,COMEDY*", "Trauriger Clown|2000|COMEDY,DRAMA*", "Flucht|2000|COMEDY,ROMANCE*")))
+        assertEquals(setOf(1, 2), without.feeling(Mood.FUNNY)); for (m in Mood.entries) assertTrue("$m", with.feeling(m).containsAll(without.feeling(m)))
+        assertEquals("Ein Horrorfilm wird durch das Verzeichnis nicht lustig", setOf(1, 2), with.feeling(Mood.FUNNY)); assertEquals("Nach Genre lässt er sich unter beidem finden", setOf(Genre.COMEDY, Genre.HORROR), with.known(1).toSet())
+        for (h in with.all(Kind.MOVIE).hits()) for (m in Mood.entries) assertEquals("${h.name} $m", m in with.moods(h), with.reason(h, m) != null)
+    }
+
     // ---- Die echte Datei ----
 
     private val real by lazy { File("../app/src/verzeichnis/assets/filme.bin").readBytes() }
@@ -119,6 +171,9 @@ class GenreDirectoryTest {
         assertTrue("${real.size} Bytes", real.size in 1_000_000..1_500_000); val r = GenreDirectory(real); assertTrue(r.size > 100_000)
         for ((film, genre) in listOf("Der Schuh des Manitu|2001" to "COMEDY", "Das Boot|1981" to "WAR", "Lola rennt|1998" to "THRILLER", "Ziemlich beste Freunde|2011" to "COMEDY", "Der König der Löwen|1994" to "ANIMATION", "Titanic|1997" to "ROMANCE", "Oppenheimer|2023" to "BIOGRAPHY", "Matrix|1999" to "SCIFI", "Drei Haselnüsse für Aschenbrödel|1973" to "FAIRY", "Die Eiskönigin - Völlig unverfroren|2013" to "ANIMATION"))
             film.split('|').let { (t, y) -> assertTrue("$film: ${r.of(t, y.toInt())}", genre in r.of(t, y.toInt()).split(',')) }
+        for (film in listOf("American Pie|1999", "American Pie 2|2001", "Superbad|2007", "Jungfrau (40), männlich, sucht…|2005")) film.split('|').let { (t, y) -> assertTrue("$film: ${r.of(t, y.toInt())}", "COMEDY" in r.of(t, y.toInt()).split(',')); assertTrue("$film ist nichts für Kinder", r.adults(t, y.toInt())) }
+        for (film in listOf("Sausage Party – Es geht um die Wurst|2016", "Fritz the Cat|1972", "South Park: Der Film|1999", "Kleines Arschloch|1997")) film.split('|').let { (t, y) -> assertTrue("$film: ${r.of(t, y.toInt())}", "ANIMATION" in r.of(t, y.toInt()).split(',')); assertTrue("$film ist nichts für Kinder", r.adults(t, y.toInt())) }
+        for (film in listOf("Der König der Löwen|1994", "Die Eiskönigin - Völlig unverfroren|2013", "Shrek|2001", "Der Schuh des Manitu|2001", "Coraline|2009", "Chihiros Reise ins Zauberland|2001")) film.split('|').let { (t, y) -> assertTrue(film, r.genres(t, y.toInt()) != 0); assertFalse(film, r.adults(t, y.toInt())) }
         // Erfundenes findet nichts.
         assertEquals("", r.of("Der Dieb der Farben", 2009)); assertNull("Nur Handy, Fold und Fernseher bringen sie mit, sonst wäre sie auch in PC-App und Fernbedienung", javaClass.classLoader.getResource("filme.bin"))
     }

@@ -11,7 +11,7 @@ import kotlin.math.abs
  * Was hier steht, dient nur der Suche und gehört nie an den Film selbst: Sonst entfiele bei Kindern die Prüfung vor dem Abspielen.
  *
  * Die Datei entsteht mit werkzeug/filmverzeichnis/bauen.py. Fassung 1: „MPGF“, Fassung, Stand, Anzahl Mischungen, Anzahl Einträge, Prüfsumme,
- * dann je Mischung eine Maske aus [BITS] und je Eintrag acht Bytes, aufsteigend: 39 Bit Titel, 8 Bit Jahr seit 1880, 1 Bit „gibt es nur einmal“, 15 Bit Mischung.
+ * dann je Mischung eine Maske aus [BITS], dahinter Bit 25 „für Erwachsene“ (ältere Dateien haben es nicht), und je Eintrag acht Bytes, aufsteigend: 39 Bit Titel, 8 Bit Jahr seit 1880, 1 Bit „gibt es nur einmal“, 15 Bit Mischung.
  */
 class GenreDirectory(bytes: ByteArray) {
     private val data = ByteBuffer.wrap(bytes)
@@ -24,11 +24,16 @@ class GenreDirectory(bytes: ByteArray) {
         val mixes = if (bytes.size > HEAD && data.getInt(0) == MAGIC && bytes[4].toInt() == VERSION) data.getInt(9) else -1; val n = if (mixes >= 0) data.getInt(13) else -1
         val whole = mixes in 0..0x7fff && n >= 0 && HEAD + 4L * mixes + 8L * n == bytes.size.toLong() && CRC32().run { update(bytes, 0, HEAD - 4); update(bytes, HEAD, bytes.size - HEAD); value.toInt() } == data.getInt(HEAD - 4)
         size = if (whole) n else 0; first = HEAD + 4 * maxOf(mixes, 0)
-        masks = if (whole) IntArray(mixes) { i -> val m = data.getInt(HEAD + 4 * i); BITS.indices.fold(0) { x, b -> if (m and (1 shl b) != 0) x or BITS[b] else x } } else IntArray(0)
+        masks = if (whole) IntArray(mixes) { i -> val m = data.getInt(HEAD + 4 * i); BITS.indices.fold(0) { x, b -> if (m and (1 shl b) != 0) x or BITS[b] else x } or if (m and (1 shl BITS.size) != 0) ADULTS else 0 } else IntArray(0)
     }
 
     /** @return die Bits aus [Genre], 0 = unbekannt */
-    fun genres(name: String, year: Int?): Int {
+    fun genres(name: String, year: Int?): Int = marked(name, year) and ADULTS.inv()
+    /** Trickfilme für Erwachsene, Sexkomödien und Ähnliches: kein Erotikfilm, aber auch nichts für Kinder. */
+    fun adults(name: String, year: Int?): Boolean = marked(name, year) and ADULTS != 0
+
+    /** Genres und dazu das Zeichen [ADULTS] */
+    internal fun marked(name: String, year: Int?): Int {
         if (size == 0) return 0
         var s = name.trim(); var y = year
         // Zuerst gilt der Titel, wie er dasteht: „1917“ und „Blade Runner 2049“ enden auf eine Zahl, die kein Jahr ist. Erst dann fällt hinten eines nach dem anderen weg.
@@ -70,6 +75,8 @@ class GenreDirectory(bytes: ByteArray) {
         private const val HEAD = 21
         private const val FIRST = 1880
         private const val ONLY = 0x8000L
+        /** Kein Genre, darum weit weg von deren Bits */
+        internal const val ADULTS = 1 shl 30
         /** Die Reihenfolge gehört zum Dateiformat, nicht zu [Genre]: Dort darf sich etwas verschieben, hier nie. */
         private val BITS = "ACTION ADVENTURE ANIMATION ANIME BIOGRAPHY DOCU DRAMA FAMILY FANTASY HISTORY HEIMAT HORROR KIDS COMEDY WAR CRIME ROMANCE FAIRY MUSIC MYSTERY SCIFI SPORT THRILLER WESTERN CHRISTMAS"
             .split(' ').map { n -> Genre.entries.firstOrNull { it.name == n }?.bit ?: 0 }.toIntArray()

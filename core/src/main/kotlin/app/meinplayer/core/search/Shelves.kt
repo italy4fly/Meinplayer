@@ -24,7 +24,7 @@ object Shelves {
     private val themes = listOf(
         Theme("neu-und-gut", "Neu und gut bewertet", "Kam vor Kurzem dazu", true) { fresh(it) && rated(it, 70) },
         Theme("kurzer-abend", "Für einen kurzen Abend", "Filme von höchstens rund anderthalb Stunden", true) { film(it) && t.minutes[it] in 45..SHORT && !rated0(it, 50) },
-        Theme("familie", "Für die ganze Familie", "Familien-, Trick- und Märchenfilme", true) { film(it) && has(it, bits(Genre.FAMILY, Genre.ANIMATION, Genre.FAIRY, Genre.KIDS)) && !has(it, dark) },
+        Theme("familie", "Für die ganze Familie", "Familien-, Trick- und Märchenfilme", true) { film(it) && has(it, bits(Genre.FAMILY, Genre.ANIMATION, Genre.FAIRY, Genre.KIDS)) && !has(it, dark) && !grown(it) },
         Theme("deutsche-klassiker", "Deutsche Klassiker", "Aus den Klassiker- und Heimatfilm-Regalen deines Anbieters") { film(it) && old(it) },
         Theme("sonntag", "Verregneter Sonntag", "Leichtes und Abenteuerliches, gut bewertet", true) { film(it) && rated(it, 65) && has(it, bits(Genre.COMEDY, Genre.ADVENTURE, Genre.FANTASY, Genre.ROMANCE, Genre.FAMILY)) && !has(it, dark) },
         Theme("wahr", "Wahre Geschichten", "Nach der Beschreibung oder als Biografie geführt") { feels(it, Mood.TRUE) },
@@ -48,7 +48,7 @@ object Shelves {
     /**
      * @param hidden Schlüssel, die nicht mehr vorkommen sollen: gesehen, angefangen, abgelehnt
      * @param day Tage seit 1970 in der Zeitzone des Geräts
-     * @param child im Kinderprofil fallen Reihen weg, die nichts für Kinder sind
+     * @param child im Kinderprofil fallen Reihen und Filme weg, die nichts für Kinder sind
      */
     fun of(index: SearchIndex, day: Long, hidden: Set<String> = emptySet(), child: Boolean = false, rows: Int = 8, each: Int = 20, alive: () -> Unit = {}): List<Shelf> {
         val date = java.time.LocalDate.ofEpochDay(day)
@@ -57,7 +57,7 @@ object Shelves {
         val order = open.sortedBy { t -> if (t.id == "weihnachten") -2 else if (t.id == "neu-und-gut") -1 else mix(t.id.hashCode(), day) and 0xffff }
         val pools = order.associateWith { theme ->
             alive()
-            val fits = (index.channelCount until index.size).filter { !index.adult(it) && theme.fits(index, it) }
+            val fits = (index.channelCount until index.size).filter { !index.adult(it) && !(child && index.grown(it)) && theme.fits(index, it) }
             fits.sortedWith(compareByDescending<Int> { Search.popular(index, it) }.thenBy { it }).asSequence().filter { index.hit(it).key !in hidden }.distinctBy(index::same).take(POOL)
                 .sortedBy { mix(index.hit(it).key.hashCode(), day) }.toList()
         }.filterValues { it.size >= LEAST }

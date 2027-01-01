@@ -36,7 +36,7 @@ def finish(what, film=False):
 
 install()
 if os.path.exists("MeinPlayer-3.2.apk"): update_from_old(open_app)
-open_app()
+opened = time.time(); open_app()
 intro()
 enter_link()
 shot("1-login")
@@ -44,6 +44,14 @@ sign_in()
 until("Begrüßung auf der Startseite", lambda: find("Deine Startseite lernt dich kennen"))
 shot("2-start")
 scroll_to("Das Erste")
+
+def laughing():
+    """Dieser Anbieter nennt in seinen Listen kein Genre. Die App weiss es selbst und fragt ihn nicht danach."""
+    before = details(); tap("Suche"); until("Suchseite", lambda: find("Wonach ist dir?")); tap("Zum Lachen")
+    until("Lustige Filme", lambda: find("Zum Lachen entfernen") and find("Good Bye Lenin", False)); time.sleep(8); shot("2b-zum-lachen")
+    assert not find("Das Boot", False) and not find("Nosferatu", False), "Auch Filme, die nicht zum Lachen sind"; no_details(before, opened)
+    tap("Zum Lachen entfernen"); until("Wieder die Suchseite", lambda: find("Wonach ist dir?"))
+step("„Zum Lachen“, ohne den Anbieter zu fragen", laughing)
 
 tap("Live-TV")
 until("Senderliste", lambda: find("ZDF"))
@@ -190,4 +198,4 @@ peer.close()
 print("\n".join(crashes()))
 assert not crashes(), "Abstürze im Protokoll"
 endurance("app.meinplayer", "app.meinplayer.MainActivity")
-print("ALLES OK")
+all_good()

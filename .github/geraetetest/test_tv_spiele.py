@@ -21,7 +21,7 @@ shell("settings put global hide_error_dialogs 1; settings put secure immersive_m
 adb("logcat", "-G", "8M"); adb("logcat", "-c")
 start_tv(); sign_in_by_phone(); until("4.0 angemeldet", lambda: find("Jetzt im Fernsehen"), 60)
 print(adb("install", "-r", APK)); start_tv(); until("Nach dem Update noch angemeldet", lambda: find("Jetzt im Fernsehen"), 60)
-version = shell(f"dumpsys package {PKG} | grep versionName").strip(); print(version); assert "4.7" in version
+version = shell(f"dumpsys package {PKG} | grep versionName").strip(); print(version); assert VERSION in version
 assert not find("Spielen"), "Erwachsene sehen die Spiele"; shot("1-start")
 
 # Ein Kinderprofil anlegen
@@ -80,5 +80,68 @@ press("ok"); until("Zurück bei den Spielen", lambda: front("TvActivity"))
 cubes(); press("ok"); until("Nach dem Neustart liegt alles noch da", lambda: shelf(PLANK) == (3, True)); wait(60); shot("8-welt-9-wieder"); print("Unterschied nach dem Neustart:", f"{change('8-welt-7-bretter', '8-welt-9-wieder'):.3f}")
 # Rückgängig kennt das Spiel nach einem Neustart nur, wenn auch die gespeicherte Insel dazu passt.
 press("zurueck", "hoch", "hoch", "ok"); until("Rückgängig holt ein Brett zurück", lambda: shelf(PLANK)[0] == 4); shot("8-welt-10-zurueck")
-assert not crashes(), "\n".join(crashes())
-print("ALLES OK")
+
+# ---- Spielstände und Spielzeit auf zwei Geräten. Die Gegenstelle (Peer.kt) ist das andere. Jeder Abschnitt fängt bei sich selbst an. ----
+
+PARENTS = ("Ich", "Stefan")
+def walk(key, text, secs=120): until(f"mit {key} zu „{text}“", lambda: text in focus() or press(key), secs)
+def secret(must=False):
+    """Die Eltern-PIN, falls gefragt wird."""
+    time.sleep(1.5)
+    if must: until("Eltern-PIN", lambda: find("Eltern-PIN", False))
+    if find("Eltern-PIN", False): pin("2580"); until("PIN angenommen", lambda: not find("Eltern-PIN", False))
+def watch(*names):
+    """Neu gestartet fragt der Fernseher, wer schaut. Auch die PIN gilt dann nicht mehr von vorhin."""
+    shell(f"am force-stop {PKG}"); start_tv(); until("Wer schaut?", lambda: find("Wer schaut?"), 60); time.sleep(2); press("links", "links", "links")
+    until(f"{names[-1]} ist gewählt", lambda: any(n in focus() for n in names) or press("rechts")); press("ok"); secret(); until("Gewählt", lambda: not find("Wer schaut?")); time.sleep(2)
+def settings(entry):
+    on_rail(PARENTS); walk("runter", "Einstellungen"); press("ok"); until("In den Einstellungen", lambda: find("Inhalte aktualisieren") and not any((focus() or "?").startswith(r) for r in RAIL + PARENTS))
+    # Die Seite weiss noch, wo man zuletzt stand: Der Eintrag liegt darunter oder darüber.
+    way, last = ["runter"], [""]
+    def probe():
+        f = focus()
+        if entry in f: return True
+        if f == last[0]: way[0] = "hoch" if way[0] == "runter" else "runter"
+        last[0] = f; press(way[0])
+    until(f"Auf „{entry}“", probe, 180)
+peer = Peer("Gegenstelle"); peer.say("name Stefan"); peer.say("favorit movie:1")
+
+def paired():
+    watch(*PARENTS); until("Startseite", lambda: find("Jetzt im Fernsehen"), 60); settings("Geräte abgleichen"); press("ok"); focus_on("Code auf dem Fernseher zeigen"); walk("runter", "Code eingeben"); press("ok"); secret()
+    code = peer.code(); until("Ziffern", lambda: find("Sechs Ziffern", False)); shell(f"input text {code}"); until("Code getippt", lambda: find(f"Eingabe: {code}", False) or find(code, False))
+    move("runter", "Verbinden"); press("ok"); until("Frage, wer das ist", lambda: find("Wer ist „Ich“?")); focus_on("Stefan"); press("ok"); focus_on("Fertig"); press("ok"); focus_on("Jetzt abgleichen")
+    peer.call("Gegenstelle kennt den Fernseher und Mia", lambda: ":8898" in peer.last("GERAETE") and "Mia" in peer.last("FAVORITEN")); peer.spielbuch()
+    peer.call("Der Hafen vom Fernseher ist drüben", lambda: len(peer.zeige("Mia", "klotzhafen").shas) == 1); z = peer.zeige("Mia", "klotzhafen"); print(z); assert z.open[0][1].startswith("Fernseher"), f"Unerwarteter Gerätename: {z}"
+coupled = step("Gekoppelt, der Hafen vom Fernseher kommt drüben an", paired)
+
+def chosen_by_remote():
+    (mine,), other = peer.zeige("Mia", "klotzhafen").shas, peer.stand("Mia", "klotzhafen", harbour(9), apart=True)
+    watch("Mia"); cards(); peer.call("Mia sieht, dass es noch einen Stand gibt", lambda: find("Vom Klotzhafen gibt es noch einen zweiten Stand. Sag es deinen Eltern.")); shot("9-wahl-1-kind")
+    watch(*PARENTS); settings("Zwei Spielstände von Mia"); assert "Im Klotzhafen wurde auf zwei Geräten gebaut. Beide sind noch da." in focus(), f"Unter dem Eintrag steht: {focus()}"; shot("9-wahl-2-einstellungen")
+    press("ok"); time.sleep(2); assert not find("Welcher Stand soll weitergehen?"), "Die Wahl steht ohne PIN da"; secret(must=True)
+    until("Beide Stände stehen zur Wahl", lambda: find("Welcher Stand soll weitergehen?") and find("Von der Gegenstelle")); focus_on("Von der Gegenstelle"); assert "Vom Gegenstelle" in focus(), f"Auf der Karte steht: {focus()}"; shot("9-wahl-3-karten")
+    press("ok"); until("Rückfrage", lambda: find("Mit dem Stand vom Gegenstelle weiterspielen?")); focus_on("Abbrechen"); shot("9-wahl-4-rueckfrage"); move("rechts", "Weiterspielen"); press("ok")
+    until("Erledigt", lambda: find("Erledigt.", False)); focus_on("Fertig"); press("ok")
+    kept = lambda now, aside: (z := peer.zeige("Mia", "klotzhafen")).shas == [now] and [s for s, *_ in z.aside] == [aside]
+    peer.call("Drüben gilt dasselbe, der andere ist aufgehoben", lambda: kept(other, mine)); until("Der Fokus ist noch da", lambda: focus()); assert not find("Zwei Spielstände von Mia"), "Nach der Wahl steht die Frage noch da"
+    settings("Aufgehobene Spielstände"); press("ok"); secret(); until("Der andere liegt dort", lambda: find("Klotzhafen für Mia")); focus_on("Vom Fernseher"); shot("9-wahl-5-aufgehoben")
+    press("ok"); focus_on("Zurückholen"); press("ok"); until("Erledigt", lambda: find("Erledigt.", False)); focus_on("Fertig"); press("ok"); peer.call("Der eigene Stand ist zurück", lambda: kept(mine, other))
+    watch("Mia"); cards(); press("ok"); until("Klotzhafen ist offen", lambda: front("KlotzhafenActivity")); time.sleep(5); press("ok"); time.sleep(3); shot("9-wahl-6-hafen")
+    back = change("4-hafen-leer", "9-wahl-6-hafen"); print("Wieder da:", f"{back:.3f}"); assert back > 0.02, "Zurückgeholt, aber der Hafen ist leer"
+if coupled: step("Getrennt gebaut, am Fernseher gewählt und zurückgeholt", chosen_by_remote)
+
+def returned():
+    watch("Mia"); cards(); press("ok"); until("Klotzhafen ist offen", lambda: front("KlotzhafenActivity")); time.sleep(5); press("ok"); time.sleep(3)
+    record_return("Fernseher Klotzhafen", lambda: shell(f"am start -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -f 0x10200000 -n {PKG}/app.meinplayer.tv.TvActivity"))
+step("Home und App-Symbol im Spiel (nur aufgezeichnet)", returned)
+
+def ten_more():
+    """Die Zeit ist um, weil woanders gespielt wurde. Die Eltern geben im Kinderprofil zehn Minuten, ohne es zu verlassen."""
+    watch("Mia"); cards(); peer.zeit("Mia", "30"); peer.call("Mit den Minuten von drüben schläft der Hafen", lambda: find("Der Hafen schläft. Morgen geht es weiter.") and find("Für Eltern")); shot("10-zeit-1-um")
+    walk("runter", "Für Eltern"); press("ok"); secret(must=True); until("Zehn Minuten angeboten", lambda: find("Spielzeit für Mia") and find("Abbrechen")); focus_on("Heute noch 10 Minuten"); shot("10-zeit-2-eltern"); press("ok")
+    until("Der Hafen ist wieder wach", lambda: not find("Für Eltern") and not find("schläft", False) and find("Klotzhafen")); assert not find("Einstellungen"), "Nach der PIN steht das Kind im Profil der Eltern"; shot("10-zeit-3-wach")
+    peer.call("Die zehn Minuten gelten auch drüben", lambda: "ZEHN true" in peer.last("SPIELBUCH Mia"))
+    until("Der Fokus ist noch da", lambda: focus()); until("Auf dem Klotzhafen", lambda: "Klotzhafen" in focus() or press("hoch")); press("ok"); until("Mia kann spielen", lambda: front("KlotzhafenActivity") and find("Los")); shot("10-zeit-4-spielt")
+if coupled: step("„Für Eltern“: zehn Minuten, wenn die Zeit um ist", ten_more)
+
+peer.close(); all_good()

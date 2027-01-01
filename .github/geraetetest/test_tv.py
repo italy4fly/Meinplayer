@@ -127,6 +127,20 @@ until("Zwei Zugänge in den Einstellungen", lambda: find("Zugang 2") or press("r
 busy("anna"); press("zurueck"); until("Suche", lambda: find("Das Boot")); until("Leiste", lambda: leftover() and focus() or press("links")); move("hoch", "Live-TV"); press("ok"); until("Senderliste", lambda: find("Alle Sender")); focus_on("Das Erste"); press("ok")
 until("Läuft über den freien Zugang", lambda: requests("/live/bert/") and sounding()); shot("18-freier-zugang")
 press("zurueck"); busy(); until("zurück in der Liste", lambda: find("Alle Sender"))
+
+def laughing():
+    """Dieser Anbieter nennt in seinen Listen kein Genre. Die App weiss es selbst und fragt ihn nicht danach."""
+    until("Leiste", lambda: leftover() and focus() or press("links"))
+    def at_search():
+        if find("Leerzeichen") or find("Wonach ist dir?"): return True
+        if focus().split()[:1] == ["Suche"]: press("ok")
+        else: press("runter")
+    until("Die Suche ist offen", at_search, 60); until("Auf den Tasten", lambda: (f := focus()).split()[:1] == ["A"] or f and press("rechts" if leftover() else "links"))
+    burst(*["loeschen"] * 12); until("Suche leer", lambda: find("Wonach ist dir?")); before = details(); way = ["rechts"] * 8 + ["runter"] * 4 + ["hoch"] * 8
+    until("Auf „Zum Lachen“", lambda: focus().startswith("Zum Lachen") or way and press(way.pop(0)), 60); shot("19-stimmungen"); press("ok")
+    until("Lustige Filme", lambda: find("Filme") and find("Good Bye Lenin", False) and not find("Das Boot", False)); time.sleep(8); shot("20-zum-lachen"); no_details(before)
+step("„Zum Lachen“, ohne den Anbieter zu fragen", laughing)
+
 assert not crashes(), "\n".join(crashes())
 endurance("app.meinplayer.tv", "app.meinplayer.tv.TvActivity", tv=True)
-print("ALLES OK")
+all_good()

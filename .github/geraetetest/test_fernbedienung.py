@@ -169,6 +169,14 @@ connect(PKG, peer, devices)
 shell("input keyevent 223"); until("Bildschirm aus", lambda: not awake())
 time.sleep(60)
 reached(peer, "Antwortet nach einer Minute mit dunklem Bildschirm")
+
+def asleep_saves():
+    """Sie hat selbst keine Spiele, bewahrt aber die Stände der Familie auf: Was ein Gerät verliert, gibt sie ihm zurück, auch mit dunklem Bildschirm."""
+    peer.ask("kind Mia", "FAVORITEN "); peer.spielbuch(); sha = peer.stand("Mia", "klotzhafen", harbour(7)); there = lambda: shell(f"sha256sum /data/data/{PKG}/files/spielbuch/{sha}.txt").startswith(sha)
+    peer.call("Der Spielstand liegt auf der Fernbedienung", there, 120); assert not awake(), "Der Bildschirm ist angegangen"
+    peer.spielbuch("leer")
+    peer.call("Und kommt von dort unverändert zurück", lambda: peer.zeige("Mia", "klotzhafen").shas == [sha], 120); print(peer.zeige("Mia", "klotzhafen")); assert not awake(), "Der Bildschirm ist angegangen"; assert there(), "Auf der Fernbedienung ist er jetzt weg"
+step("Spielstand hinein und wieder heraus, Bildschirm aus", asleep_saves)
 shell("input keyevent 224"); until("Wieder an", awake)
 peer.close()
 
@@ -186,4 +194,4 @@ shot("9-neustart")
 print("\n".join(crashes()))
 assert not crashes(), "Abstürze im Protokoll"
 endurance(PKG, "app.meinplayer.MainActivity")
-print("ALLES OK")
+all_good()

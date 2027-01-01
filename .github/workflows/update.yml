@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["app/src/**", "!app/src/test*/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/test_sternenreise.py", ".github/geraetetest/test_wuerfelwelt.py", ".github/geraetetest/handgriffe.py", ".github/geraetetest/laden.py", ".github/geraetetest/tasten.py", ".github/geraetetest/test_tv_spiele.py", ".github/geraetetest/server.py", ".github/geraetetest/start.sh", ".github/workflows/update.yml"]
+    paths: ["app/src/**", "!app/src/test*/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", ".github/geraetetest/test_downloads.py", ".github/geraetetest/test_update.py", ".github/geraetetest/spielstand.py", ".github/geraetetest/test_sternenreise.py", ".github/geraetetest/test_wuerfelwelt.py", ".github/geraetetest/handgriffe.py", ".github/geraetetest/laden.py", ".github/geraetetest/tasten.py", ".github/geraetetest/test_tv_spiele.py", ".github/geraetetest/server.py", ".github/geraetetest/start.sh", "pc/src/test/kotlin/app/meinplayer/Peer.kt", ".github/workflows/update.yml"]
 
 permissions:
   contents: read
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease :app:assembleTvRelease
+      - run: ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease :app:assembleTvRelease :pc:gegenstelle
       # So liegt die App heute auf den Geräten: 4.0 und 4.0.1 Fold, dazu die Probe 1 zu 4.2. Die neue Version kommt im Gerätetest darüber, darum baut alle derselbe Rechner mit demselben Schlüssel.
       - run: |
           mkdir apk; for a in handy fold tv; do mv app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a.apk; done
@@ -34,13 +34,14 @@ jobs:
           git worktree add -q ../probe 6bc2b7db44b93b1eb8ea41d017d102b7ad4f7945
           (cd ../probe && ./gradlew -Pdownloads -Pspiele -Pprobe=1 :app:assembleHandyRelease :app:assembleFoldRelease)
           for a in handy fold; do mv ../probe/app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a-probe.apk; done
+          mv pc/build/libs/Gegenstelle.jar apk/
       - uses: actions/upload-artifact@v4
         with: { name: Probe, path: apk }
 
   geraetetest:
     needs: bau
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +62,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: Probe }
+      # Für die Gegenstelle, das zweite Gerät beim Abgleich
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
       - run: mv ${{ matrix.app }}-alt.apk Alt.apk && if [ -f ${{ matrix.app }}-probe.apk ]; then mv ${{ matrix.app }}-probe.apk Probe.apk; fi && sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg > /dev/null
       - name: Hardware-Beschleunigung erlauben
         run: |

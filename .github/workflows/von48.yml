@@ -45,7 +45,8 @@ jobs:
         include:
           - { art: handy, api: 35, profile: pixel_5 }
           - { art: fold, api: 36, profile: pixel_9_pro_fold }
-          - { art: tv, api: 34, profile: tv_1080p, target: android-tv, arch: x86 }
+          # Nur das TV-Abbild mit Android 9 lässt an die Dateien der App, alle neueren sind Verkaufsausgaben ohne Zugriff. Die übrigen TV-Tests laufen mit Android 14.
+          - { art: tv, api: 28, profile: tv_1080p, target: android-tv, arch: x86 }
           - { art: fernbedienung, api: 33, profile: pixel_5 }
           # Zwei Apps auf einem Handy
           - { art: auto, app: handy, api: 35, profile: pixel_5 }

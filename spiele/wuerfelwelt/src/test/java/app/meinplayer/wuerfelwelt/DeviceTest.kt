@@ -83,7 +83,7 @@ class DeviceTest {
 
     @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun televisionWithRemote() {
         val ok = KeyEvent.KEYCODE_DPAD_CENTER; assertTrue("Der Rahmen ist von Anfang an da", play.keys); press(ok); assertEquals(Page.WORLD, play.page); assertEquals(Btn.CELL, play.focus.key); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_LEFT); press(ok, 3); assertEquals(Lead.SPARK, play.s.lead)
-        tick(5500); press(ok); assertTrue(play.knows(Block.SPARK)); back(); assertEquals(Btn.SHOVEL, play.focus.key); press(KeyEvent.KEYCODE_DPAD_RIGHT, 2); assertEquals(Btn.MAT, play.focus.key); press(ok); assertEquals(Btn.CELL, play.focus.key); val w = play.world; press(ok); assertTrue(w != play.world)
+        tick(5500); press(ok); assertTrue(play.knows(Block.SPARK)); back(); assertEquals(Btn.SHOVEL, play.focus.key); press(KeyEvent.KEYCODE_DPAD_RIGHT, 2); assertEquals(Btn.MAT, play.focus.key); press(ok); assertEquals(Btn.CELL, play.focus.key); val w = play.world; press(ok); assertEquals("Ein doppelter Druck nimmt nur die Farbe", w, play.world); tick(); press(ok); assertTrue(w != play.world)
         ui.runOnUiThread { for (r in 0..20) ui.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, r)) }; tick()
         back(); back(); assertTrue(play.menu); press(KeyEvent.KEYCODE_DPAD_RIGHT, 4); assertEquals(Btn.FINISH, play.focus.key); press(ok); assertEquals(Page.NIGHT, play.page); back(); assertFalse(ui.activity.isFinishing); tick(3000); back(); assertTrue(ui.activity.isFinishing)
     }

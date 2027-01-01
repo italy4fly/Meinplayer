@@ -4,6 +4,7 @@ import xml.etree.ElementTree as ET
 
 APK, OUT, LOG = sys.argv[1:4]
 os.makedirs(OUT, exist_ok=True)
+VERSION = "4.8"  # die Version, die gerade geprüft wird
 
 def adb(*a, check=False, raw=False):
     try: r = subprocess.run(["adb", *a], capture_output=True, timeout=120, check=check)
@@ -65,6 +66,34 @@ def shot(name):
     open(f"{OUT}/{name}.png", "wb").write(max((s[max(s.find(b"\x89PNG"), 0):] for s in shots), key=len))
     small = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale='if(gt(iw*1.1,ih),640,300)':-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
     print(f"BILD {name} {base64.b64encode(small).decode()}", flush=True)
+
+# ---- Abschnitte, die nicht voneinander abhängen ----
+
+FAILED = []
+def step(what, work):
+    """Ein Abschnitt für sich: Scheitert er, steht gleich da, was zu sehen war und was App und Gegenstelle gemeldet haben, und der nächste kommt trotzdem dran. Ob es stimmte, sagt [all_good] am Schluss."""
+    print(f"\n==== {what}", flush=True); start = time.time()
+    try: work(); print(f"==== in Ordnung: {what} ({time.time() - start:.0f} s)", flush=True); return True
+    except (SystemExit, AssertionError, subprocess.SubprocessError, OSError, ValueError, KeyError, IndexError, TypeError, StopIteration, ET.ParseError) as e:
+        why = str(e) or type(e).__name__
+        FAILED.append(f"{what}: {why}"); print(f"!!!! {what}: {type(e).__name__}: {why}", flush=True)
+        # Ohne Emulator scheitert alles Weitere auch, nur langsamer.
+        if "antwortet nicht mehr" in why: raise SystemExit("FEHLT: " + "; ".join(FAILED))
+        import traceback; print("".join(traceback.format_tb(e.__traceback__)[-4:]), end=""); explain("fehler-" + re.sub(r"\W+", "-", what.lower())[:40]); return False
+
+def explain(name):
+    """Was beim Scheitern zu wissen hilft: das Bild, alle Texte darauf, was vorn liegt und was App und Gegenstelle zuletzt gemeldet haben."""
+    try:
+        shot(name); print("Zu sehen:", " | ".join(dict.fromkeys(t for n in screen() for t in (n.get("text"), n.get("content-desc")) if t))[:3000])
+        print("Vorn:", *[l.strip() for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l][:2])
+        print("App:", adb("logcat", "-d", "-v", "time", "-s", "MeinPlayer")[-2500:]); print("Abstürze:", "\n".join(crashes()) or "keine")
+    except (SystemExit, Exception) as e: print("Mehr ist nicht zu erfahren:", e)
+    if os.path.exists(f"{OUT}/gegenstelle.log"): print("Gegenstelle:", *[l[:400].rstrip() for l in open(f"{OUT}/gegenstelle.log", errors="replace").readlines()[-25:]], sep="\n", flush=True)
+
+def all_good():
+    if crashes(): FAILED.append("Abstürze im Protokoll:\n" + "\n".join(crashes()))
+    if FAILED: raise SystemExit(f"FEHLT: {len(FAILED)} Abschnitte sind gescheitert\n- " + "\n- ".join(FAILED))
+    print("ALLES OK")
 
 def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").splitlines() if "app.meinplayer" in l]
 
@@ -132,7 +161,7 @@ def update_from_old(start):
     until("Alte Version angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
     print(adb("install", "-r", APK)); start()
     until("Nach dem Update noch angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
-    vault = adb("shell", "dumpsys package app.meinplayer | grep versionName"); print(vault.strip()); assert "4.7" in vault
+    vault = adb("shell", "dumpsys package app.meinplayer | grep versionName"); print(vault.strip()); assert VERSION in vault
     shell("pm clear app.meinplayer")
 
 def enter_link():
@@ -157,6 +186,12 @@ def sign_in():
         shell(f"input swipe {w // 2} {h * 45 // 100} {w // 2} {h * 20 // 100} 500")
     until("Knopf zum Anmelden", probe); time.sleep(1); tap("Anmelden")
 
+class Saves:
+    def __init__(self, open, aside, dropped): self.open, self.aside, self.dropped = open, aside, dropped
+    def __str__(self): return f"offen {[(s[:8], *r) for s, *r in self.open]}, aufgehoben {[(s[:8], *r) for s, *r in self.aside]}, gelöscht {self.dropped}"
+    @property
+    def shas(self): return sorted(s for s, *_ in self.open)
+
 class Peer:
     """Ein zweites Gerät im Netz (Peer.kt), mit dem die App ihre Profile abgleicht."""
     def __init__(self, name):
@@ -168,10 +203,61 @@ class Peer:
     def say(self, line): self.p.stdin.write((line + "\n").encode()); self.p.stdin.flush()
     def last(self, kind): return next((l.strip() for l in reversed(open(self.log).readlines()) if l.startswith(kind + " ")), "")
     def sees(self, kind, text): return lambda: text in self.last(kind)
+    def count(self, start): return sum(l.startswith(start) for l in open(self.log, errors="replace"))
+    def ask(self, line, answer, secs=30):
+        """Schickt einen Befehl und wartet auf die Antwort darauf, ohne das Gerät anzusehen: Der Bildschirm darf dabei aus sein."""
+        before, bad = self.count(answer), self.count("FEHLER "); self.say(line); end = time.time() + secs
+        while self.count(answer) == before:
+            if self.count("FEHLER ") > bad: raise SystemExit(f"FEHLT: Gegenstelle bei „{line}“: {self.last('FEHLER')}")
+            if self.p.poll() is not None or time.time() > end: raise SystemExit(f"FEHLT: Gegenstelle antwortet nicht auf „{line}“ (erwartet: {answer}…), beendet: {self.p.poll()}")
+            time.sleep(.2)
+        return next(l.strip() for l in reversed(open(self.log, errors="replace").readlines()) if l.startswith(answer))
+    def call(self, what, probe, secs=90):
+        """Ruft die App immer wieder an, bis [probe] stimmt."""
+        end = time.time() + secs
+        while time.time() < end:
+            r = probe()
+            if r: print("ok  ", what, flush=True); return r
+            self.say("jetzt"); time.sleep(4)
+        raise SystemExit("FEHLT: " + what)
+    def spielbuch(self, what="an"):
+        """„an“: Ab jetzt ist es ein Gerät mit 4.8. „leer“: Es hat alle Spielstände verloren."""
+        self.ask(f"spielbuch {what}", f"SPIELBUCH {what}", 40)
+    def stand(self, kid, game, text, apart=False):
+        """Auf der Gegenstelle wurde weitergebaut, mit [apart] getrennt von allem hier. Gibt die Prüfsumme der Spieldatei zurück."""
+        path = f"{OUT}/stand.txt"; open(path, "w", newline="").write(text)
+        return self.ask(f"stand {kid} {game} {os.path.abspath(path)}{' getrennt' if apart else ''}", "STAND ").split()[1]
+    def zeit(self, kid, what):
+        """„15“ = so viele Minuten wurde dort heute gespielt, „zehn“ = heute noch 10 Minuten, „grenze 45“ = so viel am Tag."""
+        self.say(f"zeit {kid} {what}")
+    def zeige(self, kid, game):
+        """Was das Spielbuch der Gegenstelle zu einem Spiel weiss: offene und aufgehobene Stände als (Prüfsumme, Gerät, Beschreibung). Das Gerät heisst zum Beispiel „Handy (Pixel 5)“."""
+        line = self.ask(f"zeige {kid} {game}", f"ZEIGE {game} "); part = re.search(r"OFFEN \[(.*)\] AUFGEHOBEN \[(.*)\] GELOESCHT (\d+)$", line)
+        saves = lambda text: re.findall(r"([0-9a-f]{64}) ((?:[^()]|\([^()]*\))*?) \(((?:[^()]|\([^()]*\))*)\)(?=, [0-9a-f]{64} |$)", text)
+        return Saves(saves(part[1]), saves(part[2]), int(part[3]))
     def code(self):
         self.say("code")
         return until("Gegenstelle zeigt einen Code", lambda: (m := re.search(r"\d{6}", self.last("CODE"))) and m[0])
     def close(self): adb("forward", "--remove", "tcp:8898"); self.p.kill()
+
+def harbour(n, more=""):
+    """Ein Spielstand vom Klotzhafen mit [n] Klötzen, geschrieben wie in Save.kt. Jeder steht in seiner eigenen Spalte. [more] ist ein früherer Stand für den Rückgängig-Pfeil."""
+    return f"klotzhafen 1\n{more}\n" + ";".join(f"{i + 1},s,{i % 8},{i}" for i in range(n))
+
+def seen_front(): return next((m[1] for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l and (m := re.search(r" ([\w.]+/[\w.]+)", l))), "nichts")
+def record_return(what, icon):
+    """Nur aufzeichnen, was mit einem offenen Spiel nach der Home-Taste und dem Tipp auf das App-Symbol geschieht. Entschieden wird darüber später, hier scheitert nichts. @param icon drückt auf das Symbol"""
+    try:
+        start = seen_front(); shell("input keyevent 3"); time.sleep(3); away = seen_front(); icon(); time.sleep(6); back = seen_front()
+        texts = [t for n in screen() for t in (n.get("text"), n.get("content-desc")) if t]; shot("home-" + re.sub(r"\W+", "-", what.lower()))
+        print(f"AUFGEZEICHNET {what}: vorher {start}, nach Home {away}, nach dem Symbol {back}; zu sehen: {' | '.join(dict.fromkeys(texts))[:400]}", flush=True)
+    except (SystemExit, Exception) as e: print(f"AUFGEZEICHNET {what}: nichts, denn {type(e).__name__}: {e}", flush=True)
+
+def details(): return len(requests("action=get_vod_info"))
+def no_details(before, since=None):
+    """Für die Auswahl nach Stimmung darf die App den Anbieter nichts über einzelne Filme fragen. Ab anderthalb Minuten nach dem Öffnen sammelt sie von sich aus, höchstens alle vierzig Sekunden etwas: Das darf dazwischenkommen."""
+    asked, late = details() - before, since is None or time.time() - since > 80; print(f"Nachfragen zu einzelnen Filmen: {asked}", *requests("action=get_vod_info")[before:][:5])
+    assert asked <= (1 if late else 0), f"Für „Zum Lachen“ hat die App {asked}-mal beim Anbieter nachgefragt (erwartet: gar nicht)"
 
 def frames(app):
     """Gezeichnete Bilder in drei Sekunden. Ein ruhendes Fenster zeichnet fast nichts, sonst kostet es Strom."""

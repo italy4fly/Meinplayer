@@ -14,6 +14,7 @@ LOGO=logo()
 SLOW={"rate":0,"cut":0}  # /bremse?rate=2000000&cut=6000000: Filme kommen so langsam wie zu Hause, und einmal reisst die Leitung mittendrin
 BUSY=set()  # Über diese Zugänge schaut gerade jemand anderes: /belegt?anna,bert
 SHOWS=set()  # /serien?an: Der Anbieter hat auch eine Serie. Sonst nicht, die anderen Tests rechnen mit ihren Startseiten
+OFF=[0]  # /aus?90: So viele Sekunden lang ist der Anbieter weg. Was offen ist, reisst ab, und niemand bekommt eine Antwort
 def say(*a): sys.stdout.write(' '.join(map(str,a))+'\n'); sys.stdout.flush()  # in einem Stück, sonst geraten die Zeilen zweier Verbindungen ineinander
 class Line:
     """Eine Verbindung, die ein Anbieter zählen würde. Steht über einen Zugang nach einer Sekunde noch eine ältere offen, gibt es davon zwei. Das steht dann im Protokoll."""
@@ -57,6 +58,14 @@ class H(http.server.BaseHTTPRequestHandler):
     def log_message(s,f,*a): say(time.strftime('%H:%M:%S'),a[0],a[1],s.headers.get('Range',''))
     def do_GET(s):
         u=urlparse(s.path)
+        if u.path=='/aus':
+            OFF[0]=time.time()+int(u.query or 0); say('ANBIETER AUS',u.query,'s')
+            with Line.lock:
+                for l in Line.open:
+                    try: l.sock.shutdown(socket.SHUT_RDWR)
+                    except OSError: pass
+            s.send_response(200); s.send_header('Content-Length',0); s.end_headers(); return
+        if time.time()<OFF[0]: say('OHNE ANTWORT',time.strftime('%H:%M:%S'),u.path.split('/')[1]); s.close_connection=True; return
         if u.path.endswith('player_api.php'):
             d=json.dumps(api(parse_qs(u.query),s.headers['Host'])).encode(); s.send_response(200); s.send_header('Content-Length',len(d)); s.end_headers(); s.wfile.write(d); return
         if u.path=='/belegt': BUSY.clear(); BUSY.update(filter(None,u.query.split(','))); s.send_response(200); s.send_header('Content-Length',0); s.end_headers(); return

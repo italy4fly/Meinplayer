@@ -1,0 +1,81 @@
+name: Spielbuch
+
+# Spielstände und Spielzeit über mehrere Geräte, der Umstieg von der 4.7 und ein Anbieter, der kurz weg ist.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["app/src/**", "!app/src/test*/**", "core/src/main/**", "gemeinsam/**", "klotzhafen/spiel/src/main/**", "spiele/*/src/main/**", "app/build.gradle.kts", "pc/src/test/kotlin/app/meinplayer/Peer.kt", ".github/geraetetest/test_spielbuch.py", ".github/geraetetest/test_abgleich.py", ".github/geraetetest/test_ausfall.py", ".github/geraetetest/test_update.py", ".github/geraetetest/spielstand.py", ".github/geraetetest/handgriffe.py", ".github/geraetetest/laden.py", ".github/geraetetest/server.py", ".github/geraetetest/start.sh", ".github/workflows/spielbuch.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bau:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease :pc:gegenstelle
+      # Die 4.7 und ihre Gegenstelle. Derselbe Rechner mit demselben Schlüssel baut beide, sonst liesse sich die neue nicht darüber installieren.
+      - run: |
+          mkdir apk; for a in handy fold; do mv app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a.apk; done
+          mv pc/build/libs/Gegenstelle.jar apk/
+          git fetch -q --depth 1 origin bd1aec1c627ccadaf2c330b6ae748981c6da36de
+          git worktree add -q ../alt bd1aec1c627ccadaf2c330b6ae748981c6da36de
+          (cd ../alt && ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease :pc:gegenstelle)
+          for a in handy fold; do mv ../alt/app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a-4.7.apk; done
+          mv ../alt/pc/build/libs/Gegenstelle.jar apk/Gegenstelle-4.7.jar
+      - uses: actions/upload-artifact@v4
+        with: { name: Spielbuch, path: apk }
+
+  geraetetest:
+    needs: bau
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 35, profile: pixel_5, app: handy, test: test_spielbuch.py, gpu: guest }
+          - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_spielbuch.py, gpu: guest }
+          # Von der 4.7 auf die neue, mit Ständen aus allen fünf Spielen. Die Sternenreise ist eine Webseite: Die übliche Grafik der Emulatoren stürzt mit ihr ab, diese nicht.
+          - { api: 35, profile: pixel_5, app: handy, test: test_update.py, from: true, gpu: guest }
+          - { api: 36, profile: pixel_9_pro_fold, app: fold, test: test_update.py, from: true, gpu: guest }
+          # Das andere Gerät ist noch auf der 4.7.
+          - { api: 35, profile: pixel_5, app: handy, test: test_abgleich.py, peer: "-4.7" }
+          - { api: 35, profile: pixel_5, app: handy, test: test_ausfall.py }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Spielbuch }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - if: matrix.from
+        run: mv ${{ matrix.app }}-4.7.apk MeinPlayer-4.7.apk
+      - if: matrix.peer
+        run: mv Gegenstelle${{ matrix.peer }}.jar Gegenstelle.jar
+      - run: sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg > /dev/null
+      - name: Hardware-Beschleunigung erlauben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu ${{ matrix.gpu || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
+          script: .github/geraetetest/start.sh ${{ matrix.app }}.apk bilder ${{ matrix.test }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "${{ matrix.app }}-${{ matrix.test }}", path: bilder, if-no-files-found: ignore }

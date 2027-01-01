@@ -36,13 +36,15 @@ fun main(args: Array<String>) {
     val own = File(dir, "spielbuch.json")
     var book: SpielbuchStore? = null
     var ears: Job? = null
+    /** Was für das jetzige Spielbuch lauscht. */
+    var pages: Job? = null
     /** Eine Zeile je Kind und Spiel. Die Prüfsumme ist die der Spieldatei, wie `sha256sum` sie nennt. */
     fun show(b: SpielbuchStore) = user.family.value.children.forEach { c ->
         val k = b.book.value.kid(c.id)
         say("SPIELBUCH ${c.name} GRENZE ${k.limit?.value} ZEIT ${k.used.values.filter { it.day == today() }.sumOf { it.ms } / 60_000} ZEHN ${k.ten?.day == today()} STAENDE ${k.saves.mapValues { "${it.value.heads.size}+${it.value.aside.size}" }}")
     }
     fun open(): Sync {
-        val b = if (own.exists()) book ?: SpielbuchStore(dir, ::say).also { it.follow(user, scope); book = it } else null
+        val b = if (own.exists()) book ?: SpielbuchStore(dir, ::say).also { b -> val own = Job(scope.coroutineContext[Job]); pages = own; b.follow(user, CoroutineScope(scope.coroutineContext + own)); book = b } else null
         val sync = Sync(dir, user, scope, args[1], canHost = true, logins = logins, version = if (b == null) "3.2" else "4.8", log = ::say, book = b)
         ears = scope.launch {
             launch { sync.code.collect { say("CODE ${it ?: "-"}") } }
@@ -77,13 +79,16 @@ fun main(args: Array<String>) {
                 } catch (e: Sync.JoinException) { say("VERBUNDEN nicht: ${e.message}") }
             }
             "jetzt" -> scope.launch { say("ERREICHT ${sync.now()}") }
-            // „spielbuch an“: wie nach dem Update auf 4.8. Kennung und Kopplung bleiben.
-            "spielbuch" -> if (!own.exists()) {
+            // „kind Mia“: ein Kinderprofil, das es nur hier gibt
+            "kind" -> if (user.family.value.children.none { it.name == line[1] }) user.addProfile(line[1], 1, child = true)
+            // „spielbuch an“: wie nach dem Update auf 4.8. Kennung und Kopplung bleiben. „spielbuch leer“: Es ist verloren gegangen, und dieses Gerät fängt ohne einen Stand neu an.
+            "spielbuch" -> if (line[1] == "leer" || !own.exists()) {
                 sync.stopAndWait()
                 ears?.cancel()
-                own.writeText("""{"me":"gegenstelle"}""")
+                if (line[1] == "leer") { pages?.cancel(); book?.flush(); book = null; own.delete(); File(dir, "spielbuch").deleteRecursively() }
+                own.writeText("""{"me":"${if (line[1] == "leer") "neu" + System.currentTimeMillis() % 1_000_000 else "gegenstelle"}"}""")
                 sync = open()
-                say("SPIELBUCH an")
+                say("SPIELBUCH ${line[1]}")
             }
             // „stand Mia klotzhafen /pfad/stand.txt“: hier weitergebaut. Mit „getrennt“ am Ende so, als hätte dieses Gerät vom letzten Stand nie erfahren.
             "stand" -> line[1].split(' ').let { p ->

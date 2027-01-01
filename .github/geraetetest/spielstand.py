@@ -1,0 +1,102 @@
+"""Handgriffe rund um Spielstände am Handy und Fold: was wirklich in den Dateien der App steht, zwischen Mia und den Eltern wechseln, ein Spiel öffnen und wieder verlassen."""
+import hashlib, json
+from laden import *
+
+PKG = "app.meinplayer"
+HOME = f"/data/data/{PKG}/files"
+GAMES = dict(klotzhafen=("Klotzhafen", "KlotzhafenActivity"), heldenkino=("Heldenkino", "HeldenkinoActivity"), inselretter=("Inselretter", "InselretterActivity"), wuerfelwelt=("Würfelwelt", "WuerfelweltActivity"), sternenreise=("Sternenreise", "SternenreiseActivity"))
+TWICE, KEPT, WHICH = "Zwei Spielstände von Mia", "Aufgehobene Spielstände", "Welcher Stand soll weitergehen?"
+SECOND = "Von diesem Spiel gibt es noch einen zweiten Stand"
+
+# ---- Die Dateien der App. Der Emulator lässt uns daran, ein echtes Gerät nicht. ----
+
+ROOT = []
+def root(cmd):
+    """Ein Befehl mit allen Rechten, seine Ausgabe Byte für Byte. Ohne su versucht es adb selbst."""
+    if not ROOT:
+        ROOT.append("su 0 " if "uid=0" in shell("su 0 id") else "")
+        if not ROOT[0]: print("Ohne su:", adb("root").strip()); time.sleep(3); adb("wait-for-device")
+        if "uid=0" not in shell(ROOT[0] + "id"): raise SystemExit("FEHLT: Zugriff auf die Dateien der App")
+    return adb("exec-out", f"{ROOT[0]}sh -c '{cmd} 2>/dev/null'", raw=True)
+def inside(path): return root(f"cat {HOME}/{path}")
+def sums(pattern):
+    """Prüfsumme je Datei, alles auf einmal."""
+    return {n.rsplit("/", 1)[-1]: s for s, n in (l.split(None, 1) for l in root(f"sha256sum {HOME}/{pattern}").decode(errors="replace").splitlines() if re.match(r"[0-9a-f]{64} ", l))}
+def put(path, data):
+    """Mit cat, damit eine Datei, die es schon gibt, der App gehören bleibt; eine neue wird ihr geschenkt."""
+    local = f"{OUT}/hinein"; open(local, "wb").write(data); adb("push", local, "/data/local/tmp/hinein"); owner = root(f"stat -c %U:%G {HOME}").decode().strip()
+    root(f"mkdir -p {HOME}/{os.path.dirname(path)}; cat /data/local/tmp/hinein > {HOME}/{path}; chown {owner} {HOME}/{path}; chmod 600 {HOME}/{path}; restorecon {HOME}/{path}")
+    assert inside(path) == data, f"{path} liess sich nicht schreiben"
+
+def mia():
+    """Die Kennung von Mias Profil. Beim Koppeln kann sie sich ändern, darum jedes Mal frisch."""
+    text = inside("family.json")
+    try: return next(p["id"] for p in json.loads(text)["profiles"] if p["name"] == "Mia")
+    except (ValueError, StopIteration): raise SystemExit(f"FEHLT: Mias Profil in family.json ({len(text)} Bytes)")
+def path(game): return f"spielen/{game}-{mia()}.txt"
+def save(game): return inside(path(game))
+def sha(game): return hashlib.sha256(save(game)).hexdigest()
+def town(text): return text.decode(errors="replace").split("\n")[-1]
+
+# ---- Wer schaut? ----
+
+def front(name): return any(name in l for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l)
+def icon():
+    """Wie ein Tipp auf das App-Symbol: dieselbe Absicht samt denselben Zusätzen wie vom Startbildschirm."""
+    shell(f"am start -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000 -n {PKG}/.MainActivity")
+def fresh():
+    """Neu gestartet: Die Seite steht oben, und die Eltern-PIN gilt nicht mehr von vorhin."""
+    shell(f"am force-stop {PKG}"); open_app(); until("Die App ist da", lambda: front("MainActivity") and find("Profil wechseln"), 60)
+def faces(): tap("Profil wechseln"); until("Wer schaut?", lambda: find("Wer schaut?")); time.sleep(1)
+def as_parent():
+    fresh()
+    if find("Spielen"):
+        # Nach dem Koppeln heisst das Profil wie auf dem anderen Gerät.
+        faces(); tap_node(until("Gesicht der Eltern", lambda: find("Stefan") or find("Ich"))); until("PIN-Abfrage", lambda: find("Vier Ziffern", False)); pin("2580")
+        until("Bei den Eltern", lambda: find("Start") and not find("Spielen")); fresh()
+def as_mia():
+    fresh()
+    if not find("Spielen"): faces(); tap("Mia")
+    tab("Spielen"); until("Mias Seite mit den Spielen", lambda: find("Klotzhafen", False))
+def settings(entry, exact=True):
+    """In die Einstellungen und hinunter bis zu diesem Eintrag."""
+    tab("Start"); faces(); tap("Einstellungen"); scroll_to(entry, exact)
+
+# ---- Ein Spiel öffnen und verlassen ----
+
+def open_game(game):
+    title, activity = GAMES[game]; w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+    for _ in range(3): shell(f"input swipe {w // 2} {h * 35 // 100} {w // 2} {h * 70 // 100} 200")
+    scroll_to(title, False); tap(title, False); until(f"{title} ist offen", lambda: front(activity), 60)
+    # Die Sternenreise ist eine Webseite, sie sagt nicht immer, was darauf steht.
+    if game == "sternenreise": time.sleep(10)
+    else: until(f"{title} sagt hallo", lambda: find("Los"), 60); time.sleep(2)
+def leave():
+    """Hinaus, wie es das Spiel anbietet: zurück, und im Menü „Fertig für heute“ und im Gute-Nacht-Bild „Tschüss“."""
+    def probe():
+        if front("MainActivity"): return True
+        n = next((n for t in ("Tschüss", "Fertig für heute", "Fertig") if (n := find(t)) is not None), None)
+        if n is not None: tap_node(n)
+        else: shell("input keyevent 4")
+        time.sleep(3)
+    until("Zurück in der App", probe, 120)
+
+def couple():
+    """Bei den Eltern mit einer Gegenstelle koppeln. Sie ist danach noch ein altes Gerät ohne Spielbuch, siehe [Peer.spielbuch]."""
+    as_parent(); peer = Peer("Gegenstelle"); peer.say("name Stefan"); peer.say("favorit movie:1")
+    def devices(): settings("Geräte abgleichen"); tap("Geräte abgleichen")
+    connect(PKG, peer, devices); return peer
+
+def untouched(peer, games=GAMES):
+    """Jedes Spiel öffnen, nichts tun, hinausgehen: Davon entsteht nirgends ein neuer Stand und nichts zu entscheiden."""
+    as_mia(); before = {}
+    peer.call("Vorher kennt die Gegenstelle alles", lambda: [before.update({g: peer.zeige("Mia", g)}) for g in games] and "(" in peer.last("ERREICHT"))
+    bad = []
+    for g in games:
+        open_game(g); shot(f"auf-zu-{g}"); leave()
+    for _ in range(3): peer.say("jetzt"); time.sleep(5)
+    for g in games:
+        now = peer.zeige("Mia", g); print(f"{g}: vorher {before[g]}; nachher {now}", flush=True)
+        if now.shas != before[g].shas or len(now.open) > 1: bad.append(f"{g}: vorher {before[g]}, nachher {now}")
+    as_mia(); assert not find(SECOND, False), "Nach blossem Öffnen gibt es einen zweiten Stand"
+    assert not bad, "Nur öffnen und schliessen hat neue Stände erzeugt: " + "; ".join(bad)

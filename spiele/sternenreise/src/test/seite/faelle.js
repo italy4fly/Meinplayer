@@ -52,6 +52,25 @@ module.exports = ({ browser, chromium, open, several, solve, check, SIZES, out }
       await p.evaluate(() => { goHome(); openAlbum(); }); await twice("#s-album [data-home]", ["home"]); await home(); await p.waitForTimeout(REST); await tap(p, "#cards-read .card"); check(await where(p) === "intro", `${name}: Nach der Ruhe zählt der Tipp nicht`);
     })),
 
+    // Kinder rutschen beim Tippen, und oft ruht ein Daumen am Rand. Die Antwort zählt trotzdem, und zwar genau einmal. Mit echten Berührungen, denn nur so entscheidet der Browser selbst, was ein Klick ist.
+    ausrutscher: () => several(["fold-zu", "handy-quer", "tablet-quer", "fold-auf"].flatMap(name => ["build", "count"].map(id => [name, id])), ([name, id]) => on(ALL[name], { seed: 11 }, async (p, o) => {
+      const cdp = await o.ctx.newCDPSession(p), send = (type, ...touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+      /** Die Mitte der richtigen oder einer falschen Antwort, bei einer frischen Aufgabe. */
+      const fresh = () => p.evaluate(() => { runId++; round.done = 0; nextTask(); task.quietUntil = 0; const all = [...document.querySelectorAll("#options button")], right = task.build ? all.findIndex(b => b.textContent === task.build[0]) : task.options.findIndex(o => o.value === task.correct), other = all.findIndex((b, i) => i !== right && b.textContent !== all[right].textContent);
+        solved = () => { T.solved++; task.solved = true; }; T.solved = T.clicks = 0; for (const b of all) b.addEventListener("click", () => { T.clicks++; }); return [right, other].map(i => { const r = all[i].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height }; }); });
+      const at = (q, id, dx = 0, dy = 0) => ({ x: q.x + dx, y: q.y + dy, id }), state = () => p.evaluate(() => [task.build ? task.pos : T.solved, task.errors, T.clicks].join());
+      await p.evaluate(() => { store.settings.sound = false; }); await start(p, id);
+      for (let i = 0; i < 8; i++) for (const slip of [0, 8, 20]) { const [q] = await fresh(), a = i * Math.PI / 4, dx = Math.cos(a) * slip, dy = Math.sin(a) * slip;
+        await send("touchStart", at(q, 1)); for (const k of [.3, .7, 1]) await send("touchMove", at(q, 1, dx * k, dy * k)); await send("touchEnd"); await p.waitForTimeout(120); check(await state() === "1,0,1", `${name} ${id}: um ${slip} gerutscht, Richtung ${i}: ${await state()}`); }
+      // Der Daumen ruht in der Ecke, oder auf einer falschen Antwort; danach geht er hoch und gibt selbst keine.
+      for (const slip of [0, 15]) for (const where of ["Ecke", "Antwort"]) { const [q, other] = await fresh(), thumb = where === "Ecke" ? { x: 4, y: ALL[name][1] - 4, id: 5 } : at(other, 5);
+        await send("touchStart", thumb); await p.waitForTimeout(200); await send("touchStart", thumb, at(q, 6)); await send("touchMove", thumb, at(q, 6, slip, 0)); await send("touchEnd", at(q, 6, slip, 0)); await p.waitForTimeout(60); const first = await state(); await send("touchEnd", thumb); await p.waitForTimeout(120); check(first === "1,0,1" && await state() === "1,0,1", `${name} ${id}: Daumen auf ${where}, um ${slip} gerutscht: ${await state()}`); }
+      // Daneben losgelassen zählt nicht.
+      { const [q] = await fresh(); await send("touchStart", at(q, 1)); for (const k of [.3, .7, 1]) await send("touchMove", at(q, 1, 0, -(q.h / 2 + 12) * k)); await send("touchEnd"); await p.waitForTimeout(120); check(await state() === "0,0,0", `${name} ${id}: daneben losgelassen: ${await state()}`); }
+      // Gleich nach einem Ausrutscher zählen auch die Maus und die Eingabetaste.
+      for (const how of ["Maus", "Enter"]) { let [q] = await fresh(); await send("touchStart", at(q, 1)); await send("touchMove", at(q, 1, 20, 0)); await send("touchEnd"); [q] = await fresh(); if (how === "Maus") await p.mouse.click(q.x, q.y); else { await p.evaluate(([x, y]) => document.elementFromPoint(x, y).closest("button").focus(), [q.x, q.y]); await p.keyboard.press("Enter"); } await p.waitForTimeout(60); check(await state() === "1,0,1", `${name} ${id}: ${how} nach einem Ausrutscher: ${await state()}`); }
+    })),
+
     // Nach dem Weglegen und nach der Nacht hört das Kind die Erklärung noch einmal, denn lesen kann es sie nicht.
     erklaerungWieder: async () => {
       await on(ALL["fold-zu"], {}, async p => { for (const again of [false, true]) {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
@@ -192,3 +193,9 @@ fun Modifier.roomy(tv: Boolean) = layout { it, limits ->
     val w = limits.maxWidth; val h = limits.maxHeight; val inside = it.measure(Constraints.fixed(maxOf(w, (if (tv) 640 else 220).dp.roundToPx()), maxOf(h, (if (tv) 360 else 220).dp.roundToPx())))
     layout(w, h) { inside.place(0, 0) }
 }
+
+/** Neben der Kamera eines Handys bleibt ein Streifen frei. Er gehört zum Bild daneben: Wird es dort dunkel oder ein anderes Meer, dann auch hier. Liegt als eigene Schicht unter oder über dem Spiel, und weiter innen ist von ihr nichts zu sehen. */
+@Composable
+fun Beside(color: () -> Color) = Canvas(Modifier.fillMaxSize()) { val c = color(); val far = BESIDE.dp.toPx(); drawRect(c, Offset(-far, 0f), Size(far, size.height)); drawRect(c, Offset(size.width, 0f), Size(far, size.height)) }
+/** So breit ist keine Kamera. */
+const val BESIDE = 160

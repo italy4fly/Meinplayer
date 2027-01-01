@@ -3,6 +3,7 @@ package app.meinplayer.heldenkino
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import app.meinplayer.spiel.Baker
+import app.meinplayer.spiel.Key
 import app.meinplayer.spiel.Time
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,6 +44,10 @@ class ReviewTest {
         val p = play(); p.go(Btn.START); p.go(Btn.SHELF); p.go(Btn.REEL); time = Time.OVER; p.wait(70); p.wait(FADE - 60); assertTrue(p.ending); p.go(Btn.WATCH); var shows = 1; var n = 0
         while (p.page != Page.NIGHT && n++ < 60 * 60 * 10) { p.step(); if (p.page == Page.POSTER && n % 7 == 0) { p.press(Id(Btn.WATCH)); if (p.page == Page.SHOW) shows++ } }
         assertEquals(Page.NIGHT, p.page); assertEquals("Nur der eine Film wurde noch fertig geschaut", 1, shows); assertTrue(p.over)
+    }
+    /** Auch zwei gemütliche Tipps auf „Film ab“ starten den Film nur, und ein späterer hält ihn an. */
+    @Test fun aSlowDoubleTapOnlyStartsTheFilm() {
+        for (late in listOf(5, 20, 30)) { val p = play(); p.key(Key.LEFT); p.go(Btn.START); p.go(Btn.SHELF); p.go(Btn.REEL); p.go(Btn.WATCH); p.wait(late); p.key(Key.OK); assertFalse("Nach $late Schritten", p.paused); p.wait(40); p.key(Key.OK); assertTrue(p.paused) }
     }
     @Test fun aForgottenPauseEndsInTheNight() {
         val p = play(); p.go(Btn.START); p.go(Btn.SHELF); p.go(Btn.REEL); time = Time.OVER; p.wait(70); p.go(Btn.WATCH); p.wait(300); p.pause(); p.wait(FADE + 60 * 90); assertEquals(Page.NIGHT, p.page); assertTrue(p.over)

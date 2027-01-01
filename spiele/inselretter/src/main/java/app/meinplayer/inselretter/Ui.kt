@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.meinplayer.spiel.AMBER
 import app.meinplayer.spiel.Baker
+import app.meinplayer.spiel.Beside
 import app.meinplayer.spiel.CREAM
 import app.meinplayer.spiel.Glow
 import app.meinplayer.spiel.LocalRadio
@@ -120,6 +121,7 @@ fun Islands(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     val land = isle?.land ?: if (play.page == Page.CHART) MISSIONS[play.onChart.first].isle.land else Land.MEADOW
     val sea = baker.get(listOf("meer", land, w, h)) { IsleArt(minOf(w, h * 1.6f) * d / 10, land).sea(w * d, h * d, true) }
     val smooth = remember { Pen(Pen.FILTER_BITMAP_FLAG) }
+    Beside { Color(tint(land).sea) }
     Canvas(Modifier.fillMaxSize()) { sea?.let { b -> native { c -> c.save(); c.scale(2f, 2f); c.drawBitmap(b, 0f, 0f, smooth); c.restore() } } }
 
     if (play.page == Page.CHART) Route(play, layout, d, baker, clock)
@@ -132,11 +134,12 @@ fun Islands(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     if (buttons) {
         layout.tray(play)?.let { r -> Box(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp).background(Color(0x5510304A), RoundedCornerShape(if (layout.low) 18.dp else 28.dp)).shield()) }
         if (play.page == Page.MAP) Belt(play, layout.strip(play))
-        if (play.menu) Box(Modifier.fillMaxSize().shield().background(Color(0x99142A4A)))
+        if (play.menu) { Beside { Color(0x99142A4A) }; Box(Modifier.fillMaxSize().shield().background(Color(0x99142A4A))) }
         for ((id, box) in boxes) key(play.page, play.mode, id) { Item(play, id, box, d, baker, clock) }
     }
     // Es wird langsam dunkel, über allem und ohne je einen Knopf zu verdecken.
     Canvas(Modifier.fillMaxSize().graphicsLayer()) { if (play.page != Page.NIGHT && play.ending) { clock.value; drawRect(Color(0xFF141034).copy(alpha = play.dark * .5f)) } }
+    if (play.page != Page.NIGHT && play.ending) Beside { clock.value; Color(0xFF141034).copy(alpha = play.dark * .5f) }
     // Ein Tipp auf den Satz macht darunter wieder Platz.
     play.words?.let { Box(Modifier.align(if (play.page == Page.NIGHT) Alignment.BottomCenter else Alignment.TopCenter).padding(if (tv) 32.dp else 12.dp).then(if (play.page == Page.NIGHT) Modifier else Modifier.tap("Verstanden") { play.heard() })) { Spoken(it, play.page == Page.NIGHT, layout.low) { if (play.page == Page.NIGHT) asleep() else dusk() } } }
     if (hint != null) ParentHint(hint)

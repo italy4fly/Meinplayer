@@ -218,7 +218,7 @@ private fun Showing(play: Play, w: Float, h: Float, d: Float, baker: Baker, cloc
     // Beim Zuschauen berührt niemand das Bild; der Bildschirm darf trotzdem nicht ausgehen.
     val screen = LocalView.current; DisposableEffect(play.paused) { screen.keepScreenOn = !play.paused; onDispose { screen.keepScreenOn = false } }
     // Beim Hineinfahren ist das Blatt grösser als die Seite. Neben der Kamera eines Handys bliebe sonst ein Rest davon stehen.
-    Canvas(Modifier.fillMaxSize().graphicsLayer(clip = true).tap("Pause") { if (play.settled) play.pause() }) { val now = clock.value; native { cine.draw(it, show, if (play.paused) 0f else now) } }
+    Canvas(Modifier.fillMaxSize().graphicsLayer(clip = true).tap("Pause") { if (play.rolling) play.pause() }) { val now = clock.value; native { cine.draw(it, show, if (play.paused) 0f else now) } }
 }
 
 /** Der Maltisch: Ein Finger malt in einem Zug, die andere Hälfte macht alles spiegelverkehrt mit. */

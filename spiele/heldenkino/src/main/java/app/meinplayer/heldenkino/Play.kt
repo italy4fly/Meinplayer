@@ -106,6 +106,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private var lastFilm = false
     /** Ein neuer Raum ist erst nach einem Augenblick berührbar: Wer schnell zweimal tippt, meint nicht den Knopf, der gerade erst unter dem Finger erschienen ist. */
     val settled get() = tick - opened >= 15
+    /** Der Film ist ein einziger grosser Knopf: Wer auf „Film ab“ zweimal tippt, auch gemütlich, hält ihn nicht gleich wieder an. */
+    val rolling get() = tick - opened >= 35
     private var tried = setOf<Area>()
     private var turns = 0
     private var painting = false
@@ -232,7 +234,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         evening.touch(); evening.heard()
         // Die erste Taste zeigt nur, wo der Rahmen steht, wenn bisher mit dem Finger gespielt wurde.
         if (!keys) { keys = true; settle(); if (k != Key.OK) return }
-        if (page == Page.SHOW && !paused && !menu) { if (k == Key.OK && settled) pause(); return }
+        if (page == Page.SHOW && !paused && !menu) { if (k == Key.OK && rolling) pause(); return }
         settle()
         if (k == Key.OK) press(focus) else focus = spots().next(focus, k)
     }

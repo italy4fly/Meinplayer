@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -61,7 +62,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.meinplayer.spiel.AMBER
+import app.meinplayer.spiel.BESIDE
 import app.meinplayer.spiel.Baker
+import app.meinplayer.spiel.Beside
 import app.meinplayer.spiel.CREAM
 import app.meinplayer.spiel.Glow
 import app.meinplayer.spiel.LocalRadio
@@ -112,6 +115,8 @@ fun Blocks(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
     val radio = LocalRadio.current; val layout = remember(w, h, tv, d, radio) { Layout(w, h, tv, radio).also { play.screen(it, d) } }
     val clock = rememberClock(play::step); val boxes = layout.boxes(play)
 
+    val sea = play.page == Page.HELLO || play.page == Page.WORLD || play.page == Page.NIGHT
+    Beside { if (sea) { clock.value; lerp(Color(0xFF6CC6DA), Color(0xFF1E4280), play.dark) } else Color(0xFF74C9DE) }
     when (play.page) {
         Page.HELLO, Page.WORLD, Page.NIGHT -> World(play, stage, layout, tv, d, clock, baker)
         Page.SHOP -> Workshop(play, layout, d, clock)
@@ -122,13 +127,14 @@ fun Blocks(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
     if (buttons) key(play.page) {
         // Die Karten einer Seite gehören nur ihr: Wer weitergeht, gibt ihren Speicher wieder frei.
         val cards = remember(w, h, d) { Baker() }; val cardModel = remember(w, h, d) { Model() }; DisposableEffect(cards) { onDispose { cards.close() } }
-        if (play.menu || play.large || play.sheet != null) Box(Modifier.fillMaxSize().shield().background(Color(if (play.menu) 0x99142A4A else 0xB3183452)).then(if (play.large) Modifier.tap("Schliessen") { if (play.settled) play.tap(Id(Btn.MODEL)) } else Modifier))
+        if (play.menu || play.large || play.sheet != null) Color(if (play.menu) 0x99142A4A else 0xB3183452).let { veil -> Beside { veil }; Box(Modifier.fillMaxSize().shield().background(veil).then(if (play.large) Modifier.tap("Schliessen") { if (play.settled) play.tap(Id(Btn.MODEL)) } else Modifier)) }
         play.sheet?.let { q -> val r = layout.sheet(q.ask.need); Box(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp).shadow(8.dp, RoundedCornerShape(28.dp)).background(Cream, RoundedCornerShape(28.dp))) }
         if (play.keys) layout.sign(play)?.let { r -> Canvas(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp).graphicsLayer { clock.value; val k = if (play.tick < play.signEnd && !play.calm) 1.12f + .12f * sin(play.tick * .10f) else 1f; scaleX = k; scaleY = k }.semantics { contentDescription = "Mit der Zurück-Taste zum Regal" }) { backKey() } }
         for ((id, box) in boxes) key(play.menu, id) { Item(play, id, box, d, baker, model, cards, cardModel, clock) }
     }
     // Es wird langsam dunkel, über allem und ohne je einen Knopf zu verdecken.
     Canvas(Modifier.fillMaxSize().graphicsLayer()) { if (play.page != Page.NIGHT && play.page != Page.WORLD && play.ending) { clock.value; drawRect(Color(0xFF141034).copy(alpha = play.dark * .5f)) } }
+    if (!sea && play.ending) Beside { clock.value; Color(0xFF141034).copy(alpha = play.dark * .5f) }
     // Ein Tipp auf den Satz macht darunter wieder Platz.
     play.words?.let { Box(Modifier.align(if (play.page == Page.NIGHT) Alignment.BottomCenter else Alignment.TopCenter).padding(if (tv) 32.dp else 12.dp).then(if (play.page == Page.NIGHT) Modifier else Modifier.tap("Verstanden") { play.heard() })) { Spoken(it, play.page == Page.NIGHT, layout.low) { if (play.page == Page.NIGHT) asleep() else dusk() } } }
     if (hint != null) ParentHint(hint, top = true)
@@ -178,7 +184,8 @@ private fun World(play: Play, stage: Stage, layout: Layout, tv: Boolean, d: Floa
 @Composable
 private fun Workshop(play: Play, l: Layout, d: Float, clock: State<Float>) {
     val baker = remember(l, d) { Baker() }; val model = remember(l, d) { Model() }; DisposableEffect(baker) { onDispose { baker.close() } }
-    Canvas(Modifier.fillMaxSize()) { val foot = l.pot.bottom.coerceAtMost(size.height / d) * d - 26 * d; drawRect(Brush.verticalGradient(listOf(Color(0xFFFBE6C2), Color(0xFFF2CC98)))); val b = 74 * d; var x = 0f; while (x < size.width) { drawLine(Color(0x22A8703A), Offset(x, 0f), Offset(x, foot), 2 * d); x += b }; drawRect(Brush.verticalGradient(listOf(Color(0xFFB57F50), Color(0xFF8E5F3E)), foot, size.height), Offset(0f, foot)); drawRect(Color(0xFFD9A46C), Offset(0f, foot), Size(size.width, 8 * d)) }
+    Canvas(Modifier.fillMaxSize()) { val foot = l.pot.bottom.coerceAtMost(size.height / d) * d - 26 * d; val far = BESIDE * d; val wide = size.width + 2 * far
+        drawRect(Brush.verticalGradient(listOf(Color(0xFFFBE6C2), Color(0xFFF2CC98)), 0f, size.height), Offset(-far, 0f), Size(wide, size.height)); val b = 74 * d; var x = -2 * b; while (x < size.width + far) { drawLine(Color(0x22A8703A), Offset(x, 0f), Offset(x, foot), 2 * d); x += b }; drawRect(Brush.verticalGradient(listOf(Color(0xFFB57F50), Color(0xFF8E5F3E)), foot, size.height), Offset(-far, foot), Size(wide, (size.height - foot).coerceAtLeast(0f))); drawRect(Color(0xFFD9A46C), Offset(-far, foot), Size(wide, 8 * d)) }
     val work = play.work; val pick = play.picked; val drops = if (work?.at == Btn.DROP) work.from else listOfNotNull(pick?.takeIf { it in DROPS })
     val busy = work != null
     fun size(r: Rect4) = (r.w * d).toInt().coerceAtLeast(8) to (r.h * d).toInt().coerceAtLeast(8)

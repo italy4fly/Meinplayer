@@ -87,7 +87,7 @@ class PlayTest {
         for (low in listOf(false, true)) for (page in Page.entries) for (area in Area.entries) for (tab in Tab.entries) for (state in listOf(State(World(HEROES, FILMS), Desk(page, 4, 2, 1, area, tab)), State(World(HEROES, FILMS), Desk(page, 1, 1, 0, area, tab)))) {
             val p = play(state, true, page.name); p.low = low; check(p, "$page $area $tab"); if (p.page == Page.FOYER) { p.press(Id(Btn.MOON)); check(p, "Menü") }; if (p.page == Page.COMIC && p.sheets > 1) { p.press(Id(Btn.MORE)); p.key(Key.UP); check(p, "$tab zweites Blatt") }
         }
-        val p = play(FULL, true); p.press(Id(Btn.START)); p.press(Id(Btn.SHELF)); p.press(Id(Btn.REEL)); p.press(Id(Btn.WATCH)); p.wait(20); p.key(Key.OK); assertTrue(p.paused); check(p, "Pause"); p.key(Key.OK); assertFalse(p.paused)
+        val p = play(FULL, true); p.press(Id(Btn.START)); p.press(Id(Btn.SHELF)); p.press(Id(Btn.REEL)); p.press(Id(Btn.WATCH)); p.wait(40); p.key(Key.OK); assertTrue(p.paused); check(p, "Pause"); p.key(Key.OK); assertFalse(p.paused)
     }
     @Test fun theFirstKeyOnlyShowsTheFrame() { val p = play(FULL); assertFalse(p.keys); p.key(Key.LEFT); assertTrue(p.keys); assertEquals(Page.HELLO, p.page); p.key(Key.OK); assertEquals(Page.FOYER, p.page) }
     /** Wild gedrückt wie von ungeduldigen Kindern: Es gibt immer einen Rahmen, und nie geht etwas kaputt. */

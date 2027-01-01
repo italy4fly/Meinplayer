@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import app.meinplayer.spiel.*
+import app.meinplayer.spiel.LocalRadio
 import kotlin.math.abs
 
 private val Navy = Color(NAVY)
@@ -315,7 +316,12 @@ private fun Menu(play: Play, low: Boolean, icons: Painter) = BoxWithConstraints(
     val size = min(most, (room - 18.dp * (n - 1)) / n)
     // Nebeneinander, solange die Wörter noch hineinpassen, sonst in zwei Reihen.
     if (size >= 128.dp) Tiles(play, size, Modifier, icons)
-    else Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { for (part in play.tiles.indices.chunked((n + 1) / 2)) Tiles(play, min(most, (room - 36.dp) / 3), Modifier, icons, part.first()..part.last()) }
+    else {
+        // In einem geteilten Bildschirm reichte die untere Reihe bis unter das Radio: Dann rücken beide darüber.
+        val rows = play.tiles.indices.chunked((n + 1) / 2); val wanted = min(most, (room - 36.dp) / 3); val radio = LocalRadio.current; val under = radio?.high(false)?.dp ?: 0.dp; val across = wanted * rows[0].size + 18.dp * (rows[0].size - 1)
+        val free = radio == null || (maxWidth - across) / 2 >= radio.wide(false).dp + 6.dp || (maxHeight - wanted * 2 - 12.dp) / 2 >= under + 6.dp; val tight = min(wanted, (maxHeight - under - 26.dp) / 2); val lift = !free && tight >= 100.dp
+        Column(Modifier.padding(bottom = if (lift) under else 0.dp), verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { for (part in rows) Tiles(play, if (lift) tight else wanted, Modifier, icons, part.first()..part.last()) }
+    }
 }
 
 @Composable

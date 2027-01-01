@@ -165,8 +165,9 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
             NowCard(it) { graph.player.playLive(it, library.channels) }
         }
     }
-    // Auf kleinen Handys reicht der Platz unter der Bühne nur für eine Reihe. Was man zuletzt schaute, steht schon auf der Bühne: Dann kommt zuerst, was gerade läuft.
-    val liveFirst = hero is Hero.Continue && LocalRoom.current == Room.USUAL && with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height - WindowInsets.safeDrawing.let { it.getTop(this) + it.getBottom(this) }).toDp() / fontScale } < LOW
+    // Auf kleinen Handys reicht der Platz unter der Bühne nur für eine Reihe. Was man zuletzt schaute, steht schon auf der Bühne: Dann kommt zuerst, was gerade läuft,
+    // noch vor einem Hinweis, der auch morgen gilt. „Anderer Vorschlag“ ändert daran nichts, sonst sprängen die Reihen unter dem Finger.
+    val liveFirst = (resume.isEmpty() || heroes.any { it is Hero.Continue }) && LocalRoom.current == Room.USUAL && with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height - WindowInsets.safeDrawing.let { it.getTop(this) + it.getBottom(this) }).toDp() / fontScale } < LOW
     LazyColumn(Modifier.fillMaxSize(), state, contentPadding = screenPadding()) {
         if (stage != null) item(key = "hero") {
             // Findet sich gar kein Vorschlag, steht dort, was gerade läuft.
@@ -190,17 +191,17 @@ fun HomeScreen(library: Library, nav: NavViewModel, covered: Boolean) {
             }
         }
         if (elsewhere != null) item(key = "anderswo") { elsewhere() }
+        expiry?.let { (name, at) -> item(key = "ablauf") { ExpiryHint(name, at) { graph.user.expirySeen(at) } } }
+        if (liveFirst) live()
         if (hint == Notice.WELCOME) item(key = "willkommen") {
             SmallHint(R.drawable.ic_favorite_border, "Deine Startseite lernt dich kennen", "$TAP bei Sendern, Filmen und Serien auf das Herz.", { graph.user.dismiss(WELCOME) })
         }
         if (hint == Notice.FAMILY) item(key = "familie") {
             SmallHint(R.drawable.ic_person, "Für die ganze Familie", "Leg für jeden ein eigenes Profil an.", { graph.user.introSeen() }) { graph.user.introSeen(); nav.open(Screen.EditProfile(null)) }
         }
-        expiry?.let { (name, at) -> item(key = "ablauf") { ExpiryHint(name, at) { graph.user.expirySeen(at) } } }
         if (!V4 && family.profiles.size == 1 && !family.introSeen) item(key = "familie") {
             FamilyHint(onLater = { graph.user.introSeen() }) { graph.user.introSeen(); nav.open(Screen.EditProfile(null)) }
         }
-        if (liveFirst) live()
         // Das Einzige, was offen ist, steht schon groß darüber.
         if (resume.size > 1 || resume.isNotEmpty() && heroes.none { it is Hero.Continue }) row("Weiterschauen", resume, { it.key }) { r ->
             val subtitle = r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else episodeShort(r.progress.season, it) } ?: r.remaining

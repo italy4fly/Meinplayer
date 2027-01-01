@@ -1,5 +1,8 @@
 package app.meinplayer.v4
 
+import android.content.pm.PackageManager
+import org.junit.Assert.assertFalse
+import org.robolectric.Shadows.shadowOf
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -23,7 +26,9 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.robolectric.RuntimeEnvironment
 import android.widget.ImageView
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -126,6 +131,23 @@ class GlassPicturesTest : GameRobot() {
     }
     @Test @Config(qualifiers = SMALL) fun smallestPhone() { begin(); used(); picture("start-klein"); mainButtonShows(); nowShows() }
     @Test @Config(qualifiers = SMALL, fontScale = 1.5f) fun smallestPhoneLargeType() { begin(); used(); picture("start-klein-gross"); mainButtonShows() }
+    /** „Anderer Vorschlag“ tauscht nur die Bühne. Die Reihen darunter bleiben, wo der Finger sie eben noch sah. */
+    @Test @Config(qualifiers = SMALL) fun rowsStayPut() {
+        begin(); used(); repeat(2) {
+            press("Anderer Vorschlag"); settle()
+            val live = ui.onNodeWithText("Jetzt auf deinen Sendern").getBoundsInRoot(); val last = ui.onNode(hasText("Weiterschauen") and !hasClickAction()).getBoundsInRoot()
+            assertTrue("$live, $last", live.top < last.top)
+        }
+    }
+    /** Auch beim ersten Öffnen, solange der Hinweis noch dasteht. */
+    private fun nowShowsAtFirst(name: String) {
+        begin(); until { nav.picks != null }; picture(name)
+        val card = ui.onAllNodes(hasText("Hafenkrimi", substring = true) and hasClickAction()).onFirst().getBoundsInRoot(); val bar = ui.onAllNodesWithText("Live-TV").onFirst().getBoundsInRoot()
+        // In grosser Schrift darf höchstens der Rand der Karte unter die Leiste reichen, nie ihre Schrift.
+        assertTrue("$card über $bar", card.bottom - 12.dp < bar.top)
+    }
+    @Test @Config(qualifiers = SMALL) fun firstStartOnSmallestPhone() = nowShowsAtFirst("start-klein-neu")
+    @Test @Config(qualifiers = SMALL, fontScale = 1.5f) fun firstStartOnSmallestPhoneLargeType() = nowShowsAtFirst("start-klein-neu-gross")
     @Test @Config(qualifiers = OPENED) fun unfolded() {
         begin(); hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = FoldingFeature.State.FLAT, orientation = FoldingFeature.Orientation.VERTICAL)))); ui.waitForIdle()
         used(); picture("start-innen")
@@ -187,6 +209,37 @@ class GlassPicturesTest : GameRobot() {
         open(); ui.onNode(isPopup()).performTouchInput { click(Offset(width - 8f, height / 3f)) }; gone()
         open(); ui.onNode(isPopup()).performTouchInput { click(Offset(width / 2f, height - 20f)) }; gone()
         open(); ui.runOnUiThread { val own = (window.fetchSemanticsNode().root as ViewRootForTest).view.parent as android.view.View; val t = android.os.SystemClock.uptimeMillis(); own.onTouchEvent(android.view.MotionEvent.obtain(t, t, android.view.MotionEvent.ACTION_OUTSIDE, 0f, 0f, 0)) }; gone()
+    }
+    private fun turn(to: String) {
+        ui.runOnUiThread { RuntimeEnvironment.setQualifiers(to); ui.activity.onConfigurationChanged(ui.activity.resources.configuration); ui.activity.window.decorView.dispatchConfigurationChanged(ui.activity.resources.configuration) }
+        ui.waitForIdle(); settle()
+    }
+    /** Gedreht oder aufgeklappt, während das Fenster offen ist: Es bleibt offen, und was es nicht mehr verdeckt, ist wieder da. */
+    @Test @Config(qualifiers = PHONE_ACROSS) fun turningKeepsTheWindow() {
+        watch(); tracks(); press("Schlummer-Timer"); waitFor("15 Minuten"); settle(); val knob = there("Abspielen")
+        turn(PHONE); picture("player-gedreht"); ui.onNodeWithText("15 Minuten").assertIsDisplayed(); assertTrue("Hochkant verdeckt nichts die Knöpfe", there("Abspielen"))
+        turn(PHONE_ACROSS); picture("player-zurueckgedreht"); window.assertIsDisplayed(); assertEquals(knob, there("Abspielen"))
+        turn(OPENED.replace("390", "420")); picture("player-aufgeklappt"); window.assertIsDisplayed(); assertTrue(there("Abspielen"))
+        ui.onNodeWithContentDescription("Fenster schliessen").performClick(); gone()
+    }
+    /** Steht unter dem Bild noch etwas, bleibt das Fenster über dem Bild: Früher ragte es oben hinaus und rutschte dann ganz weg. */
+    private fun overTheStage(name: String) {
+        watch(); tracks(); press("Mehr darunter zeigen"); settle()
+        for ((i, what) in listOf("Ton und Untertitel", "Schlummer-Timer").withIndex()) {
+            press(what); settle(); if (i == 0) picture("player-$name")
+            val at = window.fetchSemanticsNode(); val corner = IntArray(2).also((at.root as ViewRootForTest).view::getLocationOnScreen)
+            assertTrue("$what ${corner.toList()} ${at.boundsInWindow}", corner[1] + at.boundsInWindow.top >= 0f && at.boundsInWindow.height >= at.size.height - 1)
+            ui.onNodeWithContentDescription("Fenster schliessen").performClick(); ui.waitForIdle()
+        }
+    }
+    @Test @Config(qualifiers = OPENED) fun windowFitsOverTheStage() = overTheStage("ton-mehr")
+    @Test @Config(qualifiers = "w600dp-h960dp-xhdpi") fun windowFitsOverALowStage() = overTheStage("ton-mehr-schmal")
+    @Test @Config(qualifiers = OPENED, fontScale = 1.5f) fun windowFitsOverTheStageLargeType() = overTheStage("ton-mehr-gross")
+    /** Gleich grosses Fenster, gedrehter Bildschirm: Die Knöpfe oben richten sich nach dem neuen Ort und nicht nach dem alten. */
+    @Test @Config(qualifiers = "w960dp-h600dp-land-xhdpi") fun turningTheTabletMovesTheWindow() {
+        shadowOf(ui.activity.packageManager).setSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE, true)
+        watch(); press("Schlummer-Timer"); settle(); assertFalse("Das Fenster liegt darüber", there("Bild im Bild"))
+        turn("w600dp-h960dp-port-xhdpi"); picture("player-tablet-gedreht"); window.assertIsDisplayed(); assertTrue(there("Bild im Bild"))
     }
     /** Das Gewählte ist beim Öffnen ganz zu sehen, auch ganz unten in der Liste und in grosser Schrift. */
     private fun chosenShows() {

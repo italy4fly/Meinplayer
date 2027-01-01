@@ -17,7 +17,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import app.meinplayer.ui.TextButton
+import app.meinplayer.ui.accentText
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,7 +91,7 @@ internal fun ChoiceSheet(desk: SaveDesk, kid: Profile, game: String, onClose: ()
     if (choice == null) { LaunchedEffect(Unit) { onClose() }; return }
     val n = choice.cards.size
     Sheet(WHICH, whichText(kid.name, game, n), onClose) {
-        if (again) Text(AGAIN, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge)
+        if (again) Text(AGAIN, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = accentText, style = MaterialTheme.typography.bodyLarge)
         choice.cards.forEach { card -> SaveBox(card) { if (!card.tooNew) Button({ sure = card }, enabled = !working) { Text(GO_ON) } } }
         TextButton(onClose, Modifier.align(Alignment.CenterHorizontally)) { Text(LATER) }
     }
@@ -110,7 +111,7 @@ internal fun KeptSheet(desk: SaveDesk, children: List<Profile>, onClose: () -> U
     var drop by remember { mutableStateOf<Pair<Choice, SaveCard>?>(null) }
     var done by remember { mutableStateOf(false) }
     Sheet(KEPT, if (kept.isEmpty()) NOTHING_KEPT else KEPT_TEXT, onClose) {
-        if (done) Text(done(linked()), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        if (done) Text(done(linked()), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = accentText, style = MaterialTheme.typography.bodyMedium)
         for (c in kept) {
             val kid = children.firstOrNull { it.id == c.kid } ?: continue
             Text("${TITLES[c.game]} für ${kid.name}", Modifier.padding(top = 6.dp).semantics { heading() }, style = MaterialTheme.typography.labelLarge, color = quietAccent)

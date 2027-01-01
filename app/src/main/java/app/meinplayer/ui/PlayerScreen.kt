@@ -169,7 +169,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
     var locked by remember { mutableStateOf(false) }
     var channels by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Sheet?>(null) }
-    var panel by remember { mutableIntStateOf(0) }
+    var panel by remember { mutableIntStateOf(0) }; var stage by remember { mutableIntStateOf(0) }
     // So weit reicht das kleine Fenster rechts, von links und von oben gemessen; null, solange keines offen ist.
     var window by remember { mutableStateOf<Offset?>(null) }
     var aspect by remember { mutableStateOf(Aspect.FIT) }
@@ -313,7 +313,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
         val held = hand?.offset?.value ?: Offset.Zero
         transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = by.x + held.x; translationY = by.y + held.y - (lifted?.value ?: 0f)
         clip = small; shape = if (!posture.wide) RoundedCornerShape(RoundSmall) else RoundedCornerShape(topStart = RoundCard, topEnd = RoundCard)
-    }).then(if (small) Modifier.background(Color.Black) else Modifier)) {
+    }).then(if (small) Modifier.background(Color.Black) else Modifier.onSizeChanged { stage = it.height })) {
         var screen by remember { mutableStateOf<PlayerView?>(null) }
         AndroidView(
             factory = { c ->
@@ -431,7 +431,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
         }
 
         if (!desk) ChannelPanel(channels, state, controller) { channels = false }
-        sheet?.let { OptionsSheet(it, state, controller, if (desk) 0 else panel, { at -> window = at.takeIf { !desk } }) { sheet = null } }
+        sheet?.let { OptionsSheet(it, state, controller, if (desk) 0 else panel, if (desk) stage else 0, { at -> window = at.takeIf { !desk } }) { sheet = null } }
     }
         if (desk) {
             if (table != null) Spacer(Modifier.height(table.second - table.first))
@@ -470,7 +470,8 @@ private fun Controls(
             }
         }
 
-        Row(Modifier.align(Alignment.Center).beside(window), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
+        // Steht darunter etwas, ist das Bild niedrig: Der grosse Knopf soll das Bedienfeld nicht berühren.
+        Row(Modifier.align(Alignment.Center).padding(bottom = if (deskOpen && live == null) 12.dp else 0.dp).beside(window), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
             Transport(state, controller, onTouch = onTouch)
         }
 
@@ -732,15 +733,15 @@ internal fun ChannelList(item: Playable.Live, controller: PlaybackController, on
 /** In einem kleinen Fenster rückt das Gewählte von selbst ins Blickfeld. */
 private val LocalSmallWindow = staticCompositionLocalOf { false }
 
-/** @param panel Höhe des Bedienfelds darunter, in Pixeln  @param onPlace wo das kleine Fenster beginnt, und null, sobald es zu ist */
+/** @param panel Höhe des Bedienfelds darunter, in Pixeln  @param stage Höhe des Bildes, wenn darunter noch etwas steht  @param onPlace wo das kleine Fenster beginnt, und null, sobald es zu ist */
 @Composable
-internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackController, panel: Int = 0, onPlace: (Offset?) -> Unit = {}, onClose: () -> Unit) {
+internal fun OptionsSheet(sheet: Sheet, state: PlayState, controller: PlaybackController, panel: Int = 0, stage: Int = 0, onPlace: (Offset?) -> Unit = {}, onClose: () -> Unit) {
     // Quer und aufgeklappt genügt ein kleines Fenster über dem Bedienfeld: Das Bild bleibt daneben zu sehen. Hochkant kommt es von unten, in Reichweite des Daumens.
     val around = LocalWindowInfo.current.containerSize
     val density = LocalDensity.current; val small = around.width > around.height || with(density) { around.width.toDp() } >= 600.dp
     // Auf einem flachen Bild stehen Ton und Untertitel nebeneinander, sonst lägen die Untertitel unter dem Rand.
-    val beside = small && sheet == Sheet.TRACKS && with(density) { around.width.toDp() >= 640.dp && around.height.toDp() < 480.dp } && controller.tracks.collectAsStateWithLifecycle().value.choices(C.TRACK_TYPE_TEXT).isNotEmpty()
-    val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = if (small) { c -> CompositionLocalProvider(LocalSmallWindow provides true) { GlassPopover(onClose, with(density) { panel.toDp() }, if (beside) 600.dp else 340.dp, onPlace, c) } } else { c -> GlassSheet(onClose, content = c) }
+    val beside = small && sheet == Sheet.TRACKS && with(density) { around.width.toDp() >= 640.dp && (if (stage > 0) stage else around.height).toDp() < 480.dp } && controller.tracks.collectAsStateWithLifecycle().value.choices(C.TRACK_TYPE_TEXT).isNotEmpty()
+    val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = if (small) { c -> CompositionLocalProvider(LocalSmallWindow provides true) { GlassPopover(onClose, with(density) { panel.toDp() }, if (beside) 600.dp else 340.dp, stage, onPlace, c) } } else { c -> GlassSheet(onClose, content = c) }
     frame {
         // Nebeneinander rollt jede Spalte für sich, sonst schöbe der gewählte Untertitel den gewählten Ton aus dem Bild.
         if (beside) return@frame TrackOptions(controller, true, onClose)

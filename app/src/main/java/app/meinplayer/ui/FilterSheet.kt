@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -89,7 +90,7 @@ private fun Counted(c: Pick) = Row(horizontalArrangement = Arrangement.spacedBy(
     if (c.on) AppIcon(R.drawable.ic_check, null, Modifier.size(16.dp))
     Text(c.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
     // Nur eine Zahl vorzulesen, sagte niemandem etwas.
-    if (c.count != null) Text(grouped(c.count), Modifier.semantics { contentDescription = titles(c.count) }, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+    if (c.count != null) Text(grouped(c.count), Modifier.semantics { contentDescription = titles(c.count) }, color = if (c.on) LocalContentColor.current else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
 }
 
 /**

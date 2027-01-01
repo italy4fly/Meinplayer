@@ -73,7 +73,7 @@ class SavesPageTest : GameRobot() {
         fun pick() { ui.onAllNodesWithText("Mit diesem weiterspielen").onLast().performScrollTo().performClick(); waitFor("Mit dem Stand vom Fernseher") }
         pick(); sheetShot("staende-rueckfrage"); tap("Abbrechen"); ui.waitForIdle(); assertEquals(2, book.shelf(kid, "klotzhafen").heads.size)
         pick(); tap("Weiterspielen"); waitFor("Erledigt."); sheetShot("staende-erledigt"); until { idle(); hafen().readText() == two }; tap("Fertig"); ui.waitForIdle(); ui.onAllNodesWithText("Spielstände von Mia", substring = true).assertCountEquals(0)
-        ui.onNodeWithText("Aufgehobene Spielstände").performScrollTo(); shot("staende-aufgehoben-zeile"); line("Aufgehobene Spielstände"); waitFor("Nichts davon verschwindet von selbst."); sheetShot("staende-aufgehoben")
+        ui.onNodeWithText("Aufgehobene Spielstände").performScrollTo(); shot("staende-aufgehoben-zeile"); line("Aufgehobene Spielstände"); waitFor("Nichts davon verschwindet von selbst."); sheetShot("staende-aufgehoben"); legible(hasText("Löschen"), brightGlass)
         tap("Zurückholen"); waitFor("Der jetzige Stand wird dafür aufgehoben."); ui.onAllNodesWithText("Zurückholen").onLast().performClick(); until { idle(); hafen().readText() == one }
         waitFor("Vom Fernseher (Google TV)"); tap("Löschen"); waitFor("Diesen Stand endgültig löschen?"); sheetShot("staende-loeschen"); ui.onAllNodesWithText("Löschen").onLast().performClick(); waitFor("Gerade liegt hier nichts."); assertTrue(book.shelf(kid, "klotzhafen").aside.isEmpty()); assertEquals(one, hafen().readText())
     }
@@ -155,7 +155,7 @@ class SavesPageTest : GameRobot() {
         act { graph.pin.lock() }; line("Kinderradio für Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("Auf „Fernseher (Google TV)“ gilt sie erst"); ui.onNodeWithText("Das Radio kommt aus dem Internet", substring = true).performScrollTo(); sheetShot("radio-hinweis"); androidx.test.espresso.Espresso.pressBack(); ui.waitForIdle()
         // Das alte Handy kommt nie wieder: Es hält die Frage nicht auf.
         act { peers(Peer("1", "Fernseher (Google TV)", "", 0, now, "4.8", book = 1), Peer("2", "PC", "", 0, now, "3.2"), Peer("5", "Handy (altes)", "", 0, now - 60 * 86_400_000L, "4.7")) }
-        val text = "Neu gilt die Spielzeit für alle Geräte zusammen: 20 Minuten am Tag für Mia. Stimmt das so?"; waitFor(text); ui.onNodeWithText("Passt").performScrollTo(); shot("zusammen-einstellungen")
+        val text = "Neu gilt die Spielzeit für alle Geräte zusammen: 20 Minuten am Tag für Mia. Stimmt das so?"; waitFor(text); ui.onNodeWithText("Passt").performScrollTo(); shot("zusammen-einstellungen"); for (word in listOf("Passt", "Ändern")) legible(hasText(word), brightGlass)
         act { graph.pin.lock() }; ui.onNodeWithText("Passt").performScrollTo().performClick(); waitFor("Eltern-PIN"); typePin("2580"); until { ui.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }; assertEquals(20, book.kid(kid).limit!!.value)
     }
 

@@ -57,6 +57,8 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,10 +127,10 @@ internal val WindowGround @Composable get() = lerp(WindowBase, Color.White, 0.03
 
 /**
  * Ein kleines Fenster aus Glas unten rechts. Daneben tippen, Zurück, das Kreuz oder ein Wisch nach rechts oder unten schliesst es.
- * @param above so hoch ist das Bedienfeld des Players: Es bleibt darunter frei, solange genug Platz ist  @param onPlace die linke obere Ecke im Bildschirm, und null, sobald es zu ist
+ * @param above so hoch ist das Bedienfeld des Players: Es bleibt darunter frei, solange genug Platz ist  @param stage so hoch ist die Fläche, über der es liegt, in Pixeln, oder 0 für den ganzen Bildschirm: Höher als sie ragte es oben hinaus  @param onPlace die linke obere Ecke im Bildschirm, und null, sobald es zu ist
  */
 @Composable
-fun GlassPopover(onClose: () -> Unit, above: Dp = 0.dp, width: Dp = 340.dp, onPlace: (Offset?) -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+fun GlassPopover(onClose: () -> Unit, above: Dp = 0.dp, width: Dp = 340.dp, stage: Int = 0, onPlace: (Offset?) -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp); val density = LocalDensity.current
     val around = LocalWindowInfo.current.containerSize; val all = with(density) { around.height.toDp() }
     val place by rememberUpdatedState(onPlace); val close by rememberUpdatedState(onClose)
@@ -150,18 +152,22 @@ fun GlassPopover(onClose: () -> Unit, above: Dp = 0.dp, width: Dp = 340.dp, onPl
         override suspend fun onPreFling(available: Velocity): Velocity { if (away.value == Offset.Zero) return Velocity.Zero; drop(available.y); return available }
     } }
     val below = if (above > 0.dp && all - above >= 200.dp) above else 24.dp
+    val most = if (stage > 0) minOf(all * 0.86f, with(density) { stage.toDp() } - 36.dp) else all * 0.86f
     val free = WindowInsets.safeDrawing; val right = with(density) { 24.dp.toPx() } + free.getRight(density, LocalLayoutDirection.current); val foot = with(density) { below.toPx() } + free.getBottom(density)
+    // Ändert sich nur der Bildschirm und nicht das Fenster, beim Drehen etwa, liegt die Ecke trotzdem woanders.
+    var own by remember { mutableStateOf(IntSize.Zero) }
+    LaunchedEffect(own, around, right, foot) { if (own != IntSize.Zero) place(Offset(around.width - right - own.width, around.height - foot - own.height)) }
     Popup(Alignment.BottomEnd, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
         // Auch der Abstand darunter und rechts gehört schon zu „daneben“.
         Box(Modifier.pointerInput(right, foot) { detectTapGestures { if (it.x > size.width - right || it.y > size.height - foot) close() } }.safeDrawingPadding().padding(end = 24.dp, bottom = below, top = 12.dp)) {
             Surface(
                 // Die Ecke, und nicht wohin der Finger es gerade zieht: Dahinter soll dabei nichts flackern.
-                Modifier.onSizeChanged { place(Offset(around.width - right - it.width, around.height - foot - it.height)) }
+                Modifier.onSizeChanged { own = it }
                     .graphicsLayer { translationX = away.value.x; translationY = away.value.y; alpha = 1f - (maxOf(away.value.x, away.value.y) / (far * 4)).coerceIn(0f, 0.6f) }
                     .nestedScroll(pull).draggable(rememberDraggableState { drag(Offset(it, 0f)) }, Orientation.Horizontal, onDragStopped = { drop(it) })
                     // Am Rand ist keine Liste, die den Zug nach unten weitergäbe.
                     .draggable(rememberDraggableState { drag(Offset(0f, it)) }, Orientation.Vertical, onDragStopped = { drop(it) })
-                    .width(width).heightIn(max = all * 0.86f).testTag("Fenster"), shape, Color.Transparent, MaterialTheme.colorScheme.onSurface,
+                    .width(width).heightIn(max = most.coerceAtLeast(120.dp)).testTag("Fenster"), shape, Color.Transparent, MaterialTheme.colorScheme.onSurface,
             ) {
                 Box(Modifier.background(WindowBase).pane(shape)) {
                     Column(Modifier.padding(top = 10.dp), content = content)

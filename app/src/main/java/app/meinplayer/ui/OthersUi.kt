@@ -20,7 +20,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -116,7 +115,7 @@ private fun ElsewhereLine() {
         seen.filter { others.knows(it.now) }.take(3).forEach { e ->
             val action = @Composable { m: Modifier ->
                 if (taking == e.id) Row(m.heightIn(min = 48.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { Spinner(Modifier.size(16.dp), quiet, 2.dp); Text("Einen Moment …", style = MaterialTheme.typography.labelLarge, color = quiet) }
-                else TextButton({ asking = e }, m, enabled = taking == null, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { Text("Hier weiterschauen") }
+                else TextButton({ asking = e }, m, enabled = taking == null) { Text("Hier weiterschauen") }
             }
             Column(Modifier.fillMaxWidth().pane(shape).padding(start = 16.dp, end = 8.dp, top = if (below) 12.dp else 8.dp, bottom = if (below) 4.dp else 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

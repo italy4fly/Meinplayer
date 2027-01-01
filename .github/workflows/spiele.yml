@@ -11,7 +11,7 @@ on:
         description: Nur diesen Gerätetest
         type: choice
         default: alle
-        options: [alle, handy-1, handy-2, fold-1, fold-2, tablet-1, tablet-2, tv-1, tv-2, sternenreise-handy, sternenreise-fold, sternenreise-tablet, sternenreise-alt]
+        options: [alle, handy-1, handy-2, fold-1, fold-2, tablet-1, tablet-2, tv-1, tv-2, sternenreise-handy, sternenreise-fold, sternenreise-tablet, abend-handy, abend-fold, abend-tablet, abend-tv, abend-sternenreise, sternenreise-alt]
       zahl:
         description: Anfang der Zufallszahlen, leer = Nummer des Laufs
         default: ""
@@ -51,6 +51,9 @@ jobs:
           alle += [dict(name="sternenreise-handy", api=35, profile="pixel_5", app="handy", ort="handy", test="test_sternenreise.py", gpu="guest"),
                    dict(name="sternenreise-fold", api=36, profile="pixel_9_pro_fold", app="fold", ort="fold", test="test_sternenreise.py", gpu="guest"),
                    dict(name="sternenreise-tablet", api=33, profile="Nexus 7", app="handy", ort="tablet", test="test_sternenreise.py", gpu="swangle_indirect")]
+          # Ein ganzer Abend je Gerät, für sich allein: Er dauert lange und darf nicht davon abhängen, wo das wilde Tippen aufgehört hat.
+          abend = {"abend-handy": ("handy-2", "heldenkino"), "abend-fold": ("fold-2", "wuerfelwelt"), "abend-tablet": ("tablet-1", "inselretter"), "abend-tv": ("tv-1", "klotzhafen"), "abend-sternenreise": ("sternenreise-handy", "sternenreise")}
+          alle += [{**next(g for g in alle if g["name"] == von), "name": name, "teil": teil, "abend": "ja"} for name, (von, teil) in abend.items()]
           wahl = os.environ["WAHL"]
           print("geraete=" + json.dumps([g for g in alle if wahl in ("alle", g["name"])]))
           X
@@ -75,7 +78,7 @@ jobs:
     name: ${{ matrix.geraet.name }}
     runs-on: ubuntu-latest
     # Mit 15 Minuten wildem Tippen je Spiel dauert es von Hand länger als nach einem Push.
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 100 || 50 }}
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 70 }}
     strategy:
       fail-fast: false
       matrix:
@@ -93,10 +96,11 @@ jobs:
         env:
           SPIELE_ORT: ${{ matrix.geraet.ort }}
           SPIELE_TEIL: ${{ matrix.geraet.teil }}
+          SPIELE_ABEND: ${{ matrix.geraet.abend }}
           SPIELE_MINUTEN: ${{ inputs.minuten || '3' }}
           SPIELE_ZAHL: ${{ inputs.zahl || github.run_number }}
-          # Der Test hört von selbst auf, bevor GitHub ihn abbricht: Sonst fehlte die Liste der Fehler.
-          SPIELE_ENDE: ${{ github.event_name == 'workflow_dispatch' && '75' || '36' }}
+          # Bis dahin muss der letzte Schritt fertig sein. Der Rest bis zum Abbruch durch GitHub gehört dem Start des Emulators, einer langen Fehlerliste und den Bildern.
+          SPIELE_ENDE: ${{ github.event_name == 'workflow_dispatch' && '105' || '55' }}
         with:
           api-level: ${{ matrix.geraet.api }}
           target: ${{ matrix.geraet.target || 'google_apis' }}

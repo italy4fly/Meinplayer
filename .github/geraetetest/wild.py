@@ -1,6 +1,6 @@
 """Was die Spieltests gemeinsam haben: unabhängige Schritte, Spielstände lesen, Spielzeit setzen, Prüfungen nach jedem Spiel, und das wilde Tippen nach Zufallszahlen.
-Nur zum Einbinden. Von aussen kommen SPIELE_MINUTEN (wildes Spielen im ganzen Lauf), SPIELE_ZAHL (Anfang der Zufallszahlen) und SPIELE_ENDE (nach so vielen Minuten beginnt kein neuer Schritt mehr)."""
-import json, random, shlex, traceback
+Nur zum Einbinden. Von aussen kommen SPIELE_MINUTEN (wildes Spielen je Spiel), SPIELE_ZAHL (Anfang der Zufallszahlen), SPIELE_ENDE (bis dahin muss der letzte Schritt fertig sein, in Minuten) und SPIELE_ABEND (nur der Abend). Nach einem Push fällt fünfmal auf und zu weg."""
+import json, random, shlex, threading, traceback
 from handgriffe import *
 
 TV = os.path.basename(APK).startswith("tv")
@@ -8,6 +8,8 @@ FOLD = os.path.basename(APK).startswith("fold")
 PKG = "app.meinplayer.tv" if TV else "app.meinplayer"
 MINUTES, SEED, LAST = (int(os.environ.get(k) or v) for k, v in (("SPIELE_MINUTEN", 3), ("SPIELE_ZAHL", 1), ("SPIELE_ENDE", 50)))
 BEGAN = time.time()
+EVENING = os.environ.get("SPIELE_ABEND") == "ja"
+BY_HAND = os.environ.get("GITHUB_EVENT_NAME") != "push"
 GAMES = {"Klotzhafen": "klotzhafen", "Heldenkino": "heldenkino", "Inselretter": "inselretter", "Würfelwelt": "wuerfelwelt", "Sternenreise": "sternenreise"}
 ASLEEP = {"Klotzhafen": "Der Hafen schläft.", "Heldenkino": "Die Helden schlafen.", "Inselretter": "Die Inseln schlafen.", "Würfelwelt": "Die Würfelwelt schläft.", "Sternenreise": "Die Rakete schläft."}
 SOON = {"Klotzhafen": "Bald ist Feierabend im Hafen", "Heldenkino": "Bald ist Feierabend im Heldenkino", "Inselretter": "Bald ist Feierabend auf den Inseln", "Würfelwelt": "Bald ist Feierabend in der Würfelwelt", "Sternenreise": "Bald ist Feierabend auf der Sternenreise"}
@@ -15,7 +17,8 @@ SOON = {"Klotzhafen": "Bald ist Feierabend im Hafen", "Heldenkino": "Bald ist Fe
 # --- Schritte: Was nicht klappt, erklärt sich selbst und hält das Nächste nicht auf. ---
 
 BAD, NOTES, KNOWN = [], [], set()
-def note(text): NOTES.append(text); print("NICHT GEPRÜFT:", text, flush=True)
+def note(text):
+    if text not in NOTES: NOTES.append(text); print("NICHT GEPRÜFT:", text, flush=True)
 def texts(nodes=None): return sorted({v for n in (screen() if nodes is None else nodes) for v in (n.get("text"), n.get("content-desc")) if v})
 def resumed(): return [l.strip() for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l]
 def explain(what, error):
@@ -31,10 +34,10 @@ def explain(what, error):
     try: shot(f"fehler-{n}")
     except (SystemExit, Exception) as e: print("Kein Bild:", e)
 
-def step(what, act, repair=None):
-    """Führt [act] aus. Danach geht es in jedem Fall weiter; [repair] stellt nach einem Fehler einen bekannten Ort her. Antwortet der Emulator nicht mehr, hat alles Weitere keinen Sinn."""
+def step(what, act, repair=None, need=6):
+    """Führt [act] aus. Danach geht es in jedem Fall weiter; [repair] stellt nach einem Fehler einen bekannten Ort her. [need] sind die Minuten, die es höchstens dauern soll: Was nicht mehr ganz hineinpasst, beginnt gar nicht erst, sonst bräche GitHub den Lauf ab und die Liste der Fehler fehlte. Antwortet der Emulator nicht mehr, hat alles Weitere keinen Sinn."""
     at = time.time(); print(f"\n=== {what} (Minute {(at - BEGAN) / 60:.0f})", flush=True)
-    if at - BEGAN > LAST * 60: BAD.append(f"{what}: nicht mehr drangekommen, die {LAST} Minuten sind um"); return False
+    if at - BEGAN + need * 60 > LAST * 60: BAD.append(f"{what}: nicht mehr drangekommen, es braucht bis zu {need} Minuten, und nach {LAST} ist Schluss"); print("Keine Zeit mehr dafür", flush=True); return False
     try: act(); print(f"=== gut: {what}, {time.time() - at:.0f} s", flush=True); return True
     except (SystemExit, Exception) as e:
         BAD.append(f"{what}: {str(e) or type(e).__name__}"[:400]); explain(what, e)
@@ -69,10 +72,11 @@ def sheet(key):
 
 ROOT = []
 def inside(cmd):
-    """Der Emulator lässt uns an die Dateien der App. Ohne su versucht es adb selbst."""
+    """Der Emulator lässt uns an die Dateien der App. Ohne su versucht es adb selbst. Nur das Bild für den Fernseher erlaubt beides nicht („adbd cannot run as root in production builds“): Dort prüft test_spiele_tv.py, was zu sehen und zu hören ist."""
     if not ROOT:
         if "uid=0" in shell("su 0 id"): ROOT.append("su")
         else: print("Ohne su versucht es adb selbst:", adb("root").strip()); time.sleep(3); adb("wait-for-device"); ROOT.append("adb" if "uid=0" in shell("id") else "nichts")
+    if ROOT[0] == "nichts": raise AssertionError("Dieser Emulator gibt keinen Zugriff auf die Dateien der App, das braucht ein Bild ohne Play Store (google_apis)")
     return shell(f"su 0 sh -c {shlex.quote(cmd)}" if ROOT[0] == "su" else cmd)
 HOME = f"/data/data/{PKG}/files/spielen"
 def save(title):
@@ -130,11 +134,65 @@ def press_all(*names, pause=.8):
     at = until("zu sehen: " + ", ".join(dict.fromkeys(names)), lambda: d if set(names) <= (d := named()).keys() else None)
     for n in names: tap_node(at[n]); time.sleep(pause)
 def see(*names, secs=40): until("zu sehen: " + ", ".join(names), lambda: set(names) <= named().keys(), secs)
+def on_cards():
+    """Die Seite „Spielen“ liegt vorn. Sie merkt sich, wie weit unten man war: Zu sehen sein muss darum irgendeine Karte, nicht die erste."""
+    return outside() and bool(GAMES.keys() & named().keys())
+def scroll_to(text, exact=True, secs=150):
+    """Wie in handgriffe.py, nur mit den Massen des gedrehten Bildschirms: „wm size“ nennt immer die des aufrechten, und der Finger begänne am quer liegenden Tablet unter dem Rand. Am Ende der Seite geht es in die andere Richtung weiter."""
+    stuck = last = None; up = False
+    def probe():
+        nonlocal stuck, last, up
+        w, h = size(); nodes = screen(); n = next((n for n in reversed(nodes) for v in (n.get("text"), n.get("content-desc")) if v and ((v == text) if exact else (text in v))), None)
+        if n is not None:
+            # Oben und unten laufen Listen unter den Leisten durch. Bewegt es sich nicht mehr, ist die Seite zu Ende.
+            _, y1, _, y2 = box(n); middle = (y1 + y2) / 2
+            if h * .14 < middle < h * .76 or n.get("bounds") == stuck: return True
+            stuck = n.get("bounds"); up = middle < h * .5
+        else:
+            view = [n.get("bounds") for n in nodes]
+            if view == last: up = not up
+            last = view
+        a, b = (40, 70) if up else (70, 40); shell(f"input swipe {w // 2} {h * a // 100} {w // 2} {h * b // 100} 600")
+    until(f"„{text}“ hervorgeholt", probe, secs)
+def sign_in():
+    """Auch das mit den Massen des gedrehten Bildschirms: Auf einem niedrigen liegt der Knopf unter der Tastatur, dann hochwischen wie von Hand."""
+    def probe():
+        if find("Anmelden"): return True
+        w, h = size(); shell(f"input swipe {w // 2} {h * 45 // 100} {w // 2} {h * 20 // 100} 500")
+    until("Knopf zum Anmelden", probe); time.sleep(1); tap("Anmelden")
+
+# --- Was zu hören ist ---
+
+def tracks():
+    """Tonspuren unserer App, die das System gerade mischt. Die Spiele laufen über SoundPool, und den führt „dumpsys audio“ immer als „idle“, auch mitten im Satz; sounding() taugt darum nur fürs Radio."""
+    out = shell(f"pidof {PKG}; dumpsys media.audio_flinger").splitlines(); ours = out[0].split() if out and re.fullmatch(r"[\d ]+", out[0].strip()) else []
+    return [l.strip()[:200] for l in out[1:] if (m := re.search(r"\byes\s+(\d+)", l)) and m[1] in ours]
+class Listen:
+    """Hört im Hintergrund mit, während vorn getippt wird: Ein Satz dauert oft kürzer als ein Blick auf den Bildschirm."""
+    def __enter__(self): self.heard, self.on = [], True; self.ear = threading.Thread(target=self.run, daemon=True); self.ear.start(); return self
+    def run(self):
+        while self.on:
+            try: self.heard += tracks()
+            except (SystemExit, Exception) as e: print("Mithören:", e)
+            time.sleep(.1)
+    def __exit__(self, *_): self.on = False; self.ear.join(30)
+def audible(what, act, again=None, secs=40):
+    """Die Gegenprobe zu hush(): Spricht das Spiel, dann meldet derselbe Blick auf die Tonspuren auch Ton. Sonst bewiese die Stille nichts."""
+    n = told()
+    with Listen() as ear:
+        act(); end = time.time() + secs; more = time.time() + 8
+        while time.time() < end and not (told() > n and ear.heard):
+            if again and time.time() > more: again(); more = time.time() + 8
+            time.sleep(.4)
+    assert told() > n, f"{what}: Die Erzählerin sagt nichts"
+    assert ear.heard, f"{what}: Die App meldet, dass die Erzählerin spricht, aber Android mischt keine Tonspur der App. Entweder ist wirklich nichts zu hören, oder die Prüfungen auf Stille beweisen auf diesem Gerät nichts.\n" + "\n".join(l for l in shell("dumpsys media.audio_flinger").splitlines() if "Tracks" in l or re.search(r"\byes\b", l))[:1500]
+    print(f"ok   {what}: zu hören, {ear.heard[0]}", flush=True)
 def told(what="Erzählerin spricht"): return adb("logcat", "-d", "-s", "MeinPlayer").count(what)
 def hush(what, secs=3):
-    """Spätestens [secs] Sekunden nach dem Hinausgehen ist nichts mehr zu hören."""
-    time.sleep(secs); loud = sounding() and (time.sleep(.7) or sounding())
-    assert not loud, f"{what}: nach {secs} Sekunden ist noch etwas zu hören: " + " ".join(l.strip()[:160] for l in playbacks() if "state:started" in l)
+    """Spätestens [secs] Sekunden nach dem Hinausgehen ist nichts mehr zu hören, und es fängt auch niemand neu an zu sprechen."""
+    time.sleep(secs); said = told(); loud = (tracks() or sounding()) and (time.sleep(.7) or tracks() or sounding())
+    assert not loud, f"{what}: nach {secs} Sekunden ist noch etwas zu hören: " + " | ".join(tracks() + [l.strip()[:160] for l in playbacks() if "state:started" in l])
+    time.sleep(1.5); assert not tracks() and told() == said, f"{what}: Erst war es still, dann spricht doch wieder jemand"
     print(f"ok   {what}: still", flush=True)
 
 # --- Nach jedem Spiel ---
@@ -147,12 +205,12 @@ def healthy(me=None):
     bad = troubles(); assert not bad, "Abgestürzt oder hängen geblieben:\n" + "\n".join(bad[:12])
     if me: assert pid() == me, f"Die App hat neu begonnen: Prozess {me}, jetzt {pid() or 'keiner'}"
 def memory():
-    m = re.search(r"TOTAL(?: PSS)?:\s+(\d+)", shell(f"dumpsys meminfo {PKG}")); return int(m[1]) // 1024 if m else 0
+    out = shell(f"dumpsys meminfo {PKG}"); m = re.search(r"TOTAL(?: PSS)?:\s+(\d+)", out); assert m and int(m[1]) >= 1024, f"Der Speicher liess sich nicht messen, Prozess „{pid()}“: {out[:300]}"; return int(m[1]) // 1024
 def weigh(what):
     mb = memory(); print(f"SPEICHER {what}: {mb} MB", flush=True); assert mb < 900, f"{what}: {mb} MB sind zu viel"; return mb
 def discreet(title):
     """Weder der Name des Kindes noch ein Spielstand gehören ins Protokoll."""
-    log = adb("logcat", "-d", "-s", "MeinPlayer"); own = [l for l in save(title).split("\n")[1:] if len(l) > 24]
+    log = adb("logcat", "-d", "-s", "MeinPlayer"); own = [] if TV else [l for l in save(title).split("\n")[1:] if len(l) > 24]
     bad = [l for l in log.splitlines() if re.search(r"\bMia\b", l) or any(o in l for o in own)]; assert not bad, "Zu viel im Protokoll: " + bad[0][:200]
 
 # --- Wildes Tippen ---
@@ -188,7 +246,8 @@ def wild(title, minutes, reopen, salt=0):
             if not front(title):
                 healthy(me); out += 1; assert out <= 30, f"{title} geht ständig zu"
                 if not outside(): print("Weder Spiel noch App vorn:", *resumed()); open_front()
-                reopen(); continue
+                # Zum Öffnen beginnt die App manchmal neu: Ab jetzt zählt der neue Prozess.
+                reopen(); me = pid(); continue
             block = events(rng, *size(), tv=TV); blocks += 1; last = (last + [e for e, _ in block])[-30:]
             log.write(f"Block {blocks}\n" + "\n".join(f"{i} {e}: {c}" for i, (e, c) in enumerate(block)) + "\n"); log.flush()
             gone = "HINAUS" in shell(script(title, block))

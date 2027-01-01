@@ -1,8 +1,11 @@
 """Klotzhafen, Inselretter, Heldenkino und Würfelwelt mit dem Finger, ganz durchgespielt, auf Handy, Fold oder Tablet. Aufruf wie test.py; SPIELE_ORT sagt, welches Gerät es ist (handy, fold, tablet), SPIELE_TEIL, welche Spiele drankommen."""
 import ast, math, threading, types
+import laden
 from laden import *
 from wild import *
 
+# child() in laden.py soll mit denselben Massen wischen.
+laden.scroll_to = scroll_to
 PLACE_NAME = os.environ.get("SPIELE_ORT") or ("fold" if FOLD else "handy")
 PART = [t for t in GAMES if GAMES[t] in (os.environ.get("SPIELE_TEIL") or "klotzhafen,inselretter,heldenkino,wuerfelwelt").split(",")]
 def density(): return int(re.findall(r"\d+", shell("wm density"))[-1]) / 160
@@ -13,7 +16,7 @@ def picture(title, name): shot(f"{GAMES[title]}-{name}")
 
 def to_cards():
     """Auf die Seite „Spielen“, egal was vorher war: Die App beginnt neu."""
-    shell(f"am force-stop {PKG}"); open_app(); tab("Spielen"); until("Die Spiele liegen da", lambda: find("Klotzhafen", False))
+    shell(f"am force-stop {PKG}"); open_app(); tab("Spielen"); until("Die Spiele liegen da", on_cards)
 def enter(title, start=True):
     """Öffnet das Spiel von seiner Karte aus."""
     if not outside(): to_cards()
@@ -31,7 +34,7 @@ def leave(title):
         if "Tschüss" in seen: wait(110); tap_node(seen["Tschüss"])
         elif n := menu_exit(seen): tap_node(n); wait(20)
         else: backs += 1; assert backs <= 6, f"Nach sechsmal Zurück noch in {title}"; shell("input keyevent 4"); wait(25)
-    until("Zurück auf „Spielen“", lambda: outside() and find("Klotzhafen", False)); print(f"ok   {title}: mit {backs}-mal Zurück hinaus", flush=True)
+    until("Zurück auf „Spielen“", on_cards); print(f"ok   {title}: mit {backs}-mal Zurück hinaus", flush=True)
     hush(f"{title} verlassen"); assert pages(title) == 0, f"Von {title} ist noch eine Seite offen"
 
 def same(title, before, what):
@@ -62,11 +65,11 @@ def round_trips(title):
 def quick_taps(title):
     """Zweimal schnell auf dieselbe Karte: genau eine Seite."""
     scroll_to(title); x1, y1, x2, y2 = box(find(title)); at = f"{(x1 + x2) // 2} {(y1 + y2) // 2}"; shell(f"input tap {at}; input tap {at}")
-    until(f"{title} ist offen", lambda: front(title) and find("Los")); time.sleep(2); assert pages(title) == 1, f"{pages(title)} Seiten von {title} sind offen"; leave(title)
+    until(f"{title} ist offen", lambda: front(title) and find("Los")); time.sleep(2); assert pages(title) == 1, f"{pages(title)} Seiten von {title} sind offen"; audible(f"{title} nach „Los“", lambda: tap("Los")); wait(40); leave(title)
 def ears(title):
     """Mit Ton spricht das Spiel, ohne Ton ist nichts zu hören."""
-    wait(60); before = told(); tap("Ton aus"); see("Ton an"); hush(f"{title} ohne Ton"); quiet = told(); wait(60); assert told() == quiet, "Ohne Ton spricht die Erzählerin weiter"
-    tap("Ton an"); see("Ton aus"); stored("Die Erzählerin spricht wieder", lambda: told() > before or sounding()); assert not told("Erzählerin stumm"), "Ein Satz liess sich nicht abspielen"
+    wait(60); tap("Ton aus"); see("Ton an"); hush(f"{title} ohne Ton"); quiet = told(); wait(60); assert told() == quiet, "Ohne Ton spricht die Erzählerin weiter"
+    audible(f"{title} mit Ton", lambda: tap("Ton an"), lambda: (tap("Ton aus"), tap("Ton an"))); see("Ton aus"); assert not told("Erzählerin stumm"), "Ein Satz liess sich nicht abspielen"
 
 # --- Klotzhafen ---
 
@@ -125,7 +128,7 @@ def klotzhafen():
     def rest():
         tap("Kiro läuft"); wait(60); tap("Pause"); wait(25); see("Weiterbauen", "Fertig für heute", "Wellen an", "Neu anfangen"); picture("Klotzhafen", "07-menue"); tap("Wellen an"); wait(20)
         if not find("Wellen aus"): tap("Pause"); wait(25)
-        see("Wellen aus"); tap("Wellen aus"); wait(20)
+        see("Wellen aus"); stored("Die Wellen sind zu hören", lambda: tracks() and (time.sleep(3) or tracks())); tap("Wellen aus"); wait(20)
         if find("Weiterbauen"): tap("Weiterbauen")
     def night():
         harbour_menu("Fertig für heute"); see("Weiterbauen", "Tschüss"); wait(150); picture("Klotzhafen", "09-nacht"); tap("Weiterbauen"); see("Hafen", "Farbe")
@@ -268,6 +271,18 @@ def to_comic():
     """An den Comic, egal wo man ist."""
     if not find("Film machen"): foyer()
     tap("Film machen"); see("Film ab", "Bild 3"); wait(20)
+def a_film():
+    """An einen Film, der etwas erzählt, egal in welchem Raum das Spiel gerade steht: Notfalls entstehen Held und Film neu. Zurück kommt der Knopf, der ihn startet."""
+    for _ in range(10):
+        seen = named()
+        if "Tschüss" in seen: break
+        if "Film anschauen" in seen: return seen["Film anschauen"]
+        if "Film ab" in seen: comic(((1, "Trösten"),)); return until("„Film ab“", lambda: find("Film ab"))
+        n = next((seen[k] for k in ("Aufhören", "Film machen", "Fertig", "Neuer Film", "Weiter", "Ins Foyer") if k in seen), None)
+        if n is None: shell("input keyevent 4")
+        else: tap_node(n)
+        wait(25)
+    raise AssertionError(f"Kein Weg zu einem Film, zu lesen ist {texts()}")
 def heldenkino():
     T = "Heldenkino"
     def hero():
@@ -352,7 +367,7 @@ def wuerfelwelt():
         free_isle(); W.menu("Meine Inseln"); see("Neue Insel", "Insel 1"); n = len(lines(T, "insel")); wait(25); tap("Neue Insel"); see("Wieseninsel", "Stille Bucht", "Berginsel"); wait(25); tap("Stille Bucht"); stored("Eine zweite Insel", lambda: len(lines(T, "insel")) == n + 1); see("Drehen"); wait(40); look(); anywhere("B"); picture(T, "09-strand")
         W.menu("Meine Inseln"); see("Insel weglegen"); wait(25); tap("Insel weglegen"); stored("Sie liegt in der Kiste", lambda: lines(T, "kiste") and len(lines(T, "insel")) == n); wait(25); tap("Insel zurückholen"); stored("Und ist wieder da", lambda: not lines(T, "kiste") and len(lines(T, "insel")) == n + 1); picture(T, "10-inseln"); tap("Insel 1"); see("Drehen"); wait(30)
     def quiet():
-        free_isle(); W.menu("Ton aus"); wait(20); hush("Würfelwelt ohne Ton"); shell("input keyevent 4") if find("Meine Inseln") else None; wait(20); n = told(); tap("Schaufel"); wait(60); assert told() == n, "Ohne Ton spricht die Erzählerin weiter"; W.menu("Ton an"); wait(20); shell("input keyevent 4") if find("Meine Inseln") else None; wait(20); W.hold(at_hand()); stored("Mit Ton spricht sie wieder", lambda: told() > n)
+        free_isle(); W.menu("Ton aus"); wait(20); hush("Würfelwelt ohne Ton"); shell("input keyevent 4") if find("Meine Inseln") else None; wait(20); n = told(); tap("Schaufel"); wait(60); assert told() == n, "Ohne Ton spricht die Erzählerin weiter"; W.menu("Ton an"); wait(20); shell("input keyevent 4") if find("Meine Inseln") else None; wait(20); audible("Würfelwelt mit Ton", lambda: W.hold(at_hand()), lambda: (tap("Schaufel"), W.hold(at_hand())))
     enter(T, False); picture(T, "01-start"); tap("Los"); wait(60); W.PIC = W.Picture(); picture(T, "02-insel")
     return [("Ein zweiter Plan, während der erste wartet", waiting), ("Ofen und Farbtopf", workshop), ("Plan mit Rahmen: die Katze", cat), ("Eine neue Insel am Strand", beach), ("Ton aus und an", quiet)]
 
@@ -382,12 +397,8 @@ def evening(title, activity, keep, busy_with):
     if not busy: note(f"{title}: Am Abend war nie etwas im Gang, das hätte fertig werden müssen")
     assert "Weiterspielen" not in named(), "Nach Feierabend lässt sich noch weiterspielen"; wait(200); picture(title, "22-nacht"); tap("Tschüss"); until("Zurück bei den Spielen", outside); scroll_to(ASLEEP[title], False); picture(title, "23-karte-schlaeft"); unlimited(); to_cards(); healthy()
 def evening_film():
-    enter("Heldenkino")
-    if not find("Film anschauen") and not find("Film ab"): raise AssertionError("Für den Abend fehlt der Film vom Anfang")
-    def again():
-        seen = named(); n = next((seen[k] for k in ("Film anschauen", "Film ab", "Weiter") if k in seen), None)
-        if n is not None: tap_node(n)
-    evening("Heldenkino", None, ("Film anschauen", "Film ab"), again)
+    """Der Film entsteht vor dem Abend, damit in den drei Minuten wirklich einer läuft."""
+    enter("Heldenkino"); a_film(); evening("Heldenkino", None, ("Film anschauen", "Film ab"), lambda: tap_node(a_film()))
 def evening_drive(): first_mission(); time.sleep(1); evening("Inselretter", "Anhalten", ("Losfahren", "Nochmals", "Fertig gewählt"), lambda: (first_mission(), tap("Losfahren")))
 
 # --- Nur auf einem Gerät ---
@@ -410,9 +421,10 @@ def fold_isles():
     def arrived(): until("Auch nach dem Klappen angekommen", lambda: find("Nochmals") or (n := find("Losfahren")) and tap_node(n), 150); wait(50); tap("Nochmals"); crew(); lay(["RIGHT", "RIGHT"])
     folded("Inselretter", ride, arrived, "12-klappen")
 def fold_cinema():
-    enter("Heldenkino"); assert find("Film anschauen"), "Für das Klappen fehlt der fertige Film"
-    def watch(): n = find("Film anschauen"); tap_node(n) if n else None; wait(200)
-    folded("Heldenkino", watch, lambda: whole_film("Der Film ist nach dem Klappen ganz zu Ende gelaufen"), "12-klappen")
+    enter("Heldenkino"); a_film(); n = find("Film ab")
+    if n is not None: tap_node(n); whole_film("Für das Klappen ist ein fertiger Film da")
+    def again(): n = find("Film anschauen"); tap_node(n) if n else None; wait(200)
+    folded("Heldenkino", again, lambda: whole_film("Der Film ist nach dem Klappen ganz zu Ende gelaufen"), "12-klappen")
     # Der Strich: Der Finger malt noch, während sich das Fenster ändert.
     tap("Ins Foyer"); wait(25); tap("Heldenwerkstatt"); wait(25); tap(called(heroes()[-1]["name"])); wait(25); tap("Ändern"); wait(25); choose("Das Zeichen"); tap("Zeichen malen"); see("Maltisch"); wait(20)
     def stroke(): n = named().get("Maltisch"); b = box(n) if n else None; shell(f"input swipe {b[0] + 20} {b[1] + 20} {b[2] - 20} {b[3] - 20} 3000") if b else None
@@ -443,7 +455,7 @@ def calm():
     try:
         if "Inselretter" in PART:
             first_mission(); drive("Ohne Animationen angekommen"); picture("Inselretter", "16-ruhig"); leave("Inselretter")
-        if "Heldenkino" in PART: enter("Heldenkino"); tap("Film anschauen" if find("Film anschauen") else "Film ab"); whole_film("Ohne Animationen bis zum Plakat"); picture("Heldenkino", "16-ruhig"); leave("Heldenkino")
+        if "Heldenkino" in PART: enter("Heldenkino"); tap_node(a_film()); whole_film("Ohne Animationen bis zum Plakat"); picture("Heldenkino", "16-ruhig"); leave("Heldenkino")
     finally: shell("settings put global animator_duration_scale 1")
 def split(title, page, names, name):
     """Geteilter Bildschirm: Die Knöpfe passen auch in ein halbes Fenster."""
@@ -494,8 +506,13 @@ def whole(title, script):
 def wilder(title, salt=0):
     enter(title); weigh(f"{title} offen"); time.sleep(20); wild(title, MINUTES, lambda: enter(title), salt); weigh(f"{title} nach dem wilden Spielen"); picture(title, "30-wild"); checked(title); killed(title); leave(title)
 
+EVENINGS = {"Heldenkino": evening_film, "Inselretter": evening_drive, "Würfelwelt": lambda: (enter("Würfelwelt"), evening("Würfelwelt", "Mumpel, überspringen", ("Drehen",), lambda: tap("Drehen")))}
 if __name__ == "__main__":
     if not step("Anmelden, Kinderprofil, unbegrenzte Spielzeit", begin): finish()
+    if EVENING:
+        # Der Abend hat seinen eigenen Lauf: So fällt er nicht als Erster weg, und kein wildes Tippen hat vorher den Film weggelegt.
+        for t in PART: step(f"Ein Abend: {t}", EVENINGS[t], need=18)
+        step("Zum Schluss", healthy, need=1); finish()
     scripts = {"Klotzhafen": klotzhafen, "Inselretter": inselretter, "Heldenkino": heldenkino, "Würfelwelt": wuerfelwelt}
     for t in PART: whole(t, scripts[t])
     if PLACE_NAME == "handy" and "Klotzhafen" in PART: step("Zwei Karten zugleich", two_cards, to_cards); step("Eine halbe Minute ohne Netz", offline, lambda: (flight(False), to_cards()))
@@ -507,9 +524,7 @@ if __name__ == "__main__":
         step("Ohne Animationen", calm, to_cards)
         if "Heldenkino" in PART: step("Geteilt: der Comic", lambda: split("Heldenkino", comic_split, ("Film ab", "Was passiert?", "Ins Foyer"), "17-geteilt"), to_cards)
         if "Klotzhafen" in PART: step("Geteilt: das Menü im Klotzhafen", lambda: split("Klotzhafen", harbour_split, ("Weiterbauen", "Fertig für heute", "Neu anfangen"), "17-geteilt"), to_cards)
-    for t in PART: step(f"{t}: wildes Tippen", lambda: wilder(t), to_cards)
-    for t in PART: step(f"{t}: fünfmal auf und zu", lambda: round_trips(t), to_cards)
-    if PLACE_NAME == "handy" and "Heldenkino" in PART: step("Ein Abend im Heldenkino", evening_film, lambda: (unlimited(), to_cards()))
-    if PLACE_NAME == "tablet" and "Inselretter" in PART: step("Ein Abend beim Inselretter", evening_drive, lambda: (unlimited(), to_cards()))
-    if PLACE_NAME == "fold" and "Würfelwelt" in PART: step("Ein Abend in der Würfelwelt", lambda: (enter("Würfelwelt"), evening("Würfelwelt", "Mumpel, überspringen", ("Drehen",), lambda: tap("Drehen"))), lambda: (unlimited(), to_cards()))
-    step("Zum Schluss", healthy); finish()
+    for t in PART: step(f"{t}: wildes Tippen", lambda: wilder(t), to_cards, MINUTES + 6)
+    if BY_HAND:
+        for t in PART: step(f"{t}: fünfmal auf und zu", lambda: round_trips(t), to_cards)
+    step("Zum Schluss", healthy, need=1); finish()

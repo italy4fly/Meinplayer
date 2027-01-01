@@ -36,7 +36,7 @@ jobs:
           echo "$SIGNING_KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.p12"
           echo "SIGNING_KEYSTORE_FILE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
           echo "signed=true" >> "$GITHUB_OUTPUT"
-      - run: ./gradlew --continue :core:test :draht:testDebugUnitTest :auto:testDebugUnitTest :app:testHandyDebugUnitTest :app:testFoldDebugUnitTest :app:testTvDebugUnitTest :app:testFernbedienungDebugUnitTest :app:lintHandyDebug :app:lintFoldDebug :app:lintFernbedienungDebug :app:lintTvDebug :draht:lintDebug :auto:lintDebug :app:assembleRelease :auto:assembleRelease :pc:gegenstelle
+      - run: ./gradlew :app:assembleRelease :auto:assembleRelease :pc:gegenstelle
       # Version 3.2, wie sie auf den Geräten liegt: Der Gerätetest spielt die neue darüber.
       - run: |
           git fetch -q --depth 1 origin dc008035962c1dbc080d0b049706e7c7bc5351d2
@@ -59,10 +59,32 @@ jobs:
         with:
           name: Gegenstelle
           path: Gegenstelle.jar
+
+  # Auf mehrere Rechner verteilt: Alles auf einem dauerte 40 Minuten, und die überlasteten Tests liefen manchmal in ihre Wartezeiten.
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { teil: klein, aufgaben: ":core:test :draht:testDebugUnitTest :app:testFernbedienungDebugUnitTest" }
+          - { teil: auto, aufgaben: ":auto:testDebugUnitTest" }
+          - { teil: handy, aufgaben: ":app:testHandyDebugUnitTest" }
+          - { teil: fold, aufgaben: ":app:testFoldDebugUnitTest" }
+          - { teil: tv, aufgaben: ":app:testTvDebugUnitTest" }
+          - { teil: lint, aufgaben: ":app:lintHandyDebug :app:lintFoldDebug :app:lintFernbedienungDebug :app:lintTvDebug :draht:lintDebug :auto:lintDebug" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --continue ${{ matrix.aufgaben }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Bildschirmfotos
+          name: Bildschirmfotos-${{ matrix.teil }}
           path: |
             app/build/outputs/roborazzi
             auto/build/outputs/roborazzi

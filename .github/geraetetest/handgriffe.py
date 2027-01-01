@@ -14,9 +14,13 @@ def adb(*a, check=False, raw=False):
 def shell(cmd): return adb("shell", cmd)
 
 def screen():
-    shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml")
+    """Alles auf dem Bildschirm. Misslingt das Auslesen, ist die Liste leer; das heisst nicht, dass nichts zu sehen war. Darum steht es mit seiner Dauer im Protokoll."""
+    at = time.time(); answer = shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1")
     xml = adb("exec-out", "cat", "/sdcard/u.xml")
-    return [n.attrib for n in ET.fromstring(xml).iter("node")] if xml.startswith("<?xml") else []
+    try: nodes = [n.attrib for n in ET.fromstring(xml).iter("node")] if xml.startswith("<?xml") else []
+    except ET.ParseError as e: nodes = []; answer += f" {e}"
+    if not nodes: print(f"Blick misslungen nach {time.time() - at:.1f} s, {len(xml)} Zeichen: {' '.join(answer.split())[:200]}", flush=True)
+    return nodes
 
 def find(text, exact=True):
     """Letzter Treffer, damit bei gleichem Wort der Reiter unten gewinnt und nicht die Überschrift."""
@@ -59,11 +63,15 @@ def scroll_to(text, exact=True):
         shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 600")
     until(f"„{text}“ auf der Startseite", probe, 90)
 
-def shot(name):
+def snap(name):
+    """Nur ablegen, ohne es ins Protokoll zu schreiben."""
     # Faltbare haben zwei Bildschirme. Einer ist aus, sein Bild ist schwarz und darum das kleinere.
     screens = re.findall(r"^Display (\d+)", shell("dumpsys SurfaceFlinger --display-id"), re.M)
     shots = [adb("exec-out", "screencap", "-p", *(["-d", s] if len(screens) > 1 else []), raw=True) for s in screens or [""]]
     open(f"{OUT}/{name}.png", "wb").write(max((s[max(s.find(b"\x89PNG"), 0):] for s in shots), key=len))
+
+def shot(name):
+    snap(name)
     small = subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale='if(gt(iw*1.1,ih),640,300)':-2", "-q:v", "8", "-f", "mjpeg", "-"], capture_output=True).stdout
     print(f"BILD {name} {base64.b64encode(small).decode()}", flush=True)
 

@@ -82,6 +82,7 @@ import app.meinplayer.spiel.pen
 import app.meinplayer.spiel.plus
 import app.meinplayer.spiel.rememberClock
 import app.meinplayer.spiel.ring
+import app.meinplayer.spiel.roomy
 import app.meinplayer.spiel.shade
 import app.meinplayer.spiel.shield
 import app.meinplayer.spiel.speaker
@@ -96,7 +97,7 @@ private val Amber = Color(AMBER)
 private val Cream = Color(CREAM)
 
 @Composable
-fun Cinema(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true) = BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF2B1E40)).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
+fun Cinema(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true) = BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF2B1E40)).windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).roomy(tv)) {
     val density = LocalDensity.current; val d = density.density; val w = maxWidth.value; val h = maxHeight.value
     val baker = remember { Baker() }; DisposableEffect(Unit) { onDispose { baker.close() } }
     val radio = LocalRadio.current; val plan = remember(w, h, tv, radio) { Plan(w, h, tv, radio) }
@@ -216,7 +217,8 @@ private fun Showing(play: Play, w: Float, h: Float, d: Float, baker: Baker, cloc
     val show = play.show ?: return; val cine = remember(show, w, h) { Cine(show, w, h, d, play.calm, baker) }
     // Beim Zuschauen berührt niemand das Bild; der Bildschirm darf trotzdem nicht ausgehen.
     val screen = LocalView.current; DisposableEffect(play.paused) { screen.keepScreenOn = !play.paused; onDispose { screen.keepScreenOn = false } }
-    Canvas(Modifier.fillMaxSize().graphicsLayer().tap("Pause") { if (play.settled) play.pause() }) { val now = clock.value; native { cine.draw(it, show, if (play.paused) 0f else now) } }
+    // Beim Hineinfahren ist das Blatt grösser als die Seite. Neben der Kamera eines Handys bliebe sonst ein Rest davon stehen.
+    Canvas(Modifier.fillMaxSize().graphicsLayer(clip = true).tap("Pause") { if (play.settled) play.pause() }) { val now = clock.value; native { cine.draw(it, show, if (play.paused) 0f else now) } }
 }
 
 /** Der Maltisch: Ein Finger malt in einem Zug, die andere Hälfte macht alles spiegelverkehrt mit. */

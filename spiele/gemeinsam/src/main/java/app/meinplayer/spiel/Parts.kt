@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -180,4 +182,13 @@ fun DrawScope.asleep() {
     val full = Path().apply { addOval(androidx.compose.ui.geometry.Rect(at(.5f, .5f), size.width * .27f)) }
     val cut = Path().apply { addOval(androidx.compose.ui.geometry.Rect(at(.65f, .42f), size.width * .23f)) }
     drawPath(Path.combine(androidx.compose.ui.graphics.PathOperation.Difference, full, cut), Color(0xFFFFE7A8))
+}
+
+/**
+ * Kleiner macht Android kein Fenster, in dem jemand spielt, und ein Fernseher zeigt Spiele immer ganz. Beim Drehen, Teilen und Klappen misst Android es aber manchmal einen Augenblick lang ganz ohne Breite oder Höhe.
+ * Dann rechnet das Spiel mit dieser Grösse weiter, und was übersteht, schneidet das Fenster selbst ab: So gibt es nie eine Bühne aus lauter Nullen, und sobald das Fenster steht, passt wieder alles genau.
+ */
+fun Modifier.roomy(tv: Boolean) = layout { it, limits ->
+    val w = limits.maxWidth; val h = limits.maxHeight; val inside = it.measure(Constraints.fixed(maxOf(w, (if (tv) 640 else 220).dp.roundToPx()), maxOf(h, (if (tv) 360 else 220).dp.roundToPx())))
+    layout(w, h) { inside.place(0, 0) }
 }

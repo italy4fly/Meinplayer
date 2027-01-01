@@ -18,7 +18,9 @@ def picked(name):
 def pick(name): until(f"„{name}“ ist gewählt", lambda: picked(name))
 def pin(digits):
     for d in digits: shell(f"input keyevent {7 + int(d)}"); time.sleep(.4)
-def on_rail(who): until("in der Leiste", lambda: any((focus() or "?").startswith(r) for r in RAIL + who) or press("links"))
+def on_rail(who):
+    """Nach links bis in die Leiste. Ein Blick je Taste: Er dauert auf dem Emulator bis zu zwei Sekunden."""
+    until("in der Leiste", lambda: (focus() or "?").startswith(RAIL + who) or press("links"), 90)
 def seek(key, text):
     """Wie move(), für lange Listen: Jeder Blick dauert auf dem Emulator ein bis zwei Sekunden."""
     until(f"mit {key} bis zu „{text}“", lambda: text in focus() or press(key), 150)
@@ -61,7 +63,14 @@ def cards(title="Klotzhafen"):
     if title != "Klotzhafen": move("rechts", title)
 def to_cards(title="Klotzhafen"):
     """Die App beginnt neu, und Mia steht vor ihren Karten."""
-    shell(f"am force-stop {PKG}"); start_tv(); until("Wieder da", lambda: find("Wer schaut?") or find("Start"), 60); time.sleep(2)
+    shell(f"am force-stop {PKG}"); start_tv(); missing = 0
+    def there():
+        """Der Startbildschirm des Fernsehers legt sich manchmal mit eigener Werbung über die eben gestartete App. Dann noch einmal hervorholen."""
+        nonlocal missing
+        if find("Wer schaut?") or find("Start"): return True
+        missing = 0 if outside() else missing + 1
+        if missing >= 5: print("Die App liegt nicht vorn:", *resumed(), flush=True); start_tv(); missing = 0
+    until("Wieder da", there, 90); time.sleep(2)
     if find("Wer schaut?"): until("Mia gewählt", lambda: "Mia" in focus() or press("rechts")); press("ok"); until("Mia schaut", lambda: not find("Wer schaut?")); time.sleep(2)
     assert not find("Einstellungen"), "Nach dem Neustart steht das Kind im Profil der Eltern"; cards(title)
 def enter(title, start=True):

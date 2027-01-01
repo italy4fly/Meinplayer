@@ -77,7 +77,7 @@ private val Amber = Color(AMBER)
 private val Cream = Color(CREAM)
 
 @Composable
-fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true, guest: Guest? = null) = BoxWithConstraints(Modifier.fillMaxSize().background(Navy)) {
+fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = true, guest: Guest? = null) = BoxWithConstraints(Modifier.fillMaxSize().background(Navy).roomy(tv)) {
     val density = LocalDensity.current
     val edge = if (tv) 36.dp else 10.dp
     val low = maxHeight < 420.dp

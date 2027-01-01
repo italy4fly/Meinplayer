@@ -15,8 +15,8 @@ val FRESH = Isle.draw(Land.MEADOW, """
     ..####..
     ........""")
 
-/** Malt ein Feld. Der Hafen bleibt immer da: Er zieht nur um. Nochmals dasselbe auf dasselbe Feld macht wieder Wiese daraus. */
-fun Isle.paint(c: Int, p: Paint, beast: Beast = Beast.LAMB): Isle {
+/** Malt ein Feld. Der Hafen bleibt immer da: Er zieht nur um. Nochmals dasselbe auf dasselbe Feld macht wieder Wiese daraus. Die Wiese nimmt auch ein Tier weg, aber nur mit [tap]: Ein Strich, der darüber hinwegführt, lässt es stehen. */
+fun Isle.paint(c: Int, p: Paint, beast: Beast = Beast.LAMB, tap: Boolean = true): Isle {
     val old = grounds[c]
     if (p == Paint.START) return if (old == Ground.START) this else copy(cells = cells.replace(Ground.START.key, Ground.LAND.key), friends = friends.filter { it.cell != c }).with(c, Ground.START).tidy()
     if (old == Ground.START) return this
@@ -26,6 +26,7 @@ fun Isle.paint(c: Int, p: Paint, beast: Beast = Beast.LAMB): Isle {
         val base = if (old == Ground.LAND || old == Ground.WATER && beast.swims) this else with(c, Ground.LAND)
         return base.copy(friends = (friends + Friend(beast, c)).takeLast(MOST_FRIENDS)).tidy()
     }
+    if (p == Paint.LAND && old == Ground.LAND) return if (tap) copy(friends = friends.filter { it.cell != c }) else this
     return with(c, if (old == p.ground && p.ground != Ground.WATER) Ground.LAND else p.ground!!).let { if (p == Paint.WATER) it.copy(friends = friends.filter { f -> f.cell != c }) else it }.tidy()
 }
 
@@ -37,6 +38,15 @@ private fun Isle.wish(f: Friend): Friend {
 
 /** Wohin ein Helfer kommen muss, damit allen geholfen ist. Bei den Äpfeln genügt irgendein Baum. */
 private fun Isle.goals() = friends.flatMap { f -> listOfNotNull(listOf(f.cell), listOf(f.home).takeIf { f.home >= 0 }, f.wish.goods?.let { g -> (0 until CELLS).filter { grounds[it].goods == g } }) }.distinct()
+
+/** So weit ragt ein Ding über sein Feld hinaus, in Feldern. */
+private val Ground.above get() = when (this) { Ground.HOUSE, Ground.APPLES -> .55f; Ground.TREE, Ground.ROCK, Ground.EARTH -> .32f; else -> 0f }
+
+/** Das Ding oder Tier, dessen Bild der Punkt [x], [y] berührt oder um höchstens [near] verfehlt, oder -1. Alles zählt in Feldern, und es zählt nur, was die Wiese wegnehmen kann. */
+fun Isle.beside(x: Float, y: Float, near: Float): Int {
+    fun far(c: Int): Float { val dx = maxOf(c.col - x, x - c.col - 1, 0f); val dy = maxOf(c.row - grounds[c].above - y, y - c.row - 1, 0f) * DEEP; return dx * dx + dy * dy }
+    return (0 until CELLS).filter { when (grounds[it]) { Ground.LAND -> friend(it) != null; Ground.WATER, Ground.START -> false; else -> true } }.minByOrNull(::far)?.takeIf { far(it) <= near * near } ?: -1
+}
 
 /** Wie weit es von [from] zu jedem Feld ist, gerechnet in Umbauten: Wo [h] schon fahren kann, kostet es nichts. Zurück kommt auch, über welches Feld. */
 private fun Isle.costs(from: Int, h: Helper): Pair<IntArray, IntArray> {

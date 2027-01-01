@@ -37,6 +37,8 @@ const val CAR_PAINTS = 7
 const val JOY_TICKS = 300
 /** Nach so langem Überlegen leuchtet leise der Hinweis. */
 const val PONDER = 60 * 40
+/** So lange nach dem Loslassen gehört ein zweiter Tipp auf dasselbe Feld noch zum ersten: Kinder tippen gern doppelt. */
+const val TWICE = 45
 /** So lange hört eine eben gewählte Kachel auf dem Band nicht noch einmal, und nach ihrem Wegnehmen auch der Radierer nicht. */
 const val TWICE_BELT = 50
 private const val NEVER = -9999
@@ -112,6 +114,13 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     /** Der laufende Strich hat schon etwas verändert. */
     private var touchedUp = false
     private var turns = 0
+    /** Wo, womit und bis wann der Finger zuletzt gemalt hat. */
+    private var lastCell = -1
+    private var lastBrush = Paint.LAND
+    private var lifted = NEVER
+    /** Die Wiese hat in diesem Strich etwas weggenommen, und wann das zuletzt so war. */
+    private var swept = false
+    private var sweptAt = NEVER
 
     private var past = ArrayDeque<Any>()
     private var steps by mutableStateOf(false)
@@ -257,6 +266,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         touched(); waited = false
         // Wer dazwischen etwas anderes drückt, tippt nicht doppelt.
         if (id.key != Btn.ERASE) rubbedAt = NEVER
+        if (id.key != Btn.CELL) { lifted = NEVER; sweptAt = NEVER }
         when (id.key) {
             Btn.START -> begin()
             Btn.MOON -> openMenu()
@@ -460,7 +470,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         own = Own(fresh(), FRESH); brush = Paint.LAND; open(Page.BUILD); tone(Tone.PAGE); say("Deine eigene Insel. Male Wiese und Wasser.") }
     private fun build(id: Id) { when (id.key) {
         Btn.BRUSH -> { val p = Paint.entries[id.n]; if (p == Paint.BEAST && brush == p) beast = Beast.entries[(beast.ordinal + 1) % Beast.entries.size]; brush = p; mend = null; tone(Tone.POP); say(if (p == Paint.BEAST) beast.word.who.replaceFirstChar(Char::uppercase) + "." else p.spoken); if (keys && focus.key != Btn.BRUSH) settle() }
-        Btn.CELL -> { val full = own.isle.friends.size == MOST_FRIENDS && own.isle.friend(id.n) == null; painted(own.isle.paint(id.n, brush, beast), true); if (brush == Paint.BEAST) own.isle.friend(id.n)?.let { say(it.asks() + if (full) " Drei Tiere haben hier Platz, das erste ist heimgegangen." else "") } }
+        Btn.CELL -> { harbour(id.n); val full = own.isle.friends.size == MOST_FRIENDS && own.isle.friend(id.n) == null; painted(own.isle.paint(id.n, brush, beast), true); if (brush == Paint.BEAST) own.isle.friend(id.n)?.let { say(it.asks() + if (full) " Drei Tiere haben hier Platz, das erste ist heimgegangen." else "") } }
         Btn.DICE -> { turns++; painted(surprise(own.id * 31 + turns), true); tone(Tone.JOY); say("Überraschung!") }
         Btn.PLAY -> { val isle = own.isle
             if (isle.friends.isEmpty()) { brush = Paint.BEAST; if (keys) focus = Id(Btn.CELL, vacant); say("Wer braucht hier Hilfe? Setz ein Tier auf deine Insel.") }
@@ -483,13 +493,26 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     fun stroke(c: Int, first: Boolean) {
         if (page != Page.BUILD || c !in 0 until CELLS) return
         touched(); keys = false; val isle = own.isle
-        if (first) { painting = true; touchedUp = false; erase = isle.grounds[c] == brush.ground && brush.ground != Ground.LAND && brush.ground != Ground.WATER; if (brush == Paint.BEAST || brush == Paint.START) return press(Id(Btn.CELL, c)); return painted(isle.paint(c, brush), true) }
+        if (first) {
+            // Der zweite Tipp eines Doppeltipps nähme gleich wieder weg, was der erste gebracht hat. Er setzt ihn nur fort. Beim Tier wechselt er den Wunsch, und die Wiese stört er nicht.
+            val twice = c == lastCell && brush == lastBrush && brush != Paint.LAND && brush != Paint.BEAST && tick - lifted < TWICE
+            painting = true; touchedUp = false; lastCell = c; lastBrush = brush; if (twice) return
+            erase = isle.grounds[c] == brush.ground && brush.ground != Ground.LAND && brush.ground != Ground.WATER; if (brush == Paint.BEAST || brush == Paint.START) return press(Id(Btn.CELL, c))
+            harbour(c); val next = isle.paint(c, brush); swept = brush == Paint.LAND && next != isle; return painted(next, true)
+        }
         if (brush == Paint.BEAST || brush == Paint.START || !painting) return
         val same = isle.grounds[c] == brush.ground; if (same != erase) return
-        painted(isle.paint(c, brush), false)
+        painted(isle.paint(c, brush, tap = false), false)
     }
     private var erase = false
-    fun lift() { painting = false }
+    fun lift() { painting = false; lifted = tick; if (swept) sweptAt = tick; swept = false }
+    /** Der Hafen bleibt, aber stumm ist er nicht. */
+    private fun harbour(c: Int) { if (own.isle.grounds[c] == Ground.START) tone(Tone.HMM) }
+    /** Welches Feld ein Tipp auf [c] meint. Mit der Wiese auf leerer Wiese ist es das Ding, dessen Bild der Finger berührt oder knapp verfehlt, siehe [beside]. Gleich nach dem Wegnehmen gilt das nicht, sonst nähme ein Doppeltipp den Nachbarn mit. */
+    fun meant(c: Int, x: Float, y: Float, near: Float): Int {
+        val isle = own.isle; if (page != Page.BUILD || brush != Paint.LAND || isle.grounds[c] != Ground.LAND || isle.friend(c) != null || tick - sweptAt < TWICE) return c
+        return isle.beside(x, y, near).takeIf { it >= 0 } ?: c
+    }
 
     private fun undo() {
         if (page == Page.ISLES) { if (world.away.isEmpty()) return; if (world.own.size >= SPACE) return say("Alle Plätze sind besetzt."); world = world.back(); sheet = 0; justAway = false; tone(Tone.JOY); say("Die Insel ist wieder da."); save(); return settle() }

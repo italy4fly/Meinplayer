@@ -14,7 +14,9 @@ import app.meinplayer.spiel.Turn
 import app.meinplayer.spiel.atRadio
 import app.meinplayer.spiel.next
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 
 /** CELL ist die Welt selbst: Dort steht der Rahmen auf einem Würfel und nicht auf einem Knopf. */
 enum class Btn { START, MOON, UNDO, TURN, ZOOM, PLANS, SHOP, SHOVEL, DRAWER, MAT, LEAVE, MODEL, PLACES, MUMPEL, BUNDLE, HOME, SAW, OVEN, POT, DROP, STUFF, CARD, PREV, NEXT, NEW, LAND, ISLE, AWAY, CELL, GO_ON, ISLES, NIGHT, SOUND, FINISH, WAKE, CLOSE }
@@ -183,6 +185,10 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private var x0 = 0f; private var y0 = 0f; private var fx = 0f; private var fy = 0f; private var ax = 0f; private var ay = 0f
     private var before = -1; private var changed = 0
     private var lastCell = -1; private var lastTick = -9999; private var lastX = 0f; private var lastY = 0f
+    /** Was die Schaufel zuletzt weggenommen hat, wann, und ob es etwas Selbstgebautes war. Im Plan leuchtet dieser Platz gleich wieder, aber wer eben gegraben hat, will dort nichts bauen. */
+    private var dugCell = -1; private var dugAt = -9999; private var dugOwn = false
+    /** Seit wann der Rahmen vom Regal zurück bei den Würfeln ist. */
+    private var outAt = -9999
     private var followAt = -1
     private var glide: View? = null
     /** Der Rahmen beim freien Bauen und bei der Schaufel, und der Platz im Plan. */
@@ -258,7 +264,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private fun save() = shelf.save(s.copy(page = page.takeIf { it != Page.HELLO && it != Page.NIGHT } ?: s.page, view = view).also { s = it })
 
     private fun open(to: Page) {
-        page = to; menu = false; large = false; opened = tick; cancel(); picked = null; homeAt = -1; lands = false; full = false; if (sheet != null) closeSheet()
+        page = to; menu = false; large = false; opened = tick; cancel(); dugCell = -1; picked = null; homeAt = -1; lands = false; full = false; if (sheet != null) closeSheet()
         work?.let { work = null }
         if (to == Page.WORLD) arrive() else { errand = null; intro = -1; dueAt = -1 }
         if (to == Page.PLANS) leaf = card() / layout.perPage
@@ -302,7 +308,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         settle()
         when {
             focus.key == Btn.CELL -> outdoors(k)
-            k == Key.OK -> if (settled) { val f = focus; if (outside && (f.key == Btn.SHOVEL || f.key == Btn.MAT && mats.getOrNull(f.n)?.let(::knows) == true)) { press(f); focus = Id(Btn.CELL) } else press(f) }
+            k == Key.OK -> if (settled) { val f = focus; if (outside && (f.key == Btn.SHOVEL || f.key == Btn.MAT && mats.getOrNull(f.n)?.let(::knows) == true)) { press(f); focus = Id(Btn.CELL); outAt = tick } else press(f) }
             outside && focus.shelved -> along(k)
             outside -> { val n = spots().filter { k != Key.LEFT && k != Key.RIGHT || !it.id.shelved }.next(focus, k); focus = if (n.shelved) held() else n }
             // Hochkant liegt das Menü in zwei Reihen; Links und Rechts gehen der Reihe nach durch alle.
@@ -324,20 +330,33 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     val cursor: Int get() = if (jumping) (if (mark >= 0) mark else ahead) else walk.cell(view.rot)
     private fun outdoors(k: Key) {
         if (k == Key.OK) {
-            if (!settled || blind) return
+            // Ein doppelter Druck im Regal nimmt nur etwas in die Hand und tut hier noch nichts.
+            if (!settled || blind || tick - outAt <= TWICE) return
             if (view.zoom == Zoom.FAR) { view = port.around(view, cursor); return tone(Tone.POP) }
             val c = cursor; if (c < 0) return
             when {
-                hand == null -> if (plan != null && c + 256 < CELLS && empty(c + 256) && wild(c)) { offer(c + 256); if (hand != null) walk = world.settle(c, false, view.rot) } else if (dig(c)) walk = world.dug(walk, view.rot)
+                hand == null -> spade(c)
                 jumping -> { put(c); if (plan != null || s.lead != Lead.DONE) walk = world.settle(c, false, view.rot) }
                 walk.z >= SIDE -> high()
                 else -> { put(c); walk = world.built(walk, view.rot) }
             }
             if (page == Page.WORLD && sheet == null) follow(cursor); return
         }
+        dugCell = -1
         if (jumping) { val u = port.cube(view); val all = ArrayList<Spot<Int>>(); for (i in 0 until plot.wants) { val e = plot.want[i]; if (e and Scene.DONE == 0) all += Spot(e and 4095, port.screenX(view, e and 4095) / u, port.screenY(view, e and 4095) / u) }; mark = all.next(cursor, k) }
         else walk = if (hand == null) world.dig(walk, k, view.rot) else world.build(walk, k, view.rot)
         follow(cursor)
+    }
+    /** Die Schaufel unter dem Rahmen. */
+    private fun spade(c: Int) {
+        if (plan != null && c + 256 < CELLS && empty(c + 256) && wild(c)) {
+            // Was hier leuchtet, hat das Kind eben selbst weggegraben. Erst nach einem Pfeil meint es den Platz.
+            if (dugCell >= 0) return tone(Tone.HMM)
+            offer(c + 256); if (hand != null) walk = world.settle(c, false, view.rot)
+        }
+        // Ein doppelter Druck nimmt den eigenen Würfel weg und nicht auch noch die Wiese darunter.
+        else if (dugOwn && wild(c) && tick - dugAt <= TWICE) return
+        else if (dig(c)) walk = world.dug(walk, view.rot)
     }
     private fun touched() { evening.touch(); idle = 0 }
 
@@ -466,7 +485,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         if (!down) return
         val slid = sliding; val c = if (tick - changed < 5 && before >= 0) before else aimed; val x = fx; val y = fy; cancel(); if (slid || early || !outside) return
         if (view.zoom == Zoom.FAR) { val h = port.hit(world, view, x, y); if (h != MISS && hypot(x - x0, y - y0) < 24 * port.density) near(h.cell); return }
-        if (hand == null) { if (poke(x, y)) return; if (c >= 0) { if (plan != null && empty(c)) offer(c) else dig(c) } else if (wet) tone(Tone.SPLASH) }
+        if (hand == null) { if (poke(x, y)) return; if (c >= 0) { if (plan != null && empty(c)) offer(c) else if (dig(c)) { lastX = x; lastY = y } } else if (wet) tone(Tone.SPLASH) }
         else if (c == HIGH) high() else if (c >= 0) { put(c); lastTick = tick; lastX = x; lastY = y }
         // Wer ganz am Rand baut, dem rückt das Bild nach, aber erst, wenn er kurz nichts tut.
         if (x < port.w / 6f || x > port.w * 5 / 6f || y < port.h / 6f || y > port.h * 5 / 6f) followAt = tick + 36
@@ -476,20 +495,36 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     /** Wohin der Würfel käme, oder was die Schaufel meint. -1 heisst: hier nichts. */
     private fun target(x: Float, y: Float): Int {
-        if (hand != null) {
-            val near = snap(x, y); if (near >= 0) return near
-            // Gleich nochmals an derselben Stelle: Der nächste Würfel kommt obenauf, so wächst ein Turm.
-            if (tick - lastTick <= 21 && lastCell >= 0 && hypot(x - lastX, y - lastY) < .5f * port.cube(view) && lastCell + 256 < CELLS && world[lastCell] != Block.AIR && world[lastCell + 256] == Block.AIR) return lastCell + 256
-        }
+        if (hand == null) return under(x, y)
+        val near = snap(x, y); if (near >= 0) return near
+        // Gleich nochmals an derselben Stelle: Der nächste Würfel kommt obenauf, so wächst ein Turm.
+        if (tick - lastTick <= TWICE && lastCell >= 0 && hypot(x - lastX, y - lastY) < .5f * port.cube(view) && lastCell + 256 < CELLS && world[lastCell] != Block.AIR && world[lastCell + 256] == Block.AIR) return lastCell + 256
         val h = port.hit(world, view, x, y)
-        // Ein Tipp mit der Schaufel auf einen leuchtenden Platz gräbt nicht die Wiese darunter weg.
-        if (hand == null && plan != null && (h == MISS || wild(h.cell))) { val p = snap(x, y, .8f); if (p >= 0 && world[p] == Block.AIR) return p }
         if (h == MISS) return -1
-        val c = h.cell; if (hand == null) return if (world[c] == Block.SEA) -1 else c
-        val up = if (c.cz == SIDE - 1) HIGH else if (world[c + 256] == Block.AIR) c + 256 else -1
+        val c = h.cell; val up = if (c.cz == SIDE - 1) HIGH else if (world[c + 256] == Block.AIR) c + 256 else -1
         if (h.face == Face.TOP || h.rim && up >= 0) return up
         val v = port.sight(view).turn(c); val vx = v.cx + if (h.face == Face.RIGHT) 1 else 0; val vy = v.cy + if (h.face == Face.FRONT) 1 else 0
         return if (vx > 15 || vy > 15) up else port.sight(view).world(vx, vy, v.cz).let { if (world[it] == Block.AIR) it else -1 }
+    }
+    /** Was die Schaufel meint. */
+    private fun under(x: Float, y: Float): Int {
+        // Gleich nochmals an derselben Stelle: Der zweite Tipp eines Doppeltipps nimmt nicht noch etwas weg.
+        if (tick - dugAt <= TWICE && hypot(x - lastX, y - lastY) < .6f * port.cube(view)) return -1
+        val h = port.hit(world, view, x, y)
+        if (h == MISS || wild(h.cell)) {
+            // Ein Tipp auf einen leuchtenden Platz gräbt nicht die Wiese darunter weg. Nur was eben erst weggegraben wurde, kommt so nicht zurück.
+            val p = if (plan == null) -1 else snap(x, y, .8f).let { if (it >= 0 && world[it] == Block.AIR) it else -1 }
+            if (p >= 0 && (p == dugCell || hypot(port.screenX(view, p) - x, port.screenY(view, p) - y) < .35f * port.cube(view))) return if (p == dugCell) -1 else p
+            // Der Funkelstein ist klein und begehrt: Wer ihn trifft, meint ihn.
+            if (h == MISS || world[h.cell] != Block.SPARK) { val own = grip(x, y); if (own >= 0) return own }
+            if (p >= 0) return p
+        }
+        return if (h == MISS || world[h.cell] == Block.SEA) -1 else h.cell
+    }
+    /** Knapp neben etwas Selbstgebautem meint die Schaufel das Gebaute und nicht die Insel daneben. */
+    private fun grip(x: Float, y: Float): Int {
+        val u = port.cube(view); for (k in 1..3) { val r = GRIP * u * k / 3; for (i in 0 until 12) { val h = port.hit(world, view, x + r * cos(i * .5236f), y + r * sin(i * .5236f)); if (h != MISS && world.digs(h.cell) && !wild(h.cell)) return h.cell } }
+        return -1
     }
     /** Im Plan rastet der Finger auf dem nächsten fehlenden Platz ein. */
     private fun snap(x: Float, y: Float, reach: Float = 1.2f): Int { var best = -1; var least = reach * port.cube(view); for (i in 0 until plot.wants) { val e = plot.want[i]; if (e and Scene.DONE != 0) continue; val c = e and 4095; val d = hypot(port.screenX(view, c) - x, port.screenY(view, c) - y); if (d < least) { least = d; best = c } }; return best }
@@ -543,6 +578,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         val b = world[cell]; if (b == Block.SEA) { tone(Tone.SPLASH); return false }
         if (b == Block.BED) { tone(Tone.HMM); say("Hier ist der Boden zu Ende."); return false }
         if (!world.digs(cell)) return false
+        dugCell = cell; dugAt = tick; dugOwn = !wild(cell)
         apply(Edit(cell, b, Block.AIR)); lastCell = -1; tone(Tone.DIG); val new = !knows(b); s = s.copy(stock = s.stock + (b to if (new) LOAD else (s.stock[b]!! + 1).coerceAtMost(SHELF)))
         if (new && b == Block.SPARK) { tone(Tone.JOY); cheer(cell); say("Ein Funkelstein! Der gehört jetzt dir.") }
         acted(cell, false); refresh(); if (plan != null) progress(); save(); return true
@@ -551,11 +587,11 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         val e = s.undo[isle.id]?.lastOrNull() ?: return
         apply(e.back(), keep = false); s = s.copy(undo = s.undo + (isle.id to s.undo[isle.id]!!.dropLast(1)))
         if (e.new == Block.AIR) s.stock[e.old]?.let { n -> s = s.copy(stock = s.stock + (e.old to (n - 1).coerceAtLeast(1))) } else if (e.paid) s.stock[e.new]?.let { n -> s = s.copy(stock = s.stock + (e.new to (n + 1).coerceAtMost(SHELF))) }
-        lastCell = -1; tone(Tone.POP); folk.covered(e.cell, world); walk = world.settle(walk.cell(view.rot), hand == null, view.rot); refresh(); if (plan != null) progress(); save()
+        lastCell = -1; dugCell = -1; tone(Tone.POP); folk.covered(e.cell, world); walk = world.settle(walk.cell(view.rot), hand == null, view.rot); refresh(); if (plan != null) progress(); save()
     }
 
     /** Nimmt etwas in die Hand, ohne ein Wort. */
-    private fun hold(b: Block?) { s = s.copy(hand = b); if (b != null) drawer = b.drawer }
+    private fun hold(b: Block?) { s = s.copy(hand = b); dugCell = -1; if (b != null) drawer = b.drawer }
     private fun take(b: Block?) {
         val was = hand; if (was != b) { val c = cursor; hold(b); refresh(false); walk = world.settle(c.coerceAtLeast(0), b == null, view.rot); if (b != null) tone(b.tone); say(b?.spoken ?: SHOVEL_WORDS); save() }
         if (b == null || was == b) tone(Tone.POP)
@@ -750,5 +786,5 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private fun say(text: String, after: Boolean = false) { if (sound) ears.say(text, after) }
     override fun loop() = Unit
 
-    private companion object { const val HIGH = -2; /** So viele Würfelbreiten zieht der Finger auf dem Land, bis das Bild mitkommt. */ const val PULL = 1.75f; val NEARLY = View() }
+    private companion object { const val HIGH = -2; /** So viele Würfelbreiten zieht der Finger auf dem Land, bis das Bild mitkommt. */ const val PULL = 1.75f; /** So viele Schritte lang gilt ein zweiter Tipp oder Druck als derselbe. */ const val TWICE = 21; /** So viele Würfelbreiten darf die Schaufel danebentreffen. */ const val GRIP = .2f; val NEARLY = View() }
 }

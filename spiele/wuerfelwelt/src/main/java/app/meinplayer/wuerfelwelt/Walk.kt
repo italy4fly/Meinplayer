@@ -20,19 +20,22 @@ fun Cubes.build(at: Step, k: Key, rot: Int): Step { val d = dir(k); val x = at.x
 /** Nach dem Setzen steht der Rahmen obenauf. */
 fun Cubes.built(at: Step, rot: Int): Step { val z = top(at.x, at.y, rot); return at.copy(s = z, z = z) }
 
-/** Schaufel: Vor einer Wand meint der Rahmen ihren Fuss, damit man hineingraben kann. Nochmals dieselbe Taste steigt hinauf. */
+/** Schaufel: Vor einer Wand meint der Rahmen ihren Fuss, damit man hineingraben kann. Nochmals dieselbe Taste steigt hinauf, Würfel um Würfel, damit sich jeder anwählen lässt. */
 fun Cubes.dig(at: Step, k: Key, rot: Int): Step {
     val d = dir(k); if (d == 0) return at
-    if (at.dir == d && at.z == at.s && full(at.x, at.y, at.z, rot) && top(at.x, at.y, rot) > at.s + 1) { val t = top(at.x, at.y, rot); return Step(at.x, at.y, t, t - 1, d) }
+    if (at.dir == d && at.z >= at.s && full(at.x, at.y, at.z, rot)) over(at, rot)?.let { return it }
     val x = at.x + DX[d]; val y = at.y + DY[d]; if (!ok(x, y)) return at
     return if (full(x, y, at.s, rot)) front(x, y, at.s, d, rot) else ground(x, y, at.s, d, rot)
 }
+/** Was in derselben Säule als Nächstes darüber steht. Auf dem obersten Würfel ist man oben, und von dort geht es weiter. */
+private fun Cubes.over(at: Step, rot: Int): Step? { val t = top(at.x, at.y, rot); val z = (at.z + 1 until t).firstOrNull { full(at.x, at.y, it, rot) } ?: return null; return at.copy(s = if (z == t - 1) t else at.s, z = z) }
 private fun Cubes.front(x: Int, y: Int, s: Int, d: Int, rot: Int): Step { val t = top(x, y, rot); return if (t >= s + 2) Step(x, y, s, s, d) else Step(x, y, t, t - 1, d) }
 private fun Cubes.ground(x: Int, y: Int, s: Int, d: Int, rot: Int): Step { val f = floor(x, y, s, rot); return Step(x, y, f, maxOf(f - 1, 0), d) }
 
-/** Nach dem Graben: im Gang weiter geradeaus, sonst zum nächsten Würfel darunter. */
+/** Nach dem Graben: im Gang weiter geradeaus, sonst hinauf, solange darüber noch etwas steht, und erst dann zum nächsten Würfel darunter. So schwebt kein Turm, den man unten anfängt. */
 fun Cubes.dug(at: Step, rot: Int): Step {
     if (at.z == at.s) { val x = at.x + DX[at.dir]; val y = at.y + DY[at.dir]; if (at.dir != 0 && ok(x, y) && full(x, y, at.s, rot)) return front(x, y, at.s, at.dir, rot) }
+    if (at.z >= at.s) over(at, rot)?.let { return it }
     return ground(at.x, at.y, minOf(at.s, at.z), at.dir, rot)
 }
 

@@ -137,7 +137,7 @@ class TvGamesTest : TvRobot() {
             fun press(code: Int, wait: Int = 20) { a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)); a.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)); repeat(wait) { a.play.step() } }
             val ok = KeyEvent.KEYCODE_DPAD_CENTER; repeat(20) { a.play.step() }; assertTrue(a.play.keys); press(ok); assertEquals(app.meinplayer.wuerfelwelt.Page.WORLD, a.play.page); repeat(3) { press(ok) }; assertEquals("Der Wolli ist unten", app.meinplayer.wuerfelwelt.Lead.SPARK, a.play.s.lead)
             repeat(300) { a.play.step() }; press(ok); assertTrue(a.play.knows(app.meinplayer.wuerfelwelt.Block.SPARK))
-            a.onBackPressedDispatcher.onBackPressed(); assertEquals(app.meinplayer.wuerfelwelt.Btn.SHOVEL, a.play.focus.key); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(ok); val w = a.play.world; press(ok); assertTrue("Und weiter geht das Bauen", w != a.play.world)
+            a.onBackPressedDispatcher.onBackPressed(); assertEquals(app.meinplayer.wuerfelwelt.Btn.SHOVEL, a.play.focus.key); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(ok, 30); val w = a.play.world; press(ok); assertTrue("Und weiter geht das Bauen", w != a.play.world)
             repeat(2) { a.onBackPressedDispatcher.onBackPressed() }; assertTrue(a.play.menu); assertFalse(a.isFinishing)
         } }
     }

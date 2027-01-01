@@ -29,7 +29,7 @@ fun GlassSheet(onClose: () -> Unit, @Suppress("UNUSED_PARAMETER") sheetState: Sh
     val shape = RoundedCornerShape(28.dp)
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(
-            Modifier.widthIn(max = 460.dp).fillMaxWidth().heightIn(max = 640.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.98f)).border(1.dp, Rim, shape).padding(top = 24.dp),
+            Modifier.widthIn(max = 460.dp).fillMaxWidth().heightIn(max = 640.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.98f)).brightRim(shape).padding(top = 24.dp),
             content = content,
         )
     }

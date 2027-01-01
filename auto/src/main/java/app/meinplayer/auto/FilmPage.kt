@@ -1,5 +1,12 @@
 package app.meinplayer.auto
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
@@ -64,7 +71,7 @@ internal fun FilmPage(session: Session, video: @Composable () -> Unit) {
     if (notice == null) { if (session.waiting) Box(Modifier.fillMaxSize(), Alignment.Center) { Turning() } }
     // Zwischen Titel und Balken, damit beide frei bleiben.
     else Box(Modifier.fillMaxSize().safeDrawingPadding().padding(Gap, Gap + Touch, Gap, Gap + Main + if (session.bar) 64.dp else Gap), Alignment.Center) {
-        Row(Modifier.background(Night.copy(alpha = .85f), RoundedCornerShape(16.dp)).padding(20.dp, 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+        Row(Modifier.background(Color(0xE6161920), RoundedCornerShape(24.dp)).border(1.dp, Rim, RoundedCornerShape(24.dp)).padding(20.dp, 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             if (session.waiting) Turning(Modifier, 40.dp)
             Words(notice, Modifier.weight(1f, false), lines = 3, center = true)
         }
@@ -87,7 +94,7 @@ private fun Controls(session: Session, onTap: () -> Unit) = Box(Modifier.fillMax
     }
     BoxWithConstraints(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .75f), Color.Black.copy(alpha = .92f)))), Alignment.BottomCenter) {
         val few = maxWidth < 700.dp // hochkant passen nicht alle nebeneinander
-        Column(Modifier.safeDrawingPadding().padding(Gap, 32.dp, Gap, Gap).widthIn(max = 1100.dp).fillMaxWidth()) {
+        Column(Modifier.safeDrawingPadding().padding(Gap, 32.dp, Gap, Gap).widthIn(max = 1100.dp).fillMaxWidth().panel(if (session.bar) Touch - 30.dp else 0.dp)) {
             if (session.bar) Bar(session, onTap)
             FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap), Arrangement.spacedBy(Gap), maxItemsInEachRow = if (few) 3 else 5) {
                 if (!live) FilmButton("−10 s", session.canSeek) { onTap(); session.skip(-10_000) } else if (session.canZap) FilmButton("Voriger\nSender") { onTap(); session.zap(-1) }
@@ -98,6 +105,12 @@ private fun Controls(session: Session, onTap: () -> Unit) = Box(Modifier.fillMax
             }
         }
     }
+}
+
+/** Eine Fläche aus Glas hinter Balken und Knöpfen. Nur gemalt und etwas grösser als sie: Kein Knopf rückt deswegen. @param skip so viel oben ist nur Fläche zum Antippen */
+private fun Modifier.panel(skip: Dp) = drawBehind {
+    val out = 18.dp.toPx(); val line = 1.dp.toPx(); val at = Offset(-out, skip.toPx() - out); val area = Size(size.width + 2 * out, size.height - skip.toPx() + 2 * out); val round = CornerRadius(40.dp.toPx())
+    drawRoundRect(Color(0xC70F1218), at, area, round); drawRoundRect(Brush.verticalGradient(listOf(Color(0x1FA9C1DC), Color(0x0AA9C1DC)), at.y, at.y + area.height), at, area, round); drawRoundRect(Rim, at, area, round, style = Stroke(line))
 }
 
 private val Session.bar get() = !live && duration > 0
@@ -115,13 +128,13 @@ private fun Bar(session: Session, onTap: () -> Unit) {
                 .pointerInput(Unit) { detectTapGestures { jump((it.x / size.width).coerceIn(0f, 1f)) } }
                 .pointerInput(Unit) { detectHorizontalDragGestures({ drag = (it.x / size.width).coerceIn(0f, 1f) }, { jump(drag); drag = -1f }, { drag = -1f }) { change, _ -> onTap(); drag = (change.position.x / size.width).coerceIn(0f, 1f) } },
             Alignment.BottomCenter,
-        ) { Box(Modifier.height(30.dp), Alignment.Center) { Meter(at.toFloat() / duration, Modifier.fillMaxWidth(), if (drag >= 0) 16.dp else 10.dp) } }
+        ) { Box(Modifier.height(30.dp), Alignment.Center) { Meter(at.toFloat() / duration, Modifier.fillMaxWidth(), if (drag >= 0) 14.dp else 10.dp, knob = true) } }
         Words(clockText(duration), color = Soft)
     }
 }
 
 @Composable
-private fun FlowRowScope.FilmButton(text: String, enabled: Boolean = true, main: Boolean = false, onClick: () -> Unit) = CarButton(text, Modifier.weight(1f).height(Main), main, enabled = enabled, onClick = onClick)
+private fun FlowRowScope.FilmButton(text: String, enabled: Boolean = true, main: Boolean = false, onClick: () -> Unit) = CarButton(text, Modifier.weight(1f).height(Main), enabled = enabled, light = main, onClick = onClick)
 
 /** Das Filmbild. Die Anzeige bleibt nur an, während der Film wirklich läuft. */
 @OptIn(UnstableApi::class)

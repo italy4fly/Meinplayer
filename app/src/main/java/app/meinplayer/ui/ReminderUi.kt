@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -104,7 +103,7 @@ private fun DueBanner(r: Reminder, reminders: Reminders) {
     val play = @Composable { m: Modifier -> if (!here) Button({ reminders.tapped(r.id) }, m.heightIn(min = 48.dp)) { Text("Einschalten", maxLines = 1) } }
     // Bei grosser Schrift bliebe neben dem Knopf nichts für den Titel übrig: Dann steht er darunter.
     val below = bigLetters
-    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).border(1.dp, Hairline, shape).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, shape).brightRim(shape).padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)) { Row(verticalAlignment = Alignment.CenterVertically) {
         AppIcon(R.drawable.ic_bell_on, null, Modifier.size(22.dp), MaterialTheme.colorScheme.onSurfaceVariant)
         // Vorgelesen wird beides zusammen, sobald es erscheint.
         Column(Modifier.weight(1f).padding(horizontal = 12.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
@@ -197,7 +196,7 @@ fun RemindersScreen(nav: NavViewModel) {
     val quiet = MaterialTheme.colorScheme.onSurfaceVariant
     LazyColumn(Modifier.fillMaxSize(), contentPadding = screenPadding()) {
         if (!allowed && list.isNotEmpty()) item(key = "erlaubnis") {
-            Column(Modifier.fillMaxWidth().padding(16.dp, 8.dp).background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(RoundCard)).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp, 8.dp).pane(RoundedCornerShape(RoundCard)).padding(16.dp)) {
                 Text("Dein $GADGET darf sich nicht melden", style = MaterialTheme.typography.titleMedium)
                 Text("Benachrichtigungen sind für MeinPlayer aus. Erinnerungen siehst du darum nur, solange die App offen ist.", Modifier.padding(top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyMedium, color = quiet)
                 Button(settings, Modifier.heightIn(min = 48.dp), colors = glassButton()) { Text("In den Einstellungen erlauben") }

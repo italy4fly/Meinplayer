@@ -1,5 +1,7 @@
 package app.meinplayer.auto
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.border
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,13 +47,13 @@ import app.meinplayer.draht.Why
 
 /** Alles auf der Anzeige im Auto; [video] ist das eigentliche Bild, in den Tests ein Standbild. */
 @Composable
-internal fun CarScreen(session: Session, info: Info, video: @Composable () -> Unit) = CarTheme {
+internal fun CarScreen(session: Session, info: Info, video: @Composable () -> Unit) = CarTheme(session.lists.home.value?.who?.child == true) {
     // Eine grosse Schrift am Handy gilt auch im Auto und würde dort die Knöpfe sprengen; die Schrift hier ist schon gross.
     val density = LocalDensity.current
     // Behält je Seite, wie weit gerollt war.
     val places = rememberSaveableStateHolder()
     CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(1f, density.fontScale))) {
-        Box(Modifier.fillMaxSize().background(if (session.page == Page.FILM) Color.Black else Night)) {
+        Box(Modifier.fillMaxSize().then(if (session.page == Page.FILM) Modifier.background(Color.Black) else Modifier.ground())) {
             if (session.page != Page.START && session.page != Page.LOCKED) BackHandler { session.back() }
             when (val page = session.page) {
                 Page.START -> if (!session.inCar) OnPhonePage() else StartPage(session)
@@ -107,13 +109,13 @@ private fun ReadyPage(session: Session, home: Home) = BoxWithConstraints(Modifie
     val narrow = maxWidth < 700.dp; val width = maxWidth
     // Auf einer flachen Anzeige stehen die vier Knöpfe oben neben dem Profil, sonst lägen sie unter dem Rand.
     val flat = maxHeight < 400.dp && maxWidth > 900.dp
-    val middle = (maxHeight - Touch - if (flat) 20.dp else Main + 40.dp).coerceIn(216.dp, 360.dp)
+    val middle = (maxHeight - Touch - if (flat) 20.dp else Main + 44.dp).coerceIn(212.dp, 360.dp)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), Arrangement.spacedBy(20.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Gap), Alignment.CenterVertically) {
             Row(
-                Modifier.height(Touch).widthIn(min = Touch, max = 340.dp).tile().clickable(onClickLabel = "Wer schaut?", role = Role.Button) { session.openWho() }.padding(16.dp, 0.dp),
+                Modifier.height(Touch).widthIn(min = Touch, max = 340.dp).tile(shape = CircleShape).clickable(onClickLabel = "Wer schaut?", role = Role.Button) { session.openWho() }.padding(16.dp, 0.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-            ) { Face(home.who.name, home.who.color); Words(home.who.name, bold = true) }
+            ) { Face(home.who.name, home.who.color, child = home.who.child); Words(home.who.name, bold = true) }
             if (doors.isNotEmpty()) home.text?.let { Words(it, Modifier.weight(1f), Soft, lines = 2) }
             if (flat) doors.forEach { (name, go) -> CarButton(name, Modifier.weight(1f), onClick = go) }
         }
@@ -129,21 +131,19 @@ private fun ReadyPage(session: Session, home: Home) = BoxWithConstraints(Modifie
     }
 }
 
-/** Das Neuste zum Weiterschauen, gross mit goldenem Knopf. */
+/** Das Neuste zum Weiterschauen, gross mit dem hellen Knopf. */
 @Composable
 private fun Latest(session: Session, item: Item, modifier: Modifier) = Row(
-    modifier.clip(RoundedCornerShape(20.dp)).background(Brush.horizontalGradient(listOf(light(item.title).first, Raised))),
+    modifier.clip(RoundedCornerShape(24.dp)).background(Brush.horizontalGradient(listOf(light(item.title).first, Raised))).border(1.dp, Rim, RoundedCornerShape(24.dp)),
 ) {
-    Cover(session.lists, item.key, item.title, item.picture, Modifier.fillMaxHeight().aspectRatio(2 / 3f))
-    Column(Modifier.weight(1f).fillMaxHeight().padding(20.dp, 10.dp), Arrangement.SpaceBetween) {
+    Cover(session.lists, item.key, item.title, item.picture, Modifier.fillMaxHeight().aspectRatio(2 / 3f), item.fraction)
+    Column(Modifier.weight(1f).fillMaxHeight().padding(20.dp, 16.dp), Arrangement.SpaceBetween) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Words(item.title, size = 26.sp, bold = true, lines = 2)
             item.line?.let { Words(it, color = Soft) }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item.fraction?.let { Meter(it, Modifier.fillMaxWidth()) }
-            CarButton("Weiterschauen", Modifier.fillMaxWidth(), main = true) { session.start(item) }
-        }
+        // Der Balken steht wie bei den anderen auf dem Plakat: So bleibt dem Knopf ringsum Luft.
+        CarButton("Weiterschauen", Modifier.fillMaxWidth(), light = true) { session.start(item) }
     }
 }
 
@@ -164,9 +164,9 @@ private fun WhoPage(session: Session) {
             if (home.stuck == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 home.children.forEach { c ->
                     Column(
-                        Modifier.widthIn(min = 168.dp, max = 240.dp).heightIn(min = Main).tile().clickable(onClickLabel = "Profil wechseln", role = Role.Button) { session.child(c.id) }.padding(20.dp, 18.dp),
+                        Modifier.widthIn(min = 168.dp, max = 240.dp).heightIn(min = Main).tile(warm = true).clickable(onClickLabel = "Profil wechseln", role = Role.Button) { session.child(c.id) }.padding(20.dp, 18.dp),
                         Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
-                    ) { Face(c.name, c.color, 80.dp); Words(c.name, bold = true) }
+                    ) { Face(c.name, c.color, 80.dp, true); Words(c.name, bold = true) }
                 }
             }
             Words(if (session.lists.home.failed) Tie.RESTARTING.text else text, Modifier.widthIn(max = 720.dp), Soft, lines = 4, center = true)
@@ -194,7 +194,7 @@ private fun TroublePage(session: Session) {
             Why.BUSY -> if (!anyway && !no.phone) again()
             else -> again()
         }
-        // Führt nichts anderes weiter, ist das der goldene Knopf.
+        // Führt nichts anderes weiter, ist das der farbige Knopf.
         if (no.phone) CarButton("Auf dem Handy", main = no.why in setOf(Why.BUSY, Why.CASTING, Why.EXPIRED), big = true) { session.open(Area.PHONE) }
         if (anyway) CarButton("Trotzdem versuchen", big = true) { session.repeat(anyway = true) }
     }

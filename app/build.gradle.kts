@@ -42,8 +42,8 @@ android {
         create("handy") {
             isDefault = true
             // Über 32: Diese Nummer trug die Probe zu 4.2, die auf manchen Geräten liegt.
-            versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.8"
+            versionCode = defaultConfig.versionCode!! + 23
+            versionName = "4.9"
             buildConfigField("boolean", "DOWNLOADS", "$downloads")
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "false")
@@ -51,8 +51,8 @@ android {
         }
         // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
         create("fold") {
-            versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.8 Fold"
+            versionCode = defaultConfig.versionCode!! + 23
+            versionName = "4.9 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "V4", "true")
@@ -61,8 +61,8 @@ android {
         }
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
-            versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.8"
+            versionCode = defaultConfig.versionCode!! + 23
+            versionName = "4.9"
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "true")
             buildConfigField("boolean", "GAMES", "false")
@@ -72,8 +72,8 @@ android {
         // Für Google TV: eigene Oberfläche fürs Steuerkreuz in src/tv, Wiedergabe und Daten wie auf dem Handy.
         create("tv") {
             applicationId = "app.meinplayer.tv"
-            versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.8"
+            versionCode = defaultConfig.versionCode!! + 23
+            versionName = "4.9"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "true")
         }

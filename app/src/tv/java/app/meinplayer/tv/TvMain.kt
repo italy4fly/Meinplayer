@@ -1,5 +1,13 @@
 package app.meinplayer.tv
 
+import androidx.compose.ui.graphics.compositeOver
+import app.meinplayer.ui.painted
+import app.meinplayer.ui.accentText
+import app.meinplayer.ui.LocalChild
+import androidx.compose.ui.graphics.drawscope.Stroke
+import app.meinplayer.ui.brightLight
+import app.meinplayer.ui.ground
+import app.meinplayer.ui.ForChild
 import app.meinplayer.ui.LocalCovered
 import app.meinplayer.ui.calm
 import app.meinplayer.ui.rememberDrop
@@ -99,6 +107,8 @@ import app.meinplayer.ui.rememberPart
 import kotlinx.coroutines.launch
 
 val RailWidth = 84.dp
+/** So weit links beginnt der Inhalt: Auch der leuchtende Rahmen der ersten Karte bleibt neben der Leiste frei. */
+val ContentStart = RailWidth + 22.dp
 
 /** Überlebt, was auf dem Bildschirm kommt und geht. */
 class TvHub : ViewModel() {
@@ -124,15 +134,18 @@ fun TvRoot(hub: TvHub = viewModel()) {
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         when (session) {
-            SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { PoweredBy(Modifier.height(80.dp)) }
-            SessionState.LoggedOut -> TvLogin()
+            SessionState.Starting -> Box(Modifier.fillMaxSize().ground(), Alignment.Center) { PoweredBy(Modifier.height(80.dp)) }
+            SessionState.LoggedOut -> Box(Modifier.fillMaxSize().ground()) { TvLogin() }
             is SessionState.LoggedIn -> {
                 remember { if (hub.fresh) { if (graph.user.family.value.profiles.size > 1) hub.choosing = true else hub.fresh = false }; true }
                 val covered = expanded && play.item != null
-                TvMain(covered, hub)
-                if (covered) TvPlayer(play)
-                TvStill()
-                if (play.item == null && !hub.choosing) TvHanded()
+                // Im Bereich der Kinder bleibt alles warm.
+                ForChild(graph.user.family.collectAsStateWithLifecycle().value.active.child) {
+                    TvMain(covered, hub)
+                    if (covered) TvPlayer(play)
+                    TvStill()
+                    if (play.item == null && !hub.choosing) TvHanded()
+                }
             }
         }
     }
@@ -145,7 +158,7 @@ private fun TvStill() {
     if (asking) TvDialog("weiter", { player.still.touch() }) {
         Text(STILL_TITLE, style = MaterialTheme.typography.titleLarge)
         Text(STILL_TEXT, Modifier.padding(top = 8.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             TvButton("Weiterschauen", "weiter") { player.still.touch() }
             TvButton("Beenden", "ende") { player.still.touch(); player.stop() }
         }
@@ -162,7 +175,7 @@ private fun TvHanded() {
     TvDialog("gut", { others.dismiss() }, 560.dp) {
         Text("Auf ${h.place} geht es weiter", style = MaterialTheme.typography.titleLarge)
         Text(if (h.item == null) "Hier ist darum Pause." else if (h.item.isLive || h.item is Playable.CatchUp) "Hier ist darum Pause. Du kannst jederzeit zurückwechseln." else "Hier ist darum Pause. Deine Stelle ist gemerkt.", Modifier.padding(top = 8.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             TvButton("In Ordnung", "gut") { others.dismiss() }
             if (h.item != null) TvButton(if (taking != null) "Einen Moment …" else "Hier weiterschauen", "zurueck", icon = R.drawable.ic_play) { others.back() }
         }
@@ -179,7 +192,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     val profile = family.active
     val pages = rememberSaveableStateHolder()
 
-    if (hub.choosing) { TvProfiles(nav, hub); return }
+    if (hub.choosing) { Box(Modifier.fillMaxSize().ground()) { TvProfiles(nav, hub) }; return }
 
     // Hinter der Tür für Eltern hat ein Kind nichts verloren, egal wie es dorthin geriete.
     val playroom = graph.playroom?.takeIf { profile.child && it.shows(profile.id) }
@@ -227,7 +240,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
     }
 
     Box(
-        Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }
+        Modifier.fillMaxSize().drawWithContent { if (!covered) drawContent() }.ground()
             .onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) holding[0] = it.key == Key.DirectionLeft && it.nativeKeyEvent.repeatCount > 0; false },
     ) {
         CompositionLocalProvider(LocalSpots provides spots, LocalCovered provides covered) {
@@ -254,7 +267,7 @@ private fun TvMain(covered: Boolean, hub: TvHub, nav: NavViewModel = viewModel()
         ) { t -> away { if (visiting) nav.leave(graph); if (nav.stack.isEmpty() && nav.tab == t) into() else nav.select(t) } }
         val expiry = rememberExpiry()
         if (expiry != null && !covered && !load.loading && nav.stack.isEmpty() && nav.tab == Tab.HOME) Text(
-            expiryText(expiry.first, expiry.second), Modifier.align(Alignment.TopEnd).padding(end = EdgeX, top = 56.dp).background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.85f), androidx.compose.foundation.shape.CircleShape).padding(14.dp, 6.dp),
+            expiryText(expiry.first, expiry.second), Modifier.align(Alignment.TopEnd).padding(end = EdgeX, top = 56.dp).smoked(CircleShape).padding(14.dp, 6.dp),
             style = MaterialTheme.typography.labelLarge,
         )
         if (load.loading && library?.isEmpty == false) Row(Modifier.align(Alignment.BottomEnd).padding(end = EdgeX, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -333,7 +346,7 @@ private fun Rail(spots: Spots, here: String, child: Boolean, playroom: Playroom?
                  }
                 // Ausgeklappt verdeckt die Leiste den Anfang der Reihen. Nach rechts geht es deshalb ausdrücklich dorthin, wo man herkam.
                 .onKeyEvent { it.type == KeyEventType.KeyDown && it.key == Key.DirectionRight && onLeave() }.focusGroup()
-                .padding(start = 16.dp, top = EdgeY, bottom = EdgeY, end = 8.dp).dropDown(drop),
+                .padding(start = 16.dp, top = EdgeY, bottom = EdgeY, end = 8.dp).capsule(places, if (playroom != null) "spielen" else Tab.entries.last().name, here).dropDown(drop),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             RailItem("profil", profile.name, false, open, onProfile) { Avatar(profile, 32.dp) }
@@ -351,6 +364,20 @@ private fun Rail(spots: Spots, here: String, child: Boolean, playroom: Playroom?
 private class RailPlaces(val at: (String, Pair<Float, Float>) -> Unit, val focus: (String, Boolean) -> Unit)
 private val LocalRail = staticCompositionLocalOf { RailPlaces({ _, _ -> }, { _, _ -> }) }
 
+/** Die Kapsel aus Glas um die Reiter, darin eine hellere unter dem, wo man gerade ist. */
+private fun Modifier.capsule(places: Map<String, Pair<Float, Float>>, last: String, here: String) = painted(Triple(places, last, here)) { (places, last, here) ->
+    val from = places[Tab.entries.first().name]?.first; val to = places[last]?.second
+    if (from == null || to == null) return@painted onDrawBehind { }
+    val out = 3.dp.toPx(); val line = 1.dp.toPx(); val at = Offset(-out, from - out); val area = Size(size.width + 2 * out, to - from + 2 * out); val round = CornerRadius(27.dp.toPx())
+    val glass = Color(0xFFA9C1DC); val base = Color(0xB3161920); val pen = Stroke(line)
+    val fill = Brush.verticalGradient(listOf(glass.copy(alpha = 0.18f).compositeOver(base), glass.copy(alpha = 0.09f).compositeOver(base)), at.y, at.y + area.height)
+    val edge = brightLight(); val spot = places[here]; val inner = CornerRadius(24.dp.toPx())
+    onDrawBehind {
+        drawRoundRect(fill, at, area, round); drawRoundRect(edge, at, area, round, style = pen)
+        if (spot != null) { val (top, end) = spot; val size = Size(size.width, end - top); drawRoundRect(Color.White.copy(alpha = 0.20f), Offset(0f, top), size, inner); drawRoundRect(Color.White.copy(alpha = 0.26f), Offset(0f, top), size, inner, style = pen) }
+    }
+}
+
 private fun Modifier.dropDown(drop: Drop) = drawBehind {
     val height = drop.end.value - drop.start.value
     if (height > 0f && drop.alpha.value > 0f) drawRoundRect(Here, Offset(0f, drop.start.value), Size(size.width, height), CornerRadius(24.dp.toPx()), alpha = drop.alpha.value)
@@ -361,12 +388,12 @@ private fun RailItem(id: String, label: String, active: Boolean, open: Boolean, 
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val rail = LocalRail.current
-    val color = if (focused) OnHere else if (active) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f)
+    val color = if (focused) OnHere else if (active) Color.White else Color.White.copy(alpha = 0.76f)
     Row(
         Modifier.fillMaxWidth().onPlaced { it.positionInParent().y.let { y -> rail.at(id, y to y + it.size.height) } }.onFocusChanged { rail.focus(id, it.isFocused) }.spot(id).clip(CircleShape).press(source, onClick = onClick).height(48.dp).padding(horizontal = 10.dp).semantics(true) { contentDescription = label },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(32.dp), Alignment.Center) { CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides color) { icon() } }
+        Box(Modifier.size(32.dp), Alignment.Center) { CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides if (active && !focused && LocalChild.current) accentText else color) { icon() } }
         if (open) Text(label, Modifier.padding(start = 14.dp), color = color, style = MaterialTheme.typography.titleMedium, maxLines = 1, softWrap = false)
     }
 }

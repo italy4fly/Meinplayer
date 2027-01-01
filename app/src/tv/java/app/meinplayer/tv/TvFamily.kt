@@ -1,5 +1,14 @@
 package app.meinplayer.tv
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
+import app.meinplayer.ui.Deep
+import app.meinplayer.ui.rim
+import app.meinplayer.ui.pane
 import app.meinplayer.ui.announcing
 import app.meinplayer.ui.lost
 import app.meinplayer.ui.next
@@ -136,7 +145,7 @@ fun TvPin(title: String, onClose: () -> Unit, change: Boolean = false, onDone: (
                             val focused by source.collectIsFocusedAsState()
                             // Bleibt auch während des Prüfens anwählbar, sonst verlöre der Fokus seinen Platz.
                             Box(
-                                Modifier.size(56.dp).graphicsLayer { alpha = if (entry.enabled) 1f else 0.4f }.spot(c.toString()).clip(CircleShape).background(if (focused) Here else MaterialTheme.colorScheme.surfaceContainerHighest)
+                                Modifier.size(56.dp).graphicsLayer { alpha = if (entry.enabled) 1f else 0.4f }.halo(focused).spot(c.toString()).clip(CircleShape).then(if (focused) Modifier.background(Here) else Modifier.knob()).rim(CircleShape)
                                     .press(source) { if (c == '<') entry.erase() else entry.press(c) }.semantics { contentDescription = if (c == '<') "Ziffer löschen" else c.toString() }, Alignment.Center,
                             ) {
                                 val color = if (focused) OnHere else Color.White
@@ -184,10 +193,10 @@ fun TvProfiles(nav: NavViewModel, hub: TvHub) {
             Spacer(Modifier.weight(1f))
             Text("Wer schaut?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Row(Modifier.padding(top = 36.dp).then(if (family.profiles.size > Family.MAX_PROFILES) Modifier.horizontalScroll(rememberScrollState()) else Modifier), Arrangement.spacedBy(20.dp)) {
-                family.profiles.forEach { p -> Person("p/${p.id}", p.name, { Avatar(p, 104.dp) }) { choose(p) } }
+                family.profiles.forEach { p -> Person("p/${p.id}", p.name, { Avatar(p, 104.dp) }, p.child, p.id == active.id && !hub.fresh) { choose(p) } }
                 if (!active.child && !hub.fresh && family.profiles.size < Family.MAX_PROFILES) Person("neu", "Hinzufügen", {
                     Box(Modifier.size(104.dp).background(Color.White.copy(alpha = 0.1f), CircleShape), Alignment.Center) { AppIcon(R.drawable.ic_add, null, Modifier.size(44.dp), Color.White) }
-                }) { gate { hub.choosing = false; nav.open(Screen.EditProfile(null)) } }
+                }, add = true) { gate { hub.choosing = false; nav.open(Screen.EditProfile(null)) } }
             }
             if (!active.child && !hub.fresh) TvButton(if (family.profiles.size > 1) "Familie verwalten" else "Mein Profil bearbeiten", "familie", Modifier.padding(top = 32.dp), R.drawable.ic_settings) {
                 gate { hub.choosing = false; nav.open(if (family.profiles.size > 1) Screen.Family else Screen.EditProfile(active.id)) }
@@ -200,23 +209,33 @@ fun TvProfiles(nav: NavViewModel, hub: TvHub) {
     asking?.let { (title, action) -> TvPin(title, { asking = null }) { asking = null; action() } }
 }
 
+/** Kacheln aus Glas: Kinder leuchten warm, wer gerade schaut, trägt einen Haken, und was es noch nicht gibt, hat erst einen gestrichelten Rand. */
 @Composable
-private fun Person(id: String, name: String, picture: @Composable () -> Unit, onClick: () -> Unit) {
+private fun Person(id: String, name: String, picture: @Composable () -> Unit, warm: Boolean = false, here: Boolean = false, add: Boolean = false, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
-    Column(Modifier.width(132.dp).spot(id).press(source, onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.border(4.dp, if (focused) Here else Color.Transparent, CircleShape).padding(9.dp)) { picture() }
-        Text(name, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleLarge, color = if (focused) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val glass = if (add) Modifier.drawBehind {
+        val w = 1.5.dp.toPx(); val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
+        drawRoundRect(Color.White.copy(alpha = 0.4f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(24.dp.toPx()), Stroke(w, pathEffect = dash))
+    } else Modifier.pane(Panel, warm)
+    Box(Modifier.width(132.dp).halo(focused, 24.dp).spot(id).press(source, onClick = onClick).then(glass)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            picture()
+            Text(name, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (here) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(MaterialTheme.colorScheme.primary, CircleShape), Alignment.Center) { AppIcon(R.drawable.ic_check, null, Modifier.size(17.dp), Deep) }
     }
 }
 
 // ---- Familie verwalten ----
 
 /** Seite mit Titel und einer Liste, wie sie Einstellungen, Familie und Freigaben gemeinsam haben. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-internal fun Sheetlike(title: String, content: @Composable () -> Unit) = Column(Modifier.fillMaxHeight().padding(start = RailWidth + 12.dp, top = EdgeY).width(600.dp)) {
+internal fun Sheetlike(title: String, content: @Composable () -> Unit) = Column(Modifier.fillMaxHeight().padding(start = ContentStart, top = EdgeY).width(600.dp)) {
     Text(title, Modifier.padding(start = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineMedium)
-    content()
+    // Die Liste rollt auf einer Fläche aus Glas. Sie wird nur einmal gemalt, gleich wie lang die Liste ist.
+    Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = 16.dp).pane(Panel).padding(horizontal = 8.dp)) { Column(Modifier.padding(vertical = 12.dp)) { CompositionLocalProvider(LocalBringIntoViewSpec provides Inset) { content() } } }
 }
 
 @Composable
@@ -227,7 +246,7 @@ fun TvFamily(nav: NavViewModel) {
     ParentsOnly(nav) {
         Entry("f/${family.active.id}")
         Sheetlike("Familie") {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = EdgeY)) {
+            val scroll = rememberScrollState(); Column(Modifier.fading(scroll).verticalScroll(scroll).padding(bottom = EdgeY)) {
                 family.profiles.forEach { p ->
                     TvLine("f/${p.id}", onClick = { nav.open(Screen.EditProfile(p.id)) }) {
                         Avatar(p, 44.dp)
@@ -295,7 +314,7 @@ fun TvEditProfile(id: String?, nav: NavViewModel) {
         Entry("name")
         Row(Modifier.fillMaxSize().padding(end = EdgeX), Arrangement.spacedBy(40.dp)) {
             Sheetlike(if (existing == null) "Neues Profil" else "Profil") {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = EdgeY), Arrangement.spacedBy(6.dp)) {
+                val scroll = rememberScrollState(); Column(Modifier.fading(scroll).verticalScroll(scroll).padding(bottom = EdgeY), Arrangement.spacedBy(6.dp)) {
                     TvEntry("name", name.ifEmpty { "Name" }, if (name.isEmpty()) "OK zum Eintippen" else "Name ändern", icon = R.drawable.ic_person) { typing = true }
                     TvEntry("avatar", "Avatar gestalten", if (look == null) "Statt des Buchstabens" else "Figur, Frisur, Brille und mehr", icon = R.drawable.ic_favorite) { if (look == null) wear(surprise()); styling = true }
                     val group = remember { Group() }
@@ -392,7 +411,7 @@ fun TvAccess(id: String, onDone: () -> Unit) {
             }
         }
         Entry("fertig")
-        Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp, end = EdgeX), Arrangement.spacedBy(28.dp)) {
+        Row(Modifier.fillMaxSize().padding(start = ContentStart, end = EdgeX), Arrangement.spacedBy(28.dp)) {
             val left = remember { Group() }.apply { entry = "fertig" }
             FocusArea(left) { area ->
                 Column(area.width(270.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(8.dp)) {

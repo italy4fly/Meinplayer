@@ -85,7 +85,7 @@ fun TvSettings(nav: NavViewModel) {
     Entry("neu")
     Row(Modifier.fillMaxSize().padding(end = EdgeX), Arrangement.spacedBy(36.dp)) {
         Sheetlike("Einstellungen") {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = EdgeY)) {
+            val scroll = rememberScrollState(); Column(Modifier.fading(scroll).verticalScroll(scroll).padding(bottom = EdgeY)) {
                 Part("Inhalte")
                 TvEntry("neu", "Inhalte aktualisieren", load.step ?: load.error ?: library?.loadedAt?.takeIf { it > 0 }?.let { "Stand: ${day(it / 1000)}, ${clock(it / 1000)} Uhr" }) { graph.repository.refresh() }
                 rememberGuideInfo(library)?.let { TvEntry("programm", "Fernsehprogramm", it) { graph.repository.reloadGuide() } }
@@ -162,7 +162,7 @@ fun TvCategories(initial: ContentType) {
     fun set(c: Category, rule: CategoryRule) { val key = CatalogLoader.ruleKey(type, c.id); graph.user.update { d -> d.copy(rules = if (rule == CategoryRule.AUTO) d.rules - key else d.rules + (key to rule)) } }
 
     Entry("art/$type")
-    Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp, end = EdgeX), Arrangement.spacedBy(28.dp)) {
+    Row(Modifier.fillMaxSize().padding(start = ContentStart, end = EdgeX), Arrangement.spacedBy(28.dp)) {
         val left = remember { Group() }.apply { entry = "art/$type" }
         FocusArea(left) { area ->
             Column(area.width(240.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(8.dp)) {

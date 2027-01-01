@@ -160,7 +160,7 @@ internal fun FilmMark(movie: Movie, library: Library, details: MovieDetails?, wi
     Mark(d, Playable.Film(movie), { filmWish(d, movie, library, details) }) { entry, onClick ->
         if (wide) Labelled(if (entry == null) "Herunterladen" else entry.words(), modifier, entry, onClick)
         else FilledTonalIconButton(
-            onClick, modifier.size(48.dp).semantics { contentDescription = if (entry == null) "Film herunterladen" else "Download"; if (entry != null) stateDescription = entry.words() },
+            onClick, modifier.size(48.dp).rim(CircleShape).semantics { contentDescription = if (entry == null) "Film herunterladen" else "Download"; if (entry != null) stateDescription = entry.words() },
             colors = IconButtonDefaults.filledTonalIconButtonColors(Glass, Color.White),
         ) { Sign(entry) }
     }
@@ -375,7 +375,7 @@ internal fun Undo() {
     if (now != null && last != now) last = now
     AnimatedVisibility(now != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
         Row(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(RoundCard)).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(RoundCard)).brightRim(RoundedCornerShape(RoundCard)).padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("„${last?.title}“ gelöscht", Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             TextButton(d::undo, Modifier.heightIn(min = 48.dp)) { Text("Rückgängig") }
@@ -514,7 +514,7 @@ internal fun downloadLine(onOpen: () -> Unit): Pair<Boolean, @Composable () -> U
     }
     return (done + open > 0) to {
         Row(
-            Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp).fillMaxWidth().clip(RoundedCornerShape(RoundCard)).background(MaterialTheme.colorScheme.surfaceContainer).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 64.dp).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.padding(16.dp, 16.dp, 16.dp, 0.dp).fillMaxWidth().pane(RoundedCornerShape(RoundCard)).clickable(role = Role.Button, onClick = onOpen).heightIn(min = 64.dp).padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val quiet = MaterialTheme.colorScheme.onSurfaceVariant
@@ -548,7 +548,7 @@ internal fun OfferBar(offer: Offer, wide: Boolean, onOpen: () -> Unit, onRetry: 
     val go = @Composable { m: Modifier -> Button(onOpen, m.heightIn(min = 48.dp), colors = glassButton(), contentPadding = PaddingValues(horizontal = 16.dp)) { Text("Downloads", maxLines = 1) } }
     val below = bigLetters && !wide
     // Aufgeklappt beginnt der Text dort, wo auch die Überschrift steht.
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(if (wide) RAIL + 16.dp else 16.dp, 8.dp, 16.dp, 8.dp)) {
+    Column(Modifier.padding(if (wide) RAIL + 16.dp else 16.dp, 4.dp, 16.dp, 4.dp).fillMaxWidth().pane(RoundedCornerShape(RoundCard)).padding(16.dp, 8.dp, 8.dp, 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
                 Text(offer.title, style = MaterialTheme.typography.titleSmall)
@@ -581,11 +581,12 @@ internal fun DownloadSettings() {
     val gate = rememberParentGate()
     val free by produceState<Long?>(null, all) { value = withContext(Dispatchers.IO) { d.room()?.free } }
     val used = remember(all) { d.all.value.sumOf { it.have } }
-    Group("Downloads")
-    Entry("Belegter Speicher", listOfNotNull(if (used == 0L) "Noch nichts geladen" else size(used), free?.let { "${size(it)} frei" }).joinToString("  ·  ")) { nav.open(Screen.Downloads) }
-    Toggle("Nur im WLAN laden", "Schont dein Datenvolumen", book.wifiOnly, d::wifiOnly)
-    Toggle("Gesehene Folgen löschen", "Von selbst, sobald du eine geladene Folge fertig geschaut hast. Filme bleiben.", book.tidy, d::tidy)
-    if (kids) Toggle("Kinder dürfen selbst laden", if (book.kids) "Alles, was für sie freigegeben ist. Löschen geht nur mit Eltern-PIN." else "Laden und Löschen geht nur mit Eltern-PIN.", book.kids) { on -> gate { d.kids(on) } }
+    Group("Downloads") {
+        Entry("Belegter Speicher", listOfNotNull(if (used == 0L) "Noch nichts geladen" else size(used), free?.let { "${size(it)} frei" }).joinToString("  ·  ")) { nav.open(Screen.Downloads) }
+        Toggle("Nur im WLAN laden", "Schont dein Datenvolumen", book.wifiOnly, d::wifiOnly)
+        Toggle("Gesehene Folgen löschen", "Von selbst, sobald du eine geladene Folge fertig geschaut hast. Filme bleiben.", book.tidy, d::tidy)
+        if (kids) Toggle("Kinder dürfen selbst laden", if (book.kids) "Alles, was für sie freigegeben ist. Löschen geht nur mit Eltern-PIN." else "Laden und Löschen geht nur mit Eltern-PIN.", book.kids) { on -> gate { d.kids(on) } }
+    }
 }
 
 /** Gefragt wird einmal, gleich nach der ersten Bestellung: Da versteht jeder, wofür es gut ist. Ein Nein ist in Ordnung, geladen wird trotzdem. */

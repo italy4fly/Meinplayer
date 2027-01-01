@@ -1,5 +1,7 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.pane
+import app.meinplayer.ui.accentText
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -100,7 +102,7 @@ import kotlinx.coroutines.withContext
 /** Eine Reihe von Knöpfen. Sie bricht nicht um: Rauf und runter führt immer zur nächsten Reihe. */
 @Composable
 private fun Knobs(group: Group, start: Dp, content: @Composable () -> Unit) = FocusArea(group) { area ->
-    Row(area.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = start, end = EdgeX, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp)) { content() }
+    Row(area.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = start, end = EdgeX, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(16.dp)) { content() }
 }
 
 /** Der Knopf zum Eingrenzen und daneben, was schon eingestellt ist. OK nimmt es wieder weg. */
@@ -147,8 +149,8 @@ internal fun TvFilter(wish: Selection, usual: Sort, query: String, counts: Count
                 AppIcon(R.drawable.ic_chevron, null, Modifier.size(20.dp))
             }
         } }
-        Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
-            TvButton(if (counts == null) "Schliessen" else if (total == 0) "Nichts übrig" else "${titles(total)} zeigen", "fertig", mark = MaterialTheme.colorScheme.primary, icon = R.drawable.ic_check, onClick = onClose)
+        Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
+            TvButton(if (counts == null) "Schliessen" else if (total == 0) "Nichts übrig" else "${titles(total)} zeigen", "fertig", mark = accentText, icon = R.drawable.ic_check, onClick = onClose)
             // Bleibt stehen, damit einem der Knopf nicht unter dem Finger wegrutscht.
             TvButton("Zurücksetzen", "alles", enabled = wish.filter.active > 0 || wish.sort != usual) { from = "alles"; onChange(Selection(sort = usual)) }
         }
@@ -225,10 +227,10 @@ internal fun TvFind(library: Library, nav: NavViewModel) {
     val keys = remember { Group() }.apply { entry = "t/a" }
     val results = remember { Group() }
     val hints = remember { Group() }
-    Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
+    Row(Modifier.fillMaxSize().padding(start = ContentStart).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
         FocusArea(keys) { area ->
             Column(area.width(280.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth().height(48.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(48.dp).pane(androidx.compose.foundation.shape.CircleShape).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(R.drawable.ic_search, null, Modifier.padding(end = 10.dp).size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(query.ifEmpty { "Was suchst du?" }, style = MaterialTheme.typography.titleMedium, color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White, maxLines = 1, overflow = TextOverflow.StartEllipsis)
                 }
@@ -349,7 +351,7 @@ internal fun TvPerson(name: String, library: Library, nav: NavViewModel) {
     group.Keep(role?.hits.orEmpty()) { it.key }
     Entry(group.entry)
     CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) { FocusArea(group) { area ->
-        LazyVerticalGrid(GridCells.Fixed(6), area.fillMaxSize(), contentPadding = PaddingValues(start = RailWidth + 12.dp, end = EdgeX, top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyVerticalGrid(GridCells.Fixed(6), area.fillMaxSize(), contentPadding = PaddingValues(start = ContentStart, end = EdgeX, top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             item("person", { GridItemSpan(maxLineSpan) }) { Column(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
                 Text(name, style = MaterialTheme.typography.headlineLarge)
                 Text(if (role == null) "Einen Moment …" else "${titles(role.hits.size)} bekannt. ${honest(role.known)}", style = MaterialTheme.typography.titleSmall, color = quiet)

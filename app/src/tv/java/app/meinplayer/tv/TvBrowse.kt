@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.pane
 import app.meinplayer.playback.KidsGate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -164,7 +165,7 @@ private fun ProgramPanel(channel: LiveChannel, modifier: Modifier) {
     val programs = rememberPrograms(channel)
     val now = rememberNow()
     val current = programs.firstOrNull { now in it.start until it.end }
-    Column(modifier, Arrangement.spacedBy(8.dp)) {
+    Column(modifier.pane(Panel).padding(16.dp), Arrangement.spacedBy(8.dp)) {
         ChannelLogo(channel, Modifier.size(112.dp, 70.dp))
         if (profile.child && profile.access.daytimeOnly && !KidsPolicy.daytime(now)) Text(KidsGate.BEDTIME, style = MaterialTheme.typography.titleSmall)
         Text(current?.title ?: channel.name, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -227,7 +228,7 @@ private fun TitleGrid(titles: List<Tile>, entries: List<Pair<String?, String>>, 
             FocusArea(right) { area ->
                 LazyVerticalGrid(
                     GridCells.Fixed(5), area.weight(1f).fillMaxHeight(), state, PaddingValues(start = 6.dp, end = EdgeX, top = EdgeY, bottom = EdgeY),
-                    verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     if (sieve != null) item("filter", { GridItemSpan(maxLineSpan) }) { sieve.Top(titles.isEmpty()) }
                     items(titles, key = { it.key }) { t ->

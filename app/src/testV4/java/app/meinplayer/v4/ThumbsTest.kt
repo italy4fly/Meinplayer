@@ -238,7 +238,7 @@ class ThumbsTest : AppRobot() {
         assertTrue(bounds("Bildformat").top >= bounds("Video").bottom)
         film(); shot("111-aussen-film"); middle("Abspielen")
         ui.onNodeWithContentDescription("Mehr darunter zeigen").performClick(); waitFor("Blutsbrüder"); shot("112-aussen-film-mehr")
-        assertTrue(bounds("Position").top >= bounds("Abspielen").bottom - 1.dp)
+        assertTrue("Der grosse Knopf berührt das Bedienfeld", bounds("Position").top >= bounds("Abspielen").bottom + 8.dp)
         val show = episode()
         show(PlayState(show, Status.PAUSED, positionMs = 600_000, durationMs = 3_060_000)); shot("113-aussen-folge")
         ui.onNodeWithText("Staffel 1").assertIsDisplayed()

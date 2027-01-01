@@ -1,5 +1,15 @@
 package app.meinplayer.tv
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.animation.animateColorAsState
+import app.meinplayer.ui.inRoom
+import app.meinplayer.ui.Deep
+import app.meinplayer.ui.painted
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.unit.sp
+import app.meinplayer.ui.ground
+import androidx.compose.foundation.layout.Row
+import app.meinplayer.ui.LiveBadge
 import androidx.compose.ui.graphics.lerp
 import app.meinplayer.playback.episodeName
 import app.meinplayer.ui.OnStage
@@ -138,7 +148,7 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
     val extra = rememberExtra(aimed?.movie, aimed?.series)
     BackdropImage(stage?.name, extra?.backdrop, aimed?.poster)
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().height(232.dp).padding(start = RailWidth + 12.dp, end = EdgeX, top = EdgeY)) {
+        Box(Modifier.fillMaxWidth().height(232.dp).padding(start = ContentStart, end = EdgeX, top = EdgeY)) {
             stage?.let { StageText(it, extra) } ?: Text(greeting(family.active), style = MaterialTheme.typography.displaySmall)
             Clock(Modifier.align(Alignment.TopEnd))
         }
@@ -149,7 +159,7 @@ fun TvHome(library: Library, nav: NavViewModel, covered: Boolean) {
         remember(sections) { if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0); sections }
         CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) {
             LazyColumn(Modifier.fillMaxSize(), state, PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val start = RailWidth + 12.dp
+                val start = ContentStart
                 if (resume.isNotEmpty()) item("weiter") {
                     TvRow("Weiterschauen", resume, { it.key }, start) { r, id ->
                         val meta = (if (r.progress.finished) listOf("Nächste Folge") else listOfNotNull(r.progress.episode?.let { episodeName(r.progress.season, it) }, r.remaining)).joinToString("  ·  ")
@@ -233,8 +243,11 @@ private fun StageText(stage: Stage, extra: Extra?) {
         }
     }
     Column(Modifier.width(520.dp), Arrangement.spacedBy(6.dp)) {
-        Text(stage.reason ?: "", style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(title, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (stage is Stage.On) LiveBadge(Modifier.padding(end = 10.dp))
+            Text(stage.reason ?: "", style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Text(title, style = MaterialTheme.typography.headlineLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (-0.5).sp), color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(meta, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (!text.isNullOrBlank()) Text(text, Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.75f), maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
@@ -243,28 +256,31 @@ private fun StageText(stage: Stage, extra: Extra?) {
 /** Grosses Bild oben rechts, das in den Hintergrund ausläuft. Gibt es nur ein Plakat, wird daraus weiches Licht; gibt es nichts, die Farbe des Titels. */
 @Composable
 internal fun BackdropImage(name: String?, backdrop: String?, poster: String?) {
-    val base = MaterialTheme.colorScheme.background
     val mood = rememberMood(name.orEmpty(), poster ?: backdrop)
-    val glow = (if (name != null) mood else Ambience(base, base)).softly()
-    // Auch unten bleibt ein Hauch vom Cover, sonst endete das Licht an einer Kante.
-    val floor = lerp(base, glow.bottom, 0.55f)
-    Box(Modifier.fillMaxSize().background(floor)) {
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(0f to glow.top.copy(alpha = 0.75f), 1f to Color.Transparent, center = with(LocalDensity.current) { androidx.compose.ui.geometry.Offset(760.dp.toPx(), 40.dp.toPx()) }, radius = with(LocalDensity.current) { 620.dp.toPx() })))
+    // Erst beim Malen gelesen: Während das Licht wechselt, baut die Box die Seite nicht jedes Mal neu auf.
+    val light = animateColorAsState(if (name != null) inRoom(mood.top).copy(alpha = 0.34f) else Color.Transparent, tween(600), label = "Licht")
+    // Den Grund malt schon die Seite. Hier kommt nur das Licht des Covers dazu, und nur oben.
+    Box(Modifier.fillMaxSize().painted(light) { light ->
+        val at = Offset(760.dp.toPx(), 40.dp.toPx()); val c = light.value; val r = 560.dp.toPx()
+        val glow = Brush.radialGradient(0f to c, 0.5f to c.copy(alpha = c.alpha * 0.45f), 1f to c.copy(alpha = 0f), center = at, radius = r)
+        val left = at.x - r
+        onDrawBehind { if (c.alpha > 0f) drawRect(glow, Offset(left, 0f), androidx.compose.ui.geometry.Size(size.width - left, size.height)) }
+    }) {
         Crossfade(backdrop ?: poster, animationSpec = tween(500), label = "Hintergrund") { url -> Box(Modifier.fillMaxSize()) {
             if (url != null) {
                 val soft = url != backdrop
                 AsyncImage(
                     // Winzig geladen und gross gezogen ergibt ein weiches Bild, ohne dass die Box dafür rechnen muss.
                     ImageRequest.Builder(LocalContext.current).data(url).apply { if (soft) size(Size(40, 60)) }.build(), null,
-                    Modifier.align(Alignment.TopEnd).fillMaxHeight(0.68f).aspectRatio(16f / 9f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = if (soft) 0.32f else 0.85f }.drawWithContent {
-                        drawContent()
-                        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.55f to Color.Black), blendMode = BlendMode.DstIn)
-                        drawRect(Brush.verticalGradient(0.35f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                    Modifier.align(Alignment.TopEnd).fillMaxHeight(0.68f).aspectRatio(16f / 9f).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = if (soft) 0.32f else 0.85f }.drawWithCache {
+                        val side = Brush.horizontalGradient(0.2f to Color.Transparent, 0.49f to Color.Black.copy(alpha = 0.36f), 0.7f to Color.Black); val down = Brush.verticalGradient(0.35f to Color.Black, 1f to Color.Transparent)
+                        onDrawWithContent { drawContent(); drawRect(side, blendMode = BlendMode.DstIn); drawRect(down, blendMode = BlendMode.DstIn) }
                     },
                     contentScale = ContentScale.Crop,
                 )
             }
         } }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.35f to floor.copy(alpha = 0f), 0.8f to floor)))
+        // Nach unten hin etwas ruhiger, im Ton des Raums und nicht des Covers: So passt die Startseite zu allen anderen.
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().fillMaxHeight(0.65f).painted(Unit) { val calm = Brush.verticalGradient(0f to Deep.copy(alpha = 0f), 0.77f to Deep.copy(alpha = 0.34f)); onDrawBehind { drawRect(calm) } })
     }
 }

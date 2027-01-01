@@ -156,6 +156,8 @@ class StageTest : AppRobot() {
         ui.onAllNodesWithText(library.channels.first().name, substring = true).onFirst().assertIsDisplayed()
         val hero = ui.onNodeWithText("Ansehen").getBoundsInRoot(); val list = ui.onNodeWithText("Jetzt im Fernsehen").getBoundsInRoot()
         assertTrue("Die Reihe steht unter dem Vorschlag statt in einer leeren Liste daneben", list.top > hero.bottom)
+        val card = ui.onNodeWithText("Ansehen").fetchSemanticsNode().boundsInRoot.right / ui.density.density
+        assertTrue("Der Vorschlag hält Abstand zum Rand: $card", card <= WIDTH - 24)
         assertEquals("Hinweise zum Anlegen von Profilen gehen ein Kind nichts an", 0, count("Für die ganze Familie"))
     }
 

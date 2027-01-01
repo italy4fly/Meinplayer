@@ -19,7 +19,21 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -64,8 +78,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -204,15 +216,62 @@ fun Modifier.softEdges(state: ScrollableState): Modifier {
 
 /** Fortschritt ohne Lücke und Endpunkt. */
 @Composable
-fun Bar(fraction: Float, modifier: Modifier = Modifier, track: Color = Color.Black.copy(alpha = 0.55f), color: Color = ProgressIndicatorDefaults.linearColor) = LinearProgressIndicator(
-    progress = { fraction }, modifier.fillMaxWidth().height(4.dp), color, trackColor = track, gapSize = 0.dp, drawStopIndicator = {},
-)
+fun Bar(fraction: Float, modifier: Modifier = Modifier, track: Color = Color.Black.copy(alpha = 0.55f), color: Color = MaterialTheme.colorScheme.primary, tip: Color = lerp(color, Color.White, 0.45f)) {
+    Box(modifier.fillMaxWidth().height(4.dp).progressSemantics(fraction.coerceIn(0f, 1f)).painted(BarLook(fraction, color, tip, track)) { b ->
+        val done = size.width * b.fraction.coerceIn(0f, 1f); val round = CornerRadius(size.height / 2); val long = Size(done.coerceAtLeast(size.height).coerceAtMost(size.width), size.height)
+        val fill = Brush.horizontalGradient(0f to b.color, 0.55f to b.color, 1f to b.tip, endX = done.coerceAtLeast(1f))
+        onDrawBehind { drawRoundRect(b.track, cornerRadius = round); if (done > 0f) drawRoundRect(fill, size = long, cornerRadius = round) }
+    })
+}
 
-/** Schmaler Regler mit rundem Griff, für Position und Lautstärke. @param reach so hoch reicht er für den Finger. Über dem Fernsehbild fängt sonst schon knapp daneben die Wischfläche an. */
+private data class BarLook(val fraction: Float, val color: Color, val tip: Color, val track: Color)
+
+/** Eine Schiene mit dem Stück, das schon zurückgelegt ist. Zur Spitze hin wird es heller. */
+internal fun DrawScope.rail(fraction: Float, top: Float, thick: Float, color: Color, tip: Color, track: Color) {
+    val round = CornerRadius(thick / 2); val done = size.width * fraction.coerceIn(0f, 1f)
+    drawRoundRect(track, Offset(0f, top), Size(size.width, thick), round)
+    if (done > 0f) drawRoundRect(Brush.horizontalGradient(0f to color, 0.55f to color, 1f to tip, endX = done.coerceAtLeast(1f)), Offset(0f, top), Size(done.coerceAtLeast(thick).coerceAtMost(size.width), thick), round)
+}
+
+/** Schalter aus Glas. Ein und Aus unterscheiden sich auch ohne Farbe: Ein ist gefüllt, steht rechts und trägt einen Haken, Aus ist klar und steht links. Kante und Griff heben sich auch ausgeschaltet mindestens 3 zu 1 ab. @param onChange null, wenn die ganze Zeile schaltet  @param light auf hellem Grund, wie ihn am Fernseher die angewählte Zeile hat */
+@Composable
+fun GlassSwitch(on: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, light: Boolean = false) {
+    val at = animateFloatAsState(if (on) 1f else 0f, spring(0.8f, 700f), label = "Schalter")
+    Spacer((if (onChange != null) Modifier.minimumInteractiveComponentSize() else Modifier).then(modifier)
+        .then(if (onChange != null) Modifier.toggleable(on, remember { MutableInteractionSource() }, null, enabled, Role.Switch, onChange) else Modifier)
+        .graphicsLayer { alpha = if (enabled) 1f else 0.4f }.size(54.dp, 32.dp).painted(SwitchLook(at, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, light)) { (place, accent, ink, light) ->
+            val h = size.height; val line = 1.dp.toPx(); val round = CornerRadius(h / 2); val r = h / 2 - 4.dp.toPx(); val pen = Stroke(line); val inner = Size(size.width - line, h - line); val half = Offset(line / 2, line / 2)
+            val rail = Brush.verticalGradient(listOf(Color(0xFFB4C8E0).copy(alpha = 0.14f), Color(0xFFB4C8E0).copy(alpha = 0.20f)))
+            val shine = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f)), h / 2 - r, h / 2 + r)
+            val m = Offset(h * 0.52f, h / 2); val u = h * 0.15f; val tick = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            val check = Path().apply { moveTo(m.x - u, m.y); lineTo(m.x - u * 0.2f, m.y + u * 0.8f); lineTo(m.x + u * 1.2f, m.y - u * 0.8f) }
+            val off = if (light) Color(0xFFDFE4EA) else Color(0xFF9AA5B3)
+            onDrawBehind {
+                val at = place.value
+                // Der Schein um den eingeschalteten Schalter, in drei Ringen gemalt.
+                if (!light && at > 0f) for (i in 3 downTo 1) { val o = i * 2.2.dp.toPx(); drawRoundRect(accent, Offset(-o, -o), Size(size.width + 2 * o, h + 2 * o), CornerRadius(h / 2 + o), alpha = 0.10f * at) }
+                if (light) drawRoundRect(Color(0xFF59636F), cornerRadius = round)
+                drawRoundRect(rail, cornerRadius = round)
+                drawRoundRect(accent, cornerRadius = round, alpha = at)
+                drawRoundRect(Color.White, half, inner, round, pen, 0.34f + 0.22f * (1f - at))
+                val c = Offset(h / 2 + (size.width - h) * at, h / 2)
+                drawCircle(lerp(off, Color(0xFFF2F4F8), at), r, c)
+                drawCircle(shine, r - line / 2, c, style = pen)
+                if (at > 0.01f) drawPath(check, ink, at, tick)
+            }
+        })
+}
+private data class SwitchLook(val place: State<Float>, val accent: Color, val ink: Color, val light: Boolean)
+
+/** Schmaler Regler mit rundem Griff, für Position und Lautstärke. @param reach so hoch reicht er für den Finger. Über dem Fernsehbild fängt sonst schon knapp daneben die Wischfläche an. @param ticks feine Striche für jede Stufe  @param marks längere für die beschrifteten */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SlimSlider(value: Float, onChange: (Float) -> Unit, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = MaterialTheme.colorScheme.primary, reach: Dp = 20.dp, onDone: () -> Unit = {}) {
+fun SlimSlider(value: Float, onChange: (Float) -> Unit, description: String, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = MaterialTheme.colorScheme.primary, reach: Dp = 20.dp, ticks: List<Float> = emptyList(), marks: List<Float> = emptyList(), onDone: () -> Unit = {}) {
     val touch = rememberTouch()
+    val source = remember { MutableInteractionSource() }
+    val held = source.collectIsPressedAsState().value or source.collectIsDraggedAsState().value
+    val ring by animateFloatAsState(if (held) 1f else 0f, label = "Ring")
+    val shown = if (enabled) color else Color.Gray; val tip = lerp(shown, Color.White, 0.5f)
     var notch by remember { mutableIntStateOf(-1) }
     Slider(
         value, {
@@ -221,13 +280,22 @@ fun SlimSlider(value: Float, onChange: (Float) -> Unit, description: String, mod
             if (notch >= 0 && next != notch) touch(if (next == 0 || next == 20) Feel.KEY else Feel.STEP)
             notch = next
             onChange(it)
-        }, modifier.semantics { contentDescription = description }, enabled, onValueChangeFinished = { notch = -1; onDone() },
-        thumb = { Box(Modifier.size(20.dp, reach), Alignment.Center) { Box(Modifier.size(20.dp).background(if (enabled) color else Color.Gray, CircleShape)) } },
+        }, modifier.semantics { contentDescription = description }, enabled, interactionSource = source, onValueChangeFinished = { notch = -1; onDone() },
+        thumb = { Box(Modifier.size(20.dp, reach).drawBehind {
+            // Gläserner Griff: durch ihn schimmert die Spitze der Schiene.
+            val r = 11.dp.toPx(); val line = 1.5.dp.toPx()
+            if (ring > 0f) { drawCircle(shown, r + 7.dp.toPx(), alpha = 0.18f * ring); drawCircle(tip, r + 5.dp.toPx(), alpha = ring, style = Stroke(line)) }
+            else if (enabled) drawCircle(shown, r + 4.dp.toPx(), alpha = 0.16f)
+            drawCircle(Color(0xFF59677A), r); drawCircle(Brush.radialGradient(listOf(tip, tip.copy(alpha = 0f)), center, r), r, alpha = if (enabled) 0.95f else 0.3f)
+            drawCircle(Color.White.copy(alpha = 0.92f), r - line / 2, style = Stroke(line))
+        }) },
         track = { state ->
-            SliderDefaults.Track(
-                state, Modifier.height(5.dp), enabled, colors = SliderDefaults.colors(activeTrackColor = color, inactiveTrackColor = Color.White.copy(alpha = 0.22f)),
-                thumbTrackGapSize = 0.dp, drawStopIndicator = null,
-            )
+            Box(Modifier.fillMaxWidth().height(if (marks.isEmpty()) 6.dp else 18.dp).drawBehind {
+                val thick = 6.dp.toPx(); val wide = 1.5.dp.toPx()
+                fun mark(at: Float, h: Float) = (size.width * at).let { x -> drawLine(Color.White.copy(alpha = if (at <= state.value) 0.55f else 0.34f), Offset(x, size.height / 2 - h / 2), Offset(x, size.height / 2 + h / 2), wide, StrokeCap.Round) }
+                ticks.forEach { mark(it, 10.dp.toPx()) }; marks.forEach { mark(it, 18.dp.toPx()) }
+                rail(state.value, (size.height - thick) / 2, thick, shown, tip, Color(0xFF59636F))
+            })
         },
     )
 }
@@ -281,10 +349,11 @@ fun CategoryChips(categories: List<Category>, selected: String?, extra: List<Pai
 
 /** Eingabefelder: Seit 4.0 wird der Rand beim Tippen nur heller. Amber bleibt der Hauptsache vorbehalten. */
 @Composable
-fun fieldColors() = if (!V4) OutlinedTextFieldDefaults.colors() else MaterialTheme.colorScheme.onSurfaceVariant.let { OutlinedTextFieldDefaults.colors(focusedBorderColor = it, focusedLabelColor = it) }
+fun fieldColors() = if (!V4) OutlinedTextFieldDefaults.colors() else MaterialTheme.colorScheme.onSurfaceVariant.let { OutlinedTextFieldDefaults.colors(focusedBorderColor = it, focusedLabelColor = it, unfocusedBorderColor = Color.White.copy(alpha = 0.38f), unfocusedContainerColor = Glass, focusedContainerColor = Glass) }
 
+/** Gewähltes ist ganz in der Akzentfarbe gefüllt. */
 @Composable
-fun glassChip() = FilterChipDefaults.filterChipColors(containerColor = Glass, selectedContainerColor = GlassStrong, selectedLabelColor = Color.White)
+fun glassChip() = FilterChipDefaults.filterChipColors(containerColor = Glass, selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary, selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary, selectedTrailingIconColor = MaterialTheme.colorScheme.onPrimary)
 
 val cardShape = RoundedCornerShape(if (V4) RoundSmall else 14.dp)
 
@@ -379,7 +448,7 @@ fun rememberEvening(channel: LiveChannel, at: Long): List<Program>? {
 /** Zwei, drei Ansichten derselben Sache nebeneinander. */
 @Composable
 fun <T> Segments(entries: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, weight: (T) -> Float = { 1f }, height: Dp = if (V4) 48.dp else 38.dp, onSelect: (T) -> Unit) = Row(
-    modifier.fillMaxWidth().height(height).background(Glass, CircleShape).border(1.dp, Rim, CircleShape).dropBehind(
+    modifier.fillMaxWidth().height(height).pane(CircleShape, small = true).dropBehind(
         rememberDrop(entries.map { weight(it.first) }.let { w ->
             val i = entries.indexOfFirst { it.first == selected }
             if (i < 0) null else w.take(i).sum() / w.sum() to w.take(i + 1).sum() / w.sum()
@@ -447,7 +516,7 @@ fun ChannelRow(channel: LiveChannel, favorite: Boolean, playing: Boolean, onFavo
             if (channel.archive != null) R.drawable.ic_replay else R.drawable.ic_schedule,
             if (channel.archive != null) "Programm und Rückblick" else "Programm", tint = MaterialTheme.colorScheme.onSurfaceVariant, onClick = onGuide,
         )
-        FavoriteButton(favorite, onFavorite)
+        FavoriteButton(favorite, onClick = onFavorite)
     }
 }
 
@@ -456,10 +525,10 @@ fun ChannelLogo(channel: LiveChannel, modifier: Modifier = Modifier) =
     Artwork(channel.logo, channel.name, modifier.clip(RoundedCornerShape(10.dp)), ContentScale.Fit, padding = 6.dp, label = Label.CENTER)
 
 @Composable
-fun FavoriteButton(favorite: Boolean, onClick: () -> Unit) {
+fun FavoriteButton(favorite: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     ActionIcon(
         if (favorite) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
-        if (favorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen",
+        if (favorite) "Aus Favoriten entfernen" else "Zu Favoriten hinzufügen", modifier,
         tint = if (favorite) LiveRed else MaterialTheme.colorScheme.onSurfaceVariant, feel = if (favorite) Feel.OFF else Feel.ON, onClick = onClick,
     )
 }
@@ -480,8 +549,10 @@ fun Message(@DrawableRes icon: Int, title: String, text: String?, modifier: Modi
 
 @Composable
 fun LiveBadge(modifier: Modifier = Modifier) = Row(
-    modifier.clip(RoundedCornerShape(6.dp)).background(LiveRed).padding(horizontal = 7.dp, vertical = 2.dp).semantics { contentDescription = "Live" },
-) { Text("LIVE", color = Color(0xFF2A0A06), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+    modifier.clip(RoundedCornerShape(7.dp)).background(BadgeRed).padding(horizontal = 8.dp, vertical = 3.dp).semantics { contentDescription = "Live" }, Arrangement.spacedBy(5.dp), Alignment.CenterVertically,
+) { Box(Modifier.size(6.dp).background(Color.White, CircleShape)); Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+/** Dunkel genug für weisse Schrift. */
+private val BadgeRed = Color(0xFFC9363E)
 
 @Composable
 fun MetaLine(vararg parts: String?) = Text(
@@ -491,7 +562,7 @@ fun MetaLine(vararg parts: String?) = Text(
 
 @Composable
 fun Rating(value: Double) = Row(verticalAlignment = Alignment.CenterVertically) {
-    AppIcon(R.drawable.ic_star, "Bewertung", Modifier.size(16.dp), if (V4) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary)
+    AppIcon(R.drawable.ic_star, "Bewertung", Modifier.size(16.dp), MaterialTheme.colorScheme.secondary)
     Spacer(Modifier.width(4.dp))
     Text(String.format(Locale.GERMANY, "%.1f", value), style = MaterialTheme.typography.bodyMedium)
 }

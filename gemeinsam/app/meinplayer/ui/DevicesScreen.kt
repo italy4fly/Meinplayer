@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -211,22 +210,24 @@ fun DevicesScreen() {
                 } else Text("Ein Handy, die Fernbedienung oder der Fernseher zeigt den Code. $SYNC_CODE", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            Group("Verbundene Geräte")
-            if (peers.isEmpty()) Text("Noch hat sich kein Gerät gemeldet.", Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            peers.forEach { p ->
-                Column(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
-                    Text(p.name, style = MaterialTheme.typography.bodyLarge)
-                    Text(p.seen(now), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Group("Verbundene Geräte") {
+                if (peers.isEmpty()) Text("Noch hat sich kein Gerät gemeldet.", Modifier.padding(16.dp, 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                peers.forEach { p ->
+                    Column(Modifier.fillMaxWidth().padding(16.dp, 10.dp)) {
+                        Text(p.name, style = MaterialTheme.typography.bodyLarge)
+                        Text(p.seen(now), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
-            Group("Abgleich")
-            Entry("Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: SYNC_WHEN) {
-                if (!busy) scope.launch { result = sync.now().let { if (it.isEmpty()) "Gerade ist kein anderes Gerät erreichbar. Öffne dort die App." else "Abgeglichen mit ${it.sorted().joinToString(", ")}" } }
+            Group("Abgleich") {
+                Entry("Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: SYNC_WHEN) {
+                    if (!busy) scope.launch { result = sync.now().let { if (it.isEmpty()) "Gerade ist kein anderes Gerät erreichbar. Öffne dort die App." else "Abgeglichen mit ${it.sorted().joinToString(", ")}" } }
+                }
+                if (sync.canHost) Entry("Weiteres Gerät verbinden", "Zeigt einen Code") { gate { hosting = true } }
+                else Text("Weitere Geräte verbindest du mit dem Code vom Handy, von der Fernbedienung oder vom Fernseher.", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (V4 && !graph.remote) Toggle(TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
+                Entry("Abgleich beenden", "Die Profile bleiben auf diesem Gerät, wie sie sind") { leaving = true }
             }
-            if (sync.canHost) Entry("Weiteres Gerät verbinden", "Zeigt einen Code") { gate { hosting = true } }
-            else Text("Weitere Geräte verbindest du mit dem Code vom Handy, von der Fernbedienung oder vom Fernseher.", Modifier.padding(16.dp, 12.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (V4 && !graph.remote) Toggle(TELL_TITLE, TELL_TEXT, family.tellOthers) { graph.user.tellOthers(it) }
-            Entry("Abgleich beenden", "Die Profile bleiben auf diesem Gerät, wie sie sind") { leaving = true }
         }
     }
     ShareOnce(hosting || joining)

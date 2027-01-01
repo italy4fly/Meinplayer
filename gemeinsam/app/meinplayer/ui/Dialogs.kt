@@ -1,5 +1,8 @@
 package app.meinplayer.ui
 
+import androidx.compose.ui.Modifier
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -21,5 +24,6 @@ fun AlertDialog(
     onDismissRequest: () -> Unit, confirmButton: @Composable () -> Unit, dismissButton: @Composable (() -> Unit)? = null, title: @Composable (() -> Unit)? = null, text: @Composable (() -> Unit)? = null,
 ) {
     CountDialog()
-    androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, dismissButton = dismissButton, title = title, text = text)
+    val shape = RoundedCornerShape(RoundStage)
+    androidx.compose.material3.AlertDialog(onDismissRequest, confirmButton, Modifier.brightRim(shape), dismissButton, title = title, text = text, shape = shape, containerColor = MaterialTheme.colorScheme.surfaceContainer)
 }

@@ -83,9 +83,8 @@ private fun skips(state: PlayState, controller: PlaybackController, onTouch: () 
  */
 @Composable
 internal fun ThumbBar(state: PlayState, controller: PlaybackController, seam: Dp?, left: List<Tool>, right: List<Tool>, onTouch: () -> Unit) {
-    val before = with(LocalDensity.current) { WindowInsets.safeDrawing.getLeft(this, LocalLayoutDirection.current).toDp() } + EDGE
-    val shape = RoundedCornerShape(28.dp)
-    BoxWithConstraints(Modifier.padding(start = EDGE, end = EDGE, bottom = EDGE).fillMaxWidth()) {
+    val before = with(LocalDensity.current) { WindowInsets.safeDrawing.getLeft(this, LocalLayoutDirection.current).toDp() } + BAR_EDGE
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val middle = seam?.let { it - before } ?: (maxWidth / 2)
         val near = skips(state, controller, onTouch) + left
         val nearWidth = ((middle - 20.dp) / near.size).coerceAtMost(76.dp)
@@ -101,8 +100,7 @@ internal fun ThumbBar(state: PlayState, controller: PlaybackController, seam: Dp
         val nearCell = if (spread && words) even else nearWidth
         val farCell = if (spread && words) even else farWidth
         Row(
-            // Hinter dem Fernsehbild gibt es nichts zum Weichzeichnen: Das Video liegt auf einer eigenen Ebene. Darum ein ruhiges, dunkles Glas.
-            Modifier.fillMaxWidth().height(76.dp).clip(shape).background(BarGlass).background(Sheen).border(1.dp, Rim, shape)
+            Modifier.fillMaxWidth().height(76.dp)
                 // Ein Tipp knapp daneben soll nicht gleich alles ausblenden.
                 .pointerInput(Unit) { detectTapGestures { onTouch() } }.padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -115,10 +113,14 @@ internal fun ThumbBar(state: PlayState, controller: PlaybackController, seam: Dp
     }
 }
 
-private val EDGE = 12.dp
-private val BarGlass = Color(0xD1141B28)
-private val NoticeGlass = Color(0xFF1A2333)
-private val Sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.09f), 0.5f to Color.Transparent)
+internal val BAR_EDGE = 12.dp
+internal val BarGlass = Color(0xDE161920)
+private val NoticeGlass = Color(0xFF222832)
+
+/**
+ * Alles zum Bedienen auf einer einzigen Glasfläche. Hinter dem Fernsehbild gibt es nichts zum Weichzeichnen: Das Video liegt auf einer eigenen Ebene. Darum ein ruhiges, dunkles Glas.
+ */
+internal fun Modifier.playerPanel(): Modifier = RoundedCornerShape(28.dp).let { padding(BAR_EDGE).fillMaxWidth().pane(it, base = BarGlass) }
 
 /** Entweder steht unter jedem Symbol sein Wort oder unter keinem: Abgeschnittene Wörter helfen niemandem. */
 @Composable
@@ -150,14 +152,14 @@ private fun WordIcon(tool: Tool, words: Boolean, modifier: Modifier, icon: Dp = 
     Arrangement.Center, Alignment.CenterHorizontally,
 ) {
     val fade = if (tool.enabled) 1f else 0.35f
-    AppIcon(tool.icon, null, Modifier.size(28.dp).padding((28.dp - icon) / 2), (if (tool.on) MaterialTheme.colorScheme.primary else tool.tint).copy(alpha = fade))
+    AppIcon(tool.icon, null, Modifier.size(28.dp).padding((28.dp - icon) / 2), (if (tool.on) accentText else tool.tint).copy(alpha = fade))
     if (words) Text(tool.word, Modifier.padding(top = 2.dp), Color.White.copy(alpha = 0.85f * fade), style = style, maxLines = 1, softWrap = false)
 }
 
 /** Warum gerade kein Bild kommt. TalkBack liest es von selbst vor, ohne etwas zu unterbrechen. */
 @Composable
 internal fun Notice(text: String, modifier: Modifier = Modifier) = Text(
-    text, modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(22.dp)).background(NoticeGlass).border(1.dp, Rim, RoundedCornerShape(22.dp)).padding(14.dp, 11.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    text, modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(22.dp)).background(NoticeGlass).rim(RoundedCornerShape(22.dp)).padding(14.dp, 11.dp).semantics { liveRegion = LiveRegionMode.Polite },
     // Bricht der Text um, soll nicht ein einzelnes Wort übrig bleiben.
     Color.White, style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center,
 )
@@ -187,7 +189,7 @@ internal fun VolumeRow(modifier: Modifier = Modifier) {
                 val next = Math.round(it * max)
                 // Bei „Bitte nicht stören“ lässt Android die Lautstärke manchmal nicht verstellen.
                 if (next != level) try { audio.setStreamVolume(AudioManager.STREAM_MUSIC, next, 0); level = next } catch (_: SecurityException) { }
-            }, "Lautstärke", Modifier.weight(1f).padding(start = 12.dp).semantics { stateDescription = "${Math.round(shown * 100)} %" }, color = Color.White, reach = 48.dp,
+            }, "Lautstärke", Modifier.weight(1f).padding(start = 12.dp).semantics { stateDescription = "${Math.round(shown * 100)} %" }, reach = 48.dp,
         ) { held = null }
     }
 }

@@ -59,9 +59,9 @@ class FakeHost(
 
     private var ear: Ear? = null
     private var count = 0
-    private var running: Wish? = null
+    @Volatile private var running: Wish? = null
     private var part = 0
-    private var pipe: Pump? = null
+    @Volatile private var pipe: Pump? = null
 
     /** Schluss von aussen, etwa weil am Handy etwas anfing. */
     fun end(no: No) { val old = synchronized(this) { ticket.also { shut() } } ?: return; ear?.ended(old, no) }
@@ -106,8 +106,16 @@ class FakeHost(
         return Start(play(wish.copy(at = at)))
     }
 
-    @Synchronized
+    private val turn = Any()
+
+    /** Wie die echte Haupt-App: Die Stücke einer Playlist warten aufeinander, denn der Player holt sie nebeneinander. Alles andere schliesst zuerst das alte. Gewartet wird ohne Schloss, sonst käme [stop] nicht dazwischen. */
     override fun open(ticket: String, part: Int, position: Long, length: Long): Source {
+        if (!hls || running?.key?.startsWith("live:") != true) return serve(ticket, part, position, length)
+        return synchronized(turn) { val until = System.nanoTime() + 10_000_000_000; while (pipe?.closed == false && System.nanoTime() < until) Thread.sleep(2); serve(ticket, part, position, length) }
+    }
+
+    @Synchronized
+    private fun serve(ticket: String, part: Int, position: Long, length: Long): Source {
         calls += "open $part $position"
         val wish = running
         if (ticket != this.ticket || wish == null || part !in this.part until this.part + 100) return Source(null, why = Why.STOPPED)
@@ -165,7 +173,7 @@ class FakeHost(
 
     /** Füllt eine Leitung, bis alles draussen ist oder jemand sie schliesst. */
     private inner class Pump(private val to: ParcelFileDescriptor, bytes: ByteArray, endless: Boolean, cut: Pair<Int, Why>?) {
-        private var closed = false
+        @Volatile var closed = false; private set
         init {
             most.accumulateAndGet(open.incrementAndGet(), ::maxOf)
             thread(isDaemon = true) {

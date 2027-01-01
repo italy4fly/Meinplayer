@@ -192,7 +192,7 @@ fun TvSearch(library: Library, nav: NavViewModel) {
     val keys = remember { Group() }.apply { entry = "t/a" }
     val results = remember { Group() }
     var inside by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxSize().padding(start = ContentStart).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
+    Row(Modifier.fillMaxSize().padding(start = ContentStart).typing(::add, ::erase), Arrangement.spacedBy(16.dp)) {
         FocusArea(keys) { area ->
             Column(area.width(280.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth().height(48.dp).pane(CircleShape).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -228,19 +228,19 @@ fun TvSearch(library: Library, nav: NavViewModel) {
                 remember(television) { if (!inside && state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) state.requestScrollToItem(0); television }
                 CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) { FocusArea(results) { area ->
                     LazyColumn(area.onFocusChanged { inside = it.hasFocus }.fillMaxSize(), state, PaddingValues(top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        if (h.channels.isNotEmpty()) item("sender") { TvRow("Sender", h.channels, LiveChannel::key, 8.dp) { c, id -> NowCard(c, id, { }, { menu = c }) { graph.player.playLive(c, library.channels) } } }
+                        if (h.channels.isNotEmpty()) item("sender") { TvRow("Sender", h.channels, LiveChannel::key, Room) { c, id -> NowCard(c, id, { }, { menu = c }) { graph.player.playLive(c, library.channels) } } }
                         if (television) item("fernsehen") {
-                            if (tv != null) TvRow(TELEVISION, tv, { it.id }, 8.dp) { hit, id ->
+                            if (tv != null) TvRow(TELEVISION, tv, { it.id }, Room) { hit, id ->
                                 ShowCard(hit, id, now, { menu = hit.channel }) {
                                     if (now in hit.program.start until hit.program.end) graph.player.playLive(hit.channel, library.channels) else nav.open(Screen.Guide(hit.channel.key, hit.program.start))
                                 }
                             } else Column {
-                                Heading(TELEVISION, Modifier.padding(start = 8.dp, bottom = 2.dp))
-                                Box(Modifier.height(ShowHeight + 22.dp).padding(start = 8.dp), Alignment.CenterStart) { Text("Sucht im Programm …", style = MaterialTheme.typography.titleSmall, color = quiet) }
+                                Heading(TELEVISION, Modifier.padding(start = Room, bottom = 2.dp))
+                                Box(Modifier.height(ShowHeight + 22.dp).padding(start = Room), Alignment.CenterStart) { Text("Sucht im Programm …", style = MaterialTheme.typography.titleSmall, color = quiet) }
                             }
                         }
-                        if (h.movies.isNotEmpty()) item("filme") { TvRow("Filme", h.movies, Movie::id, 8.dp) { m, id -> TvPoster(id, m.name, m.poster, 112.dp, progress = user.progress[Keys.movie(m.id)]?.fraction, caption = m.year?.toString() ?: "", onLong = { title = Keys.movie(m.id) to m.name }) { nav.open(Screen.MovieDetail(m.id)) } } }
-                        if (h.series.isNotEmpty()) item("serien") { TvRow("Serien", h.series, Series::id, 8.dp) { s, id -> TvPoster(id, s.name, s.poster, 112.dp, caption = s.year?.toString() ?: "", onLong = { title = Keys.series(s.id) to s.name }) { nav.open(Screen.SeriesDetail(s.id)) } } }
+                        if (h.movies.isNotEmpty()) item("filme") { TvRow("Filme", h.movies, Movie::id, Room) { m, id -> TvPoster(id, m.name, m.poster, 112.dp, progress = user.progress[Keys.movie(m.id)]?.fraction, caption = m.year?.toString() ?: "", onLong = { title = Keys.movie(m.id) to m.name }) { nav.open(Screen.MovieDetail(m.id)) } } }
+                        if (h.series.isNotEmpty()) item("serien") { TvRow("Serien", h.series, Series::id, Room) { s, id -> TvPoster(id, s.name, s.poster, 112.dp, caption = s.year?.toString() ?: "", onLong = { title = Keys.series(s.id) to s.name }) { nav.open(Screen.SeriesDetail(s.id)) } } }
                     }
                 } }
             }

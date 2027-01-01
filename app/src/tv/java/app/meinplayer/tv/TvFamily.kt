@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import app.meinplayer.ui.Deep
+import app.meinplayer.ui.GlassSwitch
 import app.meinplayer.ui.rim
 import app.meinplayer.ui.pane
 import app.meinplayer.ui.announcing
@@ -49,7 +50,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -135,7 +135,7 @@ fun TvPin(title: String, onClose: () -> Unit, change: Boolean = false, onDone: (
             }
             Row(Modifier.height(26.dp).semantics { contentDescription = "${entry.digits.length} von 4 Ziffern eingegeben" }, Arrangement.spacedBy(18.dp), Alignment.CenterVertically) {
                 if (entry.busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                else repeat(4) { i -> Box(Modifier.size(15.dp).background(if (i < entry.digits.length) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, CircleShape)) }
+                else repeat(4) { i -> Box(Modifier.size(15.dp).then(if (i < entry.digits.length) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape) else Modifier.border(2.dp, Color.White.copy(alpha = 0.6f), CircleShape))) }
             }
             listOf("123", "456", "789", " 0<").forEach { line ->
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -145,7 +145,7 @@ fun TvPin(title: String, onClose: () -> Unit, change: Boolean = false, onDone: (
                             val focused by source.collectIsFocusedAsState()
                             // Bleibt auch während des Prüfens anwählbar, sonst verlöre der Fokus seinen Platz.
                             Box(
-                                Modifier.size(56.dp).graphicsLayer { alpha = if (entry.enabled) 1f else 0.4f }.halo(focused).spot(c.toString()).clip(CircleShape).then(if (focused) Modifier.background(Here) else Modifier.knob()).rim(CircleShape)
+                                Modifier.size(56.dp).graphicsLayer { alpha = if (entry.enabled) 1f else 0.4f }.halo(focused, tight = true).spot(c.toString()).clip(CircleShape).then(if (focused) Modifier.background(Here) else Modifier.knob()).rim(CircleShape)
                                     .press(source) { if (c == '<') entry.erase() else entry.press(c) }.semantics { contentDescription = if (c == '<') "Ziffer löschen" else c.toString() }, Alignment.Center,
                             ) {
                                 val color = if (focused) OnHere else Color.White
@@ -192,11 +192,13 @@ fun TvProfiles(nav: NavViewModel, hub: TvHub) {
         Column(Modifier.fillMaxSize().padding(EdgeX, EdgeY), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(1f))
             Text("Wer schaut?", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            // Sechs Kacheln passen nur nebeneinander, wenn jede etwas schmaler ist.
+            val tile = if (family.profiles.size >= Family.MAX_PROFILES) 124.dp else 132.dp
             Row(Modifier.padding(top = 36.dp).then(if (family.profiles.size > Family.MAX_PROFILES) Modifier.horizontalScroll(rememberScrollState()) else Modifier), Arrangement.spacedBy(20.dp)) {
-                family.profiles.forEach { p -> Person("p/${p.id}", p.name, { Avatar(p, 104.dp) }, p.child, p.id == active.id && !hub.fresh) { choose(p) } }
+                family.profiles.forEach { p -> Person("p/${p.id}", p.name, { Avatar(p, 104.dp) }, p.child, p.id == active.id && !hub.fresh, width = tile) { choose(p) } }
                 if (!active.child && !hub.fresh && family.profiles.size < Family.MAX_PROFILES) Person("neu", "Hinzufügen", {
                     Box(Modifier.size(104.dp).background(Color.White.copy(alpha = 0.1f), CircleShape), Alignment.Center) { AppIcon(R.drawable.ic_add, null, Modifier.size(44.dp), Color.White) }
-                }, add = true) { gate { hub.choosing = false; nav.open(Screen.EditProfile(null)) } }
+                }, add = true, width = tile) { gate { hub.choosing = false; nav.open(Screen.EditProfile(null)) } }
             }
             if (!active.child && !hub.fresh) TvButton(if (family.profiles.size > 1) "Familie verwalten" else "Mein Profil bearbeiten", "familie", Modifier.padding(top = 32.dp), R.drawable.ic_settings) {
                 gate { hub.choosing = false; nav.open(if (family.profiles.size > 1) Screen.Family else Screen.EditProfile(active.id)) }
@@ -211,14 +213,14 @@ fun TvProfiles(nav: NavViewModel, hub: TvHub) {
 
 /** Kacheln aus Glas: Kinder leuchten warm, wer gerade schaut, trägt einen Haken, und was es noch nicht gibt, hat erst einen gestrichelten Rand. */
 @Composable
-private fun Person(id: String, name: String, picture: @Composable () -> Unit, warm: Boolean = false, here: Boolean = false, add: Boolean = false, onClick: () -> Unit) {
+private fun Person(id: String, name: String, picture: @Composable () -> Unit, warm: Boolean = false, here: Boolean = false, add: Boolean = false, width: androidx.compose.ui.unit.Dp = 132.dp, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val glass = if (add) Modifier.drawBehind {
         val w = 1.5.dp.toPx(); val dash = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))
         drawRoundRect(Color.White.copy(alpha = 0.4f), Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(24.dp.toPx()), Stroke(w, pathEffect = dash))
     } else Modifier.pane(Panel, warm)
-    Box(Modifier.width(132.dp).halo(focused, 24.dp).spot(id).press(source, onClick = onClick).then(glass)) {
+    Box(Modifier.width(width).halo(focused, 24.dp).spot(id).press(source, onClick = onClick).then(glass)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             picture()
             Text(name, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -325,7 +327,7 @@ fun TvEditProfile(id: String?, nav: NavViewModel) {
                                 val source = remember { MutableInteractionSource() }
                                 val focused by source.collectIsFocusedAsState()
                                 Box(
-                                    Modifier.size(58.dp).spot("farbe/$i").press(source) { color = i; if (existing != null) graph.user.editProfile(existing.id) { p -> p.copy(color = i) } }.semantics { contentDescription = "Farbe ${i + 1}" }.border(3.dp, if (focused) Here else Color.Transparent, CircleShape).padding(8.dp).background(c, CircleShape), Alignment.Center,
+                                    Modifier.size(58.dp).spot("farbe/$i").press(source) { color = i; if (existing != null) graph.user.editProfile(existing.id) { p -> p.copy(color = i) } }.semantics { contentDescription = "Farbe ${i + 1}" }.padding(8.dp).halo(focused).background(c, CircleShape), Alignment.Center,
                                 ) { if (color == i) AppIcon(R.drawable.ic_check, "Ausgewählt", Modifier.size(24.dp), OnHere) }
                             }
                         }
@@ -404,7 +406,7 @@ fun TvAccess(id: String, onDone: () -> Unit) {
         if (asking && !profile.access.confirmed) TvDialog("weiter", { asking = false }, 620.dp) {
             Text("Noch nicht freigegeben", style = MaterialTheme.typography.titleLarge)
             Text("Ohne Freigabe sieht ${profile.name} nichts, und deine Auswahl geht verloren.", Modifier.padding(top = 8.dp, bottom = 20.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Apart)) {
                 TvButton("Weiter auswählen", "weiter") { asking = false }
                 TvButton("Freigeben", "freigeben", icon = R.drawable.ic_check) { asking = false; save() }
                 TvButton("Verwerfen", "verwerfen") { asking = false; onDone() }
@@ -442,7 +444,7 @@ fun TvAccess(id: String, onDone: () -> Unit) {
                             item("k${c.id}") {
                                 val on = draft.categories.any { it.id == KidsPolicy.categoryId(type, c.id) && it.name == c.rawName }
                                 // OK öffnet die Kategorie; geschaltet wird sie in der ersten Zeile darin.
-                                TvEntry("k${c.id}", c.name, if (opened == c.id) "Titel ausblenden" else if (on) "Freigegeben – OK zum Ansehen" else "OK zum Ansehen", selected = opened == c.id, trailing = { Switch(on, null, enabled = false) }) { opened = if (opened == c.id) null else c.id }
+                                TvEntry("k${c.id}", c.name, if (opened == c.id) "Titel ausblenden" else if (on) "Freigegeben – OK zum Ansehen" else "OK zum Ansehen", selected = opened == c.id, trailing = { GlassSwitch(on, null, Modifier.padding(start = 16.dp, end = 4.dp), light = androidx.compose.material3.LocalContentColor.current == OnHere) }) { opened = if (opened == c.id) null else c.id }
                             }
                             if (opened == c.id) {
                                 item("g${c.id}") {

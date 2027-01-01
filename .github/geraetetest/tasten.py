@@ -29,7 +29,14 @@ def move(key, text):
         press(key)
     until(f"mit {key} zu „{text}“", probe)
 
-def start_tv(): shell("am start -W -n app.meinplayer.tv/app.meinplayer.tv.TvActivity")
+STARTED = [0.0]
+def start_tv(): STARTED[0] = time.time(); shell("am start -W -n app.meinplayer.tv/app.meinplayer.tv.TvActivity")
+def shop():
+    """Der Startbildschirm von Google TV wirbt irgendwann einmal mit einem eigenen Fenster für Filme zum Ausleihen („Buy and rent movies on your TV“). Blitzt er beim Neustart der App kurz auf, legt es sich über sie.
+    Weggedrückt wird nur dieses Fenster und nur gleich nach einem Start: Fiele die App später von selbst heraus, soll das auffallen."""
+    if time.time() - STARTED[0] < 60 and any("ResumedActivity" in l and "tvlauncher/.dialog.ShowDialogsActivity" in l for l in shell("dumpsys activity activities").splitlines()):
+        print("Werbung des Startbildschirms weggedrückt", flush=True); shell("input keyevent 4"); time.sleep(1); shell("am start -W -n app.meinplayer.tv/app.meinplayer.tv.TvActivity")
+IN_THE_WAY.append(shop)
 
 def sign_in_by_phone():
     """Anmelden wie vom Handy aus: Code ablesen, Nachricht des Anbieters einfügen."""

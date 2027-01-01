@@ -10,8 +10,10 @@ peer = couple()
 def both():
     until("Mias Profil kommt drüben an", lambda: "Mia" in peer.last("FAVORITEN") or peer.say("jetzt") or time.sleep(3), 60); reached(peer, "Die 4.7 erreicht die neue App von sich aus")
     as_parent(); tab("Filme"); tap("Das Boot"); until("Ihr Favorit ist hier", lambda: find("Gemerkt")); shot("alt-1-favorit"); shell("input keyevent 4")
-    tab("Filme"); tap("Lola rennt"); tap("Merken"); until("Hier gemerkt", lambda: find("Gemerkt")); had = peer.last("FAVORITEN")
-    peer.call("Und unserer ist drüben", lambda: peer.last("FAVORITEN").count("movie:") > had.count("movie:"))
+    # Diesen Film hat die 4.7 eben erst in [reached] gemerkt, lange nach dem Koppeln.
+    tab("Filme"); tap("Lola rennt"); until("Auch der von eben", lambda: find("Gemerkt")); shell("input keyevent 4")
+    tab("Filme"); tap("Good Bye Lenin"); tap("Merken"); until("Hier gemerkt", lambda: find("Gemerkt")); had = peer.last("FAVORITEN")
+    peer.call("Und unserer ist drüben", lambda: "movie:2" in peer.last("FAVORITEN").split("WEITER")[0]); assert "movie:2" not in had.split("WEITER")[0], f"Er war dort schon vorher: {had}"
 step("Favoriten und Profile in beide Richtungen", both)
 
 def alone():

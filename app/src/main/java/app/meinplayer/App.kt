@@ -6,6 +6,7 @@ import android.app.Application
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.PowerManager
 import android.os.SystemClock
 import app.meinplayer.core.Downloader
 import app.meinplayer.core.HomeLink
@@ -150,7 +151,7 @@ class Graph(context: Context, val box: BlackBox) {
     val sync = Sync(
         context.filesDir, user, scope, device, canHost = true, always = remote, port = syncPort,
         radio = { on -> runCatching { if (on) radio?.acquire() else radio?.release() } }, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } },
-        log = { android.util.Log.i("MeinPlayer", it) }, logins = logins, version = BuildConfig.VERSION_NAME, book = spielbuch,
+        log = { android.util.Log.i("MeinPlayer", it) }, logins = logins, version = BuildConfig.VERSION_NAME, book = spielbuch, hold = { stayAwake(context) },
     )
 
     /** Was auf den anderen eigenen Geräten läuft. */
@@ -184,6 +185,8 @@ class Graph(context: Context, val box: BlackBox) {
         repository.awake = { sync.seen && player.state.value.item == null && player.guest.value == null }
         DeadLinks.onNetwork(context, deadLinks::clear)
         repository.load.map { it.loading }.distinctUntilChanged().filter { it }.onEach { deadLinks.clear() }.launchIn(scope)
+        // Zuletzt: Ab hier ist alles da, was der Dienst braucht.
+        if (BuildConfig.REMOTE) Vermittler.follow(context.applicationContext, user, scope)
     }
 
     /** Reihenfolge zählt: Erst endet die Wiedergabe und merkt sich die Stelle im alten Profil, dann gehört die App dem neuen. */
@@ -212,6 +215,13 @@ class Graph(context: Context, val box: BlackBox) {
             val model = android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)?.ifBlank { null } ?: Build.MODEL ?: "Android"
             return (if (remote) "Fernbedienung" else if (BuildConfig.TV) "Fernseher" else GADGET) + " ($model)"
         }
+
+        /** Hält den Prozessor während eines Abgleichs wach. Mit Frist: Bleibt ein Gespräch hängen, kostet es nicht die ganze Nacht Strom. */
+        private fun stayAwake(context: Context): AutoCloseable? = runCatching {
+            val lock = context.applicationContext.getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MeinPlayer:abgleich")
+            lock.setReferenceCounted(false); lock.acquire(60_000)
+            AutoCloseable { lock.release() }
+        }.getOrNull()
 
         /** Zu gross, um immer dazuliegen: gelesen wird es, wenn das Verzeichnis der Suche entsteht. */
         private fun directory(context: Context): GenreDirectory? = try { GenreDirectory(context.assets.open("filme.bin").use { it.readBytes() }) } catch (_: java.io.IOException) { null }

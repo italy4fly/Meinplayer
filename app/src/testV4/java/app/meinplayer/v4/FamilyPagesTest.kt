@@ -194,6 +194,7 @@ class FamilyPagesTest : AppRobot() {
         assertTrue(peer("4.7").seen(0).endsWith("braucht das Update auf 4.8, damit Spielstände, Spielzeit und Kinderradio mitgehen")); assertTrue(peer("").seen(0).endsWith("Update auf 3.2")); assertFalse("Update" in peer("3.2 Final").seen(0))
         login(); act { graph.user.lead("AAAA"); nav.open(Screen.Devices) }
         put(graph.sync, "_peers", listOf(peer("4.7"), peer("4.8", 1).copy(id = "y", name = "Fernbedienung (Pixel)"))); waitFor("braucht das Update auf 4.8"); waitFor("Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN"); shot("G-geraete"); assertEquals(1, count("Update auf 4.8"))
+        val dark = "Die Fernbedienung gibt auch weiter, wenn ihr Bildschirm dunkel ist."; assertEquals(0, count(dark)); put(graph.sync, "_peers", listOf(peer("4.9", 1).copy(stays = 1))); waitFor(dark)
         act { graph.user.unlink() }; waitFor("Freigaben, Spielstände und Spielzeit sind dann auf allen Geräten gleich"); shot("G-abgleich")
     }
 

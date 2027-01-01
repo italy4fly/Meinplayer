@@ -13,6 +13,16 @@ def adb(*a, check=False, raw=False):
 
 def shell(cmd): return adb("shell", cmd)
 
+def put_on(apk):
+    """Installieren, notfalls darüber, und zwar wirklich: Lehnt Android ab, etwa weil die Nummer kleiner ist, steht das nur auf dem Fehlerkanal, und der Test liefe mit der alten App weiter."""
+    try: r = subprocess.run(["adb", "install", "-r", apk], capture_output=True, timeout=240)
+    except subprocess.TimeoutExpired: raise SystemExit(f"FEHLT: Der Emulator antwortet nicht mehr (install {apk})")
+    said = (r.stdout + r.stderr).decode(errors="replace").strip(); print(f"Installieren {os.path.basename(apk)}: {' '.join(said.split())[:400]}", flush=True)
+    if r.returncode or not re.search(r"^Success\s*$", said, re.M): raise SystemExit(f"FEHLT: {os.path.basename(apk)} liess sich nicht installieren: {said[:400]}")
+def installed(app="app.meinplayer"):
+    """Welche Version liegt wirklich auf dem Gerät? Leer, wenn die App fehlt."""
+    return "".join(re.findall(r"versionName=(.*)", shell(f"dumpsys package {app}"))[:1]).strip()
+
 BLIND = 0.0  # Sekunden, die misslungene Blicke bisher gekostet haben
 class Node(dict):
     """Ein Knoten; [up] ist der, in dem er liegt."""
@@ -88,6 +98,11 @@ def scroll_to(text, exact=True):
             before = where
         shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 600")
     until(f"„{text}“ auf der Startseite", probe, 90)
+
+def greeted():
+    """Steht die Begrüssung auf der Startseite? Auf einem niedrigen Handy kommt sie erst nach der Reihe mit den laufenden Sendern und damit vielleicht unter dem Rand: dann ein kleines Stück hinunter, die Reihe bleibt dabei im Bild."""
+    if find("Deine Startseite lernt dich kennen"): return True
+    if find("Jetzt im Fernsehen"): w, h = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1]); shell(f"input swipe {w // 2} {h * 65 // 100} {w // 2} {h * 53 // 100} 600")
 
 def snap(name):
     """Nur ablegen, ohne es ins Protokoll zu schreiben."""
@@ -191,17 +206,18 @@ def share(peer):
 def install():
     shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed")
     adb("logcat", "-G", "8M"); adb("logcat", "-c")
-    print(adb("install", "-r", APK))
+    put_on(APK)
 
 def update_from_old(start):
     """Wie zu Hause: Die Version 3.2 ist angemeldet, dann kommt die neue darüber."""
-    print(adb("install", "-r", "MeinPlayer-3.2.apk")); start()
-    until("Vorspann der alten Version vorbei", lambda: find("Willkommen", False), 60)
+    # Zurück zu einer kleineren Nummer lässt Android niemanden: Erst muss die neue weg.
+    print("Neue wieder weg:", adb("uninstall", "app.meinplayer").strip()); assert not installed(), "Die neue Version liegt noch auf dem Gerät"
+    put_on("MeinPlayer-3.2.apk"); v = installed(); print("Version", v); assert v == "3.2", f"Auf dem Gerät liegt nicht die 3.2, sondern {v}"
+    start(); until("Vorspann der alten Version vorbei", lambda: find("Willkommen", False), 60)
     enter_link(); sign_in()
-    until("Alte Version angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
-    print(adb("install", "-r", APK)); start()
-    until("Nach dem Update noch angemeldet", lambda: find("Deine Startseite lernt dich kennen"), 60)
-    vault = adb("shell", "dumpsys package app.meinplayer | grep versionName"); print(vault.strip()); assert VERSION in vault
+    until("Alte Version angemeldet", greeted, 60)
+    put_on(APK); v = installed(); print("Version", v); assert VERSION in v, f"Die neue Version liegt nicht über der alten: {v}"; start()
+    until("Nach dem Update noch angemeldet", greeted, 60)
     shell("pm clear app.meinplayer")
 
 def enter_link():

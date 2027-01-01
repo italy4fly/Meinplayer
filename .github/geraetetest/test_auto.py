@@ -15,9 +15,9 @@ shell(f"settings put global auto_time_zone 0; cmd alarm set-timezone Etc/GMT{-ah
 # Beide Reihenfolgen. Die Haupt-App war dabei noch nie offen.
 def phone_page(): shell(f"am start -n {CAR}/.PhoneActivity")
 if os.environ.get("ZUERST") == "auto":
-    print(adb("install", "-r", "MeinPlayer-Auto.apk")); phone_page()
-    until("Ohne MeinPlayer sagt sie das", lambda: find("MeinPlayer ist auf diesem Handy nicht installiert.")); shot("au-0-fehlt"); print(adb("install", "-r", APK))
-else: print(adb("install", "-r", APK)); print(adb("install", "-r", "MeinPlayer-Auto.apk")); phone_page()
+    put_on("MeinPlayer-Auto.apk"); phone_page()
+    until("Ohne MeinPlayer sagt sie das", lambda: find("MeinPlayer ist auf diesem Handy nicht installiert.")); shot("au-0-fehlt"); put_on(APK)
+else: put_on(APK); put_on("MeinPlayer-Auto.apk"); phone_page()
 until("Die beiden finden sich", lambda: find("MeinPlayer gefunden."), 60); until("Noch nicht angemeldet", lambda: find("Melde dich am Handy in MeinPlayer an.")); shot("au-1-handy")
 both = [re.findall(r"versionName=(\S+)", shell(f"dumpsys package {a} | grep versionName"))[0] for a in ("app.meinplayer", CAR)]; print("Versionen", both); assert both[0] == both[1]
 assert "android.permission.INTERNET" not in shell(f"dumpsys package {CAR}"), "Die Auto-App darf nicht ins Internet"
@@ -97,7 +97,7 @@ over("Seite verdeckt", 5); assert now.said("Angehalten"); picture("au-17-verdeck
 # Kinderprofil: hinein im Auto, hinaus nur am Handy. Zu sehen ist nur, was die Eltern freigaben.
 visit("Wer schaut?", (FACE, AT_WHO)); picture("au-18-wer"); touch(KID); time.sleep(4)
 def is_child(): open_app(); time.sleep(3); return find("Spielen")
-until("Auch das Handy ist im Kinderprofil", is_child, 60); home()
+until("Auch das Handy ist im Kinderprofil", is_child, 60); Car.child = True; home()
 now = Since(); visit("Film im Kinderprofil", (FILMS, AT_ROWS), (POSTER, AT_FILM)); picture("au-19-kind-film"); touch(PLAY); runs(now, "Kinderfilm"); controls(QUIT); over("Kinderfilm beendet")
 visit("Sender im Kinderprofil", (LIVE, AT_LIVE)); picture("au-20-kind-sender"); touch(ROWS[0]); wait("KiKA gestartet", lambda: now.said("Sender gestartet"), 40); wait("KiKA: Ton", loud); controls(QUIT); over("KiKA beendet")
 asked = {l.split()[2].split("/")[-1] for l in now.asked("GET /(live|movie|series)/")}; print("Im Kinderprofil gefragt:", asked); assert asked and asked <= {"50.mkv", "150.ts", "151.ts"}, "Das Kind bekam etwas, das nicht freigegeben ist"

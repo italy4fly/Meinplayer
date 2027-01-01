@@ -239,7 +239,7 @@ def play_time():
     focus_on("Jeden Tag: Uneingeschränkt"); shot("spielzeit-regler"); press("ok"); until("Ohne Grenze", lambda: not find("Jeden Tag: ", False) and "Spielzeit für Mia" in (f := focus()) and "Uneingeschränkt" in f)
     if EVENING: asked(); move("hoch", "Heute noch 10 Minuten"); press("ok"); until("Noch zehn Minuten", lambda: find("Heute noch 10 Minuten, sonst uneingeschränkt"))
 def begin():
-    print(adb("install", "-r", APK))
+    put_on(APK)
     shell("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 1"); adb("logcat", "-G", "8M"); adb("logcat", "-c")
     start_tv(); sign_in_by_phone(); until("Angemeldet", lambda: find("Jetzt im Fernsehen"), 60); time.sleep(1)
     # Ein Kinderprofil, Taste für Taste wie in test_tv_spiele.py

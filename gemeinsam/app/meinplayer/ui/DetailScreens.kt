@@ -158,11 +158,11 @@ internal fun startsOn(): String? {
     return device ?: chosen.takeIf { graph.remote }
 }
 
-/** Startknopf mit Hinweis, ob auf dem Fernseher oder dem Handy abgespielt wird. */
+/** Startknopf mit Hinweis, ob auf dem Fernseher oder dem Handy abgespielt wird. Überall derselbe helle wie bei Filmen und auf der Startseite, bei Kindern golden. */
 @Composable
 internal fun PlayButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val device = startsOn()
-    Button(onClick, modifier.fillMaxWidth().then(if (appGraph().remote) Modifier.heightIn(min = 56.dp) else Modifier.height(52.dp))) {
+    Button(onClick, modifier.fillMaxWidth().then(if (appGraph().remote) Modifier.heightIn(min = 56.dp) else Modifier.height(52.dp)), colors = mainButton()) {
         AppIcon(if (device != null) R.drawable.ic_cast_connected else R.drawable.ic_play, null, Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
         // Auf der Fernbedienung steht der Fernseher immer dabei. In einer eigenen Zeile verdrängt sein Name auch bei grosser Schrift nichts.

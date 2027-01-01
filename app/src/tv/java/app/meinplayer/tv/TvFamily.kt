@@ -79,6 +79,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import app.meinplayer.ui.fitting
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.R
 import app.meinplayer.core.ContentType
@@ -249,7 +251,7 @@ fun TvFamily(nav: NavViewModel) {
     ParentsOnly(nav) {
         Entry("f/${family.active.id}")
         Sheetlike("Familie") {
-            val scroll = rememberScrollState(); Column(Modifier.fading(scroll).verticalScroll(scroll).padding(bottom = EdgeY)) {
+            Column(Modifier.rolling(rememberScrollState()).padding(bottom = Fade)) {
                 family.profiles.forEach { p ->
                     TvLine("f/${p.id}", onClick = { nav.open(Screen.EditProfile(p.id)) }) {
                         Avatar(p, 44.dp)
@@ -317,7 +319,7 @@ fun TvEditProfile(id: String?, nav: NavViewModel) {
         Entry("name")
         Row(Modifier.fillMaxSize().padding(end = EdgeX), Arrangement.spacedBy(40.dp)) {
             Sheetlike(if (existing == null) "Neues Profil" else "Profil") {
-                val scroll = rememberScrollState(); Column(Modifier.fading(scroll).verticalScroll(scroll).padding(bottom = EdgeY), Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.rolling(rememberScrollState()).padding(bottom = Fade), Arrangement.spacedBy(6.dp)) {
                     TvEntry("name", name.ifEmpty { "Name" }, if (name.isEmpty()) "OK zum Eintippen" else "Name ändern", icon = R.drawable.ic_person) { typing = true }
                     TvEntry("avatar", "Avatar gestalten", if (look == null) "Statt des Buchstabens" else "Figur, Frisur, Brille und mehr", icon = R.drawable.ic_favorite) { if (look == null) wear(surprise()); styling = true }
                     val group = remember { Group() }
@@ -420,7 +422,10 @@ fun TvAccess(id: String, onDone: () -> Unit) {
                 // Mit grosser Schrift wird es eng. Was oben steht, rückt zusammen und rollt notfalls, damit „Freigeben“ immer ganz dasteht.
                 val near = LocalDensity.current.fontScale > 1.15f
                 Column(area.width(270.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(8.dp)) { CompositionLocalProvider(LocalBringIntoViewSpec provides Inset) { Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(if (near) 2.dp else 8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Avatar(profile, 52.dp); Text("Was darf ${profile.name} sehen?", Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleLarge) }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Avatar(profile, 52.dp)
+                        // Auch mit einem langen Namen höchstens drei Zeilen: Die Schrift wird dann kleiner, sonst rutschte „Suchen“ aus dem Bild.
+                        Text("Was darf ${profile.name} sehen?", Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleLarge.copy(lineHeight = 1.3.em), maxLines = 3, overflow = TextOverflow.Ellipsis, autoSize = fitting(MaterialTheme.typography.titleLarge))
+                    }
                     Text(
                         if (profile.access.confirmed) "${profile.name} sieht nur, was hier eingeschaltet ist." else "Ein Vorschlag ist schon eingeschaltet. Dein Anbieter liefert keine verlässlichen Altersangaben: Schau kurz hinein, bevor du freigibst.",
                         Modifier.padding(vertical = if (near) 2.dp else 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -66,4 +66,14 @@ class HomeLinkTest {
             assertNull(heard.poll(300, TimeUnit.MILLISECONDS))
         }
     }
+
+    /** Ein Anruf weckt ein schlafendes Gerät nur kurz. Bis er zu Ende ist, muss es wach bleiben, auch wenn jemand Unsinn schickt oder mittendrin auflegt. */
+    @Test fun staysAwakeForEveryCall() {
+        val key = HomeLink.newKey(); val held = AtomicInteger(); val seen = LinkedBlockingQueue<Int>(); val all = AtomicInteger()
+        HomeLink.Server("a", { key }, { null }, { }, { line, _ -> seen += held.get(); line.read() }, { _, _ -> }, port + 1, { all.incrementAndGet(); held.incrementAndGet(); AutoCloseable { held.decrementAndGet() } }).use { server ->
+            HomeLink.call("127.0.0.1", server.port, key) { it.write("hallo".toByteArray()) }; assertEquals(1, seen.poll(3, TimeUnit.SECONDS))
+            java.net.Socket("127.0.0.1", server.port).use { it.getOutputStream().write("Unsinn".toByteArray()) }
+            val end = System.nanoTime() + 5_000_000_000; while (all.get() < 2 || held.get() > 0) { assertTrue("Bleibt ewig wach", System.nanoTime() < end); Thread.sleep(20) }
+        }
+    }
 }

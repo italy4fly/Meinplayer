@@ -45,7 +45,9 @@ if KIND == "tablet":
     shell("wm size 800x1280"); shell("wm density 213"); shell("settings put system accelerometer_rotation 0"); shell("settings put system user_rotation 1"); time.sleep(3)
 # Der Startbildschirm langsamer Emulatoren meldet sich gern als „reagiert nicht“ und läge dann über dem Spiel. Abstürze unserer App stehen im Protokoll.
 shell("settings put global hide_error_dialogs 1"); shell("am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS")
-print(adb("install", "-r", APK)); adb("logcat", "-c")
+put = subprocess.run(["adb", "install", "-r", APK], capture_output=True, text=True, timeout=400); print(put.stdout, put.stderr)
+if "Success" not in put.stdout: raise SystemExit("FEHLT: Der Klotzhafen liess sich nicht installieren")
+adb("logcat", "-c")
 start(); shot("1-hallo")
 W, H = (1280, 800) if KIND == "tablet" else (1920, 1080)
 

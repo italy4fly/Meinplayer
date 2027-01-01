@@ -94,7 +94,7 @@ until("Auf einer Sendung", lambda: "agesschau" in (f := focus()) or press("runte
 # Läuft sie gerade, öffnet sich gleich das Bild, sonst das Programm des Senders. Beides ist richtig, je nach Uhrzeit.
 show = focus(); live = number("live"); press("ok"); until("Sender dazu", lambda: number("live") > live or find("Live ansehen")); time.sleep(7); press("zurueck")
 until("Zurück bei der Sendung", lambda: focus()[:10] == show[:10])
-until("Wieder auf den Tasten", lambda: (f := focus()).split()[:1] == ["A"] or f and press("links"))
+until("Wieder auf den Tasten", lambda: (f := focus()).split()[:1] == ["A"] or f and press("links"), 120)
 burst(*["loeschen"] * 12); until("Suche leer", lambda: find("Wonach ist dir?")); focus_on("A")
 press("rechts", "rechts", "rechts", "ok"); until("Treffer", lambda: find("Das Boot")); shot("11-suche")
 

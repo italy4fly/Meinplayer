@@ -49,6 +49,8 @@ class SaveTextsTest {
     /** Abgeglichen wird nur, solange beide offen sind. Im selben WLAN zu sein, genügt nicht. */
     @Test fun nobodyPromisesMoreThanTheSyncCanDo() {
         assertTrue("wenn MeinPlayer auf zwei Geräten im selben WLAN gleichzeitig offen ist. Bis dahin zählt jedes für sich." in rules(true)); assertFalse("WLAN" in rules(false))
+        // Nur mit einer Fernbedienung, die das auch kann, und nie ohne Kopplung.
+        val dark = "Die Fernbedienung gibt auch weiter, wenn ihr Bildschirm dunkel ist."; assertTrue(dark in rules(true, stays = true)); assertFalse(dark in rules(true)); assertFalse(dark in rules(false, stays = true))
     }
     /** Ein Gerät für sich allein hört nichts von anderen Geräten, auch nicht nach „Abgleich beenden“. */
     @Test fun aSingleDeviceHearsNothingOfOthers() {

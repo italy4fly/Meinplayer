@@ -2,13 +2,9 @@
 Liegt MeinPlayer-4.7.apk daneben (spielbuch.yml), geht es von der 4.7 aus, mit Ständen aus allen fünf Spielen. Sonst von der Probe zu 4.2 (update.yml)."""
 from spielstand import *
 
-# Je Spiel ein gültiger Stand, wie ihn die 4.7 schreibt, für die Spiele, in denen hier niemand wirklich spielt.
-STAR = b'sternenreise 1\n{"v":1,"name":"Sternenkind","settings":{"voice":true,"sound":true,"auto":true,"capsOnly":false,"adapt":true,"explain":false,"slow":false,"calm":false,"len":5,"plan":4,"planStop":false,"theme":"mix"},"games":{"plus":{"level":2,"good":1,"rounds":9,"hist":[80,100]}},"stickers":[],"stars":3}'
-PLAYED = dict(heldenkino=b"heldenkino 1\nseite:FOYER,0,0,0,BODY,PLACE\nheld:1", inselretter=b"inselretter 1\nseite:HOME,0,0\ngeholfen:0,1\nfarben:3,1,0,5", sternenreise=STAR)
-
 def from_the_last():
     """Wie zu Hause: Auf der 4.7 wird gespielt und gekoppelt, 45 Minuten sind erlaubt, dann kommt die neue Version darüber."""
-    print(adb("install", "-r", "MeinPlayer-4.7.apk")); prepare(); assert "4.7" in version()
+    put_on("MeinPlayer-4.7.apk"); prepare(); assert "4.7" in version()
     open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("4.7 angemeldet"); child()
     # Der Klotzhafen und die Würfelwelt schreiben ihren Stand selbst, die anderen bekommen einen hingelegt.
     build(); leave(); open_game("wuerfelwelt"); tap("Los"); time.sleep(6); shot("up47-1-wuerfelwelt"); leave()
@@ -21,7 +17,7 @@ def from_the_last():
     open_app(); until("Die 4.7 startet damit", lambda: front("MainActivity") and find("Profil wechseln"), 60); settings("Spielzeit für Mia"); until("45 Minuten gelten in der 4.7", lambda: find("45 Minuten am Tag", False)); shot("up47-2-alt")
     shell("input keyevent 3"); time.sleep(3); shell(f"am force-stop {PKG}"); old = {g: save(g) for g in GAMES}; print({g: len(t) for g, t in old.items()}); assert all(old.values()), "Nicht jedes Spiel hat einen Stand"
 
-    print(adb("install", "-r", APK)); assert VERSION in version()
+    put_on(APK); assert VERSION in version()
     open_app(); until("Nach dem Update noch angemeldet und bei den Eltern", lambda: front("MainActivity") and find("Profil wechseln") and find("Start"), 60); shot("up47-3-neu")
     NOTICE = "Neu gilt die Spielzeit für alle Geräte zusammen: 45 Minuten am Tag für Mia. Stimmt das so?"
     def kept():
@@ -51,14 +47,14 @@ def from_the_last():
     peer.close(); all_good(); sys.exit()
 if os.path.exists("MeinPlayer-4.7.apk"): from_the_last()
 
-print(adb("install", "-r", "Alt.apk")); prepare()
+put_on("Alt.apk"); prepare()
 open_app(); until("Vorspann der 4.0 vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("4.0 angemeldet")
-print(adb("install", "-r", "Probe.apk")); open_app(); signed_in("Probe angemeldet"); assert "4.2 Probe" in version()
+put_on("Probe.apk"); open_app(); signed_in("Probe angemeldet"); assert "4.2 Probe" in version()
 order("Das Boot", first=True); until("Der Film ist ganz da", done, 180); before = files()
 child(); build(); return_to_harbour("up-1-probe")
 shell("input keyevent 3"); time.sleep(2)
 
-print(adb("install", "-r", APK)); assert VERSION in version()
+put_on(APK); assert VERSION in version()
 return_to_harbour("up-2-neu")
 print("Rot im Hafen, leer, gebaut, Probe nach Neustart, neue Version:", *[f"{bricks(n):.3f}" for n in ("sp-2-offen", "sp-3-gebaut", "up-1-probe", "up-2-neu")])
 assert bricks("up-2-neu") > bricks("sp-2-offen") + 0.02, "Die Stadt ist nach dem Update weg"

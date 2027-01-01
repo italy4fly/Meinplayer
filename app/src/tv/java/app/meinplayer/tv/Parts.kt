@@ -1,7 +1,16 @@
 package app.meinplayer.tv
 
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import app.meinplayer.ui.Hairline
 import app.meinplayer.ui.LocalChild
 import androidx.compose.ui.graphics.lerp
@@ -105,6 +114,7 @@ import app.meinplayer.ui.clock
 import app.meinplayer.ui.minutes
 import app.meinplayer.ui.rememberNow
 import app.meinplayer.ui.rememberPrograms
+import kotlinx.coroutines.launch
 
 /** Manche Fernseher schneiden den Rand ab; innerhalb davon ist alles sicher zu sehen. */
 val EdgeX = 48.dp
@@ -346,7 +356,7 @@ fun TvDialog(entry: String, onClose: () -> Unit, width: Dp = 440.dp, aside: Bool
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (aside) 0.35f else 0.6f)).freshKeys(), if (above > 0.dp) Alignment.BottomEnd else if (aside) Alignment.CenterEnd else Alignment.Center) {
             Column(
                 Modifier.padding(top = EdgeY, bottom = maxOf(EdgeY, above), start = 0.dp, end = if (aside) EdgeX else 0.dp).width(width).pane(Panel, base = Color(0xFF181B23))
-                    .padding(vertical = 10.dp).fading(scroll).verticalScroll(scroll).padding(horizontal = if (above > 0.dp) 14.dp else 24.dp, vertical = if (above > 0.dp) 4.dp else 14.dp), content = content,
+                    .padding(vertical = 10.dp).rolling(scroll, if (above > 0.dp) 4.dp else 14.dp).padding(horizontal = if (above > 0.dp) 14.dp else 24.dp, vertical = if (above > 0.dp) 4.dp else 14.dp), content = content,
             )
         }
     }
@@ -356,23 +366,43 @@ fun TvDialog(entry: String, onClose: () -> Unit, width: Dp = 440.dp, aside: Bool
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal object Inset : androidx.compose.foundation.gestures.BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val edge = minOf(36f, (containerSize - size).coerceAtLeast(0f) / 2)
+        val edge = minOf(52f, (containerSize - size).coerceAtLeast(0f) / 2)
         return if (offset < edge) offset - edge else if (offset + size > containerSize - edge) offset + size - containerSize + edge else 0f
     }
 }
 
+/** So hoch ist der Auslauf einer Liste. Genau so viel bleibt unter ihrem letzten Eintrag frei: Steht man darauf, kommt wirklich nichts mehr, und der Pfeil ist weg. */
+internal val Fade = 26.dp
+
+/**
+ * Eine Liste zum Rollen, mit Auslauf am Rand. Kommt in der Richtung kein Eintrag mehr, rollt ein weiterer Druck den Rest ins Bild:
+ * So lässt sich auch ein Hinweis lesen, der vor dem ersten oder unter dem letzten Eintrag steht.
+ * @param rest so viel bleibt unter dem letzten Eintrag ohnehin leer
+ */
+@Composable
+internal fun Modifier.rolling(scroll: ScrollState, rest: Dp = Fade): Modifier {
+    val focus = LocalFocusManager.current; val scope = rememberCoroutineScope()
+    return onKeyEvent {
+        val way = if (it.type != KeyEventType.KeyDown) 0 else if (it.key == Key.DirectionDown && scroll.canScrollForward) 1 else if (it.key == Key.DirectionUp && scroll.canScrollBackward) -1 else 0
+        if (way == 0) return@onKeyEvent false
+        if (!focus.moveFocus(if (way > 0) FocusDirection.Down else FocusDirection.Up)) scope.launch { scroll.animateScrollBy(way * scroll.viewportSize * 0.6f) }
+        true
+    }.fading(scroll, rest).verticalScroll(scroll)
+}
+
 /** Oben und unten läuft eine Liste weich aus, aber nur dort, wo noch etwas kommt. Ohne eigene Ebene, die Box soll dafür nichts rechnen. */
-internal fun Modifier.fading(scroll: ScrollState) = painted(scroll) { scroll ->
+private fun Modifier.fading(scroll: ScrollState, rest: Dp) = painted(scroll to rest) { (scroll, rest) ->
     // Dieselben Farben, die das Glas darunter oben und unten hat.
-    val h = 18.dp.toPx(); val top = Color(0xFF272E38); val low = Color(0xFF1E242D); val end = size.height - h
-    val above = Brush.verticalGradient(listOf(top, top.copy(alpha = 0f)), 0f, h); val below = Brush.verticalGradient(listOf(low.copy(alpha = 0f), low), end, size.height)
+    // Ganz am Rand ist der Auslauf deckend: Dort steht der Pfeil, und halbe Wörter dahinter machten ihn unkenntlich.
+    val h = Fade.toPx(); val top = Color(0xFF272E38); val low = Color(0xFF1E242D); val end = size.height - h
+    val above = Brush.verticalGradient(listOf(top, top, top.copy(alpha = 0f)), 0f, h); val below = Brush.verticalGradient(listOf(low.copy(alpha = 0f), low, low), end, size.height)
     // Endet die Liste zufällig genau zwischen zwei Zeilen, sähe man den Auslauf nicht: Ein kleiner Pfeil sagt, dass noch etwas kommt.
-    val w = 9.dp.toPx(); val d = 5.dp.toPx(); val gap = 5.dp.toPx(); val x = size.width / 2; val pen = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round); val color = Color.White.copy(alpha = 0.8f)
+    val empty = rest.roundToPx(); val w = 9.dp.toPx(); val d = 5.dp.toPx(); val gap = 5.dp.toPx(); val x = size.width / 2; val pen = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round); val color = Color.White.copy(alpha = 0.8f)
     val up = Path().apply { moveTo(x - w, gap + d); lineTo(x, gap); lineTo(x + w, gap + d) }; val down = Path().apply { moveTo(x - w, size.height - gap - d); lineTo(x, size.height - gap); lineTo(x + w, size.height - gap - d) }
     onDrawWithContent {
         drawContent()
         if (scroll.canScrollBackward) { drawRect(above, size = Size(size.width, h)); drawPath(up, color, style = pen) }
-        if (scroll.canScrollForward) { drawRect(below, Offset(0f, end), Size(size.width, h)); drawPath(down, color, style = pen) }
+        if (scroll.maxValue - scroll.value > empty) { drawRect(below, Offset(0f, end), Size(size.width, h)); drawPath(down, color, style = pen) }
     }
 }
 

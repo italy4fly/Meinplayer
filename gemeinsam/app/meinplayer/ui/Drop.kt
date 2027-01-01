@@ -83,7 +83,7 @@ fun Modifier.dropBehindColumn(drop: Drop, inset: Dp) = painted(drop to inset) { 
     val round = CornerRadius(minOf(width, height, 48.dp.toPx()) / 2)
     drawRoundRect(Color.White.copy(alpha = 0.20f), at, Size(width, height), round, alpha = drop.alpha.value)
     val line = 1.dp.toPx()
-    drawRoundRect(edge, at + Offset(line / 2, line / 2), Size(width - line, (height - line).coerceAtLeast(0f)), round, drop.alpha.value, Stroke(line))
+    drawRoundRect(edge, at + Offset(line / 2, line / 2), Size((width - line).coerceAtLeast(0f), (height - line).coerceAtLeast(0f)), round, drop.alpha.value, Stroke(line))
 } }
 
 /** Zeichnet den Tropfen hinter eine Reihe. Seine Kanten sind Anteile der Breite. */
@@ -99,7 +99,7 @@ fun Modifier.dropBehind(drop: Drop, inset: Dp) = painted(drop to inset) { (drop,
     val round = CornerRadius(minOf(width, height) / 2)
     drawRoundRect(Color.White.copy(alpha = 0.20f), at, Size(width, height), round, alpha = drop.alpha.value)
     val line = 1.dp.toPx()
-    drawRoundRect(edge, at + Offset(line / 2, line / 2), Size((width - line).coerceAtLeast(0f), height - line), round, drop.alpha.value, Stroke(line))
+    drawRoundRect(edge, at + Offset(line / 2, line / 2), Size((width - line).coerceAtLeast(0f), (height - line).coerceAtLeast(0f)), round, drop.alpha.value, Stroke(line))
 } }
 
 private fun Drop.stretch(): Float {

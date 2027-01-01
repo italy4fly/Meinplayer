@@ -142,7 +142,7 @@ def measure(what):
     assert m and int(m[1]) > 20, "Beim Schieben und Drehen wird kaum gezeichnet"; assert 0 < total < 900, f"{total} MB sind zu viel"
     n = now(); assert n.world == s.world, "Schieben oder Drehen hat etwas gebaut"; assert abs(n.x - s.x) + abs(n.y - s.y) > .5, "Das Bild ist nicht mitgekommen"
 
-print(adb("install", "-r", APK)); prepare()
+put_on(APK); prepare()
 open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("Angemeldet"); child()
 
 # Der Anfang: eine Treppe für den Wolli, dann der Funkelstein

@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -163,7 +164,40 @@ class TvPagesTest : TvRobot() {
             (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(old) + (1..5).map { old.copy(id = "g$it", name = "Gerät $it") }
             nav.open(Screen.Devices)
         }
-        see("Tablet"); see(old.seen(System.currentTimeMillis())); focusOn("Jetzt abgleichen"); see("Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN"); pause(300); shot("78-geraete"); down(9); focusOn("Gerät 5"); pause(300); shot("78-geraet-alt")
+        see("Tablet"); see(old.seen(System.currentTimeMillis())); focusOn("Jetzt abgleichen"); see("Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN"); pause(300); shot("78-geraete"); assertTrue("Ein Pfeil sagt, dass unten noch etwas kommt", arrow("78-geraete", 1003..1012)); down(9); focusOn("Gerät 5"); pause(300); shot("78-geraet-alt"); assertTrue("und hier oben", arrow("78-geraet-alt", 183..192)); assertFalse("Unten kommt nichts mehr", arrow("78-geraet-alt", 1003..1012))
+        @Suppress("UNCHECKED_CAST") ui.runOnUiThread { (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(old.copy(stays = 1)) }
+        see("Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN. Die Fernbedienung gibt auch weiter, wenn ihr Bildschirm dunkel ist.")
+    }
+
+    /** Am Rand der Liste steht der Pfeil, und er steht frei: keine halbe Schrift daneben. */
+    private fun arrow(name: String, rows: IntRange): Boolean {
+        val image = android.graphics.BitmapFactory.decodeFile("build/outputs/roborazzi/tv-$name.png")
+        return rows.all { y -> (260..1250).filter { x -> androidx.core.graphics.ColorUtils.calculateLuminance(image.getPixel(x, y)) > 0.3 }.let { it.isNotEmpty() && it.first() > 785 && it.last() < 838 } }
+    }
+
+    /** Steht [text] ganz da, auch nicht unter dem Auslauf am unteren Rand? */
+    private fun whole(text: String) = ui.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().first().let { it.boundsInRoot.height >= it.size.height - 1 && it.boundsInRoot.bottom < 1_000f }
+
+    /** Unter dem letzten Eintrag steht noch ein Hinweis, den man nicht anwählen kann. Ein Druck weiter nach unten rollt ihn ins Bild, und der Fokus bleibt, wo er ist. */
+    @Test fun theNoteBelowTheLastEntryCanBeRead() {
+        login(); runBlocking { graph.pin.set("2580") }; until("Fokus") { focus().isNotEmpty() }
+        ui.runOnUiThread { listOf("Mia", "Papa", "Mama", "Opa", "Oma").forEachIndexed { i, n -> graph.user.addProfile(n, i, child = i == 0) }; nav.open(Screen.Family) }
+        until("letzter Eintrag") { if ("Eltern-PIN ändern" in focus()) true else { down(); false } }; pause(300)
+        down(); pause(500); shot("79-familie-hinweis"); focusOn("Eltern-PIN ändern"); assertTrue(whole("Diese Profile gelten nur")); assertFalse("Unten kommt nichts mehr", arrow("79-familie-hinweis", 1003..1012))
+        // Und wieder zurück nach oben, ohne Umweg.
+        up(); focusOn("PIN vor Erwachsenen-Profilen")
+    }
+
+    @Test @org.robolectric.annotation.Config(fontScale = 1.3f) fun theNotesAboutTheCodeCanBeReadInLargeType() {
+        login(); until("Fokus") { focus().isNotEmpty() }; ui.runOnUiThread { nav.open(Screen.Devices) }
+        focusOn("Code auf dem Fernseher"); down(); focusOn("Code eingeben"); down(); pause(500); shot("79-geraete-gross"); focusOn("Code eingeben"); assertTrue(whole("Anbieterzugänge werden nur"))
+        up(); focusOn("Code auf dem Fernseher"); up(); pause(500); focusOn("Code auf dem Fernseher"); assertTrue(whole("Favoriten, "))
+    }
+
+    /** Ist schon alles zu sehen, verspricht kein Pfeil noch mehr. */
+    @Test fun noArrowWhenEverythingIsVisible() {
+        login(); until("Fokus") { focus().isNotEmpty() }; ui.runOnUiThread { nav.open(Screen.EditProfile(null)) }
+        see("Weiter"); pause(500); shot("79-neues-profil"); assertTrue(whole("Weiter")); assertFalse(arrow("79-neues-profil", 1003..1012))
     }
 
     @Test fun aWrongCodeIsReadOut() {

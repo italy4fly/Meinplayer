@@ -22,6 +22,7 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 // Gemalt wird einmal je Grösse. Ein Verlauf, den sich verschieden grosse Flächen teilen, entstünde bei jeder Fläche neu, und drawWithCache vergisst alles, sobald die Seite neu zusammengestellt wird.
 
@@ -68,8 +69,22 @@ internal fun CacheDrawScope.edgeOf(shape: Shape, brush: Brush): DrawScope.() -> 
     return { drawRoundRect(brush, Offset(line / 2, line / 2), area, corner, style = pen) }
 }
 
+/** Der Lichtstreif: wo auf der Breite, und wie deckend das Weiss dort ist. */
+internal val STREAK = listOf(0.03f to 0f, 0.18f to 0.20f, 0.38f to 0.50f, 0.62f to 0.20f, 0.92f to 0f)
+/** Ein Stück davon, von [from] bis [to] gemalt. Sein Verlauf reicht von [start] bis [end], [stops] zählt darin von 0 bis 1. */
+internal class StreakPiece(val from: Float, val to: Float, val start: Float, val end: Float, val stops: List<Pair<Float, Float>>)
+
+/**
+ * In zwei Stücken mit je drei Farben, die sich an einer ganzen Pixelgrenze treffen: Das sieht aus wie ein einziger Verlauf mit fünf.
+ * Den zu malen ist für Android erlaubt, doch ab vier Farben sucht Skia die Stufe mit einem Index, und daran stürzte der Emulator ab: Er liest den Index auch für Bildpunkte neben der Fläche, wo er nie gesetzt wurde.
+ */
+internal fun streakPieces(width: Float): List<StreakPiece> = listOf(0, 2).map { i ->
+    val (a, b, c) = STREAK.subList(i, i + 3); val start = a.first * width; val end = c.first * width; val middle = (STREAK[2].first * width).roundToInt().toFloat()
+    StreakPiece(if (i == 0) start else middle, if (i == 0) middle else end, start, end, listOf(0f to a.second, (b.first - a.first) / (c.first - a.first) to b.second, 1f to c.second))
+}.filter { it.to > it.from }
+
 internal fun CacheDrawScope.streakOf(): DrawScope.() -> Unit {
-    val wide = size.width.coerceAtLeast(1f); val line = Size(size.width, 1.dp.toPx())
-    val shine = Brush.horizontalGradient(0.03f to Color.Transparent, 0.18f to Color.White.copy(alpha = 0.20f), 0.38f to Color.White.copy(alpha = 0.50f), 0.62f to Color.White.copy(alpha = 0.20f), 0.92f to Color.Transparent, startX = 0f, endX = wide)
-    return { drawRect(shine, size = line) }
+    val high = 1.dp.toPx()
+    val parts = streakPieces(size.width).map { p -> p to Brush.horizontalGradient(*p.stops.map { (at, a) -> at to Color.White.copy(alpha = a) }.toTypedArray(), startX = p.start, endX = p.end) }
+    return { for ((p, shine) in parts) drawRect(shine, Offset(p.from, 0f), Size(p.to - p.from, high)) }
 }

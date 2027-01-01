@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -27,11 +29,14 @@ import app.meinplayer.ui.ForChild
 import app.meinplayer.ui.GlassSwitch
 import app.meinplayer.ui.HighlightWhite
 import app.meinplayer.ui.MeinPlayerTheme
+import app.meinplayer.ui.STREAK
 import app.meinplayer.ui.Warm
 import app.meinplayer.ui.coverLight
 import app.meinplayer.ui.ground
 import app.meinplayer.ui.painted
 import app.meinplayer.ui.pane
+import app.meinplayer.ui.streakOf
+import app.meinplayer.ui.streakPieces
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -114,6 +119,36 @@ class GlassTest {
     @Test fun ownBaseIsDense() {
         val image = render("glas-deckend") { Box(Modifier.fillMaxSize().background(Color.White)) { Box(Modifier.fillMaxSize().pane(RoundedCornerShape(1.dp), base = Color(0xFF181B23))) } }
         assertTrue(contrast(Color.White, image[0.5f, 0.5f]) > 10f); assertTrue(Color(0x1AA9C1DC).compositeOver(Color(0xFF181B23)).luminance() > image[0.5f, 0.5f].luminance())
+    }
+
+    /** Der Lichtstreif kommt in Stücken mit höchstens drei Farben, an mehr stirbt der Emulator. Jedes Stück hat eine brauchbare Grösse, bei jeder Breite, und zusammen sind sie lückenlos. */
+    @Test fun streakIsMadeOfSimplePieces() {
+        for (w in listOf(0f, 0.4f, 1f, 2f, 7.3f, 40f, 411.5f) + (100..4000 step 37).map { it / 1f }) {
+            val pieces = streakPieces(w)
+            for (p in pieces) {
+                assertTrue("$w", p.stops.size <= 3); for (v in listOf(p.from, p.to, p.start, p.end) + p.stops.flatMap { listOf(it.first, it.second) }) assertTrue("$w: $v", v.isFinite() && v >= 0f)
+                assertTrue("$w: ${p.from} bis ${p.to}", p.from < p.to && p.to <= w + 0.5f && p.start < p.end); assertEquals(0f, p.stops.first().first); assertEquals(1f, p.stops.last().first)
+                assertTrue("$w", p.stops.zipWithNext().all { (a, b) -> a.first < b.first })
+            }
+            for ((a, b) in pieces.zipWithNext()) { assertEquals("$w", a.to, b.from); assertEquals("$w", a.to, kotlin.math.round(a.to)); assertEquals(a.stops.last().second, b.stops.first().second) }
+            if (w >= 40f) assertEquals(2, pieces.size)
+        }
+    }
+
+    /** Und er sieht aus wie in der Vorlage: ein einziger Verlauf mit fünf Farben. */
+    @Test fun streakLooksLikeOneGradient() {
+        val one = Brush.horizontalGradient(*STREAK.map { (at, a) -> at to Color.White.copy(alpha = a) }.toTypedArray())
+        for (wide in listOf(393.dp, 224.dp, 371.3.dp, 57.dp)) {
+            val (now, before) = listOf(true, false).map { pieces ->
+                render("streif-$pieces") { Box(Modifier.fillMaxSize().background(Color.Black)) { Box(Modifier.size(wide, 20.dp).painted(pieces) { p -> val streak = streakOf(); onDrawBehind { if (p) streak() else drawRect(one, size = Size(size.width, 1.dp.toPx())) } }) } }
+            }
+            var bright = 0f
+            for (y in 0 until 6) for (x in 0 until now.width) {
+                val a = Color(now.getPixel(x, y)); val b = Color(before.getPixel(x, y)); bright = maxOf(bright, a.red)
+                assertTrue("$wide $x $y: $a statt $b", abs(a.red - b.red) <= 2.5f / 255 && abs(a.alpha - b.alpha) <= 2.5f / 255)
+            }
+            assertTrue("$wide: $bright", bright in 0.48f..0.52f)
+        }
     }
 
     @Test fun paintsOncePerSize() {

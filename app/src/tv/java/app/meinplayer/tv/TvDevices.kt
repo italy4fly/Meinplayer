@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,7 +39,6 @@ import app.meinplayer.ui.SYNC_INTRO
 import app.meinplayer.ui.SYNC_LAPSED
 import app.meinplayer.ui.SYNC_LEAVE
 import app.meinplayer.ui.SYNC_REVERSE
-import app.meinplayer.ui.SYNC_WHEN
 import app.meinplayer.ui.SYNC_WHERE
 import app.meinplayer.ui.TELL_TEXT
 import app.meinplayer.ui.TELL_TITLE
@@ -51,6 +49,7 @@ import app.meinplayer.ui.rememberJoining
 import app.meinplayer.ui.rememberMillis
 import app.meinplayer.ui.seen
 import app.meinplayer.ui.spaced
+import app.meinplayer.ui.syncWhen
 import kotlinx.coroutines.launch
 
 @Composable
@@ -71,7 +70,7 @@ fun TvDevices() {
     // Der erste Eintrag heisst in beiden Fällen gleich: Nach dem Verbinden steht der Fokus nicht im Leeren.
     Entry("erstes")
     Sheetlike("Geräte abgleichen") {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = EdgeY)) {
+        Column(Modifier.rolling(rememberScrollState()).padding(bottom = Fade)) {
             if (family.link == null) {
                 Text(SYNC_INTRO, Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TvEntry("erstes", "Code auf dem Fernseher zeigen", "Und auf Handy, Fernbedienung oder PC eingeben", icon = R.drawable.ic_tv) { gate { hosting = true } }
@@ -79,7 +78,7 @@ fun TvDevices() {
                 Text(SYNC_CODE, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(SYNC_ACCOUNT, Modifier.padding(16.dp, 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                TvEntry("erstes", "Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: SYNC_WHEN, icon = R.drawable.ic_refresh) {
+                TvEntry("erstes", "Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: syncWhen(peers.any { it.stays > 0 }), icon = R.drawable.ic_refresh) {
                     if (!busy) scope.launch { result = sync.now().let { if (it.isEmpty()) "Gerade ist kein anderes Gerät erreichbar. Öffne dort die App." else "Abgeglichen mit ${it.sorted().joinToString(", ")}" } }
                 }
                 TvEntry("weiteres", "Weiteres Gerät verbinden", "Zeigt einen Code", icon = R.drawable.ic_add) { gate { hosting = true } }

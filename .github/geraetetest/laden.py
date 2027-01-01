@@ -55,7 +55,7 @@ def prepare():
     # Geladen wird nur im WLAN. Fehlt es dem Emulator noch, wartet die App zu Recht, und der Test sähe nie einen Film.
     shell("svc wifi enable"); until("WLAN da", wifi, 90)
 def version(): v = shell("dumpsys package app.meinplayer | grep versionName").strip(); print(v); return v
-def signed_in(what): until(what, lambda: find("Deine Startseite lernt dich kennen"), 60)
+def signed_in(what): until(what, greeted, 60)
 def pin(digits):
     for d in digits: tap(d)
 def child():

@@ -5,4 +5,7 @@
     <string name="relay_title">Überträgt auf %1$s</string>
     <string name="relay_text">Zum Steuern bitte im WLAN bleiben.</string>
     <string name="relay_stop">Beenden</string>
+    <string name="reach_channel">Weitergeben an deine Geräte</string>
+    <string name="reach_title">Gibt Spielstände und Profile weiter</string>
+    <string name="reach_text">Damit Tablet und Fernseher gleich bleiben, auch wenn sie nie gleichzeitig an sind.</string>
 </resources>

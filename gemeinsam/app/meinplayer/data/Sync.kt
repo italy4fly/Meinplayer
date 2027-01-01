@@ -31,10 +31,11 @@ import java.io.File
 import java.io.IOException
 import java.util.Base64
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
-/** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden  @param version leer bis 3.1, dort lassen sich noch keine Zugänge teilen  @param watch versteht Fragen danach, was dort läuft  @param book gleicht das [Spielbuch] ab; vor 4.8 und am PC 0 */
+/** Ein gekoppeltes Gerät. @param at letzter Abgleich, Millisekunden  @param version leer bis 3.1, dort lassen sich noch keine Zugänge teilen  @param watch versteht Fragen danach, was dort läuft  @param book gleicht das [Spielbuch] ab; vor 4.8 und am PC 0  @param stays ist immer zuhause erreichbar, antwortet im Schlaf aber langsamer */
 @Serializable
-data class Peer(val id: String, val name: String, val host: String, val port: Int, val at: Long, val version: String = "", val watch: Int = 0, val book: Int = 0)
+data class Peer(val id: String, val name: String, val host: String, val port: Int, val at: Long, val version: String = "", val watch: Int = 0, val book: Int = 0, val stays: Int = 0)
 
 @Serializable
 private data class Book(val id: String = UUID.randomUUID().toString().take(12), val peers: List<Peer> = emptyList())
@@ -50,6 +51,8 @@ private data class Hello(
     val ask: Ask? = null,
     /** Stand des [Spielbuch]s; null, wenn dieses Gerät keines hat. Ältere überlesen es. */
     val book: String? = null,
+    /** Dieses Gerät ist auch mit dunklem Bildschirm erreichbar. Sonst steht es nicht im Gruss, und Ältere überlesen es. */
+    val stays: Int = 0,
 )
 
 @Serializable
@@ -73,6 +76,8 @@ class Sync(
     private val version: String = "",
     /** Spielstände, Spielzeit und was sonst seit 4.8 mitgeht. Der PC hat keines. */
     private val book: SpielbuchStore? = null,
+    /** Hält das Gerät wach, bis das Zurückgegebene geschlossen wird: solange jemand anruft, und für die letzte Runde beim Weglegen. */
+    private val hold: () -> AutoCloseable? = { null },
 ) {
     private val file = File(dir, "geraete.json")
     private val json = Json { ignoreUnknownKeys = true }
@@ -112,6 +117,8 @@ class Sync(
     private val round = Mutex()
     private var soughtAt = System.nanoTime() - 60_000_000_000
     private var knockedAt = System.nanoTime() - KNOCK
+    /** In der letzten Runde fehlte ein Gerät, das sonst immer zuhause ist und sich vor nicht allzu langer Zeit noch gemeldet hat. */
+    @Volatile private var missed = false
 
     init { if (!file.exists()) save(); if (always) scope.launch(Dispatchers.IO) { tend() } }
 
@@ -146,10 +153,14 @@ class Sync(
             launch { logins?.ring?.drop(1)?.collect { wake.trySend(Unit) } }
             // Die gespielte Zeit ändert sich ständig, dafür reicht einmal pro Minute.
             launch { book?.book?.map { b -> b.copy(kids = b.kids.mapValues { it.value.copy(used = emptyMap()) }) }?.distinctUntilChanged()?.drop(1)?.collect { wake.trySend(Unit) } }
+            var hurries = 0
             while (true) {
                 guarded { if (linked) round() }
+                // Ein eben geweckter Fernseher hat oft noch kein Netz, und die Fernbedienung wacht vielleicht gerade erst auf: dann zweimal früher nachfassen.
+                if (!missed) hurries = 0
+                val pause = if (linked && missed && hurries < HURRY.size) HURRY[hurries++] else 60_000
                 // Mehrere Änderungen auf einmal mitnehmen; ohne Änderung einmal pro Minute nachsehen.
-                val changed = withTimeoutOrNull(60_000) { wake.receive() } != null
+                val changed = withTimeoutOrNull(pause) { wake.receive() } != null
                 if (changed) delay(12_000)
             }
         }
@@ -163,7 +174,12 @@ class Sync(
         loop = null
         // Ein gezeigter Code gilt weiter: Wer kurz die App wechselt, um ihn einzugeben, soll nicht von vorn anfangen.
         scope.launch {
-            last(5_000)
+            // Der Bildschirm ist vielleicht schon aus, und ohne Halt schliefe das Gerät mitten in dieser Runde ein.
+            val held = if (linked) hold() else null
+            try {
+                // Was eben noch gespielt wurde, soll zur Fernbedienung, auch wenn sie dafür erst aufwachen muss.
+                if (_peers.value.none { it.stays > 0 }) last(5_000) else { last(12_000); if (missed && !awake) { delay(3_000); last(8_000) } }
+            } finally { held?.close() }
             if (!awake) { radio(false); withContext(Dispatchers.IO) { tend() } }
         }
     }
@@ -183,7 +199,7 @@ class Sync(
     private fun tend() {
         val wanted = canHost && (_code.value != null || linked && (awake || always || listening))
         if (wanted && server == null) server = try {
-            HomeLink.Server(own.id, { key }, { _code.value }, ::wrongCode, ::answer, ::welcome, port)
+            HomeLink.Server(own.id, { key }, { _code.value }, ::wrongCode, ::answer, ::welcome, port, hold)
         } catch (_: IOException) { null }
         if (!wanted) { server?.close(); server = null }
     }
@@ -200,24 +216,44 @@ class Sync(
         // Die Sperre nie auf dem Hauptfaden: Beim Schliessen am PC wartet er auf genau diese Runde.
         round.withLock {
             val key = key ?: return@withLock emptyList()
+            // Wer immer zuhause ist, gibt weiter, was andere verpasst haben. Auf so ein Gerät zu warten lohnt sich.
+            val home = _peers.value.filter { it.stays > 0 && it.port > 0 }
+            // Ist es seit Wochen still, liegt es wohl in einer Schublade. Geduldig angerufen wird es weiter, aber niemand fasst seinetwegen nach oder bleibt länger wach.
+            val expected = home.filter { System.currentTimeMillis() - it.at < SILENT }
+            missed = expected.isNotEmpty()
             if (!HomeLink.online() && port == HomeLink.PORT) return@withLock emptyList()
             // Beim Schauen ändert sich die Stelle ständig. Dann reichen die bekannten Adressen, gerufen wird einmal pro Minute.
             val fresh = !seek && _peers.value.any { it.port > 0 } && System.nanoTime() - soughtAt < 55_000_000_000
-            val found = if (fresh) emptyList() else HomeLink.find(HomeLink.tag(key), own.id, if (seek) 2_200 else 900, knock = seek, port = port).also { soughtAt = System.nanoTime() }
-            // Schläft das Funkmodul eines Geräts, hört es Rundrufe nicht, an seiner letzten Adresse antwortet es trotzdem.
-            val asleep = _peers.value.filter { p -> p.port > 0 && found.none { it.id == p.id } }.map { HomeLink.Found(it.host, it.port, it.id) }
-            suspend fun reach(all: List<HomeLink.Found>) = coroutineScope { all.groupBy { it.id }.values.map { ways -> async { ways.firstNotNullOfOrNull { call(it, key) } } }.awaitAll() }.filterNotNull()
-            val reached = reach(found + asleep)
+            /** Kennung und Name derer, die geantwortet haben. */
+            val reached: MutableMap<String, String> = ConcurrentHashMap()
+            /** Nach einem Neustart des Routers gehört eine gemerkte Adresse vielleicht einem anderen Gerät. Abgeglichen ist dann jenes, das gesuchte aber nicht erreicht. */
+            fun ring(f: HomeLink.Found, connectMs: Int = 1_500) = call(f, key, connectMs)?.let { reached[it.id] = it.name; it.id == f.id } == true
+            suspend fun reach(all: List<HomeLink.Found>) = coroutineScope { all.groupBy { it.id }.values.map { ways -> async { ways.any { ring(it) } } }.awaitAll() }
+            var asleep = emptyList<HomeLink.Found>()
+            coroutineScope {
+                // Diese gleich an der letzten Adresse anrufen, während die Suche noch läuft: Zum Aufwachen brauchen sie mehr Zeit.
+                val early = home.associate { p -> p.id to async { ring(HomeLink.Found(p.host, p.port, p.id), PATIENT) } }
+                val found = if (fresh) emptyList() else HomeLink.find(HomeLink.tag(key), own.id, if (seek) 2_200 else 900, knock = seek, port = port).also { soughtAt = System.nanoTime() }
+                // Schläft das Funkmodul eines Geräts, hört es Rundrufe nicht, an seiner letzten Adresse antwortet es trotzdem.
+                asleep = _peers.value.filter { p -> p.port > 0 && found.none { it.id == p.id } }.map { HomeLink.Found(it.host, it.port, it.id) }
+                launch { reach((found + asleep).filter { it.id !in early }) }
+                // Vielleicht hat es seit dem letzten Mal eine andere Adresse bekommen, oder es ist eben erst aufgewacht: Wer auf den Ruf antwortet, wird noch einmal angerufen.
+                home.forEach { p -> launch { if (!early.getValue(p.id).await()) reach(found.filter { it.id == p.id }) } }
+            }
+            missed = expected.any { it.id !in reached }
             // Niemand an der alten Adresse, und auf Rundrufe kommt nichts: Vielleicht lässt der Router sie nicht durch. Dann ab und zu überall einzeln anklopfen.
-            if (reached.isNotEmpty() || seek || !awake || asleep.isEmpty() || System.nanoTime() - knockedAt < KNOCK) return@withLock reached
+            if (reached.isNotEmpty() && !missed || seek || !awake || asleep.isEmpty() || System.nanoTime() - knockedAt < KNOCK) return@withLock reached.values.toList()
             knockedAt = System.nanoTime()
-            reach(HomeLink.find(HomeLink.tag(key), own.id, 2_200, knock = true, port = port))
+            reach(HomeLink.find(HomeLink.tag(key), own.id, 2_200, knock = true, port = port).filter { it.id !in reached })
+            missed = expected.any { it.id !in reached }
+            reached.values.toList()
         }
     }
 
-    private fun call(f: HomeLink.Found, key: ByteArray): String? = try {
-        var name: String? = null
-        HomeLink.call(f.host, f.port, key) { line ->
+    /** @return wer geantwortet hat. Das muss nicht sein, wer gesucht war. */
+    private fun call(f: HomeLink.Found, key: ByteArray, connectMs: Int = 1_500): Device? = try {
+        var who: Device? = null
+        HomeLink.call(f.host, f.port, key, connectMs) { line ->
             if (!valid(key)) return@call
             val mine = user.family.value.shared()
             val keys = logins?.shared()
@@ -225,6 +261,8 @@ class Sync(
             val greeting = hello(mine, keys, pages)
             line.write(json.encodeToString(greeting).toByteArray())
             val hello = json.decodeFromString<Hello>(String(line.read() ?: throw IOException("aufgelegt")))
+            // Die gemerkte Adresse gehört inzwischen diesem Gerät selbst.
+            if (hello.device.id == own.id) return@call
             if (hello.digest != greeting.digest) {
                 line.write(mine.bytes())
                 take(Shared.of(line.read() ?: throw IOException("aufgelegt")), key)
@@ -233,11 +271,11 @@ class Sync(
                 line.write(keys.bytes())
                 takeLogins(line.read() ?: throw IOException("aufgelegt"), key)
             }
-            met(hello.device, f.host, hello.watch, hello.book != null)
-            name = hello.device.name
+            met(hello.device, f.host, hello.watch, hello.book != null, hello.stays)
+            who = hello.device
             swap(line, pages, greeting, hello, key, calls = true)
         }
-        name
+        who
     } catch (e: IOException) {
         // Ausgeschaltete Geräte sind der Normalfall.
         if (e !is java.net.SocketException && e !is java.net.SocketTimeoutException) log("Abgleich mit ${f.host}:${f.port}: ${e.javaClass.simpleName} ${e.message}")
@@ -250,7 +288,7 @@ class Sync(
     }
 
     private fun hello(mine: Shared, keys: SharedLogins?, pages: Spielbuch?) =
-        logins?.ring?.value.let { Hello(me(), mine.digest(), keys?.let { k -> HomeLink.digest(k.bytes()) }, it?.share == true, it?.shareMark ?: 0, if (watch != null) WATCH else 0, book = pages?.digest()) }
+        logins?.ring?.value.let { Hello(me(), mine.digest(), keys?.let { k -> HomeLink.digest(k.bytes()) }, it?.share == true, it?.shareMark ?: 0, if (watch != null) WATCH else 0, book = pages?.digest(), stays = if (always) 1 else 0) }
 
     /**
      * Gleicht zuerst ab, ob Zugänge überhaupt geteilt werden sollen: Die jüngste Antwort eines Erwachsenen gilt überall.
@@ -277,8 +315,10 @@ class Sync(
             line.write(json.encodeToString(greeting).toByteArray())
             if (hello.digest != greeting.digest) line.read()?.let { take(Shared.of(it), key); line.write(user.family.value.shared().bytes()) }
             if (sharing(greeting, hello, key)) line.read()?.let { takeLogins(it, key); logins?.shared()?.let { k -> if (valid(key)) line.write(k.bytes()) } }
-            met(hello.device, host, hello.watch, hello.book != null)
+            met(hello.device, host, hello.watch, hello.book != null, hello.stays)
             swap(line, pages, greeting, hello, key, calls = false)
+            // Gleich schläft dieses Gerät wieder ein, und vielleicht beendet Android die App im Schlaf. Was es weitergeben soll, muss vorher auf der Platte sein.
+            if (always) { user.flush(); book?.flush() }
         } catch (e: IllegalArgumentException) { log("Anruf von $host: unverständlich (${e.javaClass.simpleName})") }
     }
 
@@ -374,10 +414,10 @@ class Sync(
     }
 
     @Synchronized
-    private fun met(d: Device, host: String, watch: Int = 0, book: Boolean = false) {
+    private fun met(d: Device, host: String, watch: Int = 0, book: Boolean = false, stays: Int = 0) {
         if (d.id == own.id || !linked) return
         val now = System.currentTimeMillis()
-        own = own.copy(peers = (own.peers.filter { it.id != d.id && now - it.at < 90L * 86_400_000 } + Peer(d.id, d.name, host, d.port, now, d.version, watch, if (book) 1 else 0)).sortedBy { it.name })
+        own = own.copy(peers = (own.peers.filter { it.id != d.id && now - it.at < 90L * 86_400_000 } + Peer(d.id, d.name, host, d.port, now, d.version, watch, if (book) 1 else 0, stays)).sortedBy { it.name })
         _peers.value = own.peers
         save()
     }
@@ -482,7 +522,12 @@ class Sync(
         private const val ANSWER_CONNECT = 1_200
         /** Etwas länger, als das andere Gerät höchstens überlegt. */
         private const val ANSWER_READ = 3_500
+        /** Ein Gerät im Schlaf hört oft erst den dritten Versuch, und der kommt nach rund drei Sekunden. */
+        private const val PATIENT = 5_000
+        private val HURRY = longArrayOf(5_000, 15_000)
         private const val KNOCK = 10 * 60_000_000_000L
+        /** Länger als die meisten Ferien. */
+        private const val SILENT = 21L * 86_400_000
 
         /** Welche Profile zweifellos dieselbe Person sind: gleiche Kennung oder gleicher Name. "Ich" heisst jeder, der seinen Namen nie eingetragen hat. */
         fun matches(own: Family, other: Shared): Map<String, String> {

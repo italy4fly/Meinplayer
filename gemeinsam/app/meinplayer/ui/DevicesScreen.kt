@@ -134,6 +134,9 @@ const val SYNC_REVERSE = "Steht dort „Weiteres Gerät verbinden“? Dann tippe
 const val SYNC_LEAVE = "Steht dort „Weiteres Gerät verbinden“? Dann wähle dort zuerst „Abgleich beenden“, danach erscheint „Code eingeben“."
 const val SYNC_CODE = "Den Code findest du auf dem anderen Gerät unter „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“. Ist es schon mit anderen verbunden, heisst es dort „Weiteres Gerät verbinden“."
 const val SYNC_WHEN = "Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN"
+const val SYNC_STAYS = "Die Fernbedienung gibt auch weiter, wenn ihr Bildschirm dunkel ist."
+/** @param stays eine Fernbedienung ist dabei, die auch mit dunklem Bildschirm antwortet */
+fun syncWhen(stays: Boolean) = if (stays) "$SYNC_WHEN. $SYNC_STAYS" else SYNC_WHEN
 const val SYNC_LAPSED = "Dieser Code gilt nicht mehr."
 
 fun almost(name: String) = "$name kennt den Code. Fragt es dort nach einem Profil, beantworte das jetzt."
@@ -220,7 +223,7 @@ fun DevicesScreen() {
                 }
             }
             Group("Abgleich") {
-                Entry("Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: SYNC_WHEN) {
+                Entry("Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: syncWhen(graph.remote || peers.any { it.stays > 0 })) {
                     if (!busy) scope.launch { result = sync.now().let { if (it.isEmpty()) "Gerade ist kein anderes Gerät erreichbar. Öffne dort die App." else "Abgeglichen mit ${it.sorted().joinToString(", ")}" } }
                 }
                 if (sync.canHost) Entry("Weiteres Gerät verbinden", "Zeigt einen Code") { gate { hosting = true } }

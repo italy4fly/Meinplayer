@@ -41,9 +41,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.meinplayer.BuildConfig
 import app.meinplayer.HomeRole
 import app.meinplayer.R
+import app.meinplayer.Reach
 import app.meinplayer.SmartHome
+import app.meinplayer.Vermittler
 import app.meinplayer.data.Tv
 import app.meinplayer.graph
 import app.meinplayer.playback.PlayState
@@ -61,7 +65,7 @@ fun RemoteRoot(play: PlayState) {
         family.tv == null -> ChooseTvScreen()
         !family.controlAsked && family.tv?.audioOnly == false -> ControlScreen()
         !family.startAsked && !home -> AutoStartScreen()
-        else -> MainScreen(play, covered = false)
+        else -> { MainScreen(play, covered = false); ReachAsk(play) }
     }
 }
 
@@ -240,11 +244,59 @@ fun RemoteSettings() {
             if (home) "An – die Fernbedienung ist der Startbildschirm. Antippen, um wieder den normalen zu wählen." else "Aus – antippen, damit sie nach dem Entsperren von selbst erscheint",
         ) { if (home) HomeRole.openSettings(context) else request() }
         Entry("WLAN", "Muss dasselbe sein wie beim Fernseher") { HomeRole.open(context, Settings.ACTION_WIFI_SETTINGS) }
+        if (family.link != null) ReachEntry()
         Entry("Displaysperre", "Tippe dort auf „Displaysperre“ und wähle „Keine“: Dann ist die Fernbedienung ohne Wischen und PIN sofort da") { HomeRole.open(context, Settings.ACTION_SECURITY_SETTINGS) }
         Entry("Android-Einstellungen", null) { HomeRole.open(context, Settings.ACTION_SETTINGS) }
     }
     if (choosing) TvSheet { choosing = false }
     if (linking) ControlSheet { linking = false }
+}
+
+internal const val REACH_LOCKED = "Nach einem Neustart musst du das Gerät zuerst einmal entsperren."
+internal const val REACH_TITLE = "Weitergeben bei dunklem Bildschirm"
+
+/** Was in den Einstellungen dazu steht. */
+internal fun Reach.words() = when (this) {
+    Reach.FORBIDDEN -> "Aus – Android hat dieser App verboten, im Hintergrund zu arbeiten. Antippen und dort beim Akku die Einschränkung aufheben."
+    Reach.STOPPED -> "Unterbrochen – Android hat es beendet. Antippen, um es wieder einzuschalten."
+    Reach.CHARGING -> "An – am Ladekabel zuverlässig. Im Akkubetrieb kann Android es unterbrechen. Antippen, um auch das zu erlauben."
+    Reach.ALWAYS -> "An, auch im Akkubetrieb. Am zuverlässigsten ist es am Ladekabel."
+}
+
+@Composable
+private fun ReachEntry() {
+    val context = LocalContext.current
+    val on by Vermittler.on.collectAsStateWithLifecycle()
+    var allowed by remember { mutableStateOf(Vermittler.unlimited(context)) }
+    var forbidden by remember { mutableStateOf(Vermittler.forbidden(context)) }
+    var locked by remember { mutableStateOf(Vermittler.locked(context)) }
+    LifecycleResumeEffect(Unit) { allowed = Vermittler.unlimited(context); locked = Vermittler.locked(context); forbidden = Vermittler.forbidden(context); onPauseOrDispose { } }
+    val reach = Reach.of(forbidden, on, allowed)
+    Entry(REACH_TITLE, reach.words() + if (locked && (reach == Reach.CHARGING || reach == Reach.ALWAYS)) " $REACH_LOCKED" else "") {
+        when (reach) {
+            Reach.FORBIDDEN -> Vermittler.openApp(context)
+            Reach.STOPPED -> Vermittler.tend(context)
+            Reach.CHARGING -> Vermittler.askUnlimited(context)
+            Reach.ALWAYS -> HomeRole.open(context, Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        }
+    }
+}
+
+/** Einmal gefragt, sobald Geräte verbunden sind und die Tasten zu sehen sind, aber nie, solange etwas läuft: Dann will jemand die Fernbedienung benutzen. */
+@Composable
+private fun ReachAsk(play: PlayState) {
+    val context = LocalContext.current
+    val graph = context.graph
+    val nav = viewModel<NavViewModel>()
+    val family by graph.user.family.collectAsStateWithLifecycle()
+    if (!BuildConfig.REMOTE || family.link == null || family.reachAsked || play.item != null || nav.tab != Tab.HOME || nav.stack.isNotEmpty()) return
+    if (remember { Vermittler.unlimited(context) }) return
+    AlertDialog(
+        { graph.user.reachAsked() }, title = { Text("Auch im Akkubetrieb weitergeben?") },
+        text = { Text("Diese Fernbedienung gibt Spielstände und Profile an deine anderen Geräte weiter, auch wenn ihr Bildschirm dunkel ist. Ohne Ladekabel schaltet Android das nach einer Weile vielleicht ab. Erlaubst du es, braucht sie etwas mehr Akku.\n\nÄndern kannst du das jederzeit in den Einstellungen.") },
+        confirmButton = { TextButton({ graph.user.reachAsked(); Vermittler.askUnlimited(context) }) { Text("Erlauben") } },
+        dismissButton = { TextButton({ graph.user.reachAsked() }) { Text("Nein") } },
+    )
 }
 
 /** Beim ersten Start kommt man sonst nicht ins WLAN: Die App ist der Startbildschirm. */

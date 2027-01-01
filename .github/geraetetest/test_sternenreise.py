@@ -146,7 +146,7 @@ def evening():
     assert said, "Es wurde Nacht, ohne dass der Satz vom Feierabend zu sehen war"; time.sleep(4); picture("22-nacht"); assert "Weiterspielen" not in sight(), "Nach Feierabend lässt sich noch weiterspielen"; tap("Fertig"); until("Zurück bei den Spielen", outside); scroll_to(ASLEEP[T], False); picture("23-karte-schlaeft"); unlimited(); to_cards()
 def begin():
     """Der Anfang, und einmal ohne jede Verbindung nach draussen gezählt."""
-    print("Webansicht:", shell("dumpsys package com.google.android.webview | grep -m1 versionName").strip()); print(adb("install", "-r", APK))
+    print("Webansicht:", shell("dumpsys package com.google.android.webview | grep -m1 versionName").strip()); put_on(APK)
     if PLACE_NAME == "tablet": shell("wm size 800x1280"); shell("wm density 213"); shell("settings put system accelerometer_rotation 0"); shell("settings put system user_rotation 1"); time.sleep(3)
     prepare(); open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("Angemeldet"); child()
     global before; before = len(open(LOG).readlines()); shell("settings put global animator_duration_scale 1"); enter(); picture("01-start"); time.sleep(12); shell("input keyevent 3"); stored("Die Spielzeit ist gemerkt", lambda: '"kids":{"' in inside(f"cat {HOME}/zeit.json"), 40); unlimited(); to_cards(); enter()

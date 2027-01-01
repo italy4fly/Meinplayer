@@ -12,6 +12,7 @@ import app.meinplayer.core.ProgramGuide
 import app.meinplayer.core.search.Collector
 import app.meinplayer.core.search.Filter
 import app.meinplayer.core.search.Genre
+import app.meinplayer.core.search.Mood
 import app.meinplayer.core.search.Sort
 import app.meinplayer.downloads.Net
 import app.meinplayer.downloads.nets
@@ -104,6 +105,12 @@ class TvFindTest : TvRobot() {
         assertTrue(server.requests.drop(before).none { "get_vod_info" in it }); val was = focus(); down(); down(); up(); until("Fokus geht nicht verloren") { focus().isNotEmpty() }; assertTrue(was.isNotEmpty())
         main { nav.wish = Selection(Filter(genres = setOf(Genre.REALITY))) }; see("Mit diesen Filtern bleibt nichts übrig"); see("Sie fehlen darum hier"); pause(); shot("find-17-nichts-uebrig")
         main { nav.movieWish = Selection(Filter(genres = setOf(Genre.WESTERN)), Sort.NEW); nav.select(Tab.MOVIES) }; see("Filmen kennt die App das Genre noch nicht"); until("auf einem Film") { focus().isNotEmpty() }; pause(); shot("find-18-liste")
+    }
+
+    /** Kein Genre verrät, was traurig ist, nur die Beschreibung, und die nennt der Anbieter bei Filmen erst auf Nachfrage. */
+    @Test fun touchingNamesTheRealReason() {
+        server.sad = true; begin(); main { nav.wish = Selection(Filter(moods = setOf(Mood.TOUCHING))) }; search(); see("Noch kein Film dazu bekannt. Das erkennt die App an der Beschreibung. Bei Filmen kennt sie die erst nach und nach."); assertFalse(sees("das Genre noch nicht")); pause(); shot("find-19-mitfuehlen")
+        main { nav.movieWish = Selection(Filter(moods = setOf(Mood.TOUCHING)), Sort.NEW); nav.select(Tab.MOVIES) }; see("bleibt nichts übrig"); see("Das erkennt die App an der Beschreibung."); pause(); shot("find-20-mitfuehlen-liste")
     }
 
     @Test fun televisionStillWorks() {

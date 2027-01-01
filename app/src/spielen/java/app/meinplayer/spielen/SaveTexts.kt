@@ -12,7 +12,7 @@ import java.util.Locale
 
 /** @param linked mit anderen Geräten verbunden */
 internal fun rules(linked: Boolean) =
-    (if (linked) "Gilt für alle Spiele zusammen und auf allen verbundenen Geräten zusammen. Ist ein Gerät nicht im WLAN, zählt es für sich weiter und gleicht sich später ab." else "Gilt für alle Spiele zusammen und nur auf diesem Gerät.") +
+    (if (linked) "Gilt für alle Spiele zusammen und auf allen verbundenen Geräten zusammen. Abgeglichen wird, wenn MeinPlayer auf zwei Geräten im selben WLAN gleichzeitig offen ist. Bis dahin zählt jedes für sich." else "Gilt für alle Spiele zusammen und nur auf diesem Gerät.") +
         " Kurz vor Schluss sagt es das Spiel, dann wird es dort Abend. Um 4 Uhr früh beginnt ein neuer Tag."
 internal fun radioRules(linked: Boolean, lagging: List<String> = emptyList()) = "Das Radio kommt aus dem Internet und braucht etwa 60 bis 90 MB in der Stunde, unterwegs von deinem Datenvolumen. Es zählt nicht zur Spielzeit. Ist sie um, bleibt auch das Radio bis zum nächsten Tag still. " +
     if (linked) "Diese Auswahl gilt auf allen verbundenen Geräten." + (if (lagging.isEmpty()) "" else " Auf ${names(lagging)} gilt sie erst mit Version 4.8.") else "Diese Auswahl gilt nur auf diesem Gerät."
@@ -58,10 +58,11 @@ private val CLOCK = DateTimeFormatter.ofPattern("HH:mm")
 internal const val GO_ON = "Mit diesem weiterspielen"
 internal const val LATER = "Später entscheiden"
 internal fun sure(device: String) = "Mit dem Stand vom $device weiterspielen?"
-internal fun sureText(n: Int) = "Er gilt dann auf allen Geräten. ${if (n == 2) "Der andere liegt" else "Die anderen liegen"} unter „$KEPT“."
+/** @param linked nach „Abgleich beenden“ steht eine offene Wahl noch da, andere Geräte geht sie aber nichts mehr an */
+internal fun sureText(n: Int, linked: Boolean) = (if (linked) "Er gilt dann auf allen Geräten. " else "") + "${if (n == 2) "Der andere liegt" else "Die anderen liegen"} ${if (linked) "" else "dann "}unter „$KEPT“."
 internal const val GO = "Weiterspielen"
 internal const val CANCEL = "Abbrechen"
-internal const val DONE = "Erledigt. Auf den anderen Geräten gilt es, sobald sie sich abgleichen."
+internal fun done(linked: Boolean) = if (linked) "Erledigt. Auf den anderen Geräten gilt es, sobald sie sich abgleichen." else "Erledigt."
 internal const val AGAIN = "Inzwischen hat sich etwas geändert. Bitte wählt noch einmal."
 internal const val READY = "Fertig"
 internal const val STILL_OPEN = "Das Spiel ist noch offen. Es wird gespeichert und geschlossen."
@@ -75,7 +76,7 @@ internal fun keptLine(n: Int) = if (n == 1) "Ein Stand zum Zurückholen" else "$
 internal const val FETCH_BACK = "Zurückholen"
 internal const val FETCH_BACK_TEXT = "Der jetzige Stand wird dafür aufgehoben."
 internal const val DROP = "Löschen"
-internal const val DROP_TEXT = "Diesen Stand endgültig löschen? Das gilt für alle Geräte und lässt sich nicht rückgängig machen."
+internal fun dropText(linked: Boolean) = "Diesen Stand endgültig löschen? Das ${if (linked) "gilt für alle Geräte und " else ""}lässt sich nicht rückgängig machen."
 
 // ---- Wenn etwas nicht geht ----
 

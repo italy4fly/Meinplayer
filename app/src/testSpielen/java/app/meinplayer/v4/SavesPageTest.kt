@@ -77,6 +77,12 @@ class SavesPageTest : GameRobot() {
         tap("Zurückholen"); waitFor("Der jetzige Stand wird dafür aufgehoben."); ui.onAllNodesWithText("Zurückholen").onLast().performClick(); until { idle(); hafen().readText() == one }
         waitFor("Vom Fernseher (Google TV)"); tap("Löschen"); waitFor("Diesen Stand endgültig löschen?"); sheetShot("staende-loeschen"); ui.onAllNodesWithText("Löschen").onLast().performClick(); waitFor("Gerade liegt hier nichts."); assertTrue(book.shelf(kid, "klotzhafen").aside.isEmpty()); assertEquals(one, hafen().readText())
     }
+    /** Nie verbunden: Auch wer alles wegräumt, hat danach einen aufgehobenen Stand. Von anderen Geräten ist dabei keine Rede. */
+    @Test fun aSingleDeviceHearsNothingOfOthers() {
+        family(); val two = other(); town(4); tidy(); from("Tablet", two, "2 Teile im Hafen"); act { graph.spielbuch.change { b -> b.shelf(kid, "klotzhafen") { s -> s.copy(heads = s.heads.filter { it.by != "Tablet" }, aside = s.heads.filter { it.by == "Tablet" }) } } }
+        settings(); line("Aufgehobene Spielstände"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("Vom Tablet"); tap("Löschen"); waitFor("Diesen Stand endgültig löschen? Das lässt sich nicht rückgängig machen."); tap("Abbrechen"); ui.waitForIdle()
+        tap("Zurückholen"); waitFor("Der jetzige Stand wird dafür aufgehoben."); ui.onAllNodesWithText("Zurückholen").onLast().performClick(); waitFor("Erledigt."); sheetShot("staende-allein"); ui.onAllNodesWithText("anderen Geräten", substring = true).assertCountEquals(0)
+    }
     /** Die Rückfrage steht noch da, und auf dem Fernseher baut das Kind weiter. */
     @Test fun choosingWhileTheChildBuildsOn() {
         family(); val two = other(); town(4); tidy(); from("Fernseher (Google TV)", two, "2 Teile im Hafen"); settings(); line("Zwei Spielstände von Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("Vom Fernseher (Google TV)")
@@ -143,11 +149,12 @@ class SavesPageTest : GameRobot() {
         // So, wie die App nach dem Update das erste Mal startet.
         act { @Suppress("UNCHECKED_CAST") (room.time.javaClass.getDeclaredField("_book").apply { isAccessible = true }.get(room.time) as MutableStateFlow<Book>).value = Book(mapOf(kid to Allotment(limit = 20))); room.time.enrol(setOf(kid)) }
         act { nav.open(Screen.Settings) }; waitFor("Wiedergabe"); ui.onAllNodesWithText("Neu gilt die Spielzeit", substring = true).assertCountEquals(0)
-        link(); act { peers(Peer("1", "Fernseher (Google TV)", "", 0, 0, "4.7"), Peer("2", "PC", "", 0, 0, "3.2"), Peer("3", "Tablet (neu)", "", 0, 0, "4.8", book = 1), Peer("4", "Fernbedienung (Handy)", "", 0, 0, "4.7")) }
+        link(); val now = System.currentTimeMillis(); act { peers(Peer("1", "Fernseher (Google TV)", "", 0, now, "4.7"), Peer("2", "PC", "", 0, now, "3.2"), Peer("3", "Tablet (neu)", "", 0, now, "4.8", book = 1), Peer("4", "Fernbedienung (Handy)", "", 0, now, "4.7"), Peer("5", "Handy (altes)", "", 0, now - 60 * 86_400_000L, "4.7")) }
         // Solange ein Gerät noch für sich zählt, kennt niemand alle Zeiten: Die Frage wartet.
         ui.onNodeWithText("Auf „Fernseher (Google TV)“ wird", substring = true).performScrollTo(); shot("zusammen-hinweis"); assertEquals(listOf("Fernseher (Google TV)"), room.desk.lagging.value); ui.onAllNodesWithText("Passt").assertCountEquals(0)
         act { graph.pin.lock() }; line("Kinderradio für Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("Auf „Fernseher (Google TV)“ gilt sie erst"); ui.onNodeWithText("Das Radio kommt aus dem Internet", substring = true).performScrollTo(); sheetShot("radio-hinweis"); androidx.test.espresso.Espresso.pressBack(); ui.waitForIdle()
-        act { peers(Peer("1", "Fernseher (Google TV)", "", 0, 0, "4.8", book = 1), Peer("2", "PC", "", 0, 0, "3.2")) }
+        // Das alte Handy kommt nie wieder: Es hält die Frage nicht auf.
+        act { peers(Peer("1", "Fernseher (Google TV)", "", 0, now, "4.8", book = 1), Peer("2", "PC", "", 0, now, "3.2"), Peer("5", "Handy (altes)", "", 0, now - 60 * 86_400_000L, "4.7")) }
         val text = "Neu gilt die Spielzeit für alle Geräte zusammen: 20 Minuten am Tag für Mia. Stimmt das so?"; waitFor(text); ui.onNodeWithText("Passt").performScrollTo(); shot("zusammen-einstellungen")
         act { graph.pin.lock() }; ui.onNodeWithText("Passt").performScrollTo().performClick(); waitFor("Eltern-PIN"); typePin("2580"); until { ui.onAllNodesWithText(text).fetchSemanticsNodes().isEmpty() }; assertEquals(20, book.kid(kid).limit!!.value)
     }
@@ -155,7 +162,11 @@ class SavesPageTest : GameRobot() {
     /** Nur hier aus: Die Karte verschwindet hier, die Grenze bleibt für alle. */
     @Test fun offOnlyOnThisDevice() {
         family(); switchTo(parent); act { nav.open(Screen.Settings) }; waitFor("Wiedergabe"); line("Spielzeit für Mia"); waitFor("Eltern-PIN"); typePin("2580"); waitFor("Jeden Tag"); ui.onAllNodesWithText("Spielen auf diesem Gerät").assertCountEquals(0)
-        link(); waitFor("auf allen verbundenen Geräten zusammen"); sheetShot("zeit-verbunden"); ui.onNodeWithText("Spielen auf diesem Gerät").performScrollTo().performClick(); until { !room.time.here(kid) }; androidx.test.espresso.Espresso.pressBack(); waitFor("Auf diesem Gerät ausgeschaltet"); assertEquals(null, book.kids[kid]?.limit)
+        link(); waitFor("auf allen verbundenen Geräten zusammen"); sheetShot("zeit-verbunden"); ui.onNodeWithText("Spielen auf diesem Gerät").performScrollTo().performClick(); until { !room.time.here(kid) }; androidx.test.espresso.Espresso.pressBack(); waitFor("20 Minuten am Tag. Auf diesem Gerät ausgeschaltet"); assertEquals(null, book.kids[kid]?.limit)
+        // Auf den anderen Geräten gilt beides weiter: Wer vom Handy aus nachsieht, will die Grenze und den Rest wissen.
+        play(5); waitFor("20 Minuten am Tag, heute noch 15 Minuten. Auf diesem Gerät ausgeschaltet"); ui.onNodeWithText("Auf diesem Gerät ausgeschaltet").performScrollTo(); shot("zeit-nur-hier-aus"); ui.onAllNodesWithText("Aus, weil", substring = true).assertCountEquals(0)
+        line("Spielzeit für Mia"); waitFor("danach ist für heute Schluss"); sheetShot("zeit-nur-hier-aus-blatt"); tap("Heute noch 10 Minuten"); waitFor("Heute noch 10 Minuten, sonst 20 Minuten am Tag. Auf diesem Gerät ausgeschaltet")
+        act { graph.user.unlink() }; waitFor("Aus, weil „Spielen“ aus ist"); ui.onNodeWithText("Auf diesem Gerät ausgeschaltet").assertExists()
         switchTo(kid); ui.onAllNodesWithText("Spielen").assertCountEquals(0)
     }
 

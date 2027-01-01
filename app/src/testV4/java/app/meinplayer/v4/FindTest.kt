@@ -102,6 +102,16 @@ class FindTest : FindRobot() {
         main { nav.movieWish = Selection(Filter(genres = setOf(Genre.WESTERN)), Sort.NEW); nav.select(Tab.MOVIES) }; shows("Western entfernen"); reach("Filmen kennt die App das Genre noch nicht")
     }
 
+    /** Kein Genre verrät, was traurig ist, nur die Beschreibung, und die nennt der Anbieter bei Filmen erst auf Nachfrage. */
+    @Test fun `zum Mitfühlen sagt den wahren Grund, warum keine Filme da sind`() {
+        server.rich = true; server.sad = true; begin(); main { nav.wish = Selection(Filter(moods = setOf(Mood.TOUCHING))) }; toSearch()
+        shows("Serien"); shows("Noch kein Film dazu bekannt. Das erkennt die App an der Beschreibung. Bei Filmen kennt sie die erst nach und nach."); assertFalse(seen("das Genre noch nicht"))
+        main { nav.wish = Selection(Filter(moods = setOf(Mood.TOUCHING), kinds = setOf(Kind.MOVIE))) }; shows("bleibt nichts übrig"); shows("Das erkennt die App an der Beschreibung."); assertFalse(seen("das Genre noch nicht"))
+        main { nav.wish = Selection(Filter(moods = setOf(Mood.TOUCHING), kinds = setOf(Kind.SERIES))) }; shows("Serien  ·"); assertFalse("Bei Serien geht es nicht um Filme", seen("an der Beschreibung"))
+        main { nav.wish = Selection(); nav.movieWish = Selection(Filter(moods = setOf(Mood.TOUCHING)), Sort.NEW); nav.select(Tab.MOVIES) }; shows("bleibt nichts übrig"); shows("Das erkennt die App an der Beschreibung.")
+        main { nav.movieWish = Selection(sort = Sort.NEW); nav.seriesWish = Selection(Filter(moods = setOf(Mood.TOUCHING)), Sort.NEW); nav.select(Tab.SERIES) }; shows("Zum Mitfühlen entfernen"); settle(); assertFalse(seen("an der Beschreibung"))
+    }
+
     @Test fun `Drehen, Aufklappen und ein Titel dazwischen ändern nichts an der Suche`() {
         server.rich = true; begin(); type("komödie"); shows("Alle"); main { nav.suggesting = false; nav.wish = Selection(Filter(kinds = setOf(Kind.MOVIE), genres = setOf(Genre.ROMANCE)), Sort.RATING) }
         shows("Filme  ·"); val wish = nav.wish; val first = nav.finds()

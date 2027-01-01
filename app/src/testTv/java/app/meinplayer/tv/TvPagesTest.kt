@@ -163,7 +163,7 @@ class TvPagesTest : TvRobot() {
             (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(old) + (1..5).map { old.copy(id = "g$it", name = "Gerät $it") }
             nav.open(Screen.Devices)
         }
-        see("Tablet"); see(old.seen(System.currentTimeMillis())); focusOn("Jetzt abgleichen"); down(9); focusOn("Gerät 5"); pause(300); shot("78-geraet-alt")
+        see("Tablet"); see(old.seen(System.currentTimeMillis())); focusOn("Jetzt abgleichen"); see("Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN"); pause(300); shot("78-geraete"); down(9); focusOn("Gerät 5"); pause(300); shot("78-geraet-alt")
     }
 
     @Test fun aWrongCodeIsReadOut() {

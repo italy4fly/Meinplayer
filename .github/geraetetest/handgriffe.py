@@ -33,8 +33,8 @@ def until(what, probe, secs=40):
     while time.time() < end:
         r = probe()
         if r: print("ok  ", what, flush=True); return r
-        # Der Startbildschirm langsamer Emulatoren meldet sich gern als "reagiert nicht" – unsere App darf das nicht.
-        if find("Launcher isn't responding", False): tap_node(find("Wait") or find("Close app"))
+        # Der Startbildschirm langsamer Emulatoren und Android selbst melden sich gern als "reagiert nicht" – unsere App darf das nicht.
+        if find("Launcher isn't responding", False) or find("Process system isn't responding"): tap_node(find("Wait") or find("Close app"))
         for clear in IN_THE_WAY: clear()
         time.sleep(1)
     shot("fehler"); print("\n".join(sorted({n.get("text") or n.get("content-desc") for n in screen()} - {""})))

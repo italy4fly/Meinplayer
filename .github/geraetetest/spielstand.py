@@ -80,12 +80,20 @@ def open_game(game):
     else: until(f"{title} sagt hallo", lambda: find("Los"), 60); time.sleep(2)
 def leave():
     """Hinaus, wie es das Spiel anbietet: zurück, und im Menü „Fertig für heute“ und im Gute-Nacht-Bild „Tschüss“."""
+    night, blind = [], []
     def probe():
         if front("MainActivity"): return True
         # Alles aus einer Lesung: Dreimal nachsehen dauert auf einem langsamen Gerät über eine halbe Minute. Und lässt sich der Bildschirm gerade nicht lesen, wird nichts gedrückt: Ein blindes Zurück schlösse das Menü wieder.
         nodes = screen(); n = next((n for t in ("Tschüss", "Fertig für heute", "Fertig") for n in reversed(nodes) if t in (n.get("text"), n.get("content-desc"))), None)
-        if not nodes: return
-        if n is not None: tap_node(n)
+        if not nodes:
+            # Das Gute-Nacht-Bild der Würfelwelt zeichnet der Emulator auf dem Fold so langsam, dass es sich minutenlang nicht lesen lässt. Dort schliesst Zurück das Spiel, also ist es nach drei solchen Blicken erlaubt.
+            blind.append(1)
+            if night and len(blind) % 3 == 0: shell("input keyevent 4")
+            return
+        blind.clear()
+        if n is not None:
+            if "Fertig" in (n.get("text") or n.get("content-desc")): night.append(1)
+            tap_node(n)
         else: shell("input keyevent 4")
         time.sleep(3)
     until("Zurück in der App", probe, 120)

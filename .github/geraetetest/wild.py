@@ -175,6 +175,9 @@ def see(*names, secs=40): until("zu sehen: " + ", ".join(names), lambda: set(nam
 def on_cards():
     """Die Seite „Spielen“ liegt vorn. Sie merkt sich, wie weit unten man war: Zu sehen sein muss darum irgendeine Karte, nicht die erste."""
     return outside() and bool(GAMES.keys() & named().keys())
+def double(at):
+    """Zwei Tipps im Abstand einer Fünftelsekunde. Nacheinander aufgerufen lägen auf einem langsamen Gerät eine ganze dazwischen, denn so lange startet „input“."""
+    shell(f"input tap {at} & sleep 0.2; input tap {at}; wait")
 def scroll_to(text, exact=True, secs=150):
     """Wie in handgriffe.py, nur mit den Massen des gedrehten Bildschirms: „wm size“ nennt immer die des aufrechten, und der Finger begänne am quer liegenden Tablet unter dem Rand. Am Ende der Seite geht es in die andere Richtung weiter."""
     stuck = last = None; up = False

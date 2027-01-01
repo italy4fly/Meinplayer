@@ -121,9 +121,12 @@ def killed():
     # Der Schritt davor endet auf der Seite „Spielen“, und ein Zurück von dort führte aus der App hinaus.
     if not front(T): enter()
     open_task("Zählen"); one_right(); at = progress(); was = checked(T); to_cards(); enter(); until("Die Runde geht weiter", task_open); assert progress() == at, f"Vorher Aufgabe {at}, nach dem Neustart {progress()}"
-    picture("10-runde-wieder"); assert save(T) == was, f"Der Spielstand hat sich geändert:\n{was[:800]}\n--- jetzt\n{save(T)[:800]}"; home()
+    picture("10-runde-wieder"); before, now = kept(was), kept(save(T)); assert before == now, "Der Spielstand hat sich geändert: " + ", ".join(f"{k}: {before.get(k)} -> {now.get(k)}" for k in before | now if before.get(k) != now.get(k)); home()
+def kept(text):
+    """Alles im Spielstand. Von der laufenden Runde zählt, wo sie steht: Beim Weiterspielen stellt die Seite eine neue Aufgabe und merkt sich auch diese, damit sich keine gleich wiederholt."""
+    all = json.loads(text.split("\n", 1)[1]); all["runde"] = {k: v for k, v in all["runde"].items() if k != "recent"}; return all
 def quick():
-    leave(); scroll_to(T); x1, y1, x2, y2 = box(find(T)); at = f"{(x1 + x2) // 2} {(y1 + y2) // 2}"; shell(f"input tap {at}; input tap {at}"); until("Die Sternenreise ist offen", lambda: front(T) and readable(), 60); assert pages(T) == 1, f"{pages(T)} Seiten der Sternenreise sind offen"
+    leave(); scroll_to(T); x1, y1, x2, y2 = box(find(T)); at = f"{(x1 + x2) // 2} {(y1 + y2) // 2}"; double(at); until("Die Sternenreise ist offen", lambda: front(T) and readable(), 60); assert pages(T) == 1, f"{pages(T)} Seiten der Sternenreise sind offen"
 def fold():
     open_task("Zählen"); was = progress()
     def answer(): n = next(iter(answers(screen()).values()), None); return lambda: tap_node(n) if n else None

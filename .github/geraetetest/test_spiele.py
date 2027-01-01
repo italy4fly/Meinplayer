@@ -67,7 +67,7 @@ def round_trips(title):
 def quick_taps(title):
     """Zweimal schnell auf dieselbe Karte: genau eine Seite, und nach „Los“ spricht die Erzählerin. Nur die Würfelwelt grüsst beim Öffnen und lässt ein Kind, das sie schon kennt, nach „Los“ gleich bauen: Bei ihr zählt alles vom Tipp auf die Karte an."""
     scroll_to(title); x1, y1, x2, y2 = box(find(title)); at = f"{(x1 + x2) // 2} {(y1 + y2) // 2}"
-    def twice(): shell(f"input tap {at}; input tap {at}"); until(f"{title} ist offen", lambda: front(title) and find("Los")); time.sleep(2); assert pages(title) == 1, f"{pages(title)} Seiten von {title} sind offen"
+    def twice(): double(at); until(f"{title} ist offen", lambda: front(title) and find("Los")); time.sleep(2); assert pages(title) == 1, f"{pages(title)} Seiten von {title} sind offen"
     if title == "Würfelwelt": audible(f"{title} vom Öffnen an", lambda: (twice(), tap("Los")))
     else: twice(); audible(f"{title} nach „Los“", lambda: tap("Los"))
     wait(40); leave(title)
@@ -321,7 +321,7 @@ def heldenkino():
         tap("Bilder tauschen"); wait(10); tap("Bild 1"); stored("Bild 1 und 3 sind vertauscht", lambda: deeds() == ["10", "3", "0"]); was = films()[-1]["panels"]; tap("Überraschung"); stored("Der Würfel ändert das Bild", lambda: films()[-1]["panels"] != was); picture(T, "06-comic")
     def first_night():
         if not find("Film ab"): to_comic(); comic(((1, "Trösten"),))
-        n = find("Film ab"); x1, y1, x2, y2 = box(n); at = f"{(x1 + x2) // 2} {(y1 + y2) // 2}"; shell(f"input tap {at}; input tap {at}"); wait(40); seen = sight(); assert "Film ab" not in seen, "Der Film hat nicht begonnen"; assert "Aufhören" not in seen, "Der zweite schnelle Tipp hält den Film gleich wieder an"
+        n = find("Film ab"); x1, y1, x2, y2 = box(n); at = f"{(x1 + x2) // 2} {(y1 + y2) // 2}"; double(at); wait(40); seen = sight(); assert "Film ab" not in seen, "Der Film hat nicht begonnen"; assert "Aufhören" not in seen, "Der zweite schnelle Tipp hält den Film gleich wieder an"
         whole_film("Das Plakat hängt", True); stored("Der Film ist gezeigt", lambda: films()[-1]["shown"]); picture(T, "09-plakat")
     def other_suit():
         foyer(); tap("Heldenwerkstatt"); wait(25); tap(called(heroes()[-1]["name"])); see("Kraft zeigen"); wait(20); tap("Ändern"); see("Der Anzug"); wait(20); choose("Der Anzug", "Ein Ringelanzug"); stored("Neuer Anzug", lambda: heroes()[-1]["suit"] == "1")
@@ -524,6 +524,8 @@ def offline():
     brick("s", 4); healthy(me); leave("Klotzhafen")
 def two_cards():
     """Zwei Karten zugleich: kein Absturz, und danach ist die Seite „Spielen“ wieder zu erreichen."""
+    # Nach dem Inselretter steht die Seite unten, die beiden Karten liegen ganz oben.
+    for _ in range(4): shell("input swipe 400 500 400 1200 300"); time.sleep(1)
     until("Zwei Karten sind zu sehen", lambda: {"Klotzhafen", "Heldenkino"} <= named().keys() or shell("input swipe 400 900 400 500 400") is None); seen = named(); spot = lambda n: "{} {}".format((n[0] + n[2]) // 2, (n[1] + n[3]) // 2)
     shell(f"input tap {spot(box(seen['Klotzhafen']))} & input tap {spot(box(seen['Heldenkino']))} & wait"); time.sleep(6); healthy(); both = [t for t in ("Klotzhafen", "Heldenkino") if pages(t)]; print("Offen:", both)
     for _ in range(2):

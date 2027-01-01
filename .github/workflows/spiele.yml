@@ -78,7 +78,7 @@ jobs:
     name: ${{ matrix.geraet.name }}
     runs-on: ubuntu-latest
     # Mit 15 Minuten wildem Tippen je Spiel dauert es von Hand länger als nach einem Push.
-    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 70 }}
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 85 }}
     strategy:
       fail-fast: false
       matrix:
@@ -100,7 +100,7 @@ jobs:
           SPIELE_MINUTEN: ${{ inputs.minuten || '3' }}
           SPIELE_ZAHL: ${{ inputs.zahl || github.run_number }}
           # Bis dahin muss der letzte Schritt fertig sein. Der Rest bis zum Abbruch durch GitHub gehört dem Start des Emulators, einer langen Fehlerliste und den Bildern.
-          SPIELE_ENDE: ${{ github.event_name == 'workflow_dispatch' && '105' || '55' }}
+          SPIELE_ENDE: ${{ github.event_name == 'workflow_dispatch' && '105' || '70' }}
         with:
           api-level: ${{ matrix.geraet.api }}
           target: ${{ matrix.geraet.target || 'google_apis' }}

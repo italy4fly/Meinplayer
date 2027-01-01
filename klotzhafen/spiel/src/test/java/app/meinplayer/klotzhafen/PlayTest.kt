@@ -40,7 +40,7 @@ class PlayTest {
         p.keys(Key.DOWN); assertEquals(Zone.TRAY, p.zone); repeat(2) { p.key(Key.RIGHT) }; assertEquals(Kind.WINDOW, p.kind)
         p.keys(Key.OK, Key.OK); assertEquals(Kind.WINDOW, p.town.at(p.col, 1)!!.kind)
         p.key(Key.DOWN); repeat(20) { p.key(Key.LEFT) }; assertEquals(POT, p.trayAt); p.key(Key.OK); assertEquals(Zone.POTS, p.zone)
-        p.keys(Key.RIGHT, Key.RIGHT, Key.OK); assertEquals(2, p.color); assertEquals(Zone.FIELD, p.zone); p.key(Key.OK); assertEquals(2, p.town.at(p.col, 2)!!.color)
+        p.keys(Key.RIGHT, Key.RIGHT, Key.OK); assertEquals(2, p.color); assertEquals(Zone.FIELD, p.zone); p.key(Key.OK); assertEquals(2, p.town.at(p.col, 2)!!.color); assertEquals("Der Stein von vorher", Kind.WINDOW, p.town.at(p.col, 2)!!.kind)
         // Mit dem Greifhaken wandert der Rahmen in der Spalte nach unten bis zum untersten Stein.
         p.key(Key.DOWN); repeat(20) { p.key(Key.RIGHT) }; assertTrue(p.taking); p.keys(Key.UP, Key.DOWN, Key.DOWN); val low = p.target!!; assertEquals(0, low.y)
         p.key(Key.OK); assertTrue(p.town.pieces.none { it.id == low.id })
@@ -54,7 +54,7 @@ class PlayTest {
         repeat(1500) {
             if (r.nextInt(25) == 0 && p.phase != Phase.NIGHT) p.back() else if (r.nextInt(12) == 0 && p.phase == Phase.BUILD) p.touch(r.nextInt(COLS), r.nextInt(-1, ROWS)) else p.key(Key.entries.random(r))
             p.run(r.nextInt(8))
-            when { p.phase != Phase.BUILD -> assertTrue(p.tileAt in p.tiles.indices); p.zone == Zone.TOP -> assertTrue(p.topAt in p.tops); p.zone == Zone.FIELD -> assertTrue(p.col in 0 until COLS && p.deep in 0..ROWS); else -> assertTrue(p.trayAt in POT..TAKE) }
+            when { p.phase != Phase.BUILD -> assertTrue(p.tileAt in p.tiles.indices); p.zone == Zone.TOP -> { assertTrue(p.topAt in p.tops); assertTrue("${p.topAt} ist nicht zu sehen", when (p.topAt) { Top.WISH -> p.idea != null; Top.SKIP -> p.idea != null && !p.thanks; else -> true }) } p.zone == Zone.FIELD -> assertTrue(p.col in 0 until COLS && p.deep in 0..ROWS); else -> assertTrue(p.trayAt in POT..TAKE) }
         }
     }
 
@@ -146,5 +146,58 @@ class PlayTest {
     @Test fun impossibleNumbersInAFileDoNotConfuseTheGame() {
         shelf.states = read("klotzhafen 1\n-1,r,3,9;2147483647,s,0,4;5,s,1,4")!!.states; val p = play(); p.hover(6); assertEquals(6, p.ghost!!.x); p.touch(6, 0); p.touch(6, 0)
         assertEquals(p.town.pieces.size, p.town.pieces.map { it.id }.toSet().size); assertTrue(p.town.pieces.all { it.id > 0 })
+    }
+
+    // --- Mit der Fernbedienung ---
+
+    @Test fun aNewColourKeepsThePiece() {
+        val p = play(tv = true); p.key(Key.DOWN); repeat(3) { p.key(Key.RIGHT) }; assertEquals(Kind.ROOF, p.kind); repeat(4) { p.key(Key.LEFT) }; assertEquals(POT, p.trayAt); p.keys(Key.OK, Key.RIGHT, Key.OK)
+        assertEquals(Zone.FIELD, p.zone); assertEquals("Das Fach dazu leuchtet", Kind.ROOF.ordinal + 1, p.trayAt); p.key(Key.OK); assertEquals(listOf(Kind.ROOF to 1), p.town.pieces.map { it.kind to it.color })
+        // Wer auf dem Weg nach links stehen bleibt und baut, hat sich neu entschieden.
+        p.keys(Key.DOWN, Key.LEFT, Key.UP); assertEquals(Kind.WINDOW, p.kind); p.key(Key.DOWN); repeat(3) { p.key(Key.LEFT) }; p.keys(Key.OK, Key.UP); assertEquals(Kind.WINDOW, p.kind)
+    }
+    @Test fun theWishIsHeardAndPutAwayByRemote() {
+        val p = play(tv = true); p.press(Top.IDEA); val wish = p.idea!!.say; p.key(Key.UP); while (p.topAt != Top.WISH) p.key(Key.LEFT); ears.said.clear(); p.key(Key.OK); assertEquals(listOf(wish), ears.said); assertTrue(p.idea != null)
+        p.key(Key.RIGHT); assertEquals(Top.SKIP, p.topAt); p.key(Key.OK); assertNull(p.idea); assertEquals(Top.IDEA, p.topAt); assertEquals(Zone.TOP, p.zone)
+    }
+    @Test fun theFirstArrowAfterAFingerOnlyShowsTheFrame() { val p = play(); p.touch(4, 0); assertFalse(p.keys); p.key(Key.LEFT); assertTrue(p.keys); assertEquals(4, p.col); p.key(Key.LEFT); assertEquals(3, p.col) }
+    @Test fun downAndBackLeaveTheColours() {
+        val p = play(tv = true)
+        for (leave in listOf({ p.key(Key.DOWN) }, { p.back() })) { p.key(Key.DOWN); repeat(12) { p.key(Key.LEFT) }; p.key(Key.OK); assertEquals(Zone.POTS, p.zone); leave(); assertEquals(Zone.TRAY, p.zone); assertEquals(Phase.BUILD, p.phase); assertEquals(POT, p.trayAt); p.key(Key.UP); assertEquals(Zone.POTS, p.zone); p.key(Key.UP); assertEquals(Zone.FIELD, p.zone) }
+    }
+    /** Während des Dankes gibt es nichts wegzulegen, darum ist dort auch kein Kreuz. */
+    @Test fun whileThankedTheFrameIsOnSomethingVisible() {
+        val p = play(tv = true); p.press(Top.IDEA); p.touch(5, 0); p.choose(Kind.WINDOW.ordinal + 1); p.touch(5, 0); p.key(Key.UP); p.key(Key.UP); repeat(2) { p.key(Key.LEFT) }; assertEquals(Top.SKIP, p.topAt); p.choose(Kind.ROOF.ordinal + 1); p.touch(5, 0)
+        assertTrue(p.thanks); assertFalse(Top.SKIP in p.tops); assertEquals("Der Rahmen rückt auf die Karte", Top.WISH, p.topAt); p.run(260); assertFalse(p.thanks); assertTrue(p.topAt in p.tops)
+    }
+    @Test fun theHookMeansWhatItTakes() {
+        val p = play(); repeat(3) { p.touch(4, 0) }; p.choose(TAKE); p.hover(4, -1); assertNull("Am Wasser liegt nichts", p.target); p.touch(4, -1); assertEquals(3, p.town.pieces.size)
+        p.choose(Kind.BOAT.ordinal + 1); p.touch(4, 0); p.choose(TAKE); p.hover(4, -1); assertEquals(Kind.BOAT, p.target!!.kind); p.touch(4, -1); assertEquals(0, p.town.boats.size); assertEquals(3, p.town.heights[4])
+        for (row in listOf(0, 1, 2, 5)) { p.hover(4, row); val meant = p.target!!; p.touch(4, row); assertEquals("Etage $row", listOf(meant), listOf(meant).filter { m -> p.town.pieces.none { it.id == m.id } }); p.undo() }
+    }
+
+    // --- Schritte zurück, Wünsche, Bewohner, Töne ---
+
+    @Test fun thirtyStepsBackAndNoMore() {
+        val p = play(); repeat(40) { p.touch(it % COLS, 0) }; assertEquals(40, p.town.pieces.size)
+        for (q in listOf(play(), p)) { repeat(30) { assertTrue(q.undoable); q.undo() }; assertEquals(10, q.town.pieces.size); assertFalse(q.undoable); ears.tones.clear(); q.undo(); assertEquals(10, q.town.pieces.size); assertTrue(ears.tones.isEmpty()) }
+    }
+    @Test fun theWishCardRepeatsTheWish() { val p = play(); p.press(Top.IDEA); ears.said.clear(); p.press(Top.WISH); assertEquals(listOf(p.idea!!.say), ears.said) }
+    @Test fun aWishIsOfferedOnceAfterTenPieces() {
+        val p = play(); p.touch(4, 0); p.choose(Kind.ROOF.ordinal + 1); p.touch(4, 0); p.choose(Kind.TREE.ordinal + 1); repeat(7) { p.touch(7 + it % 6, 0); assertNull(p.idea) }
+        ears.said.clear(); p.touch(8, 0); val wish = p.idea!!; assertEquals(listOf(wish.say), ears.said); p.press(Top.SKIP); repeat(12) { p.touch(7 + it % 6, 0); assertNull("Er drängt sich nicht auf", p.idea) }
+    }
+    @Test fun atMostEightLiveHere() {
+        val p = play(); for (c in 0 until COLS step 2) for (k in listOf(Kind.WINDOW, Kind.WINDOW, Kind.ROOF)) { p.choose(k.ordinal + 1); p.touch(c, 0) }
+        assertEquals(7, p.town.houses().size); assertEquals(14, p.town.houses().sumOf { it.people }); assertEquals(8, p.life.people.size)
+        p.choose(TAKE); while (p.town.pieces.isNotEmpty()) p.touch(p.town.pieces[0].x, 0); assertEquals(0, p.life.people.size)
+    }
+    @Test fun everyPieceHasItsOwnSound() {
+        val p = play(); p.run(5)
+        fun heard(k: Kind, steps: Int): List<Tone> { p.choose(k.ordinal + 1); ears.tones.clear(); p.touch(5, 0); val now = ears.tones.toList(); p.run(steps); return now + ears.tones.drop(now.size) }
+        for (k in listOf(Kind.STONE, Kind.WINDOW, Kind.TREE)) assertEquals(listOf(Tone.TOCK), heard(k, 90)); for (k in listOf(Kind.LONG, Kind.BRIDGE)) assertEquals(Tone.DEEP, heard(k, 90).first())
+        p.choose(Kind.BOAT.ordinal + 1); ears.tones.clear(); p.touch(5, 0); assertEquals("Der Klick sagt gleich, dass es kommt", listOf(Tone.CLICK), ears.tones); p.run(100); assertEquals(1, ears.tones.size); p.run(110); assertEquals(listOf(Tone.CLICK, Tone.SPLASH), ears.tones)
+        ears.tones.clear(); p.undo(); assertEquals(listOf(Tone.LIFT), ears.tones); p.choose(TAKE); ears.tones.clear(); p.touch(5, 0); assertEquals(Tone.LIFT, ears.tones.first())
+        ears.said.clear(); p.press(Top.KIRO); p.press(Top.KIRO); assertEquals("Nur beim ersten Mal", listOf("Kiro läuft los."), ears.said)
     }
 }

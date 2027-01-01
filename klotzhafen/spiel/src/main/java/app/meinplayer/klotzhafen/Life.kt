@@ -114,7 +114,8 @@ class Life(town: Town, var calm: Boolean, private val landed: (Kind) -> Unit = {
     fun sleep() { asleep = true; sleepTicks = 0 }
     fun wake() { asleep = false; last = false; clock = DAY + FADE + EVENING }
     fun evening() { last = true }
-    fun moving() = blocks.any { it.left > 0 }
+    /** Wird bei jedem Schritt gefragt, darum ohne Iterator. */
+    fun moving(): Boolean { for (i in blocks.indices) if (blocks[i].left > 0) return true; return false }
     /** Wer später noch einmal hereinschaut, findet alle schon im Bett. */
     fun rest() { asleep = true; sleepTicks = 1200; dark = 1f; people.forEach { it.out = 0f; it.x = it.home; it.px = it.home } }
     private var touring = false

@@ -111,12 +111,11 @@ def phone():
 # ---- Fernseher ----
 
 def same_network():
-    """Der Rechner mit der Gegenstelle steht bei 10.0.2.2. Im Abbild mit Android 9 liegt das WLAN dahinter in einem eigenen Netz, von dort findet die App niemanden: Dann läuft alles über den anderen Anschluss."""
-    def near(): return re.search(r"inet 10\.0\.2\.\d+/(1[6-9]|2[0-4]) ", shell("ip -4 addr"))
-    print("Anschlüsse:", *re.findall(r"inet (\S+) .*?(\S+)\n", shell("ip -4 addr")), flush=True)
-    if "inet 192.168." in shell("ip -4 addr") or not near(): shell("svc wifi disable"); time.sleep(8); print("Ohne WLAN:", shell("ip -4 addr"), shell("ip route"), flush=True)
-    until("Im selben Netz wie die Gegenstelle", near, 60)
-    until("Das Netz steht", lambda: "1 received" in shell("ping -c 1 -W 3 10.0.2.2"), 60)
+    """Der Rechner mit der Gegenstelle steht bei 10.0.2.2. Im Abbild mit Android 9 liegt die App dahinter in einem eigenen Netz und sucht nur dort. Darum bekommt der Rechner in diesem Netz eine zweite Adresse, die auf ihn umgeleitet wird."""
+    own = re.search(r"inet (\d+\.\d+\.\d+)\.\d+/24 .*?(?:radio0|wlan0|eth0)", shell("ip -4 addr")); assert own, "Kein Netz: " + shell("ip -4 addr")
+    if own[1] == "10.0.2": return
+    near = f"{own[1]}.77"; root(f"iptables -t nat -A OUTPUT -d {near} -j DNAT --to-destination 10.0.2.2")
+    print("Umleitung:", root("iptables -t nat -S OUTPUT").decode().strip(), flush=True); until(f"Die Gegenstelle ist unter {near} zu erreichen", lambda: "1 received" in shell(f"ping -c 1 -W 3 {near}"), 60)
 
 def television():
     import fernsehen as T

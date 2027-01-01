@@ -54,4 +54,4 @@ class FakeLink(val far: Host = FakeHost(), private val at: Tie = Tie.READY) : Li
 
 internal fun idle(ms: Long = 1_000) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 /** Auf andere Fäden mit echter Geduld warten. */
-internal fun until(what: () -> Boolean) { repeat(500) { if (what()) return; Thread.sleep(20); idle(20) }; error("Nie eingetreten") }
+internal fun until(tries: Int = 500, what: () -> Boolean) { repeat(tries) { if (what()) return; Thread.sleep(20); idle(20) }; error("Nie eingetreten") }

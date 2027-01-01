@@ -14,12 +14,24 @@ def adb(*a, check=False, raw=False):
 def shell(cmd): return adb("shell", cmd)
 
 BLIND = 0.0  # Sekunden, die misslungene Blicke bisher gekostet haben
+class Node(dict):
+    """Ein Knoten; [up] ist der, in dem er liegt."""
+    up = None
+def flat(root):
+    """Alle Knoten in der Reihenfolge des Bildschirms."""
+    out = []
+    def walk(e, up):
+        n = up
+        if e.tag == "node": n = Node(e.attrib); n.up = up; out.append(n)
+        for c in e: walk(c, n)
+    walk(root, None); return out
+
 def screen():
     """Alles auf dem Bildschirm. Misslingt das Auslesen, ist die Liste leer; das heisst nicht, dass nichts zu sehen war. Darum steht es mit seiner Dauer im Protokoll."""
     at = time.time(); answer = shell("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml 2>&1")
     xml = adb("exec-out", "cat", "/sdcard/u.xml")
     global BLIND
-    try: nodes = [n.attrib for n in ET.fromstring(xml).iter("node")] if xml.startswith("<?xml") else []
+    try: nodes = flat(ET.fromstring(xml)) if xml.startswith("<?xml") else []
     except ET.ParseError as e: nodes = []; answer += f" {e}"
     if not nodes: BLIND += time.time() - at; print(f"Blick misslungen nach {time.time() - at:.1f} s, {len(xml)} Zeichen: {' '.join(answer.split())[:200]}", flush=True)
     return nodes
@@ -51,14 +63,10 @@ def until(what, probe, secs=40):
     raise SystemExit("FEHLT: " + what)
 
 def chosen(nodes, n):
-    """Ist das gewählt? Compose meldet „selected“ nur bei Reitern unter diesem Namen, sonst als „checked“. Und liegt etwas in der Kachel, steht ihr Name in einem eigenen Knoten darin.
-    Der ist gleich gross oder, wo auch ein Tipp knapp daneben zählt, rundum kleiner als die Kachel: Dann haben beide dieselbe Mitte."""
-    box = lambda m: list(map(int, re.findall(r"-?\d+", m.get("bounds", "")))) or [0] * 4
-    x1, y1, x2, y2 = box(n)
-    def same(m):
-        a1, b1, a2, b2 = box(m)
-        return a1 <= x1 and b1 <= y1 and a2 >= x2 and b2 >= y2 and abs(a1 + a2 - x1 - x2) <= 4 and abs(b1 + b2 - y1 - y2) <= 4
-    return any(m.get("checked") == "true" and same(m) for m in nodes)
+    """Ist das gewählt? Compose meldet „selected“ nur bei Reitern unter diesem Namen, sonst als „checked“. Und liegt etwas in der Kachel, steht ihr Name in einem eigenen Knoten darin, mit denselben Grenzen oder gleich darunter.
+    Wo auch ein Tipp knapp daneben zählt, ist die Kachel grösser als ihr Name, und zwar nicht rundum gleich: Sie endet, wo die nächste beginnt."""
+    up = getattr(n, "up", None)
+    return n.get("checked") == "true" or up is not None and up.get("checked") == "true" and not up.get("content-desc") or any(m.get("checked") == "true" and m.get("bounds") == n.get("bounds") for m in nodes)
 
 def tap_node(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))

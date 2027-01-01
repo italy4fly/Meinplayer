@@ -53,6 +53,7 @@ function collect() {
   // Verwirft eine Aufgabe ihre Zahlen, wählt sie nur neu, und das ergibt nichts Neues.
   page = change(page, "while (Math.abs(a - b) < minGap);", "while (Math.abs(a - b) < minGap && __retry());");
   if (page.split("Math.random").length !== 3) fail("Neuer Zufall in der Seite, bitte in texte.js berücksichtigen");
+  // Hier kennt das Gerät jedes Bild: Fehlt eines, sagt die Seite nur weniger.
   // Jede Stelle, an der die Seite spricht, bekommt eine Nummer. Bleibt eine stumm, fehlt hier ein Weg dorthin.
   const places = []; page = page.replace(/(?<![\w.])speak\((?!text\) \{)/g, (_, i) => { places.push(page.slice(0, i).split("\n").length + html.slice(0, html.indexOf("<script>")).split("\n").length - 1); return `(__place(${places.length - 1}), speak)(`; });
   const heard = new Set(), texts = {}, ids = {}, made = [], timers = [], beats = new Map(); let clock = 0;
@@ -62,7 +63,7 @@ function collect() {
     performance: { now: () => clock += 10000 },
     setTimeout: act => { timers.push(act); return timers.length; }, clearTimeout() { }, setInterval: act => { beats.set(beats.size + 1, act); return beats.size; }, clearInterval: id => beats.delete(id),
     addEventListener() { },
-    document: { documentElement: element(), head: element(), hidden: false, addEventListener() { }, getElementById: id => ids[id] = ids[id] || element(), querySelector: () => element(), querySelectorAll: () => [], createElement: () => { const e = element(); made.push(e); return e; } },
+    document: { documentElement: element(), head: element(), hidden: false, addEventListener() { }, getElementById: id => ids[id] = ids[id] || element(), querySelector: () => element(), querySelectorAll: () => [], createElement: what => { const e = element(); if (what !== "canvas") { made.push(e); return e; } let drawn; e.getContext = () => ({ fillText: c => { drawn = c; } }); e.toDataURL = () => drawn; return e; } },
     Android: {
       load: () => T.save, save() { }, voiceState: () => "loading", voice: g => T.device.has(g) && T.state !== "ready" ? T.state : "ready", more: () => T.more, at() { }, parents() { }, leave() { }, stopSpeaking() { },
       speak: () => fail("An der Stimme vorbei"), read(text, told, group) { const g = texts[group] = texts[group] || new Map(); g.set(told, text); return 0; }

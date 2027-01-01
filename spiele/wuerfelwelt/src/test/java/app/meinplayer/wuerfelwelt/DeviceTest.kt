@@ -93,6 +93,19 @@ class DeviceTest {
         tap("Los"); touch(STAIRS[0]); val w = play.world; val old = play; ui.activityRule.scenario.recreate(); tick(); assertTrue(old !== play); assertEquals(Page.WORLD, play.page); assertEquals(w, play.world); assertEquals(Lead.STAIR, play.s.lead); tap("Rückgängig"); assertEquals(Land.MEADOW.fresh, play.world)
         tap("Werkstatt"); tap("Feiner Sand"); tap("Ofen"); ui.activityRule.scenario.recreate(); tick(); assertEquals(Page.SHOP, play.page); assertTrue("Das Glas ist trotzdem da", play.knows(Block.GLASS))
     }
+    private fun away(ms: Long = 1000) { ui.activityRule.scenario.moveToState(Lifecycle.State.STARTED); tick(ms); ui.activityRule.scenario.moveToState(Lifecycle.State.RESUMED); tick() }
+    /** Ein Anruf, während der Finger aufliegt: Danach ist nichts gebaut, und der nächste Tipp baut wieder. */
+    @Test fun aCallUnderTheFingerBuildsNothing() { tap("Los"); val isle = ui.onNodeWithContentDescription("Insel"); val w = play.world; val v = play.view; isle.performTouchInput { down(Offset(play.port.screenX(v, STAIRS[0]), play.port.screenY(v, STAIRS[0]))) }; tick(200); assertEquals(STAIRS[0], play.scene(0f).ghost); away(); isle.performTouchInput { up() }; tick(400); assertEquals(w, play.world); touch(STAIRS[0]); assertEquals(Block.RED, play.world[STAIRS[0]]) }
+    /** Dasselbe, während sich das Rechenblatt füllt: Es füllt sich danach fertig, und der Plan geht weiter. */
+    @Test fun aCallWhileTheSheetFills() { tap("Los"); tap("Baupläne"); tap("Bauplan Treppe"); tick(3000); var n = 0; while (play.sheet == null && n++ < 9) { val c = play.scene(0f).next; if (c >= 0) touch(c) else tick(500) }; tick(500); val w = play.world; tap("Bündel mit ${play.sheet!!.left}"); assertTrue(play.sheet!!.full); away(5000); assertTrue("Unterwegs läuft nichts", play.sheet?.full == true); tick(3500); assertEquals(null, play.sheet); assertEquals("treppe", play.plan?.id); assertEquals(w, play.world); touch(play.scene(0f).next); assertTrue(w != play.world) }
+    /** Neu gestartet auf dem zweiten Blatt, bei den Landschaften und in der Nacht: Immer steht eine richtige Seite da, und der Rahmen liegt auf einem ihrer Knöpfe. */
+    @Test @Config(qualifiers = "w800dp-h360dp-land-xhdpi") fun everyPageSurvivesANewStart() {
+        fun again(page: Page) { val old = play; ui.activityRule.scenario.recreate(); tick(); assertTrue(old !== play); assertEquals(page, play.page); assertTrue("${play.focus}", play.focus in play.layout.boxes(play)) }
+        tap("Los"); tap("Baupläne"); tap("Nächste Pläne"); assertEquals(1, play.leaf); again(Page.PLANS); tap("Zurück zur Insel"); tap("Pause"); tap("Meine Inseln"); tap("Neue Insel"); assertTrue(play.lands); again(Page.ISLES); tap("Neue Insel"); tap("Stille Bucht"); assertEquals(Land.BAY, play.isle.land); assertEquals(2, play.s.isles.size)
+        tap("Pause"); tap("Fertig"); again(Page.NIGHT); tap("Weiterspielen"); assertEquals(Page.WORLD, play.page); assertEquals(Land.BAY, play.isle.land)
+    }
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun aHeldKeyBuildsOnce() { val ok = KeyEvent.KEYCODE_DPAD_CENTER; press(ok); assertEquals(Btn.CELL, play.focus.key); val w = play.world; tick(400); ui.runOnUiThread { for (r in 0..20) ui.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, ok, r)); ui.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, ok)) }; tick(); assertEquals(1, (0 until CELLS).count { w[it] != play.world[it] }) }
+
     /** So wie auf dem Gerät: Gemalt wird im Hintergrund, und nichts fehlt danach. */
     @Test fun paintingBehindTheScenes() {
         val b = Bitmap.createBitmap(1277, 798, Bitmap.Config.ARGB_8888); fun wait(n: Int) = repeat(n) { tick(100); ui.runOnUiThread { ui.activity.window.decorView.draw(Canvas(b)) }; Thread.sleep(30) }

@@ -97,4 +97,12 @@ class ModelTest {
     }
     @Test fun aSlowDeviceWaitsInsteadOfStuttering() { val s = Show(FILMS[0], { }, { }); s.hold = true; repeat(2000) { s.step() }; assertEquals(Act.NEAR, s.act); s.hold = false; repeat(80) { s.step() }; assertEquals(Act.PLAY, s.act) }
     @Test fun emptySheetsAreSkipped() { val f = FILMS[0].copy(panels = listOf(Panel(), FILMS[0].panels[0], Panel())); val s = Show(f, { }, { }); var n = 0; while (s.act != Act.DONE && n++ < 9000) s.step(); assertEquals(Act.DONE, s.act); assertEquals(1, tell(f).size) }
+
+    /** Zwölf neue Filme fangen zwölfmal anders an; der dreizehnte ist wieder wie der erste. */
+    @Test fun twelveFilmsBeginDifferently() {
+        val p = Play(FakeShelf(State(World(HEROES), Desk())), FakeEars(), false, Page.FILMS.name)
+        val first = List(13) { n -> p.press(Id(Btn.NEW)); assertEquals(Page.COMIC, p.page); assertEquals(n + 1, p.film!!.id); val start = p.film!!.panels; assertEquals(FEWEST, start.size); assertTrue("Die anderen Blätter sind leer und am selben Ort", start.drop(1).all { it.deed == null && it.place == start[0].place })
+            p.press(Id(Btn.TAB, Tab.MOOD.ordinal)); p.press(Id(Btn.OPTION, (start[0].mood.ordinal + 1) % Mood.entries.size)); p.press(Id(Btn.HOME)); p.press(Id(Btn.SHELF)); start[0] }
+        assertEquals(OPENINGS, first.take(12)); assertEquals(12, first.take(12).toSet().size); assertEquals(first[0], first[12]); assertEquals(13, p.world.films.size)
+    }
 }

@@ -124,6 +124,9 @@ class GameTime(private val file: File, private val wall: () -> Long, private val
         return if (k.left == 0L) Time.OVER else if (soon) Time.SOON else Time.ENOUGH
     }
 
+    /** Die Ankündigung konnte gerade nicht dastehen. Sie kommt wieder, auch in einem anderen Spiel oder nach einem Neustart. */
+    fun later(kid: String) { change(kid) { it.copy(said = false) } }
+
     // ---- Was die Eltern entscheiden, gilt auf allen Geräten ----
 
     private fun tell(kid: String, edit: (KidBook) -> KidBook) { store?.change { it.kid(kid, edit) } }

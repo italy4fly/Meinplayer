@@ -53,21 +53,22 @@ fun Cubes.wants(p: Plan, s: Site, layer: Int, scene: Scene, all: Boolean = false
 
 /**
  * Der Bauplatz nächst bei [near]: überall gleich hoch und fest, und darüber ist nichts. Vorn im Plan zeigt zum Kind; nur wenn das nirgends oder nur hinter Bäumen und Fels passt, wird er gedreht.
- * Ersetzt wird höchstens unberührte Landschaft, nie etwas, was das Kind gebaut hat.
+ * Ersetzt wird höchstens unberührte Landschaft, nie etwas, was das Kind gebaut hat. Auf den Plätzen in [taken] wird später weitergebaut; dort bleibt jede Säule frei, auch wo noch nichts steht.
  */
-fun Cubes.site(p: Plan, land: Land, rot: Int, near: Int): Site? { var best: Site? = null; var least = Float.MAX_VALUE
-    for (turn in 0..3) { val more = if (turn == 0) 0f else TURNED; if (least > more) site(p, land.fresh, rot + turn and 3, near, more, least) { s, d -> best = s; least = d } }; return best }
+fun Cubes.site(p: Plan, land: Land, rot: Int, near: Int, taken: List<Site> = emptyList()): Site? { var best: Site? = null; var least = Float.MAX_VALUE; val held = BooleanArray(SIDE * SIDE)
+    for (q in taken) plan(q.plan)?.let { o -> for (y in 0 until o.deep) for (x in 0 until o.wide) held[q.world(o, y * SIDE + x) and 255] = true }
+    for (turn in 0..3) { val more = if (turn == 0) 0f else TURNED; if (least > more) site(p, land.fresh, held, rot + turn and 3, near, more, least) { s, d -> best = s; least = d } }; return best }
 /** So viel weiter weg darf ein Platz liegen, bevor lieber das Bild gedreht wird. */
 private const val TURNED = 16f
 /** Was der Bauplatz kostet, weil von hier aus etwas davorsteht (was im Boden steckt, zählt nicht): Ein paar Schritte daneben ist besser als hinter einem Baum. */
 private fun Cubes.cover(p: Plan, q: Site, s: Sight): Float { var n = 0; var gone = 0; for (e in p.cells) if (e.cz >= p.ground) { val v = veiled(s, q.world(p, e and 4095)); n += v; if (v == 3) gone++ }; return if (n == 0) 0f else 6 + 80f * n / (3 * p.cells.size) + 25 * gone }
-private inline fun Cubes.site(p: Plan, fresh: Cubes, rot: Int, near: Int, more: Float, most: Float, found: (Site, Float) -> Unit) {
+private inline fun Cubes.site(p: Plan, fresh: Cubes, held: BooleanArray, rot: Int, near: Int, more: Float, most: Float, found: (Site, Float) -> Unit) {
     val s = Sight(rot, 8); val eye = Sight(rot, 40); val m = s.turn(near); var least = most
     for (y in 0..SIDE - p.deep) for (x in 0..SIDE - p.wide) {
         val dx = x + (p.wide - 1) / 2f - m.cx; val dy = y + (p.deep - 1) / 2f - m.cy; val d = dx * dx + dy * dy + more; if (d >= least) continue
         val z = s.world(x, y, 0).let { top(it.cx, it.cy) }; if (z < 1 || z + p.high - p.ground > SIDE) continue
         var fits = true
-        for (j in y until y + p.deep) for (i in x until x + p.wide) if (fits) { val c = s.world(i, j, z - 1); val b = this[c]; fits = b != Block.SEA && b.shape == Shape.CUBE && top(c.cx, c.cy) == z }
+        for (j in y until y + p.deep) for (i in x until x + p.wide) if (fits) { val c = s.world(i, j, z - 1); val b = this[c]; fits = !held[c and 255] && b != Block.SEA && b.shape == Shape.CUBE && top(c.cx, c.cy) == z }
         if (fits && p.ground > 0) for (e in p.steps[0]) if (fits) { val c = s.world(x + e.cx, y + e.cy, z - 1); fits = c.cz > 0 && this[c] == fresh[c] }
         if (fits) { val q = Site(p.id, x, y, z, rot); val all = d + cover(p, q, eye); if (all < least) { least = all; found(q, all) } }
     }

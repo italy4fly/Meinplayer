@@ -8,6 +8,7 @@ import app.meinplayer.spiel.Time
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.random.Random
+import kotlin.math.hypot
 
 class PlayTest {
     private fun begin(tv: Boolean = false) = Child(tv = tv).apply { p.greet(); wait(30); press(Btn.START); wait(30) }
@@ -86,6 +87,83 @@ class PlayTest {
     @Test fun leaveAndComeBack() { for (tv in listOf(false, true)) with(fresh(tv = tv)) {
         press(Btn.PLANS); press(Btn.CARD, 1); wait(INTRO + 20); if (tv) key(Key.OK) else touch(p.scene(0f).next); if (p.sheet != null) press(Btn.MUMPEL); val w = p.world; press(Btn.LEAVE); assertNull(p.plan); assertNotNull(p.isle.site); assertEquals("Der Plan wartet auf dich.", ears.said.last()); assertEquals(0, wants().size)
         restart(); assertNull("Auch nach dem Neustart wartet er", p.plan); press(Btn.PLANS); if (tv) assertEquals(Id(Btn.CARD, 1), p.focus); press(Btn.CARD, 1); assertEquals("Hier bauen wir weiter.", ears.said.last()); assertEquals(w, p.world); assertNotNull(p.plan) } }
+
+    /** Zwei Pläne auf einer Insel: Der erste wartet genau so, wie er verlassen wurde. */
+    @Test fun aSecondPlanLetsTheFirstWait() { for (tv in listOf(false, true)) with(fresh(tv = tv)) {
+        plan("burg", { p.layer == 2 }); val site = p.isle.site; assertNotNull(site); press(Btn.LEAVE); choose("schiff"); assertEquals("schiff", p.plan?.id); wait(INTRO + 20); press(Btn.LEAVE); ears.said.clear()
+        choose("burg"); assertTrue("Hier bauen wir weiter." in ears.said); assertEquals(site, p.isle.site); assertEquals("burg", p.plan?.id); assertEquals(2, p.layer) } }
+    /** Beide werden am Ende fertig, auch nach einem Neustart dazwischen, und keiner steht je auf dem Platz des anderen. */
+    @Test fun bothWaitingPlansGetFinished() { for (tv in listOf(false, true)) with(fresh(tv = tv)) {
+        fun ground(q: Site) = PLANS.first { it.id == q.plan }.let { p -> (0 until p.deep).flatMap { y -> (0 until p.wide).map { x -> Sight(q.rot, 8).world(q.x + x, q.y + y, 0) } } }.toSet()
+        plan("haus", { p.layer == 1 }); val house = p.isle.site!!; press(Btn.LEAVE); plan("brunnen", { p.layer == 1 }); val well = p.isle.site!!; press(Btn.LEAVE); assertEquals(emptySet<Int>(), ground(house) intersect ground(well))
+        restart(); for (q in PLANS) if (q.id != "haus" && q.id != "brunnen") p.world.site(q, p.isle.land, p.view.rot, MID, listOf(house, well))?.let { assertEquals(q.id, emptySet<Int>(), ground(it) intersect (ground(house) + ground(well))) }
+        plan("haus"); assertTrue("haus" in p.s.done); assertEquals("Der andere wartet noch", listOf(well.plan), (listOfNotNull(p.isle.site) + p.isle.waiting).map { it.plan }); restart(); plan("brunnen"); assertEquals(setOf("haus", "brunnen"), p.s.done.toSet()); assertNull(p.isle.site); assertEquals(emptyList<Site>(), p.isle.waiting) } }
+
+    /** Überall steht ein Zaun: Hier hat kein Plan mehr Platz. */
+    private fun fenced(l: Land): Cubes { var w = l.fresh; for (y in 0..15) for (x in 0..15) { val z = w.top(x, y); if (w[at(x, y, z - 1)] != Block.SEA) w = w.with(Edit(at(x, y, z), Block.AIR, Block.FENCE)) }; return w }
+    /** Auf einer vollen Insel führt jeder Plan zu den Inseln, und dort geht es immer weiter, auch mit vielen. */
+    @Test fun thereIsAlwaysAWayToANewIsle() { var full = 0; val land = Land.MEADOW; val w = fenced(land)
+        for ((here, there) in listOf(1 to 0, SPACE to 0, SPACE to 12, SPACE to CRATE - 1)) for (q in PLANS) with(Child(FakeShelf(State((1..here).map { Isle(it, land, w) }, (1..there).map { Isle(100 + it, land) }, lead = Lead.DONE)))) {
+            wait(30); tap(Btn.START); choose(q.id); full++; assertEquals(Page.ISLES, p.page); assertNull(p.isle.site); assertEquals("Hier ist kein Platz mehr dafür. Magst du auf eine neue Insel gehen?", ears.said.last())
+            if (here == SPACE) { assertEquals("$here und $there: Das führt weiter", Id(Btn.AWAY), p.hint); tap(Btn.AWAY); assertNull(p.hint) }; tap(Btn.NEW); tap(Btn.LAND, 0); assertEquals(land.fresh, p.world); choose(q.id); assertEquals(q.id, p.plan?.id); assertEquals(here.coerceAtMost(SPACE - 1) + 1, p.s.isles.size) }
+        assertEquals(4 * PLANS.size, full) }
+    @Test fun withoutAReasonNothingGlowsOnTheIsles() = with(Child(FakeShelf(State((1..SPACE).map { Isle(it, Land.MEADOW) }, lead = Lead.DONE)))) { wait(30); tap(Btn.START); tap(Btn.MOON); tap(Btn.ISLES); assertNull(p.hint) }
+    @Test fun aPlanOnEveryLand() { for (l in Land.entries) with(town()) { tap(Btn.MOON); tap(Btn.ISLES); tap(Btn.NEW); tap(Btn.LAND, l.ordinal); assertEquals(l.spoken, ears.said.last()); assertEquals(l.fresh, p.world); val n = p.folk.all.size; plan("tor"); assertTrue("tor" in p.s.done); assertEquals(l, p.isle.land); assertTrue("Einer zieht ein", p.folk.all.size > n || n == Folk.MOST) } }
+
+    private val stairs = "Der kleine Wolli möchte herunter. Bau ihm eine Treppe."; private val unknown = "Das kennen wir noch nicht. In der Werkstatt kannst du es machen."
+    /** Wer gleich am Anfang schlafen geht und wieder aufwacht, weiss danach trotzdem, was zu tun ist. */
+    @Test fun wakingUpKeepsTheTask() = with(Child()) { p.greet(); wait(30); back(); assertEquals(Page.NIGHT, p.page); wait(); val n = ears.said.size; val cuts = ears.cuts; tap(Btn.WAKE); assertEquals(Page.WORLD, p.page); assertEquals(listOf("Guten Morgen.", stairs), ears.said.drop(n)); assertEquals("Der Auftrag wartet, bis der Gruss fertig ist", cuts + 1, ears.cuts) }
+    @Test fun wakingUpInAPlanStillTellsAboutTheWorkshop() = with(fresh()) { choose("haus"); wait(INTRO + 20); assertTrue(unknown in ears.said); tap(Btn.MOON); tap(Btn.FINISH); wait(); val n = ears.said.size; tap(Btn.WAKE); assertEquals(listOf("Guten Morgen.", unknown), ears.said.drop(n)) }
+    /** In Häuser kuschelt sich nur, wer eines hat. */
+    @Test fun goodNightKnowsWhatStands() { val houses = "Fertig für heute. Die Wollis kuscheln sich in deine Häuser. Gute Nacht."; val none = "Fertig für heute. Was du gebaut hast, bleibt stehen. Gute Nacht."
+        for (q in PLANS) with(Child(FakeShelf(State(lead = Lead.DONE, done = setOf(q.id))))) { wait(30); tap(Btn.START); tap(Btn.MOON); tap(Btn.FINISH); assertEquals(q.id, if (q.id in listOf("haus", "baumhaus", "leuchtturm", "burg")) houses else none, ears.said.last()) } }
+    @Test fun theGreetingFitsWhatIsThere() {
+        fun said(s: State?) = Child(FakeShelf(s)).run { p.greet(); assertEquals(1, ears.said.size); wait(30); tap(Btn.START); restart(); val n = ears.said.size; p.greet(); wait(); assertFalse("Kein zweiter Gruss auf derselben Seite", ears.said.drop(n).any { "Hallo" in it || "Willkommen" in it }); ears.said.toList() }
+        val new = said(null); assertEquals("Hallo. Schön, dass du da bist.", new[0]); assertEquals(stairs, new[1]); assertEquals("Willkommen zurück in der Würfelwelt.", said(FULL)[0])
+        val site = Land.MEADOW.fresh.site(plan("zaun")!!, Land.MEADOW, 0, MID)!!; val s = State(listOf(Isle(1, Land.MEADOW, site = site)), lead = Lead.DONE, busy = true); assertEquals(listOf("Willkommen zurück in der Würfelwelt.", "Hier bauen wir weiter."), said(s).take(2)) }
+
+    // --- Werkstatt ---
+
+    private val rich get() = State(lead = Lead.DONE, view = View(0, Zoom.NEAR, 8f, 8f), stock = Block.ALL.filter { it.mine }.associateWith { 7 })
+    private fun rich(hand: Block? = null) = Child(FakeShelf(rich.copy(hand = hand))).apply { wait(30); tap(Btn.START); wait(30) }
+    /** Jedes Material an jeder Station: Es wird etwas daraus, oder ein Satz sagt, warum nicht. Verloren geht nie etwas. */
+    @Test fun everyMaterialAtEveryStation() = with(rich()) { tap(Btn.SHOP); var made = 0
+        for (b in p.stuff) for (at in listOf(Btn.SAW, Btn.OVEN, Btn.POT)) { val to = if (at == Btn.SAW) Mix.saw(b) else if (at == Btn.OVEN) Mix.oven(b) else null; tap(Btn.STUFF, p.stuff.indexOf(b)); assertEquals(b.spoken, ears.said.last()); assertEquals(b, p.picked); val old = p.s.stock; val n = ears.said.size
+            p.tap(Id(at)); wait(); assertEquals("$b $at", to, p.work?.to); assertEquals(1, ears.said.size - n); wait(WORK + 5); assertNull(p.work); if (to != null) made++
+            for ((k, v) in old) assertEquals("$b $at $k", if (k == to) v + LOAD else v, p.s.stock[k]); for (k in old.keys) p.s.stock[k]!!.let { assertTrue(it in 1..SHELF) }; if (to != null) { restart(); p.press(Id(Btn.SHOP)); wait() }; if (p.s.stock.values.any { it > SHELF - LOAD }) return@with fail("Zu viel im Regal") }
+        assertEquals(7, made); for (d in 0..2) { val old = p.s.stock; repeat(2) { tap(Btn.DROP, d) }; assertEquals("Die Farbe bleibt gleich. Nimm zwei verschiedene.", ears.said.last()); assertNull(p.work); assertEquals(old, p.s.stock) } }
+    @Test fun aBusyMachineTakesNothingElse() = with(rich()) { tap(Btn.SHOP); tap(Btn.STUFF, p.stuff.indexOf(Block.SAND)); val old = p.s.stock; tap(Btn.OVEN); val n = ears.said.size; val w = p.work; repeat(20) { for (b in listOf(Id(Btn.SAW), Id(Btn.OVEN), Id(Btn.POT), Id(Btn.DROP), Id(Btn.STUFF, it % 9))) p.tap(b); p.step() }; assertSame(w, p.work); assertEquals(n, ears.said.size); wait(WORK); assertNull(p.work); assertEquals(old + (Block.GLASS to old[Block.GLASS]!! + LOAD), p.s.stock) }
+    /** Wer geht, bevor es fertig ist, hat es trotzdem, und nichts bleibt hängen. */
+    @Test fun leavingTheWorkshopEarlyLosesNothing() { for (at in listOf(1, 45, 89)) with(fresh()) { tap(Btn.SHOP); tap(Btn.STUFF, p.stuff.indexOf(Block.SAND)); p.tap(Id(Btn.OVEN)); wait(at); assertNotNull(p.work); p.back(); assertEquals(Page.WORLD, p.page); assertNull(p.work); assertNull(p.errand); wait(200); assertEquals(Page.WORLD, p.page); assertEquals("$at", LOAD, p.s.stock[Block.GLASS]); assertEquals(10, p.s.stock[Block.SAND]); assertEquals(Block.GLASS, p.hand); tap(Btn.SHOP); assertNull(p.work); assertTrue(Block.GLASS in p.stuff) } }
+
+    // --- Ton, Regal und Ränder ---
+
+    @Test fun silenceStaysOverARestart() { val shelf = FakeShelf(FULL); val c = Child(shelf); with(c) { wait(30); tap(Btn.START); tap(Btn.MOON); assertTrue(p.sound); tap(Btn.SOUND); assertFalse(p.sound); tap(Btn.GO_ON); val n = ears.tones.size + ears.said.size; tap(Btn.SHOVEL); top(Land.MEADOW.treasure[0]); assertEquals(n, ears.tones.size + ears.said.size) }
+        with(Child(shelf)) { p.greet(); wait(30); assertFalse("Auch nach dem Schliessen", p.sound); tap(Btn.START); tap(Btn.SHOP); tap(Btn.HOME); assertEquals(0, ears.tones.size + ears.said.size); tap(Btn.MOON); assertEquals(0, ears.said.size); tap(Btn.SOUND); assertEquals(listOf("Der Ton ist an."), ears.said); assertEquals(listOf(Tone.POP), ears.tones); tap(Btn.GO_ON); tap(Btn.SHOP); assertEquals(3, ears.said.size + ears.tones.size - 2) }
+        with(Child(shelf)) { p.greet(); assertTrue(p.sound); assertEquals(1, ears.said.size) } }
+    /** Jedes der einundzwanzig Materialien: sein Satz, sein Klang, sein Würfel, und Rückgängig bringt beides zurück. */
+    @Test fun everyMaterialIsItself() = with(rich()) { var n = 0; val c = at(8, 9, 3)
+        for (d in 0..2) { for (b in p.drawer.list) { tap(Btn.MAT, p.mats.indexOf(b)); assertEquals(b, p.hand); assertEquals(b.spoken, ears.said.last()); assertEquals(b.tone, ears.tones.last()); val old = p.s.stock; ears.tones.clear(); top(c - 256); assertEquals(b, p.world[c]); assertEquals(b.tone, ears.tones[0]); assertEquals(old + (b to 6), p.s.stock); wait(40); tap(Btn.UNDO); assertEquals(old, p.s.stock); assertEquals(Land.MEADOW.fresh, p.world); n++ }; tap(Btn.DRAWER) }; assertEquals(21, n); assertEquals(21, Block.ALL.filter { it.mine }.map { it.spoken }.toSet().size) }
+    @Test fun theDrawersGoRound() = with(rich()) { val first = p.drawer; val seen = (0..2).map { p.mats.also { tap(Btn.DRAWER) } }; assertEquals(first, p.drawer); assertEquals(Drawer.entries.map { it.list }.toSet(), seen.toSet()); for ((i, b) in p.mats.withIndex()) assertTrue("$b", Id(Btn.MAT, i) in p.layout.boxes(p)) }
+
+    /** Die Schaufel tut keinem weh: Wer angetippt wird, hüpft, auch vor einem Würfel. */
+    @Test fun aWolliHopsAndNothingIsDug() = with(rich()) { val at = at(8, 9, 3); p.folk.put(0, at); val w = p.world; val f = p.folk.all[0]; val g = p.port.sight(p.view); ears.tones.clear(); touch(p.port.originX(p.view) + g.midX(f.x, f.y), p.port.originY(p.view) + g.midY(f.x, f.y, f.z + .42f)); assertEquals(w, p.world); assertTrue(f.glad > 0); assertEquals(listOf(Tone.SQUEAK), ears.tones); wait(60); top(at(10, 11, 2)); assertNotEquals("Daneben gräbt sie wieder", w, p.world) }
+    /** Bei den schweren Plänen erscheinen die Umrisse erst, wer lange nichts tut, und in der nächsten Schicht wieder erst dann. */
+    @Test fun whoPondersSeesMore() = with(rich(Block.ORANGE)) { choose("katze"); wait(INTRO + 20)
+        fun help() = p.scene(0f).help
+        assertEquals(Help.FRAME, help()); wait(500); assertEquals(Help.FRAME, help()); p.down(480f, 300f); p.cancel(); wait(600); assertEquals("Ein Tipp stellt die Uhr zurück", Help.FRAME, help()); wait(140); assertEquals(Help.OUTLINE, help())
+        while (p.layer == 0) { if (p.sheet != null) tap(Btn.MUMPEL) else touch(cellOf(wants().first { it and Scene.DONE == 0 })); wait() }; assertEquals(1, p.layer); assertEquals(Help.FRAME, help()) }
+    /** Oben der Himmel, unten der Grund, ringsum das Meer: überall ein Laut, und nichts geht kaputt. */
+    @Test fun ceilingFloorAndSeaByFinger() {
+        var w = Land.MEADOW.fresh; for (z in 3..14) w = w.with(Edit(at(8, 9, z), Block.AIR, Block.RED)); for (y in 6..11) for (x in 6..11) if (x != 8 || y != 9) for (z in 1..2) w = w.with(Edit(at(x, y, z), w[at(x, y, z)], Block.AIR))
+        with(Child(FakeShelf(rich.copy(isles = listOf(Isle(1, Land.MEADOW, w)), hand = Block.RED)))) { wait(30); tap(Btn.START); wait(30); repeat(4) { p.pan(0f, 200f) }; top(at(8, 9, 14)); assertEquals(16, p.world.top(8, 9)); wait(60); val full = p.world; val stock = p.s.stock; ears.tones.clear(); top(at(8, 9, 15)); assertEquals("Höher geht es nicht. Bis hier reicht der Himmel.", ears.said.last()); assertEquals(listOf(Tone.HMM), ears.tones); assertEquals(full, p.world); assertEquals(stock, p.s.stock)
+            tap(Btn.SHOVEL); wait(200); val floor = find { it != MISS && it.cell.cz == 0 && it.face == Face.TOP && !it.rim && p.world[it.cell] == Block.BED }; ears.tones.clear(); touch(floor.first, floor.second); assertEquals(listOf(Tone.HMM), ears.tones); assertEquals("Hier ist der Boden zu Ende.", ears.said.last()); assertEquals(full, p.world)
+            val sea = find { it == MISS || p.world[it.cell] == Block.SEA }; ears.tones.clear(); touch(sea.first, sea.second); assertEquals(listOf(Tone.SPLASH), ears.tones); assertEquals(full, p.world) } }
+    /** Schiebt das Bild hinauf, bis irgendwo zu sehen ist, was gesucht wird, und kein Wolli davorsteht: Den würde das Kind streicheln. */
+    private fun Child.find(what: (Int) -> Boolean): Pair<Float, Float> { repeat(20) { (100..500 step 6).flatMap { y -> (110..850 step 6).map { x -> x.toFloat() to y.toFloat() } }.firstOrNull { (x, y) -> open(x, y) && what(p.port.hit(p.world, p.view, x, y)) && p.folk.all.none { hypot(p.port.screenX(p.view, it.at) - x, p.port.screenY(p.view, it.at) - y) < 1.2f * p.port.cube(p.view) } }?.let { return it }; p.pan(0f, -80f) }; error("Das ist nirgends zu sehen") }
+    private fun Child.edge(): Pair<Float, Float> = (100..450 step 6).flatMap { y -> (104..154 step 6).map { x -> x.toFloat() to y.toFloat() } }.first { (x, y) -> open(x, y) && p.port.hit(p.world, p.view, x, y).let { it != MISS && it.face == Face.TOP && !it.rim && p.world[it.cell] != Block.SEA } }
+    @Test fun thePictureFollowsWhoBuildsAtTheEdge() = with(rich(Block.RED)) { p.pan(-200f, 0f); wait(); val (x, y) = edge(); val v = p.view; val w = p.world; p.down(x, y); wait(9); p.lift(); assertNotEquals(w, p.world); wait(30); assertEquals("Erst nach einer kleinen Pause", v, p.view); wait(90); assertTrue(p.port.screenX(p.view, (0 until CELLS).first { w[it] != p.world[it] }) > x + 40) }
+    @Test fun thePictureNeverMovesUnderAFinger() = with(rich(Block.RED)) { p.pan(-200f, 0f); wait(); val (x, y) = edge(); p.down(x, y); wait(9); p.lift(); wait(20); val v = p.view; p.down(x, y); wait(120); assertEquals(v, p.view); p.cancel(); wait(60); assertNotEquals("Danach schon", v, p.view) }
 
     private fun first(hand: Block?, tv: Boolean = false, w: Float = 960f, h: Float = 600f) = Child(FakeShelf(State(lead = Lead.DONE, hand = hand, view = View(0, Zoom.NEAR, 8f, 8f))), tv, w, h).apply { wait(30); press(Btn.START); wait(30) }
     /** Der allererste Plan mit der Schaufel in der Hand, und das Material kennt noch niemand: Ein Tipp auf den leuchtenden Platz gräbt keine Löcher, er führt in die Werkstatt. */

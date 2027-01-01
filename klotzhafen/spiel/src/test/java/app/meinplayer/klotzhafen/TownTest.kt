@@ -115,4 +115,20 @@ class TownTest {
         val tower = IDEAS.indexOfFirst { "Leuchtturm" in it.say }
         assertEquals(tower + 1, nextIdea(IDEAS[tower].sample, tower - 1))
     }
+
+    // --- Die Wünsche, gespielt wie von einem Kind ---
+
+    private fun wish(at: Int, ears: FakeEars) = Play(FakeShelf(), ears, false).also { p -> p.press(Tile.START); repeat(at + 1) { p.press(Top.IDEA) }; assertEquals(IDEAS[at], p.idea) }
+    @Test fun allElevenWishesCanBePlayed() {
+        assertEquals(11, IDEAS.size)
+        for ((n, idea) in IDEAS.withIndex()) {
+            val ears = FakeEars(); val p = wish(n, ears); for (q in idea.sample.pieces) { p.choose(q.kind.ordinal + 1); p.paint(q.color); p.touch(q.x + (q.kind.w - 1) / 2, 0) }
+            assertTrue(idea.say, p.thanks); repeat(300) { p.step() }; assertEquals(idea.say, 1, ears.tones.count { it == Tone.JOY }); assertEquals(idea.say, 1, ears.said.count { it == "Oh, wie schön. Danke." }); assertNull(p.idea)
+        }
+    }
+    /** Eine Brücke über den Kanal ist eine Brücke über das Wasser, auch wenn ein Ende noch über dem Wasser hängt. */
+    @Test fun theBridgeWishFromThreeColumns() {
+        val n = IDEAS.indexOfFirst { "über das Wasser" in it.say }
+        for (c in 0 until COLS) { val p = wish(n, FakeEars()); p.choose(Kind.BRIDGE.ordinal + 1); p.touch(c, 0); assertEquals("Tipp auf Spalte $c", c in 8..10, p.thanks) }
+    }
 }

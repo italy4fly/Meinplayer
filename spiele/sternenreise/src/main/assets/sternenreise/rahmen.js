@@ -69,13 +69,38 @@
   const ready0 = window.__voiceReady;
   window.__voiceReady = () => { if (missed) { missed = false; ready0(); } else greet(); };
 
+  // --- Bilder, die das Gerät nicht kennt ---
+  // Sie kommen aus seiner Schrift. Lama, Zahn und Papagei gibt es erst seit Android 9, den Planeten seit Android 10; davor stünde ein leeres Kästchen da. Dann kommen sie nicht vor.
+  // Ein Bild behält seine Farben, egal womit man malt. Das Kästchen nimmt die Farbe des Pinsels an, oder es bleibt leer.
+  const painted = (c, colour) => { const p = document.createElement("canvas"); p.width = p.height = 32; const g = p.getContext("2d"); if (!g) return c; g.font = "24px sans-serif"; g.fillStyle = colour; g.fillText(c, 2, 26); return p.toDataURL(); };
+  const lacks = ["🦙", "🦷", "🦜", "🪐"].filter(c => painted(c, "red") !== painted(c, "lime") || painted(c, "red") === painted(" ", "red"));
+  const without = (list, pic) => { for (let i = list.length; i--;) if (lacks.includes(pic(list[i]))) list.splice(i, 1); };
+  const collected = () => lacks.filter(c => store.stickers.includes(c));
+  // Auf einem neueren Gerät gesammelt: Der Sticker zählt und bleibt im Spielstand, hier steht ein Stern dafür.
+  const foreign = () => collected().forEach(() => $("album").insertAdjacentHTML("afterbegin", '<div class="have">⭐</div>'));
+  if (lacks.length) {
+    without(WORDS, w => w.pic); without(ANLAUT_WORDS, w => w.pic); without(THEMES.space.things, c => c); without(STICKERS, c => c);
+    const track0 = drawTrack;
+    if (lacks.includes("🪐")) drawTrack = () => { track0(); $("track").innerHTML = $("track").innerHTML.replace("🪐", "🌟"); };
+  }
+
   // Die laufende Runde geht mit: Beendet das Gerät die Seite im Hintergrund, macht das Kind dort weiter.
   const tell = () => app.at(current === "game" && task && !task.solved ? "aufgabe" : current, round && (current === "game" || current === "intro") ? JSON.stringify(round) : "");
   const evening = () => app.at("abend", round && current === "game" ? JSON.stringify(round) : "");
 
+  // Kinder tippen weiter, wo eben noch die letzte Antwort war, oder gleich zweimal. Auf diesen Seiten liegen dort Knöpfe; darum zählt ein Tipp erst nach einer kurzen Ruhe, und wer weitertippt, verlängert sie. Nach zwei Sekunden zählt er in jedem Fall.
+  const CALM = ["home", "done", "break"];
+  let calm = 0, latest = 0;
+  window.addEventListener("click", e => {
+    if (!e.isTrusted || performance.now() >= calm) return;
+    e.preventDefault(); e.stopImmediatePropagation(); calm = Math.min(calm + 400, latest);
+  }, true);
   // Die App weiss immer, wo das Kind gerade ist: Der Abend wartet, bis eine Aufgabe fertig ist.
   const show0 = show;
-  show = name => { show0(name); tell(); };
+  show = name => {
+    if (name !== current) { calm = CALM.includes(name) ? performance.now() + 700 : 0; latest = calm + 1300; }
+    show0(name); if (name === "album") foreign(); tell();
+  };
   const solved0 = solved;
   solved = () => { const rest = solved0(); tell(); return rest; };
 
@@ -99,6 +124,20 @@
     if (round.done === 0 && !store.seen.includes(EXPLAIN[round.id](round).key)) openIntro(false);
     else { show("game"); nextTask(); }
   };
+
+  // Kommt das Kind mitten in der Erklärung zurück, hört es sie noch einmal: Lesen kann es sie ja nicht.
+  const resume0 = window.__resume;
+  window.__resume = () => { resume0(); if (current === "intro") speak(forVoice($("intro-text").textContent)); };
+
+  // Mit einer Tastatur: Verschwindet, worauf der Rahmen steht, geht er auf „Weiter“ oder die erste Antwort und nicht verloren. Nach einem Wort ist das erst bei der nächsten Aufgabe so weit.
+  let keys = false;
+  window.addEventListener("keydown", () => { keys = true; }, true); window.addEventListener("pointerdown", () => { keys = false; }, true);
+  const lost = () => { const e = document.activeElement; return !e || e === document.body || e.disabled || !e.offsetParent; };
+  const hold = act => (...a) => {
+    act(...a); if (!keys || current !== "game" || !task || !lost()) return;
+    const b = !$("btn-next").hidden ? $("btn-next") : task.solved ? null : $("options").querySelector("button:not(:disabled)"); if (b) b.focus();
+  };
+  nextTask = hold(nextTask); choose = hold(choose); placeLetter = hold(placeLetter); show = hold(show);
 
   // Der Elternbereich öffnet sich erst, wenn die App nach der PIN gefragt hat.
   const parents0 = openParents;

@@ -6,12 +6,14 @@ class Idea(val say: String, sample: List<Triple<Kind, Int, Int>>, val met: (Town
 }
 
 private fun p(kind: Kind, color: Int, x: Int) = Triple(kind, color, x)
+/** Das Wasser zwischen den beiden Ufern. */
+private val CANAL = SHORES[0].last + 1 until SHORES[1].first
 
 val IDEAS = listOf(
     Idea("Magst du mir ein Haus mit einem Fenster bauen?", listOf(p(Kind.STONE, 0, 5), p(Kind.WINDOW, 1, 5), p(Kind.ROOF, 3, 5))) { t -> t.houses().any { it.windows >= 1 } },
     Idea("Magst du mir ein Haus mit drei Fenstern bauen?", listOf(p(Kind.WINDOW, 1, 5), p(Kind.WINDOW, 1, 6), p(Kind.WINDOW, 1, 7), p(Kind.ROOF, 0, 5), p(Kind.ROOF, 0, 6), p(Kind.ROOF, 0, 7))) { t -> t.houses().any { it.windows == 3 } },
     Idea("Magst du einen Leuchtturm bauen, drei Stücke hoch?", listOf(p(Kind.TOWER, 0, 6), p(Kind.TOWER, 0, 6), p(Kind.TOWER, 0, 6))) { t -> (0 until COLS).any { c -> run(t, c) { it.kind == Kind.TOWER } >= 3 } },
-    Idea("Magst du eine Brücke über das Wasser bauen?", listOf(p(Kind.BRIDGE, 1, 8))) { t -> t.pieces.any { b -> b.kind == Kind.BRIDGE && b.cols.count(::isWater) >= 2 && !isWater(b.x) && !isWater(b.x + 3) } },
+    Idea("Magst du eine Brücke über das Wasser bauen?", listOf(p(Kind.BRIDGE, 1, 8))) { t -> t.pieces.any { b -> b.kind == Kind.BRIDGE && CANAL.all { it in b.cols } } },
     Idea("Magst du drei Bäume nebeneinander pflanzen?", listOf(p(Kind.TREE, 2, 5), p(Kind.TREE, 2, 6), p(Kind.TREE, 2, 7))) { t -> (0..COLS - 3).any { x -> (0 until ROWS).any { y -> (0..2).all { t.at(x + it, y)?.kind == Kind.TREE } } } },
     Idea("Magst du eine Treppe für Kiro bauen? Eins, zwei, drei.", listOf(p(Kind.STONE, 4, 5), p(Kind.STONE, 4, 6), p(Kind.STONE, 4, 6), p(Kind.STONE, 4, 7), p(Kind.STONE, 4, 7), p(Kind.STONE, 4, 7))) { t ->
         (0..COLS - 3).any { x -> t.heights[x].let { a -> a > 0 && (t.heights[x + 1] - a == 1 && t.heights[x + 2] - a == 2) } || t.heights[x + 2].let { a -> a > 0 && (t.heights[x + 1] - a == 1 && t.heights[x] - a == 2) } }

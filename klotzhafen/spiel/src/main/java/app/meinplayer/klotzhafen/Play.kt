@@ -44,6 +44,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     /** Der Leuchtrahmen erscheint nur, wenn mit Tasten gespielt wird. */
     var keys by mutableStateOf(tv); private set
     var kind by mutableStateOf(Kind.STONE); private set
+    /** Mit den Pfeiltasten geht es zum Farbtopf an allen Bausteinen vorbei; das ist der Stein, mit dem man loslief. */
+    private var before = kind
     var color by mutableIntStateOf(0); private set
     var taking by mutableStateOf(false); private set
     var col by mutableIntStateOf(5); private set
@@ -73,8 +75,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     override val quiet get() = phase == Phase.HELLO || phase == Phase.MENU
     private var nightFrom = 0
 
-    /** Solange der Satz vom Feierabend dasteht, ist der Wunsch dahinter nicht zu sehen und darum auch nicht anzuwählen. */
-    val tops get() = Top.entries.filter { idea != null && words == null || it != Top.WISH && it != Top.SKIP }
+    /** Solange der Satz vom Feierabend dasteht, ist der Wunsch dahinter nicht zu sehen und darum auch nicht anzuwählen. Beim Dank fehlt das Kreuz. */
+    val tops get() = Top.entries.filter { idea != null && words == null || it != Top.WISH && it != Top.SKIP }.let { if (thanks) it - Top.SKIP else it }
     val tiles get() = when (phase) {
         Phase.HELLO -> listOf(Tile.START)
         Phase.MENU -> listOfNotNull(Tile.GO_ON, Tile.DONE, Tile.WAVES, Tile.NEW, Tile.OLD.takeIf { away.isNotEmpty() })
@@ -129,6 +131,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         keys = false; zone = Zone.FIELD; hover = true; col = at
         deep = if (taking) town.column(at).indexOf(under(at, row)).coerceAtLeast(0) else 0
         aim()
+        // Gemeint ist genau, was beim Loslassen auch weggenommen wird: am Wasser also nur ein Schiff.
+        if (taking) target = under(at, row)
     }
     private fun under(at: Int, row: Int) = if (row < 0) town.boatAt(at) else town.at(at, row) ?: town.column(at).firstOrNull()
     fun leave() { evening.touch(); hover = false }
@@ -160,7 +164,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         show()
         val i = idea
         if (i != null && !thanks && i.met(town)) {
-            thanks = true; life.rejoice(col + .5f); ears(Tone.JOY); say("Oh, wie schön. Danke.")
+            thanks = true; if (topAt == Top.SKIP) topAt = Top.WISH; life.rejoice(col + .5f); ears(Tone.JOY); say("Oh, wie schön. Danke.")
         }
     }
 
@@ -189,7 +193,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         when (slot) {
             POT -> { zone = if (zone == Zone.POTS) Zone.TRAY else Zone.POTS; ears(Tone.CLICK) }
             TAKE -> { if (!taking) say("Wegnehmen."); taking = true; closePots() }
-            else -> { val k = Kind.entries[slot - 1]; if (k != kind || taking) say(k.spoken); kind = k; taking = false; closePots() }
+            else -> { val k = Kind.entries[slot - 1]; if (k != kind || taking) say(k.spoken); kind = k; before = k; taking = false; closePots() }
         }
         deep = 0; aim()
     }
@@ -279,7 +283,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
                 Key.LEFT -> aimAt(col - 1)
                 Key.RIGHT -> aimAt(col + 1)
                 Key.UP -> if (taking && deep > 0) deep-- else zone = Zone.TOP
-                Key.DOWN -> if (taking && deep < town.column(col).lastIndex) deep++ else { zone = Zone.TRAY; shelfFound = true }
+                Key.DOWN -> if (taking && deep < town.column(col).lastIndex) deep++ else { zone = Zone.TRAY; before = kind; shelfFound = true }
                 Key.OK -> if (taking) take(target) else put()
             }
             Zone.TOP -> when (k) {
@@ -309,7 +313,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     private fun aimAt(c: Int) { col = c.coerceIn(0, COLS - 1); deep = 0; aim() }
 
     /** Im Regal gilt sofort, was den Rahmen hat: ein Tastendruck weniger. */
-    private fun walk(to: Int) { val t = to.coerceIn(POT, TAKE); if (t == trayAt) return; if (t == POT) trayAt = POT else choose(t) }
+    private fun walk(to: Int) { val t = to.coerceIn(POT, TAKE); if (t == trayAt) return; val from = before; val left = t < trayAt; if (t == POT) { trayAt = POT; kind = from } else { choose(t); if (left) before = from } }
 
     // --- Ton ---
 

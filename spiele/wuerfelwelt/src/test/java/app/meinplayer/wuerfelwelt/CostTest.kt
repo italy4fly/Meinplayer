@@ -23,6 +23,13 @@ class CostTest {
     private val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)!!
     private val count = Class.forName("com.sun.management.ThreadMXBean").getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
     private fun allocated() = count.invoke(bean, Thread.currentThread().run { @Suppress("DEPRECATION") id }) as Long
+    /** Beim Drehen malt der Hauptfaden selbst keine einzige Kachel, und je Bild landet höchstens ein Würfel. */
+    @Test fun turningPaintsNothingOnTheMainThread() { Baker.direct = false; val p = Port(1280, 800, 1.33f, Rect4(96f, 14f, 768f, 480f), false); val baker = Baker(); val s = Stage(baker, false); s.size(p); val c = Canvas(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)); val folk = Folk(Land.MEADOW, 3, 3, false); val scene = Scene(); val main = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+        fun frame(v: View, w: Cubes = TOWN) { scene.t++; s.show(w, v); s.draw(c, folk, scene) }
+        fun ready(v: View) { var n = 0; while (!s.ready && n++ < 2000) { Thread.sleep(5); main.idle(); frame(v) }; assertTrue(s.ready) }
+        frame(View()); ready(View()); repeat(20) { frame(View()) }
+        for (r in 1..4) for (z in Zoom.entries) { val v = View(r and 3, z); s.show(TOWN, v); val empty = s.painted; assertTrue(!s.ready); ms("drehen auf dem Hauptfaden", 10) { frame(v) }; org.junit.Assert.assertEquals("Solange nichts aus dem Hintergrund kommt, entsteht auch keine Kachel", empty, s.painted); assertTrue(!s.ready); ready(v); assertTrue(s.painted > empty); repeat(20) { frame(v) } }
+        var w = TOWN; for (x in 0 until 12) { val k = at(2 + x, 13, 12); val e = Edit(k, Block.AIR, Block.RED); w = w.with(e); s.edit(w, e, true) }; val before = s.landed; repeat(40) { val n = s.landed; s.draw(c, folk, scene.apply { t++ }); assertTrue(s.landed - n <= 1) }; org.junit.Assert.assertEquals(12, s.landed - before); s.close(); baker.close() }
     @Test fun costs() {
         for ((name, p) in listOf("Tablet" to Port(1280, 800, 1.33f, Rect4(96f, 14f, 768f, 480f), false), "Handy" to Port(2400, 1080, 3f, Rect4(80f, 8f, 640f, 270f), false), "Fernseher" to Port(1920, 1080, 2f, Rect4(106f, 26f, 750f, 400f), true))) {
             val s = Stage(Baker(), false); s.size(p); val whole = Canvas(Bitmap.createBitmap(p.w, p.h, Bitmap.Config.ARGB_8888))

@@ -22,8 +22,8 @@ class Show(val film: Film, private val say: (String) -> Unit, private val tone: 
     var hold = false
 
     private fun span() = when (act) { Act.OPEN -> open; Act.NEAR -> 75; Act.PLAY -> beat.end; Act.FAR -> 70; Act.BOW -> 430; Act.CLOSE -> 130; Act.DONE -> 1 }
-    /** Nach einer Pause hört man den letzten Satz noch einmal, sonst fehlte ein Stück der Geschichte. */
-    fun again() { if (act == Act.PLAY && words.isNotEmpty()) say(words) }
+    /** Nach einer Pause hört man den letzten Satz noch einmal, sonst fehlte ein Stück der Geschichte. Auch wer mitspielt, wird noch einmal angesagt. */
+    fun again() { if (act == Act.OPEN) tick = minOf(tick, 104) else if ((act == Act.PLAY || act == Act.NEAR && at == 0) && words.isNotEmpty()) say(words) }
     private fun speak(text: String) { if (text.isBlank()) return; words = text; say(text) }
 
     fun step() {

@@ -36,6 +36,7 @@ class ExoReceiverTest {
                     "/hier" -> MockResponse.Builder().code(302).addHeader("Location", "/weg").build()
                     "/fremd" -> MockResponse.Builder().code(302).addHeader("Location", "http://localhost:$port/anderswo").build()
                     "/kreis" -> MockResponse.Builder().code(302).addHeader("Location", "/kreis").build()
+                    "/still" -> MockResponse.Builder().onResponseStart(SocketEffect.Stall).build()
                     "/tot" -> MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
                     else -> MockResponse(code = 404)
                 }
@@ -47,9 +48,11 @@ class ExoReceiverTest {
     private val radio = ExoReceiver(ApplicationProvider.getApplicationContext(), OkHttpClient()) { signs += it }
     @After fun close() { radio.stop(); server.close() }
 
-    private fun play(path: String) {
-        signs.clear(); asked.clear(); radio.play(Station("t", "Test", "http://127.0.0.1:${server.port}$path", Color.Black to Color.Black, Color.Black, {}))
-        val end = System.nanoTime() + 10_000_000_000; while (Sign.BROKEN !in signs) { assertTrue("Keine Antwort", System.nanoTime() < end); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(5) }
+    private fun play(path: String, until: Sign = Sign.BROKEN) {
+        signs.clear(); asked.clear(); radio.play(Station("t", "Test", "http://127.0.0.1:${server.port}$path", Color.Black to Color.Black, Color.Black, {})); wait(until)
+    }
+    private fun wait(until: Sign) {
+        val end = System.nanoTime() + 10_000_000_000; while (until !in signs) { assertTrue("Keine Antwort", System.nanoTime() < end); shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); Thread.sleep(5) }
     }
 
     @Test fun reportsAStationThatIsGoneOnceAndDoesNotAskAgainItself() { play("/weg"); assertEquals(1, asked.size); play("/tot"); assertFalse(Sign.SOUND in signs) }
@@ -57,6 +60,10 @@ class ExoReceiverTest {
         play("/hier"); assertEquals(listOf("/hier", "/weg"), asked.map { it.url.encodedPath })
         play("/fremd"); assertEquals("Der fremde Rechner erfährt nichts", listOf("/fremd"), asked.map { it.url.encodedPath })
         play("/kreis"); assertEquals(4, asked.size)
+    }
+    /** Wird der Kopfhörer ausgesteckt, ist das Radio sofort still, statt laut aus dem Gerät zu kommen. */
+    @Test fun isSilentWhenTheHeadphonesAreUnplugged() {
+        play("/still", Sign.WAITING); assertFalse(Sign.TAKEN in signs); ApplicationProvider.getApplicationContext<android.content.Context>().sendBroadcast(android.content.Intent(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY)); wait(Sign.TAKEN); assertFalse("Und es ist keine Störung, die es selbst beheben möchte", Sign.BROKEN in signs)
     }
     @Test fun tellsNothingAboutAnyone() { play("/weg"); val r = asked.single(); assertTrue(r.headers.names().map { it.lowercase() }.toString(), r.headers.none { (n, _) -> n.lowercase() in setOf("cookie", "authorization", "referer") }) }
 }

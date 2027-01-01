@@ -51,6 +51,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     var world by mutableStateOf(start.world); private set
     private var past = ArrayDeque<World>()
     private var steps by mutableStateOf(false)
+    /** So viele Schritte sind älter als das Blatt auf dem Maltisch. Dort sieht man sie nicht, also bleiben sie. */
+    private var floor = 0
     /** Gibt es etwas zurückzuholen? In den Regalen sind das die Weggelegten, sonst die letzten Schritte. */
     val undoable get() = when (page) { Page.HEROES -> world.away.isNotEmpty(); Page.FILMS -> world.stored.isNotEmpty(); else -> steps }
 
@@ -161,7 +163,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         if (page == Page.WORKSHOP) sheetTo(area.of(hero)) else if (page == Page.COMIC) { sheetTo(tab.of(shown)); rest() }
         focus = entry(); save()
     }
-    private fun forget() { past.clear(); steps = false }
+    private fun forget() { past.clear(); steps = false; floor = 0 }
     private fun sheetTo(i: Int) { sheet = i.coerceAtLeast(0) / PER_PAGE }
     /** Das Bild auf dem Tisch. */
     val shown get() = film!!.panels[panel.coerceIn(0, film!!.panels.lastIndex)]
@@ -230,7 +232,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         evening.touch(); evening.heard()
         // Die erste Taste zeigt nur, wo der Rahmen steht, wenn bisher mit dem Finger gespielt wurde.
         if (!keys) { keys = true; settle(); if (k != Key.OK) return }
-        if (page == Page.SHOW && !paused && !menu) { if (k == Key.OK) pause(); return }
+        if (page == Page.SHOW && !paused && !menu) { if (k == Key.OK && settled) pause(); return }
         settle()
         if (k == Key.OK) press(focus) else focus = spots().next(focus, k)
     }
@@ -261,7 +263,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
             Btn.HOME -> { tone(Tone.POP); open(Page.FOYER) }
             Btn.SOUND -> { sound = !sound; shelf.flag("ton", true, sound); if (sound) { tone(Tone.POP); say("Der Ton ist an.") } else ears.quiet(); loop() }
             Btn.UNDO -> undo()
-            Btn.GO_ON -> { tone(Tone.POP); if (menu) { menu = false; focus = entry() } else { paused = false; show?.again() }; loop() }
+            Btn.GO_ON -> { tone(Tone.POP); opened = tick; if (menu) { menu = false; focus = entry() } else { paused = false; show?.again() }; loop() }
             Btn.FINISH -> night()
             Btn.STOP -> { show = null; paused = false; open(if (film?.shown == true) Page.POSTER else Page.COMIC); loop() }
             Btn.WAKE -> { open(Page.FOYER); say("Guten Morgen.") }
@@ -300,7 +302,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     /** Das erste Bild ist schon da, zwei leere Blätter warten am selben Ort. */
     private fun fresh(id: Int, lead: Hero) = OPENINGS[(id - 1) % OPENINGS.size].let { Film(id, listOf(lead), listOf(it) + List(FEWEST - 1) { _ -> Panel(place = it.place) }) }
     /** Beim Weiterdrehen tragen die Helden, was sie heute tragen. */
-    private fun edit(f: Film) { film = f.copy(cast = f.cast.map { world.hero(it.id) ?: it }); panel = panel.coerceIn(0, f.panels.lastIndex); open(Page.COMIC); tone(Tone.PAGE); say("Hier geht dein Film weiter.") }
+    private fun today(f: Film) = f.copy(cast = f.cast.map { world.hero(it.id) ?: it })
+    private fun edit(f: Film) { film = today(f); panel = panel.coerceIn(0, f.panels.lastIndex); open(Page.COMIC); tone(Tone.PAGE); say("Hier geht dein Film weiter.") }
 
     private fun away() {
         if (page == Page.CARD) { world = world.without(hero); open(Page.HEROES); say("${hero.called} macht Ferien. Der Pfeil macht es rückgängig.") }
@@ -308,18 +311,18 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         justAway = true; focus = Id(Btn.NEW); tone(Tone.PAGE)
     }
 
-    private fun change(next: World) { if (next == world) return; past.addLast(world); while (past.size > UNDO) past.removeFirst(); steps = true; world = next; save() }
+    private fun change(next: World) { if (next == world) return; past.addLast(world); while (past.size > UNDO) { past.removeFirst(); if (floor > 0) floor-- }; steps = true; world = next; save() }
     private fun change(h: Hero) { hero = h; change(world.with(h)) }
     private fun change(f: Film) { film = f; change(world.with(f)) }
 
     private fun undo() {
         if (page == Page.HEROES || page == Page.FILMS) return back(page == Page.HEROES)
-        val before = past.removeLastOrNull() ?: return
-        world = before; steps = past.isNotEmpty(); tone(Tone.POP)
+        val end = if (page == Page.PAINT) floor else 0; if (past.size <= end) return
+        world = past.removeLast(); steps = past.size > end; tone(Tone.POP)
         when (page) {
             Page.WORKSHOP, Page.PAINT -> { hero = world.hero(hero.id) ?: Hero.blank(hero.id); mime(Mime.HOP) }
             // Vor der ersten Änderung stand der Film noch nicht im Regal; auf dem Tisch bleibt er so, wie er anfing.
-            Page.COMIC -> { film = world.film(film!!.id) ?: fresh(film!!.id, film!!.lead); panel = panel.coerceIn(0, film!!.panels.lastIndex); rest() }
+            Page.COMIC -> { film = today(world.film(film!!.id) ?: fresh(film!!.id, film!!.lead)); panel = panel.coerceIn(0, film!!.panels.lastIndex); rest() }
             else -> Unit
         }
         save(); settle()
@@ -351,17 +354,20 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         }
         Btn.COLOR -> { tried = tried + area; change(area.paint(hero, id.n)); tone(Tone.POP); mime(Mime.HOP) }
         Btn.BRUSH -> toPaint()
-        Btn.DICE -> { tried = Area.entries.toSet(); change(random(hero, ++turns)); tone(Tone.CLOTH); mime(Mime.TWIRL); say("Überraschung!"); sheetTo(area.of(hero)) }
+        Btn.DICE -> { tried = Area.entries.toSet(); change(another(hero) { random(hero, it) }); tone(Tone.CLOTH); mime(Mime.TWIRL); say("Überraschung!"); sheetTo(area.of(hero)) }
         Btn.DONE -> { if (world.hero(hero.id) == null) change(hero); val h = hero; open(Page.CARD); mime(Mime.POWER); tone(power(h.power)); say("Das ist ${h.called}! Bereit für einen Film?") }
         else -> Unit
     } }
 
-    private fun toPaint() { page = Page.PAINT; opened = tick; focus = entry(); say("Male dein Zeichen. Die andere Seite malt sich von selbst.") }
+    /** Der Würfel fängt nach jedem Öffnen von vorn an. Kommt heraus, was schon daliegt, rollt er noch einmal. */
+    private fun <T> another(old: T, roll: (Int) -> T): T { repeat(9) { val new = roll(++turns); if (new != old) return new }; return roll(++turns) }
+
+    private fun toPaint() { page = Page.PAINT; opened = tick; floor = past.size; steps = false; focus = entry(); say("Male dein Zeichen. Die andere Seite malt sich von selbst.") }
 
     private fun table(id: Id) { when (id.key) {
         Btn.CELL -> { val at = cell(id.n % (2 * HALF), id.n / (2 * HALF)); paint(hero.drawing xor at) }
         Btn.CLEAR -> { paint(0); tone(Tone.PAGE) }
-        Btn.DONE -> { page = Page.WORKSHOP; opened = tick; focus = Id(Btn.OPTION, Emblem.OWN.ordinal); sheetTo(Emblem.OWN.ordinal); mime(Mime.CHEER); tone(Tone.JOY); save() }
+        Btn.DONE -> { page = Page.WORKSHOP; opened = tick; steps = past.isNotEmpty(); focus = Id(Btn.OPTION, Emblem.OWN.ordinal); sheetTo(Emblem.OWN.ordinal); mime(Mime.CHEER); tone(Tone.JOY); save() }
         else -> Unit
     } }
     private fun paint(to: Long) { if (to != hero.drawing) { change(hero.copy(emblem = Emblem.OWN, drawing = to)); tone(Tone.POP) } }
@@ -391,7 +397,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         when (id.key) {
             Btn.TAB -> { tab = Tab.entries[id.n]; sheetTo(if (tab == Tab.CAST) 0 else tab.of(shown)); tone(Tone.POP); say(tab.spoken); if (keys) focus = Id(Btn.OPTION, tab.of(shown).coerceAtLeast(0)); save() }
             Btn.OPTION -> if (tab == Tab.CAST) cast(id.n) else { change(f.copy(panels = f.panels.replaced(panel, tab.put(shown, id.n)))); tone(Tone.POP); replay(); say(tab.spoken(id.n)) }
-            Btn.DICE -> { change(f.copy(panels = f.panels.replaced(panel, surprise(f, panel, ++turns)))); tone(Tone.PAGE); replay(); say(shown.deed!!.spoken); if (tab != Tab.CAST) sheetTo(tab.of(shown)) }
+            Btn.DICE -> { change(f.copy(panels = f.panels.replaced(panel, another(shown) { surprise(f, panel, it) }))); tone(Tone.PAGE); replay(); say(shown.deed!!.spoken); if (tab != Tab.CAST) sheetTo(tab.of(shown)) }
             Btn.PREVIEW -> { replay(); tone(Tone.POP) }
             Btn.PANEL -> if (swapping) swapWith(id.n) else { panel = id.n; tone(Tone.PAGE); if (tab != Tab.CAST) sheetTo(tab.of(shown)); if (shown.deed == null) say("Und was passiert hier?"); rest(); save() }
             Btn.SWAP -> { swapping = !swapping; tone(Tone.POP); if (swapping) { say("Mit welchem Bild möchtest du tauschen?"); if (keys) focus = Id(Btn.PANEL, if (panel == 0) 1 else panel - 1) } }
@@ -420,9 +426,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private fun watch() { val f = film ?: return; if (f.told.isEmpty()) return edit(f)
         if (lastFilm && evening.late) return night()
         show = Show(f, ::tell, ::tone, { t -> ears.millis(t)?.let { it * 60 / 1000 + 12 } ?: spokenTicks(t) }) { sound && ears.speaking }; ears.quiet(); opened = tick; paused = false; page = Page.SHOW; focus = Id(Btn.GO_ON); loop() }
-    fun pause() { if (page == Page.SHOW && !paused) { evening.touch(); paused = true; pausedAt = tick; focus = Id(Btn.GO_ON); ears.quiet(); loop() } }
+    fun pause() { if (page == Page.SHOW && !paused) { evening.touch(); paused = true; pausedAt = tick; opened = tick; focus = Id(Btn.GO_ON); ears.quiet(); loop() } }
     /** Wer die App wechselt, verpasst nichts: Der Film wartet. */
-    override fun hidden() = pause()
+    override fun hidden() { lift(); pause() }
     private fun finished() {
         lastFilm = evening.late
         val f = film!!.copy(shown = true); film = f; world = world.with(f); show = null; filmEnd = tick

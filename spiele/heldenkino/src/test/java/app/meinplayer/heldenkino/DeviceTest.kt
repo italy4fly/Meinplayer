@@ -96,6 +96,42 @@ class DeviceTest {
         back(); assertTrue(play.menu); press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(Page.NIGHT, play.page); back(); assertFalse(ui.activity.isFinishing); tick(3000); back(); assertTrue(ui.activity.isFinishing)
     }
 
+    /** Zweimal schnell auf dieselbe Stelle, so wie Kinder tippen. */
+    private fun twice(name: String) { val r = ui.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot; val at = r.center; repeat(2) { ui.onNode(isRoot()).performTouchInput { down(at); up() }; tick(130) } }
+    private fun comic() { tap("Los"); play.tap(Id(Btn.OPTION, 1)); play.tap(Id(Btn.DONE)); play.tap(Id(Btn.STAR)); tick(); assertEquals(Page.COMIC, play.page) }
+    /** Der zweite Tipp gilt dem Knopf, der eben noch dort war, nicht dem, was darunter erschienen ist. */
+    @Test fun aDoubleTapNeverHitsWhatJustAppeared() {
+        comic(); twice("Film ab"); assertEquals(Page.SHOW, play.page); assertFalse("Der Film läuft", play.paused)
+        tick(500); tap("Pause"); assertTrue("Später hält ein Tipp ihn an", play.paused); tick(500); twice("Weiter"); assertEquals(Page.SHOW, play.page); assertFalse("Der Film läuft weiter", play.paused)
+        tick(500); tap("Pause"); tap("Aufhören"); assertEquals(Page.COMIC, play.page); play.tap(Id(Btn.ACTION)); ui.runOnUiThread { var n = 0; while (play.page == Page.SHOW && n++ < 20_000) { play.show!!.hold = false; play.step() } }; tick(500); assertEquals(Page.POSTER, play.page); twice("Film anschauen"); assertEquals(Page.SHOW, play.page); assertFalse(play.paused)
+        tick(500); tap("Pause"); tap("Aufhören"); tap("Ins Foyer"); tap("Pause"); assertTrue(play.menu); tick(500); twice("Weiter"); assertFalse(play.menu); assertEquals("Das Foyer bleibt offen", Page.FOYER, play.page)
+        repeat(2) { play.tap(Id(Btn.WORKSHOP)); play.tap(Id(Btn.NEW)); play.tap(Id(Btn.DONE)); play.tap(Id(Btn.HOME)) }; tick(); assertEquals(3, play.world.heroes.size); play.tap(Id(Btn.WORKSHOP)); play.tap(Id(Btn.HERO, 1)); tick(500); twice("Weglegen"); assertEquals("Nur einer macht Ferien", 2, play.world.heroes.size); assertEquals(Page.HEROES, play.page)
+    }
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun aDoublePressNeverStopsTheFilm() {
+        fun ok() { press(KeyEvent.KEYCODE_DPAD_CENTER); tick(100) }
+        play.press(Id(Btn.START)); play.press(Id(Btn.OPTION, 1)); play.press(Id(Btn.DONE)); tick(500); assertEquals(Btn.STAR, play.focus.key); ok(); tick(500); press(KeyEvent.KEYCODE_DPAD_UP); walk(KeyEvent.KEYCODE_DPAD_RIGHT, Btn.ACTION)
+        ok(); ok(); assertEquals(Page.SHOW, play.page); assertFalse("Der Film läuft", play.paused); tick(500); ok(); assertTrue(play.paused); tick(500); ok(); ok(); assertFalse("Der Film läuft weiter", play.paused); tick(500); ok(); assertTrue(play.paused)
+    }
+
+    /** Am Maltisch mit der Fernbedienung, nur mit den Pfeilen und OK. */
+    private fun table() { play.press(Id(Btn.START)); play.press(Id(Btn.AREA, Area.EMBLEM.ordinal)); play.press(Id(Btn.MORE)); play.press(Id(Btn.OPTION, Emblem.OWN.ordinal)); tick(500); assertEquals(Page.PAINT, play.page); assertTrue(play.keys) }
+    private fun walk(code: Int, to: Btn) { var n = 0; while (play.focus.key != to) { press(code); assertTrue("Kein Weg zu $to", n++ < 20) } }
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun theRemoteDraws() {
+        table(); assertEquals(Id(Btn.CELL, 34), play.focus); press(KeyEvent.KEYCODE_DPAD_CENTER); press(KeyEvent.KEYCODE_DPAD_LEFT); press(KeyEvent.KEYCODE_DPAD_CENTER); press(KeyEvent.KEYCODE_DPAD_UP); press(KeyEvent.KEYCODE_DPAD_CENTER); val three = cell(4, 3) or cell(3, 3) or cell(3, 2); assertEquals(three, play.hero.drawing); assertTrue("Rechts malt mit", play.hero.drawing.painted(5, 3) && play.hero.drawing.painted(6, 2))
+        press(KeyEvent.KEYCODE_DPAD_CENTER); val two = cell(4, 3) or cell(3, 3); assertEquals("Noch einmal OK macht das Feld leer", two, play.hero.drawing)
+        walk(KeyEvent.KEYCODE_DPAD_RIGHT, Btn.CLEAR); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(0L, play.hero.drawing); walk(KeyEvent.KEYCODE_DPAD_UP, Btn.UNDO); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals("Das Blatt ist wieder da", two, play.hero.drawing); walk(KeyEvent.KEYCODE_DPAD_DOWN, Btn.DONE); press(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertEquals(Page.WORKSHOP, play.page); assertEquals(Id(Btn.OPTION, Emblem.OWN.ordinal), play.focus); assertEquals(two, play.world.heroes.single().drawing)
+    }
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun theOwnSignIsStillThere() {
+        table(); press(KeyEvent.KEYCODE_DPAD_CENTER); play.press(Id(Btn.DONE)); tick(500); press(KeyEvent.KEYCODE_DPAD_LEFT); val other = play.focus.n; assertEquals(Btn.OPTION, play.focus.key); assertTrue(other != Emblem.OWN.ordinal); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(Emblem.entries[other], play.hero.emblem); assertEquals(cell(4, 3), play.hero.drawing)
+        press(KeyEvent.KEYCODE_DPAD_RIGHT); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(Emblem.OWN, play.hero.emblem); assertEquals("Beim zweiten Mal bleibt die Werkstatt offen", Page.WORKSHOP, play.page); assertEquals(cell(4, 3), play.hero.drawing); walk(KeyEvent.KEYCODE_DPAD_DOWN, Btn.BRUSH); press(KeyEvent.KEYCODE_DPAD_CENTER); assertEquals(Page.PAINT, play.page)
+    }
+    @Test @Config(qualifiers = "w960dp-h540dp-land-television-xhdpi") fun aHeldArrowWalksAndAHeldOkChoosesOnce() {
+        fun hold(code: Int, n: Int) = ui.runOnUiThread { for (r in 0 until n) ui.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, r)); ui.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_UP, code, 0)) }
+        table(); hold(KeyEvent.KEYCODE_DPAD_LEFT, 5); assertEquals("Der Rahmen wandert mehrere Felder", Id(Btn.CELL, 31), play.focus); hold(KeyEvent.KEYCODE_DPAD_LEFT, 20); assertEquals("und bleibt am Rand", Id(Btn.CELL, 30), play.focus)
+        hold(KeyEvent.KEYCODE_DPAD_CENTER, 20); assertEquals("Ein Feld, nicht zwanzigmal an und aus", cell(0, 3), play.hero.drawing); assertEquals(Page.PAINT, play.page)
+    }
+
     /** Das System beendet die App im Hintergrund, mitten im Comic und sogar mitten im Film. */
     @Test fun processDeathKeepsEverything() {
         tap("Los"); play.tap(Id(Btn.OPTION, 1)); play.tap(Id(Btn.DONE)); play.tap(Id(Btn.STAR)); play.tap(Id(Btn.DICE)); tick(); val world = play.world; val old = play

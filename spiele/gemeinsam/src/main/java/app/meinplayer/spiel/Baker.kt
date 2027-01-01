@@ -27,7 +27,8 @@ class Baker {
     /** Das Bild zu [key], oder null, solange es noch gemalt wird. */
     @Suppress("UNCHECKED_CAST")
     fun <T : Any> get(key: Any, paint: () -> T): T? {
-        done[key]?.let { return it as T }
+        // Wer wieder gefragt wird, kommt ans Ende: Zuerst geht, was am längsten nicht mehr zu sehen war.
+        done[key]?.let { order -= key; order += key; return it as T }
         if (!waiting.add(key)) return null
         // Im Test ist das Bild sofort da, sonst sähe man auf den Probebildern leere Kacheln.
         if (direct) return paint().also { put(key, it) }

@@ -134,10 +134,10 @@ private fun ReadyPage(session: Session, home: Home) = BoxWithConstraints(Modifie
 /** Das Neuste zum Weiterschauen, gross mit dem hellen Knopf. */
 @Composable
 private fun Latest(session: Session, item: Item, modifier: Modifier) = Row(
-    modifier.clip(RoundedCornerShape(24.dp)).background(Brush.horizontalGradient(listOf(light(item.title).first, Raised))).border(1.dp, Rim, RoundedCornerShape(24.dp)),
+    modifier.clip(RoundedCornerShape(24.dp)).background(Brush.horizontalGradient(listOf(if (glasses === Warm) ChildTile.bottom else light(item.title).first, glasses.card))).border(1.dp, Rim, RoundedCornerShape(24.dp)),
 ) {
     Cover(session.lists, item.key, item.title, item.picture, Modifier.fillMaxHeight().aspectRatio(2 / 3f), item.fraction)
-    Column(Modifier.weight(1f).fillMaxHeight().padding(20.dp, 16.dp), Arrangement.SpaceBetween) {
+    Column(Modifier.weight(1f).fillMaxHeight().padding(20.dp, 12.dp), Arrangement.SpaceBetween) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Words(item.title, size = 26.sp, bold = true, lines = 2)
             item.line?.let { Words(it, color = Soft) }
@@ -164,7 +164,7 @@ private fun WhoPage(session: Session) {
             if (home.stuck == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(Gap, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(Gap)) {
                 home.children.forEach { c ->
                     Column(
-                        Modifier.widthIn(min = 168.dp, max = 240.dp).heightIn(min = Main).tile(warm = true).clickable(onClickLabel = "Profil wechseln", role = Role.Button) { session.child(c.id) }.padding(20.dp, 18.dp),
+                        Modifier.widthIn(min = 168.dp, max = 240.dp).heightIn(min = Main).tile(child = true).clickable(onClickLabel = "Profil wechseln", role = Role.Button) { session.child(c.id) }.padding(20.dp, 18.dp),
                         Arrangement.spacedBy(10.dp), Alignment.CenterHorizontally,
                     ) { Face(c.name, c.color, 80.dp, true); Words(c.name, bold = true) }
                 }

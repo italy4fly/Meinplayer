@@ -159,7 +159,7 @@ class SessionTest {
     @Test fun reportHasNoPlaceNoSpeedNoSerial() {
         val s = car().get().session; s.start(movie); film.ear!!.hitch(Hitch.LOST); s.quit(); s.start(series); film.finish(); s.next(); s.quit(); s.live(2); s.zap(1); idle(); host.end(No(Why.PHONE, "Am Handy läuft jetzt etwas anderes.")); drive(47f, 1)
         val text = app.store.report().replace(Regex("(?m)^\\d\\d\\.\\d\\d\\. [\\d:]{8}"), "") /* in der Uhrzeit darf 47 stehen */; assertTrue("GPS-Sperre" in text)
-        for (bad in listOf("47", "km/h", android.os.Build.MODEL, android.os.Build.FINGERPRINT, "Wasser", "Weg nach", "Folge 2", "Folge 3", "Eins Plus", "Doku", "Reportage", "movie:", "live:", "Nia", "%032x".format(1))) assertFalse("$bad im Bericht", bad in text)
+        for (bad in listOf("47", "km/h", android.os.Build.MODEL, android.os.Build.FINGERPRINT, "Wasser", "Weg nach", "Folge 2", "Folge 3", "Eins Plus", "Doku", "Reportage", "movie:", "live:", "Mia", "%032x".format(1))) assertFalse("$bad im Bericht", bad in text)
     }
 
     // ---- Folgen und Filme ----

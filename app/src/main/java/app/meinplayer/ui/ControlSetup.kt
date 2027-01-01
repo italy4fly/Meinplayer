@@ -162,7 +162,7 @@ private fun ControlSetup(later: String, onClose: () -> Unit) {
             }
             Text("Tippe den Code ein, der auf dem Fernseher steht.", textAlign = TextAlign.Center)
             OutlinedTextField(
-                code, { code = it.uppercase().filter { c -> c in '0'..'9' || c in 'A'..'F' }.take(6) }, Modifier.fillMaxWidth(), label = { Text("Code") }, singleLine = true,
+                code, { code = it.uppercase().filter { c -> c in '0'..'9' || c in 'A'..'F' }.take(6) }, Modifier.fillMaxWidth(), label = { Text("Code") }, singleLine = true, shape = RoundedCornerShape(RoundCard),
                 isError = now.error != null, colors = fieldColors(), supportingText = now.error?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, false, KeyboardType.Ascii, ImeAction.Done), keyboardActions = KeyboardActions { send() },
             )

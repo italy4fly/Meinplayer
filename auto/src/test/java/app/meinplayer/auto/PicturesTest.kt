@@ -8,7 +8,9 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -46,6 +48,7 @@ import app.meinplayer.draht.Rows
 import app.meinplayer.draht.Who
 import app.meinplayer.draht.Why
 import app.meinplayer.draht.Wish
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -66,7 +69,7 @@ import java.util.Random
 class PicturesTest {
     @get:Rule val ui = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<CarApp>()
-    private val still = BitmapFactory.decodeStream(javaClass.getResourceAsStream("/filmbild.jpg")).asImageBitmap()
+    private var still = BitmapFactory.decodeStream(javaClass.getResourceAsStream("/filmbild.jpg")).asImageBitmap()
     private val fake = FakeHost()
     private val reel = FakeFilm()
     private var now = 1_000_000L
@@ -74,10 +77,13 @@ class PicturesTest {
     private val info = mutableStateOf(Info("Android Auto und GPS"))
     private lateinit var session: Session
     private lateinit var size: String
+    /** Alle Plakate und das Filmbild fast weiss: der schwerste Fall für Schrift und Balken. */
+    private var pale = false
 
     /** Gemalte Plakate und Logos, damit die Seiten so aussehen wie im Alltag. Jedes fünfte fehlt, wie beim Anbieter. */
     private fun poster(key: String): ParcelFileDescriptor? {
-        val n = key.hashCode(); if (n.mod(5) == 4) return null
+        val n = key.hashCode(); if (n.mod(5) == 4 && !pale) return null
+        if (pale) { val f = File.createTempFile("bild", ".png"); f.outputStream().use { Bitmap.createBitmap(300, 450, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }.compress(Bitmap.CompressFormat.PNG, 100, it) }; return ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY).also { f.delete() } }
         val r = Random(n.toLong()); val logo = key.startsWith("live"); val (w, h) = if (logo) 200 to 120 else 300 to 450
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); val c = Canvas(b); val p = Paint(Paint.ANTI_ALIAS_FLAG)
         fun color(v: Float) = android.graphics.Color.HSVToColor(floatArrayOf(r.nextInt(360).toFloat(), .55f, v))
@@ -114,6 +120,23 @@ class PicturesTest {
             val got = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[SemanticsActions.GetTextLayoutResult].action!!(got); val t = got.first().layoutInput
             assertTrue("$size $name zu klein: ${t.text}", t.style.fontSize.value >= 24f)
         }
+    }
+    private fun picture(name: String) = BitmapFactory.decodeFile("${System.getProperty("bilder")}/auto-$size-$name.png")!!
+    /** Jede Schrift auf dem eben gemachten Bild gegen ihren Grund: mindestens 4,5 zu 1. */
+    private fun readable(name: String) {
+        val b = picture(name); var seen = 0; val d = ui.onNode(isRoot()).fetchSemanticsNode().layoutInfo.density.density
+        ui.onAllNodes(androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().forEach { n ->
+            val got = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[SemanticsActions.GetTextLayoutResult].action!!(got); val t = got.first().layoutInput; val at = n.boundsInRoot; if (at.height < n.size.height - 1 || t.style.color.alpha < 1f) return@forEach
+            seen++
+            // Gleich links davon; bei umbrochener, mittiger Schrift knapp darin, denn dort reicht ihr Feld bis an die Rundung des Knopfs.
+            val x = (at.left + d * if (got.first().lineCount > 1 && "\n" !in t.text.text && t.style.textAlign == androidx.compose.ui.text.style.TextAlign.Center) 4 else -2).toInt().coerceAtLeast(0)
+            for (y in at.top.toInt() until at.bottom.toInt().coerceAtMost(b.height)) { val c = contrast(t.style.color, androidx.compose.ui.graphics.Color(b.getPixel(x, y))); assertTrue("$size $name ${t.text}: $c zu 1 bei $x $y", c >= 4.5f) }
+        }
+        assertTrue("$seen", seen > 0)
+    }
+    /** Nicht mit Punkten abgekürzt. */
+    private fun whole(text: String) = ui.onAllNodes(hasText(text) and androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).fetchSemanticsNodes().forEach { n ->
+        val got = mutableListOf<androidx.compose.ui.text.TextLayoutResult>(); n.config[SemanticsActions.GetTextLayoutResult].action!!(got); val t = got.first(); assertTrue("$size: $text", (0 until t.lineCount).none(t::isLineEllipsized))
     }
     private fun tap(text: String) { ui.onNode(hasText(text) and hasClickAction()).performClick(); ui.waitForIdle() }
 
@@ -175,7 +198,10 @@ class PicturesTest {
     }
 
     @Test @Config(qualifiers = "w847dp-h481dp-land-148dpi") fun childProfile() {
-        here(); act { openWho() }; tap("Nia"); assertEquals(Page.START, session.page); shot("40-kind-start"); ui.onNodeWithText("Live-TV").assertDoesNotExist()
+        here(); act { openWho() }; tap("Mia"); assertEquals(Page.START, session.page); shot("40-kind-start"); ui.onNodeWithText("Live-TV").assertDoesNotExist()
+        // Nicht nur der Grund, auch das Glas ist warm.
+        val at = ui.onNode(hasText("Serien") and hasClickAction()).fetchSemanticsNode().boundsInRoot; val c = androidx.compose.ui.graphics.Color(picture("40-kind-start").getPixel(at.left.toInt() + 40, at.center.y.toInt())); assertTrue("$c", c.red > c.blue)
+        tap("Serien"); shot("45-kind-serien"); act { open(Item("series:7", "Dunkle Wasser")) }; shot("46-kind-serie"); readable("46-kind-serie"); act { home(); start(Item("movie:55", "Der lange Weg nach Hause")); reel.durationMs = 6_720_000; reel.positionMs = 2_530_000 }; idle(600); shot("47-kind-film"); act { quit(); home() }
         act { openWho() }; shot("41-kind-wer"); ui.onAllNodes(hasClickAction()).assertCountEquals(1); act { home() }
         fun refused(no: No, name: String) { fake.refuse += no; act { start(Item("movie:55", "Der lange Weg nach Hause")) }; shot(name); act { home() } }
         refused(No(Why.NOT_ALLOWED, "Das ist hier nicht freigegeben. Frag Mama oder Papa."), "42-kind-nicht-erlaubt"); refused(No(Why.BEDTIME, "Für heute ist Sendeschluss."), "43-kind-sendeschluss")
@@ -215,7 +241,7 @@ class PicturesTest {
         for ((n, text) in listOf("73-film-haengt" to "Keine Verbindung. Es geht gleich weiter …", "74-film-haengt-lang" to long)) {
             fake.refuseAgain.clear(); fake.refuseAgain.addAll(List(3) { No(Why.NO_NET, text, soon = true) }); reel.durationMs = 6_720_000; act { start(Item("movie:55", "Der lange Weg nach Hause")) }; reel.positionMs = 2_530_000; idle(600); act { hitch(Hitch.LOST) }; shot(n)
             fun at(t: String) = ui.onNodeWithText(t).fetchSemanticsNode().boundsInRoot
-            assertTrue("$name $n über dem Balken: ${at(text)} ${at("42:10")}", at(text).bottom <= at("42:10").top); assertTrue("unter dem Titel", at(text).top >= at("Der lange Weg nach Hause").bottom); act { quit() }
+            assertTrue("$name $n über dem Balken: ${at(text)} ${at("42:10")}", at(text).bottom <= at("42:10").top); val panel = ui.onNodeWithContentDescription("Stelle im Film").fetchSemanticsNode().let { it.boundsInRoot.bottom - 48 * it.layoutInfo.density.density }; assertTrue("$name $n stösst an das Bedienfeld: ${at(text)} $panel", at(text).bottom + 10 <= panel); assertTrue("unter dem Titel", at(text).top >= at("Der lange Weg nach Hause").bottom); act { quit() }
         }
     }
     @Test @Config(qualifiers = "w847dp-h481dp-land-148dpi") fun noticeInAFilm() = stuck("784x445")
@@ -226,6 +252,57 @@ class PicturesTest {
         here(FakeLink(object : Host by far { override fun episodes(series: Int, season: Int, from: Int, phone: Boolean): Episodes { asked += season; if (broken) throw android.os.RemoteException(); return fake.episodes(series, season, from, phone) } }))
         act { open(Item("series:7", "Dunkle Wasser")) }; ui.onNodeWithContentDescription("Nächste Staffel").performClick(); ui.onNodeWithContentDescription("Nächste Staffel").performClick(); ui.onNodeWithText("Staffel 3").assertIsDisplayed(); assertEquals(listOf(-1, 2, 3), asked)
         broken = true; ui.onNodeWithContentDescription("Vorige Staffel").performClick(); ui.onNodeWithText("Staffel 3").assertIsDisplayed(); ui.onNodeWithText("Das hat gerade nicht geklappt. Versuch es nochmals.").assertIsDisplayed(); shot("25-staffel-kam-nicht")
+    }
+
+    /** Fast weisser Film und fast weisse Plakate. */
+    private fun pale(name: String) {
+        pale = true; still = Bitmap.createBitmap(160, 90, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) }.asImageBitmap(); show(name); shot("90-weiss-start"); readable("90-weiss-start")
+        // Der Balken auf dem Plakat: sein Anfang gegen das abgedunkelte Weiss darüber.
+        val poster = ui.onNode(hasText("Weiterschauen") and hasClickAction()).fetchSemanticsNode(); val dp = poster.layoutInfo.density.density; val p = picture("90-weiss-start"); val bar = (poster.boundsInRoot.bottom + 12 * dp - 17 * dp).toInt(); val x = (38 * dp).toInt()
+        fun at(y: Int) = androidx.compose.ui.graphics.Color(p.getPixel(x, y))
+        assertTrue("Balken auf Weiss: ${at(bar)} auf ${at(bar - (6 * dp).toInt())}", contrast(at(bar), at(bar - (6 * dp).toInt())) >= 3f)
+        act { openLive() }; act { start(lists.channels.value!!.channels[0]) }; shot("91-weiss-sender"); readable("91-weiss-sender"); act { quit(); home() }
+        act { start(Item("movie:55", "Der lange Weg nach Hause")) }; act { reel.durationMs = 6_720_000; reel.positionMs = 2_530_000 }; idle(600); shot("92-weiss-film"); readable("92-weiss-film"); act { reel.loading = true }; shot("93-weiss-laedt")
+        val b = picture("93-weiss-laedt"); val turning = ui.onNodeWithContentDescription("Lädt").fetchSemanticsNode().boundsInRoot; val ring = androidx.compose.ui.graphics.Color(b.getPixel(turning.center.x.toInt(), turning.center.y.toInt())); assertTrue("Der Ladering hat einen dunklen Grund: $ring", contrast(androidx.compose.ui.graphics.Color(0xFF4A8FE7), ring) >= 3f)
+        val line = ui.onNodeWithContentDescription("Stelle im Film").fetchSemanticsNode().boundsInRoot.bottom - 30 * dp; assertTrue("Der Ladering verdeckt den Balken: ${turning.bottom} $line", turning.bottom + 10 * dp <= line)
+    }
+
+    /** Teilt das Auto die Anzeige, wird die Seite schmal oder wieder breit. Man bleibt in der Liste, wo man war. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi") fun splittingTheDisplayKeepsThePlace() {
+        val wide = mutableStateOf(true); size = "geteilt"; val link = FakeLink(far); session = Session(reel, lock, app.store, link, app.scope, Dispatchers.Unconfined); link.hold(session); session.front = true
+        ui.setContent { androidx.compose.foundation.layout.Box(if (wide.value) Modifier.fillMaxSize() else Modifier.width(520.dp).fillMaxHeight()) { CarScreen(session, info.value) { } } }
+        act { openLive(); lists.channels("all") }
+        val list = androidx.compose.ui.test.SemanticsMatcher("Liste der Sender") { it.config.getOrNull(SemanticsProperties.CollectionInfo)?.rowCount.let { n -> n != null && n > 3 } }
+        ui.onNode(list).performScrollToNode(hasText("Doku Welt 7", substring = true))
+        for (w in listOf(false, true)) { ui.runOnIdle { wide.value = w }; ui.onNode(hasText("Doku Welt 7", substring = true) and hasClickAction()).assertIsDisplayed(); ui.onNodeWithContentDescription("Zurück").assertIsDisplayed() }
+    }
+    @Test @Config(qualifiers = "w847dp-h481dp-land-148dpi") fun paleFilmAndPosters() = pale("784x445")
+    @Test @Config(qualifiers = "w1032dp-h389dp-land-hdpi") fun paleFilmOnAFlatDisplay() = pale("1548x583-240")
+    @Test @Config(qualifiers = "w521dp-h960dp-port-xhdpi") fun paleFilmUpright() = pale("1042x1920-320")
+
+    /** Am Tag meldet Android Auto den hellen Modus. Die App bleibt dunkel und genauso lesbar. */
+    @Test @Config(qualifiers = "w847dp-h481dp-land-notnight-148dpi") fun byDay() {
+        show("784x445-tag"); shot("01-start"); readable("01-start"); act { open(Area.SERIES) }; shot("02-serien"); readable("02-serien"); act { open(Item("series:7", "Dunkle Wasser")) }; shot("03-serie"); readable("03-serie"); act { home(); openLive() }; shot("07-live"); readable("07-live")
+        assertTrue(picture("07-live").getPixel(2, 2).let { android.graphics.Color.red(it) < 40 })
+    }
+
+    /** Hochkant ist Platz für den Titel der Serie und die Namen der Sender, nicht nur für ihren Anfang. */
+    @Test @Config(qualifiers = "w521dp-h960dp-port-xhdpi") fun uprightShowsWholeNames() {
+        show("1042x1920-320"); act { open(Item("series:7", "Dunkle Wasser")) }; whole("Dunkle Wasser"); ui.onNodeWithContentDescription("Nächste Staffel").assertIsDisplayed(); act { home(); openLive() }; whole("Alpenblick 0"); whole("Jetzt: Die Reportage vom See"); tap("Alle"); assertEquals("all", session.lists.group)
+    }
+
+    /** Der letzte Knopf endet genau unter dem Ende der Kopfzeile. */
+    @Test @Config(qualifiers = "w847dp-h481dp-land-148dpi") fun buttonsReachTheEdge() {
+        here(); act { start(Item("movie:55", "Film")) }
+        fun right(t: String) = ui.onNode(hasText(t) and hasClickAction()).fetchSemanticsNode().boundsInRoot.right
+        assertEquals(right("Ausfüllen"), right("Beenden"), 1.1f)
+    }
+
+    /** Ein Titel über zwei Zeilen lässt dem Knopf darunter Luft. */
+    @Test @Config(qualifiers = "w847dp-h481dp-land-148dpi") fun longTitleKeepsClearOfTheButton() {
+        val long = "Die ganz und gar unglaubliche Geschichte vom Donaudampfschiff"; fake.home = fake.home.copy(resume = fake.home.resume.take(3).map { it.copy(title = long, line = "S12 F118") }); here()
+        val line = ui.onAllNodes(hasText("S12 F118"), useUnmergedTree = true).fetchSemanticsNodes().first(); val button = ui.onNode(hasText("Weiterschauen") and hasClickAction()).fetchSemanticsNode(); val gap = (button.boundsInRoot.top - line.boundsInRoot.bottom) / line.layoutInfo.density.density
+        assertTrue("$gap dp", gap >= 7f)
     }
 
     /** Ein Tipp auf den Balken springt; der Finger braucht den dünnen Strich nicht zu treffen. */

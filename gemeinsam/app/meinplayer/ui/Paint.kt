@@ -76,7 +76,8 @@ internal class StreakPiece(val from: Float, val to: Float, val start: Float, val
 
 /**
  * In zwei Stücken mit je drei Farben, die sich an einer ganzen Pixelgrenze treffen: Das sieht aus wie ein einziger Verlauf mit fünf.
- * Den zu malen ist für Android erlaubt, doch ab vier Farben sucht Skia die Stufe mit einem Index, und daran stürzte der Emulator ab: Er liest den Index auch für Bildpunkte neben der Fläche, wo er nie gesetzt wurde.
+ * Den zu malen ist für Android erlaubt, doch ab vier Farben sucht Skia die Stufe mit einem Index, und mit fünf an dieser Stelle stürzte der Emulator jedes Mal ab. Der Index bleibt für jeden gemalten Bildpunkt im Rahmen, der Fehler liegt beim Emulator.
+ * Vermutlich liest er ihn auch für Bildpunkte neben der Fläche, wo er nie gesetzt wurde.
  */
 internal fun streakPieces(width: Float): List<StreakPiece> = listOf(0, 2).map { i ->
     val (a, b, c) = STREAK.subList(i, i + 3); val start = a.first * width; val end = c.first * width; val middle = (STREAK[2].first * width).roundToInt().toFloat()

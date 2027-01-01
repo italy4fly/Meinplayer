@@ -7,7 +7,7 @@ plugins {
 }
 
 // Dieselbe Nummer wie die Haupt-App: Zusammen gebaut, passen sie auch zusammen.
-val number = "4.7"
+val number = "4.8"
 
 // Die Version steht im Dateinamen, damit man auf dem Handy sieht, was man installiert.
 base.archivesName.set("MeinPlayer_Auto_v$number")

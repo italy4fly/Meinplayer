@@ -68,6 +68,7 @@ import app.meinplayer.playback.PlayState
 import app.meinplayer.playback.Playable
 import app.meinplayer.playback.Status
 import app.meinplayer.playback.PlaybackController
+import app.meinplayer.playback.episodeName
 
 /**
  * Die Fläche unter dem Bild im Player. Ein Film ist breit, ein Handy hochkant schmal und aufgeklappt fast quadratisch:
@@ -221,7 +222,7 @@ private fun AboutEpisode(item: Playable) = Page {
     Text(show.series.name, color = quiet, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(show.episode.title, style = MaterialTheme.typography.headlineSmall)
-        MetaLine(if (show.episode.season == 0) "Extra ${show.episode.number}" else "Staffel ${show.episode.season}, Folge ${show.episode.number}", show.episode.durationSecs?.let(::minutes))
+        MetaLine(episodeName(show.episode.season, show.episode.number), show.episode.durationSecs?.let(::minutes))
     }
     Description(show.episode.plot ?: show.series.plot)
 }

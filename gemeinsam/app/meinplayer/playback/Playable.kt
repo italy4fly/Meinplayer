@@ -11,6 +11,11 @@ import app.meinplayer.core.XtreamApi
 import app.meinplayer.data.CastMode
 import app.meinplayer.data.Keys
 
+/** So heisst eine Folge überall, wo Platz ist. In Staffel 0 führen Anbieter die Extras. */
+fun episodeName(season: Int?, number: Int) = when (season) { null -> "Folge $number"; 0 -> "Extra $number"; else -> "Staffel $season, Folge $number" }
+/** Nur unter Plakaten und im Auto. Vorgelesen wird trotzdem [episodeName]. */
+fun episodeShort(season: Int?, number: Int) = if (season == null || season == 0) episodeName(season, number) else "S$season F$number"
+
 /** Etwas, das man abspielen kann – unabhängig davon, ob auf dem Handy oder dem Fernseher. */
 sealed interface Playable {
     val key: String
@@ -45,7 +50,7 @@ sealed interface Playable {
     data class Show(val series: Series, val episode: Episode, val episodes: List<Episode>) : Playable {
         override val key get() = Keys.episode(episode.id)
         override val title get() = series.name
-        override val subtitle get() = "S${episode.season} F${episode.number} · ${episode.title}"
+        override val subtitle get() = "${episodeName(episode.season, episode.number)} · ${episode.title}"
         override val art get() = series.poster
         val next: Episode? get() = episodes.getOrNull(episodes.indexOfFirst { it.id == episode.id } + 1)
         val previous: Episode? get() = episodes.getOrNull(episodes.indexOfFirst { it.id == episode.id } - 1)

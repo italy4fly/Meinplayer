@@ -82,6 +82,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.activity.compose.LocalActivity
 import app.meinplayer.BuildConfig
+import app.meinplayer.GADGET
 import app.meinplayer.MainActivity
 import app.meinplayer.R
 import androidx.compose.foundation.layout.Spacer
@@ -596,7 +597,7 @@ private fun MiniPlayer(play: PlayState, backdrop: Backdrop?) {
                         play.status == Status.ERROR -> "Fehler – antippen für Details"
                         play.device != null -> "Auf ${play.device}"
                         remote -> "Nicht verbunden – antippen"
-                        else -> "Auf dem Handy weiterschauen"
+                        else -> "Auf dem $GADGET weiterschauen"
                     },
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     color = if (play.status == Status.ERROR) MaterialTheme.colorScheme.error else quietAccent,

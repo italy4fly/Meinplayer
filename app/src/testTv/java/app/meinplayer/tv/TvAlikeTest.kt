@@ -65,7 +65,7 @@ class TvAlikeTest : TvRobot() {
 
     @Test fun seriesHaveItToo() {
         login(); until("Fokus") { focus().isNotEmpty() }
-        open(Screen.SeriesDetail(1)); focusOn("S1 F1"); see("Mehr wie diese"); shot("93-serie")
+        open(Screen.SeriesDetail(1)); focusOn("Staffel 1, Folge 1"); see("Mehr wie diese"); shot("93-serie")
         down(); focusOn("Staffel 1"); down(); focusOn("Folge 1"); right(); focusOn("Folge 2")
         down(); until("in der Reihe") { focus().let { it.isNotEmpty() && "Folge" !in it } }; val other = aimed(); pause(); shot("94-serie-reihe")
         up(); focusOn("Folge 2"); down(); focusOn(other); ok()
@@ -75,7 +75,7 @@ class TvAlikeTest : TvRobot() {
     /** Eins nach dem andern wegräumen: Der Nachbar rückt nach, und nach dem letzten geht es hinauf zu „Abspielen“. */
     @Test fun dismissingAllOfThem() {
         login(); until("Fokus") { focus().isNotEmpty() }
-        open(Screen.SeriesDetail(1)); focusOn("S1 F1"); see("Mehr wie diese"); down(3)
+        open(Screen.SeriesDetail(1)); focusOn("Staffel 1, Folge 1"); see("Mehr wie diese"); down(3)
         val names = setOf("Babylon Berlin", "Tatortreiniger", "Stromberg", "Der Pass", "4 Blocks")
         until("in der Reihe") { aimed() in names }
         repeat(5) { n ->

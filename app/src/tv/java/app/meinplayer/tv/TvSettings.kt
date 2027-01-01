@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.meinplayer.BuildConfig
@@ -123,7 +124,8 @@ fun TvSettings(nav: NavViewModel) {
             Spacer(Modifier.weight(1f))
             Fact("Version", BuildConfig.VERSION_NAME)
             Text("Filmgenres: Wikidata (CC0)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            PoweredBy()
+            // Mit grosser Schrift bliebe für beides kein Platz, und die Angaben zählen mehr als das Logo.
+            if (LocalDensity.current.fontScale < 1.2f) PoweredBy()
         }
     }
     if (leaving) TvConfirm("Abmelden?", "Die Zugänge verschwinden nur von diesem Fernseher, und er bekommt von den anderen Geräten keine mehr. Profile, Favoriten und Fortschritt bleiben erhalten.", "Abmelden", { leaving = false }) {

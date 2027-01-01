@@ -93,7 +93,7 @@ class HandyTest : AppRobot() {
     private fun bottomTab() = ui.onAllNodesWithText("Live-TV").onLast()
 
     @Test fun nameAndFeatures() {
-        assertEquals("4.7", BuildConfig.VERSION_NAME)
+        assertEquals("4.8", BuildConfig.VERSION_NAME)
         assertTrue("Höher als alles, was schon verteilt ist", BuildConfig.VERSION_CODE > 32)
         assertTrue(BuildConfig.V4 && !BuildConfig.HINGE && !BuildConfig.REMOTE && !BuildConfig.TV)
     }

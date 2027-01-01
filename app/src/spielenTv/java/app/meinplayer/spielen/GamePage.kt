@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -161,7 +162,7 @@ private fun RadioRow(room: GameRoom, kid: String, night: Boolean) {
                 }
             }
             // Immer gleich breit: Sonst rutschten die Bilder bei jedem neuen Satz zur Seite.
-            Column(Modifier.size(230.dp, 104.dp).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
+            Column(Modifier.width(230.dp).heightIn(104.dp, 134.dp).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
                 Text(look.title, style = MaterialTheme.typography.headlineSmall)
                 Text(look.line, Modifier.padding(top = 4.dp), color = quiet, style = MaterialTheme.typography.titleMedium)
             }

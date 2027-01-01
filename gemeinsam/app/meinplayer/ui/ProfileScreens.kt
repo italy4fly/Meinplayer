@@ -74,9 +74,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -230,7 +233,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(entry.heading(title), style = MaterialTheme.typography.headlineSmall)
-            Text(entry.hint, Modifier.semantics { liveRegion = LiveRegionMode.Polite; if (entry.spoken != entry.hint) contentDescription = entry.spoken }, textAlign = TextAlign.Center, minLines = 2, color = if (entry.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(entry.hint, Modifier.announcing(entry), textAlign = TextAlign.Center, minLines = 2, color = if (entry.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
 
             if (step == PinStep.PASSWORD) {
                 var password by remember { mutableStateOf("") }
@@ -293,8 +296,8 @@ fun FamilyScreen(nav: NavViewModel) {
         if (family.profiles.size < Family.MAX_PROFILES) Line(R.drawable.ic_add, "Profil hinzufügen") { nav.open(Screen.EditProfile(null)) }
         if (family.pin != null) Line(R.drawable.ic_lock, "Eltern-PIN ändern") { changePin = true }
         Text(
-            (if (family.link != null) "Diese Profile werden mit deinen anderen Geräten abgeglichen." else if (ON_PC) "Profile gelten nur auf diesem PC. Unter „Einstellungen“ kannst du sie mit anderen Geräten abgleichen." else "Profile gelten nur auf diesem Handy. Unter „Einstellungen“ kannst du sie mit anderen Geräten abgleichen.") + if (family.children.isEmpty()) "" else
-                if (ON_PC) "\n\nDie PIN schützt MeinPlayer, nicht den ganzen PC. Tipp: Ein eigenes Windows-Konto für dein Kind hält es von allem anderen fern." else "\n\nDie PIN schützt MeinPlayer, nicht das ganze Handy. Tipp: Mit „App anpinnen“ in den Android-Einstellungen bleibt ein Kind in der App.",
+            (if (family.link != null) "Diese Profile werden mit deinen anderen Geräten abgeglichen." else if (ON_PC) "Profile gelten nur auf diesem PC. Unter „Einstellungen“ kannst du sie mit anderen Geräten abgleichen." else "Profile gelten nur auf diesem Gerät. Unter „Einstellungen“ kannst du sie mit anderen Geräten abgleichen.") + if (family.children.isEmpty()) "" else
+                if (ON_PC) "\n\nDie PIN schützt MeinPlayer, nicht den ganzen PC. Tipp: Ein eigenes Windows-Konto für dein Kind hält es von allem anderen fern." else "\n\nDie PIN schützt MeinPlayer, nicht das ganze Gerät. Tipp: Mit „App anpinnen“ in den Android-Einstellungen bleibt ein Kind in der App.",
             Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -397,6 +400,10 @@ fun EditProfileScreen(id: String?, nav: NavViewModel) {
         dismissButton = { TextButton({ delete = false }) { Text("Abbrechen") } },
     )
 }
+
+/** Solange die Wartezeit zählt, kennt die Sprachausgabe nur [PinEntry.spoken]: Schon ein geänderter Text wäre jede Sekunde eine neue Ansage. */
+internal fun Modifier.announcing(entry: PinEntry) =
+    if (entry.spoken == entry.hint) semantics { liveRegion = LiveRegionMode.Polite } else clearAndSetSemantics { text = AnnotatedString(entry.spoken); liveRegion = LiveRegionMode.Polite }
 
 /** Was mit einem Profil verschwindet. @param linked mit anderen Geräten verbunden: Dann gibt es dort vielleicht Spielstände, auch wenn es hier keine Spiele gibt */
 internal fun lost(p: Profile, linked: Boolean) = "Verlauf, Merkliste" + (if (p.child && (linked || !ON_PC && !BuildConfig.REMOTE)) ", Freigaben, Spielstände und Spielzeit" else " und Freigaben") +

@@ -86,7 +86,7 @@ class TvBrowseTest : TvRobot() {
         until("Fokus auf Dark") { if ("Dark" in focus()) true else { right(); false } }
         ok()
         see("Staffel 2")
-        focusOn("S1 F2")
+        focusOn("Staffel 1, Folge 2")
         shot("20-serie")
         down(); focusOn("Staffel 1")
         down(); focusOn("Folge 2")
@@ -167,7 +167,7 @@ class TvBrowseTest : TvRobot() {
     @Test fun manySeasons() {
         login { graph.user.saveProgress(Keys.episode(1202), Progress(600_000, 3_060_000, 1, 6, 12, 2, "Lügen", "mkv")) }
         ui.runOnUiThread { ViewModelProvider(ui.activity)[NavViewModel::class.java].open(Screen.SeriesDetail(6)) }
-        focusOn("S12 F2")
+        focusOn("Staffel 12, Folge 2")
         down(); focusOn("Staffel 12")
         shot("22-viele-staffeln")
         down(); focusOn("Folge 2")

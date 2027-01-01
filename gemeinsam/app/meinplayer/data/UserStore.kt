@@ -21,7 +21,7 @@ import java.io.File
 import app.meinplayer.BuildConfig
 import java.util.UUID
 
-private val phone = if (BuildConfig.REMOTE) "die Fernbedienung" else "das Handy"
+private val phone = if (BuildConfig.REMOTE) "die Fernbedienung" else "dieses Gerät"
 
 @Serializable
 enum class CastMode(val label: String, val description: String) {

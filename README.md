@@ -6,7 +6,7 @@ IPTV-App für Android und Windows: Live-TV, Filme und Serien vom eigenen Xtream-
 
 ## Installieren
 
-1. `MeinPlayer_Mobile_v4.7.apk` auf dem Handy oder Tablet öffnen (für den Pixel Fold gibt es `MeinPlayer_Fold_v4.7.apk`) und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
+1. `MeinPlayer_Mobile_v4.8.apk` auf dem Handy oder Tablet öffnen (für den Pixel Fold gibt es `MeinPlayer_Fold_v4.8.apk`) und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
 2. Die Nachricht des Anbieters mit Benutzername, Passwort und Server kopieren.
 3. In der App auf **Einfügen und anmelden** tippen. Fertig.
 
@@ -14,7 +14,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert und nur auf au
 
 ## Fernbedienung für ein eigenes Gerät
 
-`MeinPlayer_Fernbedienung_v4.7.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
+`MeinPlayer_Fernbedienung_v4.8.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
 
 1. Installieren und einmal mit den Zugangsdaten anmelden.
 2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
@@ -32,7 +32,7 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 
 ## Für den Fernseher (Google TV Streamer)
 
-`MeinPlayer_TV_v4.7.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
+`MeinPlayer_TV_v4.8.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
 
 1. Auf der Box: Einstellungen → System → Info → siebenmal auf **Android TV OS-Build** drücken. Das schaltet die Entwickleroptionen frei.
 2. Die App **Send files to TV** auf Box und Handy installieren und die APK vom Handy an die Box schicken.
@@ -51,7 +51,7 @@ Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK 
 
 ## Im geparkten Auto (Android Auto)
 
-`MeinPlayer_Auto_v4.7.apk` ist eine kleine zweite App fürs Handy. Sie zeigt Filme, Serien und Live-TV auf der Anzeige im Auto, aber nur, solange es steht: Beim Losfahren schliesst Android Auto die Seite, und zusätzlich sperrt die App selbst, sobald das GPS Tempo meldet. Sie braucht MeinPlayer ab 4.7 auf demselben Handy (nicht auf der Fernbedienung), Android 15 oder neuer und beide APKs aus demselben Release.
+`MeinPlayer_Auto_v4.8.apk` ist eine kleine zweite App fürs Handy. Sie zeigt Filme, Serien und Live-TV auf der Anzeige im Auto, aber nur, solange es steht: Beim Losfahren schliesst Android Auto die Seite, und zusätzlich sperrt die App selbst, sobald das GPS Tempo meldet. Sie braucht MeinPlayer auf demselben Handy (nicht auf der Fernbedienung), Android 15 oder neuer und beide APKs aus demselben Release.
 
 1. Beide APKs installieren und in MeinPlayer angemeldet sein.
 2. MeinPlayer Auto am Handy öffnen und der Anleitung folgen. In Android Auto müssen „Unbekannte Quellen“ erlaubt sein, weil die App nicht aus dem Play Store kommt.
@@ -86,12 +86,13 @@ Strg+1 bis Strg+5 wechseln zwischen Start, Live-TV, Filmen, Serien und Suche. Pr
 - **Startseite, die dich kennt:** ein großer Vorschlag, laufendes Programm deiner Sender und Filme, die zu dir passen – jeweils mit dem wahren Grund („Weil du … gesehen hast“). Alles wird auf dem Handy berechnet, nichts geht ins Netz.
 - **Profile für die Familie:** eigener Verlauf, eigene Merkliste und eigene Vorschläge für bis zu sechs Personen (Kreis oben rechts).
 - **Überall dieselben Profile:** Favoriten, Weiterschauen, Avatare, Freigaben und Eltern-PIN gleichen sich im WLAN von selbst zwischen Handy, Fernbedienung, Fernseher und PC ab. Einrichten: auf einem Gerät „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“, auf dem anderen „Code eingeben“. Ohne Cloud, von Gerät zu Gerät verschlüsselt.
+- **Spielstände und Spielzeit auf allen Geräten:** Ab Version 4.8 auf jedem Gerät wandert auch mit, was Kinder in den Spielen gebaut haben, dazu Spielzeit, Radio-Einstellungen, zuletzt Gesuchtes und die Vibration. Die Spielzeit zählt auf allen Geräten zusammen. Wurde auf zwei Geräten getrennt gebaut, bleibt beides erhalten: Die Eltern wählen, womit es weitergeht, und holen das andere jederzeit zurück. Die Geräte müssen sich dafür im WLAN begegnen, also gleichzeitig offen sein. Eine laufende Fernbedienung gibt weiter, was Tablet und Fernseher einander verpasst haben.
 - **Mehrere Anbieterzugänge:** „Einstellungen“ → „Anbieterzugänge“ (nur für Erwachsene, hinter der Eltern-PIN). Ist ein Zugang belegt, nimmt die App von selbst den nächsten freien, auch beim Übertragen; Filme gehen an derselben Stelle weiter. Alle Zugänge müssen beim selben Anbieter sein. Auf Wunsch kennen alle verbundenen Geräte dieselben Zugänge, sobald überall Version 3.2 läuft.
 - **Wer schaut gerade?** Handy, Tablet und Fold zeigen, was auf den eigenen Geräten ab Version 4.0 läuft. Erwachsene holen es nach einer Rückfrage herüber: Dort stoppt es, hier geht es an derselben Stelle weiter. Unter „Geräte abgleichen“ lässt sich ausschalten, dass andere den Titel sehen.
 - **„Schaust du noch?“** gibt nach vier Stunden ohne Tastendruck den Zugang für andere frei; abschaltbar. Zwei Wochen bevor ein Zugang abläuft, steht das auf der Startseite.
 - **Downloads (Handy, Tablet, Fold):** Filme und Folgen mit dem Pfeil laden und ohne Internet schauen. Geladen wird nur auf Wunsch über mobile Daten, und wer live schaut, hat immer Vorrang vor dem Laden. Kinder sehen nur, was für sie freigegeben ist.
-- **Suche, die mitdenkt:** verzeiht Tippfehler, ergänzt beim Schreiben und findet auch nach Schauspielern, Genre, Sprache oder Stimmung. Dazu Filter, Sortierung und zusammengestellte Reihen. Schauspieler und Handlung sammelt die App nach und nach; am Anfang fehlen darum noch welche.
-- **Spielen (Kinderprofile):** Klotzhafen, Heldenkino, Inselretter und die Würfelwelt zum freien Bauen auf Handy, Tablet, Fold und am Fernseher, die Sternenreise zum Lesen und Rechnen auf Handy, Tablet und Fold. Ohne Werbung, ohne Punkte, ohne Verlieren und ohne Internet, vorgelesen von einer eigenen Erzählerin. Die Eltern stellen die Spielzeit je Kind hinter der PIN ein: von 0 bis 240 Minuten am Tag oder uneingeschränkt.
+- **Suche, die mitdenkt:** verzeiht Tippfehler, ergänzt beim Schreiben und findet auch nach Schauspielern, Genre, Sprache oder Stimmung. Nennt der Anbieter zu einem Film kein Genre, hilft ein eingebautes Verzeichnis mit rund 100 000 Filmen; was auch dort fehlt, sagt die Suche dazu. Dazu Filter, Sortierung und zusammengestellte Reihen. Schauspieler und Handlung sammelt die App nach und nach; am Anfang fehlen darum noch welche.
+- **Spielen (Kinderprofile):** Klotzhafen, Heldenkino, Inselretter und die Würfelwelt zum freien Bauen auf Handy, Tablet, Fold und am Fernseher, die Sternenreise zum Lesen und Rechnen auf Handy, Tablet und Fold. Ohne Werbung, ohne Punkte, ohne Verlieren und ohne Internet, vorgelesen von einer eigenen Erzählerin. Die Eltern stellen die Spielzeit je Kind hinter der PIN ein: von 0 bis 240 Minuten am Tag oder uneingeschränkt. Ist die Zeit um, geben sie über „Für Eltern“ zehn Minuten mehr.
 - **Kinderradio (Kinderprofile):** Mini Flux, Wolkenradio und Radio Pilatus, auch neben einem Spiel; dort wechselt ein Knopf den Sender; spricht das Spiel, wird das Radio leiser. Eltern schalten Sender je Kind ein oder aus.
 - **Avatare:** Jedes Profil bekommt ein eigenes Gesicht: Mensch oder Tier, mit Frisur, Haar- und Hautfarbe, Ausdruck, Brille, Mütze und mehr.
 - **Farben aus dem Cover:** Seite, Player und Fernbedienung nehmen die Farben des Films oder Senders an, Leisten und Fenster sind durchscheinend.
@@ -128,12 +129,14 @@ Codecs, die das Gerät nicht kennt (z. B. HEVC auf älteren Chromecasts, AC-3-To
 - `app/src/fernbedienung/` – was die Fernbedienung anders macht: Name, Symbol, Startbildschirm. Der Rest hängt an `Graph.remote`.
 - `auto/` – MeinPlayer Auto, `draht/` die Schnittstelle zur Haupt-App, `app/src/auto/` deren Gegenstück
 - `spiele/`, `klotzhafen/` – die Spiele der Kinder, `werkzeug/stimme/` die Aufnahmen der Erzählerin
+- `gemeinsam/` – was Android und PC teilen: Profile, Abgleich, Spielbuch (Spielstände und Spielzeit), Teile der Oberfläche
+- `werkzeug/filmverzeichnis/` – baut `filme.bin`, das Verzeichnis der Filmgenres
 - `app/src/tv/` – Oberfläche für Google TV; Daten und Wiedergabe kommen aus `app/src/main/`.
 
 GitHub Actions baut bei jedem Push. Ist das Secret `SIGNING_KEYSTORE` (Base64 eines PKCS12-Schlüssels, Alias und Passwort `meinplayer`) gesetzt, entsteht auf `main` zusätzlich ein Release mit gleichbleibender Signatur, das sich als Update installieren lässt.
 
 ## Lizenz
 
-GPL-3.0, weil die App den [FFmpeg-Decoder von Jellyfin](https://github.com/jellyfin/jellyfin-androidx-media) enthält. Die PC-App liefert VLC (LGPL 2.1, Module GPL 2) und vlcj (GPL 3) mit; Hinweise und Texte liegen in `pc/lizenzen`. Symbole: Material Icons, Apache 2.0. Name und Logo von Mascaro Intelligence (`brand_*.xml`, `ic_launcher_foreground.xml`, `vorspann`) sind davon ausgenommen.
+GPL-3.0, weil die App den [FFmpeg-Decoder von Jellyfin](https://github.com/jellyfin/jellyfin-androidx-media) enthält. Die PC-App liefert VLC (LGPL 2.1, Module GPL 2) und vlcj (GPL 3) mit; Hinweise und Texte liegen in `pc/lizenzen`. Das Verzeichnis der Filmgenres (`filme.bin`) stammt aus Daten von [Wikidata](https://www.wikidata.org), freigegeben unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.de). Symbole: Material Icons, Apache 2.0. Name und Logo von Mascaro Intelligence (`brand_*.xml`, `ic_launcher_foreground.xml`, `vorspann`) sind davon ausgenommen.
 
 `lernspiel/` ist ein eigenständiges Lernspiel und hat mit der App nichts zu tun.

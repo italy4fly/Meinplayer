@@ -1,5 +1,7 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.announcing
+import app.meinplayer.ui.lost
 import app.meinplayer.ui.next
 import app.meinplayer.ui.current
 import app.meinplayer.ui.profileColor
@@ -61,13 +63,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,13 +97,6 @@ fun rememberTvGate(): (() -> Unit) -> Unit {
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     pending?.let { action -> TvPin("Eltern-PIN", { pending = null }) { pending = null; action() } }
     return { action -> if (pin.managing) action() else pending = action }
-}
-
-/** Die Wartezeit zählt zum Vorlesen in Schritten von zehn Sekunden, sonst käme jede Sekunde eine neue Ansage. */
-private fun Modifier.announcing(entry: PinEntry): Modifier {
-    val left = entry.wait
-    return if (left == 0L || entry.step != PinStep.ENTER && entry.step != PinStep.PASSWORD) announced()
-    else clearAndSetSemantics { text = AnnotatedString("Bitte warte noch etwa ${(left + 9_999) / 10_000 * 10} Sekunden."); liveRegion = LiveRegionMode.Polite }
 }
 
 /** Vier Ziffern: mit dem Steuerkreuz oder den Zifferntasten der Fernbedienung. */
@@ -338,12 +328,8 @@ fun TvEditProfile(id: String?, nav: NavViewModel) {
     if (styling) look?.let { l -> TvLook(l, color, { styling = false }, ::wear) }
     if (typing) TvTextDialog("Name", name, { typing = false }, max = 14) { name = it; typing = false; if (existing != null) graph.user.editProfile(existing.id) { p -> p.copy(name = it) } }
     if (createPin) TvPin("Eltern-PIN", { createPin = false }) { createPin = false; save() }
-    if (delete && existing != null) TvConfirm("${name.ifEmpty { existing.name }} löschen?", lost(existing.child, family.link != null), "Löschen", { delete = false }) { nav.back(); graph.user.removeProfile(existing.id) }
+    if (delete && existing != null) TvConfirm("${name.ifEmpty { existing.name }} löschen?", lost(existing, family.link != null), "Löschen", { delete = false }) { nav.back(); graph.user.removeProfile(existing.id) }
 }
-
-/** Was mit einem Profil verschwindet. @param linked mit anderen Geräten verbunden */
-private fun lost(child: Boolean, linked: Boolean) = "Verlauf, Merkliste" + (if (child) ", Freigaben, Spielstände und Spielzeit" else " und Freigaben") + " dieses Profils sind dann weg" +
-    if (!linked) "." else if (child) ", auf allen verbundenen Geräten." else ", auch auf deinen anderen Geräten."
 
 /** OK blättert ein Merkmal weiter; das Gesicht darüber zeigt sofort, wie es aussieht. */
 @Composable

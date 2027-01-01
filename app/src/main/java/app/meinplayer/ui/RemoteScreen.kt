@@ -81,6 +81,7 @@ import app.meinplayer.graph
 import app.meinplayer.playback.PlayState
 import app.meinplayer.playback.Playable
 import app.meinplayer.playback.Status
+import app.meinplayer.playback.episodeName
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -461,7 +462,7 @@ private fun Resuming(list: List<Resume>, nav: NavViewModel, onOpen: (Resume) -> 
                 Artwork(r.movie?.poster ?: r.series?.poster, r.name, Modifier.size(34.dp, 48.dp).clip(RoundedCornerShape(6.dp)))
                 Column(Modifier.weight(1f)) {
                     Text(r.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else "Staffel ${r.progress.season}, Folge $it" } ?: r.remaining, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    Text(r.progress.episode?.let { if (r.progress.finished) "Nächste Folge" else episodeName(r.progress.season, it) } ?: r.remaining, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 }
                 AppIcon(if (r.movie != null) R.drawable.ic_play else R.drawable.ic_chevron, null, Modifier.padding(end = 4.dp), MaterialTheme.colorScheme.onSurfaceVariant)
             }

@@ -69,6 +69,7 @@ import app.meinplayer.graph
 import app.meinplayer.personLink
 import androidx.compose.foundation.layout.FlowRow
 import app.meinplayer.playback.Playable
+import app.meinplayer.playback.episodeName
 import app.meinplayer.ui.Alike
 import app.meinplayer.ui.AppIcon
 import app.meinplayer.ui.Artwork
@@ -257,7 +258,7 @@ fun TvSeries(series: Series, library: Library, nav: NavViewModel) {
         Buttons {
             if (upNext != null) {
                 val started = user.progress[Keys.episode(upNext.id)]?.let { !it.finished && it.positionMs > 30_000 } == true
-                TvButton("S${upNext.season} F${upNext.number} ${if (started) "weiterschauen" else "abspielen"}", "abspielen", icon = R.drawable.ic_play, mark = MaterialTheme.colorScheme.primary, onFocus = { aimed = null }) { graph.player.playEpisode(Playable.Show(playable, upNext, details!!.episodes)) }
+                TvButton("${episodeName(upNext.season, upNext.number)} ${if (started) "weiterschauen" else "abspielen"}", "abspielen", icon = R.drawable.ic_play, mark = MaterialTheme.colorScheme.primary, onFocus = { aimed = null }) { graph.player.playEpisode(Playable.Show(playable, upNext, details!!.episodes)) }
             }
             MyList(Keys.series(series.id), user.favorites)
             if (long || !details?.cast.isNullOrBlank()) TvButton("Mehr dazu", "mehr", onFocus = { aimed = null }) { more = true }

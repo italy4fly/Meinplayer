@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
 /** Kleine Schalter wie „Ton an“. */
 interface Flags { fun flag(name: String, start: Boolean): Boolean; fun flag(name: String, start: Boolean, now: Boolean) }
 
-/** Der Spielstand liegt nur auf diesem Gerät. Geschrieben wird nach jeder Handlung, abseits vom Zeichnen, damit kein Bild stockt. */
+/** Legt den Spielstand ab, von dort gleicht die App ihn ab. Geschrieben wird nach jeder Handlung, abseits vom Zeichnen, damit kein Bild stockt. */
 open class Cupboard<T : Any>(context: Context, name: String, prefs: String, private val read: (String) -> T?, private val write: (T) -> String) : Flags {
     val file = File(context.filesDir, name).also { it.parentFile?.mkdirs() }
     private val atomic = AtomicFile(file)

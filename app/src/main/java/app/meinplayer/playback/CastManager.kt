@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.mediarouter.media.MediaRouteSelector
 import androidx.mediarouter.media.MediaRouter
+import app.meinplayer.GADGET
 import app.meinplayer.BuildConfig
 import app.meinplayer.core.StreamRelay
 import app.meinplayer.data.Tv
@@ -393,13 +394,13 @@ class CastManager(
 
     internal fun failureText(item: Playable, sources: List<CastSource>) = when {
         sources.isEmpty() -> "Für diesen Inhalt gibt es keinen Weg zum Fernseher."
-        LanAddress.find(context) == null -> (if (BuildConfig.REMOTE) "Fernbedienung" else "Handy") + " und Fernseher müssen im selben WLAN sein."
-        closed -> (if (BuildConfig.REMOTE) "Die Fernbedienung" else "Dein Handy") + " kann das Bild gerade nicht an den Fernseher weiterreichen. Schliess die App ganz und öffne sie neu."
+        LanAddress.find(context) == null -> (if (BuildConfig.REMOTE) "Fernbedienung" else GADGET) + " und Fernseher müssen im selben WLAN sein."
+        closed -> (if (BuildConfig.REMOTE) "Die Fernbedienung" else "Dein $GADGET") + " kann das Bild gerade nicht an den Fernseher weiterreichen. Schliess die App ganz und öffne sie neu."
         session?.isConnected == false -> "Die Verbindung zum Fernseher ist abgerissen. ▶ versucht es nochmal."
         refuses(relay.upstreamError) || relay.upstreamError >= 500 -> trouble(item, relay.upstreamError, false, null)
         relay.lost || !item.isLive && worked == item.key && !relay.served -> "Keine Verbindung. Prüfe dein Internet und versuche es erneut."
         item.isLive -> "Der Sender lässt sich auf diesem Gerät gerade nicht abspielen. Er ist vielleicht offline oder nutzt ein Format, das es nicht kennt."
-        else -> "Dieses Gerät kann das Format der Datei nicht abspielen." + if (BuildConfig.REMOTE) "" else " Auf dem Handy läuft sie trotzdem."
+        else -> "Dieses Gerät kann das Format der Datei nicht abspielen." + if (BuildConfig.REMOTE) "" else " Auf dem $GADGET läuft sie trotzdem."
     }
 
     /** Liefert die Adresse, die der Fernseher aufrufen soll, und startet dafür nötigenfalls das Relay. */

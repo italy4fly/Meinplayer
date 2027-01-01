@@ -30,6 +30,7 @@ import app.meinplayer.R
 import app.meinplayer.data.UserStore
 import app.meinplayer.data.guarded
 import app.meinplayer.graph
+import app.meinplayer.playback.episodeName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -114,7 +115,7 @@ class DownloadKeeper(private val context: Context, private val downloads: Downlo
     // ---- Benachrichtigungen ----
 
     /** Was auf dem Sperrbildschirm und vor einem Kind steht: der Titel nur, wenn das Profil ihn auch in der App sieht. */
-    private fun name(e: Downloads.Entry) = e.item.takeIf { !it.adult && downloads.list.value.any { l -> l.item.id == it.id } }?.let { d -> d.title + (d.episode?.let { " · S${it.season} F${it.number}" } ?: "") }
+    private fun name(e: Downloads.Entry) = e.item.takeIf { !it.adult && downloads.list.value.any { l -> l.item.id == it.id } }?.let { d -> d.title + (d.episode?.let { " · ${episodeName(it.season, it.number)}" } ?: "") }
 
     private fun builder(title: String, text: String?): NotificationCompat.Builder {
         NotificationManagerCompat.from(context).createNotificationChannel(NotificationChannel(CHANNEL, "Downloads", NotificationManager.IMPORTANCE_LOW))

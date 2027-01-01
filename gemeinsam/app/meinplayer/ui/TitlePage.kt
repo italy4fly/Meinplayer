@@ -81,6 +81,7 @@ import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.meinplayer.playback.episodeName
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -202,7 +203,7 @@ internal fun SeriesPage(series: Series, library: Library, nav: NavViewModel) {
 }
 
 private fun left(p: Progress) = "noch ${minutes(((p.durationMs - p.positionMs) / 1000).toInt().coerceAtLeast(60))}"
-private fun ahead(season: Int?, number: Int?, title: String?) = listOfNotNull(if (season == 0) "Extras" else if (season != null && number != null) "Staffel $season, Folge $number" else null, title).joinToString("  ·  ")
+private fun ahead(season: Int?, number: Int?, title: String?) = listOfNotNull(if (season != null && number != null) episodeName(season, number) else null, title).joinToString("  ·  ")
 /** Zwei Genres sagen genug. */
 private fun short(genre: String?) = genre?.split(',', '/', '|')?.map { it.trim() }?.filter { it.isNotEmpty() }?.take(2)?.joinToString(", ")
 

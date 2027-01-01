@@ -87,6 +87,7 @@ import app.meinplayer.downloads.Downloads.Entry
 import app.meinplayer.downloads.Downloads.State
 import app.meinplayer.downloads.Stage
 import app.meinplayer.playback.Playable
+import app.meinplayer.playback.episodeName
 import app.meinplayer.rememberToast
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -218,7 +219,7 @@ private fun filmWish(d: Downloads, movie: Movie, library: Library, details: Movi
 
 private fun episodesWish(d: Downloads, series: Series, list: List<Episode>, all: List<Episode>): Wish {
     val bytes = list.map { it.bytes }.takeIf { l -> l.all { it != null } }?.sumOf { it!! }
-    val text = if (list.size == 1) list.first().let { "S${it.season} F${it.number} · ${it.title}" } else list.joinToString("\n") { "S${it.season} F${it.number} · ${it.title}" }
+    val text = if (list.size == 1) list.first().let { "${episodeName(it.season, it.number)} · ${it.title}" } else list.joinToString("\n") { "${episodeName(it.season, it.number)} · ${it.title}" }
     return Wish(series.name, text, list.size, listOf(Choice(null, bytes, bytes ?: list.sumOf { guess(it.durationSecs, 45 * 60) }) { parent -> d.add(series, list, all, parent) }))
 }
 
@@ -320,7 +321,7 @@ private fun rememberDelete(d: Downloads): (Collection<String>, String) -> Unit {
 }
 private const val UNDO = 8_000L
 
-private val Download.name get() = episode?.let { "$title, Folge ${it.number}" } ?: title
+private val Download.name get() = episode?.let { "$title, ${episodeName(it.season, it.number)}" } ?: title
 
 private fun Entry.status(): String = when (state) {
     State.WAITING -> "Wartet, bis es an der Reihe ist"

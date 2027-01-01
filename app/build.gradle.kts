@@ -43,7 +43,7 @@ android {
             isDefault = true
             // Über 32: Diese Nummer trug die Probe zu 4.2, die auf manchen Geräten liegt.
             versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.7"
+            versionName = "4.8"
             buildConfigField("boolean", "DOWNLOADS", "$downloads")
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "false")
@@ -52,7 +52,7 @@ android {
         // Fürs Pixel Fold: dieselbe App wie auf dem Handy, sie lässt sich darum einfach darüber installieren.
         create("fold") {
             versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.7 Fold"
+            versionName = "4.8 Fold"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "false")
             buildConfigField("boolean", "V4", "true")
@@ -62,7 +62,7 @@ android {
         create("fernbedienung") {
             applicationId = "app.meinplayer.fernbedienung"
             versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.7"
+            versionName = "4.8"
             buildConfigField("boolean", "V4", "true")
             buildConfigField("boolean", "REMOTE", "true")
             buildConfigField("boolean", "GAMES", "false")
@@ -73,7 +73,7 @@ android {
         create("tv") {
             applicationId = "app.meinplayer.tv"
             versionCode = defaultConfig.versionCode!! + 22
-            versionName = "4.7"
+            versionName = "4.8"
             buildConfigField("boolean", "REMOTE", "false")
             buildConfigField("boolean", "TV", "true")
         }

@@ -74,8 +74,8 @@ class DownloadPicturesTest : DownloadRobot() {
         open(Screen.Downloads); pic("01-seite-ohne-netz"); main { nav.back() }; appears("Kein Internet"); pic("02-start-ohne-netz")
         net.value = WIFI; until("lädt") { d.all.value.any { it.state == State.RUNNING && it.fraction > 0.3f } }; pic("03-start")
         open(Screen.Downloads); appears("Lädt"); pic("04-seite"); fits()
-        ui.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("S1 F3", substring = true)); pic("05-seite-unten"); fits()
-        ui.onAllNodesWithContentDescription("Dark, Folge 3 löschen").onLast().performClick(); appears("gelöscht"); pic("06-rueckgaengig"); click("Rückgängig")
+        ui.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Staffel 1, Folge 3", substring = true)); pic("05-seite-unten"); fits()
+        ui.onAllNodesWithContentDescription("Dark, Staffel 1, Folge 3 löschen").onLast().performClick(); appears("gelöscht"); pic("06-rueckgaengig"); click("Rückgängig")
         ui.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText("Lola rennt")); ui.onAllNodes(hasText("Lola rennt") and hasClickAction()).onFirst().performClick(); appears("Nicht mehr laden"); sheet("07-stand"); ui.activity.let { main { nav.back() } }
         open(Screen.MovieDetail(4)); appears("Blutsbrüder"); pic("08-film-laedt"); fits()
         open(Screen.MovieDetail(2)); appears("Blutsbrüder"); pic("09-film-geladen")

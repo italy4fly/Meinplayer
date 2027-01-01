@@ -76,6 +76,7 @@ import app.meinplayer.data.Keys
 import app.meinplayer.data.Library
 import app.meinplayer.data.Progress
 import app.meinplayer.playback.Playable
+import app.meinplayer.playback.episodeName
 
 internal sealed interface Loaded<out T> {
     data object Loading : Loaded<Nothing>
@@ -259,7 +260,7 @@ fun SeriesDetailScreen(series: Series, library: Library? = null, nav: NavViewMod
             Column(Modifier.narrow().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (upNext != null) {
                     val started = user.progress[Keys.episode(upNext.id)]?.let { !it.finished && it.positionMs > 30_000 } == true
-                    PlayButton("S${upNext.season} F${upNext.number} ${if (started) "weiterschauen" else "abspielen"}") {
+                    PlayButton("${episodeName(upNext.season, upNext.number)} ${if (started) "weiterschauen" else "abspielen"}") {
                         graph.player.playEpisode(Playable.Show(playable, upNext, details!!.episodes))
                     }
                 }

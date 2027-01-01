@@ -34,6 +34,7 @@ import app.meinplayer.playback.Guest
 import app.meinplayer.playback.KidsGate
 import app.meinplayer.playback.Playable
 import app.meinplayer.playback.Sources
+import app.meinplayer.playback.episodeShort
 import app.meinplayer.playback.refuses
 import app.meinplayer.sinceBoot
 import app.meinplayer.ui.nextUp
@@ -218,7 +219,7 @@ internal class CarHost(
         val item = r.item; val show = item as? Playable.Show; val air = stock.air(r.programs)
         val after = show?.next?.takeIf { online.value || graph.downloads?.file(show.copy(episode = it)) != null }
         return Play(
-            r.ticket, part, if (r.hls) Form.HLS else Form.PLAIN, item.isLive, r.at, item.key, show?.series?.id ?: 0, item.title.short(), item.subtitle?.short(), r.file != null,
+            r.ticket, part, if (r.hls) Form.HLS else Form.PLAIN, item.isLive, r.at, item.key, show?.series?.id ?: 0, item.title.short(), (show?.episode?.let { "${episodeShort(it.season, it.number)} · ${it.title}" } ?: item.subtitle)?.short(), r.file != null,
             after?.let { stock.episode(it).copy(phone = graph.downloads?.file(show.copy(episode = it)) != null) }, air.now, air.next, notice,
         )
     }

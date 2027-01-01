@@ -109,6 +109,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import app.meinplayer.BuildConfig
+import app.meinplayer.GADGET
 import app.meinplayer.MainActivity
 import app.meinplayer.R
 import app.meinplayer.data.Keys
@@ -239,7 +240,7 @@ private fun LocalPlayer(state: PlayState, controller: PlaybackController, inPip:
         val audio = activity?.getSystemService(AudioManager::class.java) ?: return@LaunchedEffect
         if (!told && state.status == Status.PLAYING && !inPip && audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) {
             told = true
-            Toast.makeText(activity, "Dein Handy ist auf lautlos. Mit der Lautstärketaste kommt der Ton.", Toast.LENGTH_LONG).show()
+            Toast.makeText(activity, "Dein $GADGET ist auf lautlos. Mit der Lautstärketaste kommt der Ton.", Toast.LENGTH_LONG).show()
         }
     }
     LaunchedEffect(controls, inPip, docked) { if (!docked) activity?.showSystemBars(false) }
@@ -826,7 +827,7 @@ private fun CastRemote(state: PlayState, controller: PlaybackController) {
                     Text(state.error.orEmpty(), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                     Button({ controller.retry() }) { Text("Nochmal versuchen") }
                 }
-                FilledTonalButton({ cast.disconnect() }, colors = ButtonDefaults.filledTonalButtonColors(GlassStrong, Color.White)) { AppIcon(R.drawable.ic_phone, null); Spacer(Modifier.width(8.dp)); Text("Auf dem Handy ansehen") }
+                FilledTonalButton({ cast.disconnect() }, colors = ButtonDefaults.filledTonalButtonColors(GlassStrong, Color.White)) { AppIcon(R.drawable.ic_phone, null); Spacer(Modifier.width(8.dp)); Text("Auf dem $GADGET ansehen") }
             } else {
                 Column(Modifier.padding(horizontal = 12.dp)) { if (item is Playable.Live) NowNext(item) else if (!item.isLive) SeekBar(state, controller) {} }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { Transport(state, controller) {} }

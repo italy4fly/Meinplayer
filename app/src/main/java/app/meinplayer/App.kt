@@ -114,6 +114,7 @@ class Graph(context: Context, val box: BlackBox) {
     /** Als Fernbedienung läuft nichts auf diesem Gerät: Alles geht sofort an den eingestellten Fernseher. */
     val remote = asRemote
 
+    init { lookAtDevice(context) }
     /** So heisst dieses Gerät bei den anderen. */
     val device = deviceName(context, remote)
 
@@ -153,7 +154,7 @@ class Graph(context: Context, val box: BlackBox) {
     )
 
     /** Was auf den anderen eigenen Geräten läuft. */
-    val others = app.meinplayer.playback.Others(sync, user, repository, player, scope, when { BuildConfig.TV -> "dem Fernseher"; BuildConfig.HINGE -> "dem Fold"; context.resources.configuration.smallestScreenWidthDp >= 600 -> "dem Tablet"; else -> "dem Handy" })
+    val others = app.meinplayer.playback.Others(sync, user, repository, player, scope, when { BuildConfig.TV -> "dem Fernseher"; BuildConfig.HINGE -> "dem Fold"; else -> "dem $GADGET" })
 
     /** Nur in Gebrauch, wo [BuildConfig.V4] gilt. Die Fernbedienung merkt sich darin nur, wonach zuletzt gesucht wurde. */
     val reminders = (context.applicationContext as App).reminders
@@ -209,7 +210,7 @@ class Graph(context: Context, val box: BlackBox) {
 
         private fun deviceName(context: Context, remote: Boolean): String {
             val model = android.provider.Settings.Global.getString(context.contentResolver, android.provider.Settings.Global.DEVICE_NAME)?.ifBlank { null } ?: Build.MODEL ?: "Android"
-            return (if (remote) "Fernbedienung" else if (BuildConfig.TV) "Fernseher" else "Handy") + " ($model)"
+            return (if (remote) "Fernbedienung" else if (BuildConfig.TV) "Fernseher" else GADGET) + " ($model)"
         }
 
         /** Zu gross, um immer dazuliegen: gelesen wird es, wenn das Verzeichnis der Suche entsteht. */

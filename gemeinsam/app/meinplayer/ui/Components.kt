@@ -291,11 +291,14 @@ val cardShape = RoundedCornerShape(if (V4) RoundSmall else 14.dp)
 /** Wer grosse Schrift braucht, bekommt seit 4.0 weniger, dafür breitere Plakate und den Titel in zwei Zeilen statt „Der Schu…“. */
 internal val bigLetters @Composable get() = V4 && LocalDensity.current.fontScale >= 1.3f
 
-/** Ohne Bild steht der Titel auf der Kachel statt noch einmal darunter; die Höhe bleibt in beiden Fällen gleich. Seit 4.0 steht er immer darunter, damit beim Laden der Bilder keine Zeile springt. */
+/**
+ * Ohne Bild steht der Titel auf der Kachel statt noch einmal darunter; die Höhe bleibt in beiden Fällen gleich. Seit 4.0 steht er immer darunter, damit beim Laden der Bilder keine Zeile springt.
+ * @param spoken so wird die zweite Zeile vorgelesen, wenn dort nur eine Abkürzung Platz hat
+ */
 @Composable
 fun PosterCard(
     title: String, poster: String?, subtitle: String?, progress: Float?, modifier: Modifier = Modifier, subtitleLines: Int = 1,
-    onLongClick: (() -> Unit)? = null, onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null, spoken: String? = null, onClick: () -> Unit,
 ) {
     var loaded by remember(poster) { mutableStateOf(false) }
     Column(modifier.pressable(cardShape, onLongClick, "Optionen", onClick).semantics(mergeDescendants = true) {}) {
@@ -306,7 +309,7 @@ fun PosterCard(
         val big = bigLetters
         val caption: @Composable (String, Boolean, Int) -> Unit = { text, strong, lines ->
             Text(
-                text, Modifier.padding(horizontal = 2.dp), maxLines = lines, minLines = if (big && text.isNotEmpty()) 1 else lines, overflow = TextOverflow.Ellipsis,
+                text, Modifier.padding(horizontal = 2.dp).then(if (spoken != null && !strong) Modifier.semantics { contentDescription = spoken } else Modifier), maxLines = lines, minLines = if (big && text.isNotEmpty()) 1 else lines, overflow = TextOverflow.Ellipsis,
                 style = if (strong) MaterialTheme.typography.labelLarge else MaterialTheme.typography.bodySmall,
                 color = if (strong) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )

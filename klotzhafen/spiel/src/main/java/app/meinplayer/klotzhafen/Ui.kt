@@ -83,8 +83,9 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     val low = maxHeight < 420.dp
     val narrow = maxWidth < 800.dp
     val fits = (maxWidth - (if (low) 0.dp else edge * 2) - 2.dp * 12) / 12 - 2.dp
-    // Passt nicht alles hinein, ist das letzte Fach halb zu sehen: So merkt man, dass es dort weitergeht.
-    val slot = if (fits >= 64.dp) min(fits, 88.dp) else maxWidth / ((maxWidth / 66.dp - .5f).toInt() + .5f) - 2.dp
+    // Passen zwölf Fächer auch dicht an dicht nicht hinein, ist das letzte halb zu sehen: So merkt man, dass es dort weitergeht.
+    val slides = maxWidth < 64.dp * 12 + 2.dp * 11
+    val slot = if (slides) maxWidth / ((maxWidth / 66.dp - .5f).toInt() + .5f) - 2.dp else fits.coerceIn(64.dp, 88.dp)
     val tray = (if (low) 72.dp else 92.dp) + if (tv) 12.dp else 0.dp
     val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
     val stage = remember(w, h) { Stage(Layout(w, h, with(density) { tray.toPx() }, density.density, with(density) { (if (tv) 24.dp else 6.dp).toPx() }), guest) }
@@ -112,7 +113,7 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
         if (narrow) play.words?.let { Box(safe.align(Alignment.TopCenter).padding(top = 80.dp)) { Words(stage, it, false, true) } }
         Column(safe.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
             if (play.zone == Zone.POTS) Pots(play)
-            Tray(play, icons, slot, if (fits < 64.dp) 2.dp else 4.dp, tray, if (tv) 12.dp else 0.dp, stage)
+            Tray(play, icons, slot, if (fits < 64.dp) 2.dp else 4.dp, if (slides) 8.dp else 0.dp, tray, if (tv) 12.dp else 0.dp, stage)
         }
     }
     when (play.phase) {
@@ -213,13 +214,13 @@ private fun DrawScope.small(p: Painter, t: Town, x: Float, y: Float, wide: Float
 // --- Regal ---
 
 @Composable
-private fun Tray(play: Play, icons: Painter, slot: Dp, gap: Dp, height: Dp, bottom: Dp, stage: Stage) = Box(
+private fun Tray(play: Play, icons: Painter, slot: Dp, gap: Dp, side: Dp, height: Dp, bottom: Dp, stage: Stage) = Box(
     Modifier.fillMaxWidth().height(height).shield().background(Brush.verticalGradient(listOf(Color(0xFF263A63), Color(0xFF18243F))), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(bottom = bottom), Alignment.Center) {
     val scroll = rememberScrollState(); val step = with(LocalDensity.current) { (slot + gap).toPx() }
     // Was leuchtet oder den Rahmen hat, rückt ins Bild.
     val shown = if (play.full) TAKE else if (play.keys && (play.zone == Zone.TRAY || play.zone == Zone.POTS)) play.trayAt else -1
     LaunchedEffect(shown, step) { if (shown >= 0) scroll.animateScrollTo((step * (shown + .5f) - scroll.viewportSize / 2).toInt().coerceIn(0, scroll.maxValue)) }
-    Row(Modifier.horizontalScroll(scroll).padding(horizontal = if (gap < 4.dp) 8.dp else 0.dp), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
+    Row(Modifier.horizontalScroll(scroll).padding(horizontal = side), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         for (i in POT..TAKE) {
             val kind = Kind.entries.getOrNull(i - 1)
             val chosen = if (i == TAKE) play.taking else kind != null && kind == play.kind && !play.taking

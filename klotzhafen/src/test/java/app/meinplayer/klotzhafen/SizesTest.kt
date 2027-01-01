@@ -83,6 +83,15 @@ class SizesTest {
         tap("Fertig für heute"); tick(3000); whole("Grosse Schrift, Nacht", 2); shot("klein-gross-6")
     }
 
+    // --- Das Regal, wo es gerade noch hineinpasst ---
+
+    private fun wholeShelf() {
+        tap("Los"); val all = listOf("Farbe") + Kind.entries.map { it.spoken.removeSuffix(".") } + "Wegnehmen"; assertEquals(12, all.size)
+        for (name in all) { val b = node(name).fetchSemanticsNode().box(); assertTrue("$name ist ohne Schieben nicht ganz zu sehen, $b", b.left >= 0 && b.right <= root.width && b.width / density >= 63.9f) }
+    }
+    @Test @Config(qualifiers = "w800dp-h360dp-land-xhdpi") fun theWholeShelfOnThePhone() = wholeShelf()
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun theWholeShelfOnTheUprightTablet() = wholeShelf()
+
     // --- Das Regal, wo es nicht ganz hineinpasst ---
 
     /** Schiebt das Regal mit dem Finger, bis das Fach ganz zu sehen ist. */

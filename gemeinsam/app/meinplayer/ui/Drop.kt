@@ -77,13 +77,13 @@ fun Modifier.dropBehindColumn(drop: Drop, inset: Dp) = painted(drop to inset) { 
     val gap = inset.toPx()
     val top = drop.start.value * size.height + gap
     val height = (drop.end.value - drop.start.value) * size.height - 2 * gap
-    if (height <= 0f || drop.alpha.value == 0f || "tropfen" in without) return@onDrawBehind
+    if (height <= 0f || drop.alpha.value == 0f) return@onDrawBehind
     val width = (size.width - 2 * gap) * (1f - 0.16f * drop.stretch())
     val at = Offset((size.width - width) / 2, top)
     val round = CornerRadius(minOf(width, height, 48.dp.toPx()) / 2)
     drawRoundRect(Color.White.copy(alpha = 0.20f), at, Size(width, height), round, alpha = drop.alpha.value)
     val line = 1.dp.toPx()
-    drawRoundRect(edge, at + Offset(line / 2, line / 2), Size(width - line, (height - line).coerceAtLeast(0f)), round, drop.alpha.value, Stroke(line))
+    drawRoundRect(edge, at + Offset(line / 2, line / 2), Size((width - line).coerceAtLeast(0f), (height - line).coerceAtLeast(0f)), round, drop.alpha.value, Stroke(line))
 } }
 
 /** Zeichnet den Tropfen hinter eine Reihe. Seine Kanten sind Anteile der Breite. */
@@ -91,7 +91,7 @@ fun Modifier.dropBehind(drop: Drop, inset: Dp) = painted(drop to inset) { (drop,
     val gap = inset.toPx()
     val left = drop.start.value * size.width + gap
     val width = (drop.end.value - drop.start.value) * size.width - 2 * gap
-    if (width <= 0f || drop.alpha.value == 0f || "tropfen" in without) return@onDrawBehind
+    if (width <= 0f || drop.alpha.value == 0f) return@onDrawBehind
     // Gestreckt wird er flacher, wie Wasser.
     val stretch = drop.stretch()
     val height = (size.height - 2 * gap) * (1f - 0.16f * stretch)
@@ -99,7 +99,7 @@ fun Modifier.dropBehind(drop: Drop, inset: Dp) = painted(drop to inset) { (drop,
     val round = CornerRadius(minOf(width, height) / 2)
     drawRoundRect(Color.White.copy(alpha = 0.20f), at, Size(width, height), round, alpha = drop.alpha.value)
     val line = 1.dp.toPx()
-    drawRoundRect(edge, at + Offset(line / 2, line / 2), Size((width - line).coerceAtLeast(0f), height - line), round, drop.alpha.value, Stroke(line))
+    drawRoundRect(edge, at + Offset(line / 2, line / 2), Size((width - line).coerceAtLeast(0f), (height - line).coerceAtLeast(0f)), round, drop.alpha.value, Stroke(line))
 } }
 
 private fun Drop.stretch(): Float {

@@ -104,4 +104,37 @@ class ModelTest {
             val s = read(cut.toString()) ?: return@repeat; val p = Play(FakeShelf(s), FakeEars(), false, s.desk.page.name); for (k in 0..3) { p.step(); p.spots(); p.key(app.meinplayer.spiel.Key.entries.random(r)) } }
     }
     @Test fun everySentenceIsReadyMade() { for (m in MISSIONS) { assertTrue(m.say.length < 110); assertFalse("ß" in m.say); assertTrue("null" !in m.isle.story()) }; for (g in Ground.entries) assertTrue(wall(g, Helper.OWL).endsWith("?")) }
+
+    /** Jedes Hindernis hält an, und der Satz nennt es. */
+    @Test fun everyObstacleHasItsSentence() {
+        val says = listOf("R" to "Oh, ein hoher Felsen.", "E" to "Hier ist ein Erdhügel.", "F" to "Hier ist dichter Nebel.", "T" to "Da steht ein Baum.", "." to "Oh, hier ist Wasser.", "D" to "Die Brücke ist noch oben. Irgendwo ist eine Kurbel.", "f" to "Oh, hier ist Wasser.")
+        for ((key, text) in says) {
+            val i = isle("........\n.S#$key....", Friend(Beast.LAMB, cell(7, 4))).let { it.copy(cells = it.cells.padEnd(CELLS, '.')) }; val h = if (key == "F") Helper.BADGER else Helper.OWL; val t = i.go(h, ">>"); assertEquals(key, End.WALL, t.end); assertEquals(1, t.slot); assertEquals(cell(2, 1), t.last.at[0]); assertEquals("$text Wie geht es weiter?", wall(t.wall, h))
+        }
+        val edge = isle("S#......").let { it.copy(cells = it.cells.padEnd(CELLS, '.'), friends = listOf(Friend(Beast.LAMB, 39))) }.go(Helper.OWL, "<"); assertEquals("Hier hört die Karte auf. Wie geht es weiter?", wall(edge.wall, Helper.OWL))
+    }
+    @Test fun theCarCarriesFiveAndOneBall() {
+        val apples = isle("SA#.....\n........\n........\n........\n.......#", Friend(Beast.PIG, cell(7, 4), Wish.APPLE, 3)).go(Helper.OWL, ">oooooo"); assertEquals(CARGO, apples.last.carries(0, Goods.APPLE)); assertEquals(List(5) { Act.TAKE } + Act.LOOK, apples.beats.drop(1).map { it.act }); assertEquals(End.SHORT, apples.end)
+        val ball = isle("SO#.....\n........\n........\n........\n.......#", Friend(Beast.PIG, cell(7, 4), Wish.BALL)).go(Helper.OWL, ">oo"); assertEquals(1, ball.last.carries(0, Goods.BALL)); assertEquals(listOf(Act.TAKE, Act.LOOK), ball.beats.drop(1).map { it.act }); assertTrue(ball.last.isGone(1))
+    }
+    @Test fun anAnimalOnTheCarAsksForItsHouse() {
+        val i = isle("S##H....\n........\n........\n........\n........", Friend(Beast.CALF, cell(1, 0), Wish.HOME, 1, cell(3, 0))); val t = i.go(Helper.OWL, ">>"); assertEquals(End.SHORT, t.end); assertEquals(listOf(0), t.last.aboard(0)); assertEquals("Das Kalb sitzt schon auf dem Wagen. Fahr zu seinem Haus.", i.waits(t.last, 0))
+        val m = i.copy(friends = listOf(i.friends[0].copy(beast = Beast.MOUSE))); assertEquals("Die Maus sitzt schon auf dem Wagen. Fahr zu ihrem Haus.", m.waits(m.go(Helper.OWL, ">").last, 0))
+    }
+    /** Dieselbe Melodie wie beim Legen, und dazwischen klingt, was geschieht. */
+    @Test fun theTonesFollowTheRide() {
+        fun ride(m: Int, who: Helper, vararg tiles: Tile): List<Tone> {
+            val ears = FakeEars(); val p = Play(FakeShelf(FULL), ears, false)
+            fun go(k: Btn, n: Int = 0) = p.tap(Id(k, n))
+            go(Btn.START); go(Btn.SEA); while (m !in p.onChart) go(Btn.NEXT); go(Btn.MISSION, m); go(Btn.HELPER, who.ordinal); go(Btn.CHECK); for (t in tiles) { if (t.go == Go.TAKE) go(Btn.TAKE) else go(Btn.ARROW, t.go.ordinal); repeat(t.n - 1) { go(Btn.TIMES) } }
+            ears.tones.clear(); go(Btn.GO); var n = 0; while (p.mode == Mode.DRIVE && n++ < 9000) p.step(); assertEquals(Mode.JOY, p.mode); return ears.tones
+        }
+        val R = Tone.RIGHT
+        fun way(text: String) = this.way(text).toTypedArray()
+        assertEquals("Kurbel und Brücke", listOf(Tone.UP, R, Tone.CRANK, Tone.DOWN, R, R, R, R, Tone.JOY), ride(14, Helper.BADGER, *way("^>v>>>>")))
+        assertEquals("Schwimmen", listOf(R, R, Tone.SPLASH, R, R, R, Tone.JOY), ride(6, Helper.OTTER, *way(">>>>>")))
+        assertEquals("Fähre", listOf(R, Tone.SPLASH, R, Tone.DOWN, Tone.JOY), ride(8, Helper.OWL, *way(">>>v")))
+        assertEquals("Graben", listOf(R, Tone.DIG, R, R, R, Tone.UP, R, Tone.JOY), ride(13, Helper.BADGER, *way(">>>>^>")))
+        assertEquals("Einsteigen und heim", listOf(R, Tone.UP, R, Tone.BOING, Tone.DOWN, Tone.DOWN, R, R, Tone.JOY), ride(5, Helper.OWL, *way(">^>vv>>")))
+    }
 }

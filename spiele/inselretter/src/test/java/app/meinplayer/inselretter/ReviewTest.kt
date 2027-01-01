@@ -53,7 +53,7 @@ class ReviewTest {
         for (m in listOf(0, 5, 11, 14, 20, 23, 25, 26, 27, 28, 29)) for (seed in 1..12) {
             val r = Random(seed * 100 + m); val p = play(); p.mission(m); val all = Helper.entries.shuffled(r); if (p.trip!!.crew.size == 2) { p.go(Btn.HELPER, p.trip!!.crew[r.nextInt(2)].ordinal) }; p.go(Btn.HELPER, all[0].ordinal); if (r.nextBoolean()) p.go(Btn.HELPER, all[1].ordinal); p.go(Btn.CHECK)
             for (f in p.trip!!.crew.indices.shuffled(r)) { if (p.trip!!.crew.size > 1) p.go(Btn.FACE, f); if (r.nextInt(3) > 0) repeat(r.nextInt(7)) { p.lay(Go.entries[r.nextInt(4)]) } }; if (r.nextBoolean()) { p.go(Btn.GO); p.finish() }
-            var n = 0; while (p.mode != Mode.JOY && n++ < 260) { if (p.mode == Mode.PLAN) p.go(Btn.HINT); val t = p.hint!!; p.go(t.key, t.n); if (p.mode == Mode.DRIVE) p.finish() }
+            var n = 0; while (p.mode != Mode.JOY && n++ < 260) { if (p.mode == Mode.PLAN) { if (p.band.isNotEmpty() && r.nextInt(3) == 0) p.go(Btn.SLOT, r.nextInt(p.band.size)); p.go(Btn.HINT) }; val t = p.hint!!; p.go(t.key, t.n); if (p.mode == Mode.DRIVE) p.finish() }
             assertEquals("Einsatz ${m + 1}, Kind $seed, ${p.trip}", Mode.JOY, p.mode)
         }
     }
@@ -85,5 +85,29 @@ class ReviewTest {
         val lamb = Friend(Beast.LAMB, 20)
         assertEquals("Das Lamm möchte Besuch.", i(lamb, lamb.copy(cell = 21)).story()); assertEquals("Alle freuen sich. Danke, Tamo.", i(lamb, lamb.copy(cell = 21)).thanks(listOf(Helper.OTTER)))
         assertEquals("Das Lamm freut sich. Auch die Maus freut sich. Auch der kleine Fuchs freut sich. Danke, Tamo.", i(lamb, Friend(Beast.MOUSE, 21), Friend(Beast.FOX, 22)).thanks(listOf(Helper.OTTER)))
+    }
+
+    /** Eine Kachel ist angetippt, und dann hilft der Hinweis: Er meint immer den ganzen Weg und nie diese eine Kachel. */
+    private fun picked(tv: Boolean) {
+        for ((m, tiles) in listOf(0 to listOf(R), 4 to listOf(Go.UP, R))) {
+            val p = play(tv = tv)
+            fun act(k: Btn, n: Int = 0) = if (tv) p.press(Id(k, n)) else p.go(k, n)
+            p.press(Id(Btn.START)); p.press(Id(Btn.SEA)); p.press(Id(Btn.MISSION, m)); act(Btn.CHECK); for (g in tiles) act(Btn.ARROW, g.ordinal); act(Btn.SLOT, 0); assertEquals(0, p.picked)
+            var n = 0; while (p.mode != Mode.JOY && n++ < 5 + 8 * m) { val before = p.trip!!.plans[0].sumOf { it.n }; act(Btn.HINT); val t = p.hint!!; act(t.key, t.n); if (p.mode == Mode.DRIVE) p.finish() else assertTrue("Einsatz ${m + 1}: der Weg wächst mit jedem Schritt", p.trip!!.plans[0].sumOf { it.n } == before + 1) }
+            assertEquals("Einsatz ${m + 1}, ${p.trip}", Mode.JOY, p.mode)
+        }
+    }
+    @Test fun aPickedTileNeverBlocksTheHint() = picked(false)
+    @Test fun aPickedTileNeverBlocksTheHintOnTelevision() = picked(true)
+    /** Wer die Fahrt mit der OK-Taste beginnt und weiterdrückt, will nicht anhalten. */
+    @Test fun hammeringOkStillArrives() {
+        for (every in listOf(5, 20, 30, 45)) for (m in listOf(0, 18)) {
+            val p = play(tv = true); p.press(Id(Btn.START)); p.press(Id(Btn.SEA)); while (m !in p.onChart) p.press(Id(Btn.NEXT)); p.press(Id(Btn.MISSION, m)); p.press(Id(Btn.CHECK)); repeat(if (m == 0) 2 else 7) { p.press(Id(Btn.ARROW, R.ordinal)) }; p.press(Id(Btn.GO)); assertEquals(Mode.DRIVE, p.mode)
+            var glad = false; for (n in 0 until 3600) { p.step(); if (p.mode == Mode.JOY) glad = true; if (glad) break; if (n % every == 0) p.key(Key.OK) }; assertTrue("OK alle $every Schritte in Einsatz ${m + 1}", glad)
+        }
+    }
+    @Test fun oneSingleOkStops() {
+        val p = play(tv = true); p.press(Id(Btn.START)); p.press(Id(Btn.SEA)); while (18 !in p.onChart) p.press(Id(Btn.NEXT)); p.press(Id(Btn.MISSION, 18)); p.press(Id(Btn.CHECK)); repeat(7) { p.press(Id(Btn.ARROW, R.ordinal)) }; var n = 0; while (p.focus.key != Btn.GO && n++ < 5) p.key(Key.DOWN); assertEquals(Btn.GO, p.focus.key); p.wait(20)
+        p.key(Key.OK); assertEquals(Mode.DRIVE, p.mode); assertEquals(Btn.STOP, p.focus.key); p.wait(61); p.key(Key.OK); assertEquals(Mode.PLAN, p.mode); p.wait(61); p.key(Key.OK); assertEquals(Mode.DRIVE, p.mode); p.wait(45); p.back(); assertEquals("Die Zurück-Taste hält immer an", Mode.PLAN, p.mode)
     }
 }

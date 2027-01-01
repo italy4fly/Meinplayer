@@ -73,4 +73,7 @@ class PicturesTest {
     @Test @Config(sdk = [34], qualifiers = "w960dp-h540dp-land-television-xhdpi") fun fernseher() = pages("tv", true)
     /** Aufgeklappt und aufrecht: fast quadratisch und eine Spur höher als breit. Daran ist die Anordnung schon einmal zerbrochen. */
     @Test @Config(sdk = [34], qualifiers = "w852dp-h883dp-port-hdpi") fun aufgeklapptAufrecht() = pages("foldhoch", false)
+    @Test @Config(sdk = [34], qualifiers = "w768dp-h1024dp-port-mdpi") fun dreiZuVier() = pages("dreizuvier", false)
+    @Test @Config(sdk = [34], qualifiers = "w412dp-h915dp-port-mdpi") fun handyHochkant() = pages("handyhoch", false)
+    @Test @Config(sdk = [34], qualifiers = "w480dp-h640dp-port-mdpi") fun geteilt() = pages("geteilt", false)
 }

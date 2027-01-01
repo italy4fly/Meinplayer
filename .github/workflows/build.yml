@@ -142,7 +142,7 @@ jobs:
 
   # Nur dauerhaft gleich signierte Builds veröffentlichen, sonst lassen sich Updates nicht installieren.
   release:
-    needs: [build, geraetetest]
+    needs: [build, tests, geraetetest]
     if: github.ref == 'refs/heads/main' && needs.build.outputs.signed == 'true'
     runs-on: ubuntu-latest
     permissions:

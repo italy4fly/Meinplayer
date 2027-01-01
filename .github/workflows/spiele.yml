@@ -1,0 +1,142 @@
+name: Spiele
+
+# Alle Kinderspiele ganz durchgespielt, auf Handy, Fold, Tablet und Fernseher, dazu wildes Tippen nach Zufallszahlen. Läuft von Hand oder wenn sich die Tests selbst ändern.
+on:
+  workflow_dispatch:
+    inputs:
+      minuten:
+        description: Wildes Tippen je Spiel und Gerät, in Minuten
+        default: "15"
+      job:
+        description: Nur diesen Gerätetest
+        type: choice
+        default: alle
+        options: [alle, handy-1, handy-2, fold-1, fold-2, tablet-1, tablet-2, tv-1, tv-2, sternenreise-handy, sternenreise-fold, sternenreise-tablet, abend-handy, abend-fold, abend-tablet, abend-tv, abend-sternenreise, sternenreise-alt]
+      zahl:
+        description: Anfang der Zufallszahlen, leer = Nummer des Laufs
+        default: ""
+  push:
+    branches: ["claude/**"]
+    paths: [".github/geraetetest/test_spiele.py", ".github/geraetetest/test_spiele_tv.py", ".github/geraetetest/wild.py", ".github/geraetetest/test_sternenreise.py", ".github/workflows/spiele.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.job || 'alle' }}
+  cancel-in-progress: true
+
+jobs:
+  bau:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      geraete: ${{ steps.auswahl.outputs.geraete }}
+    steps:
+      # Je zwei Spiele auf einem Gerät: So passt alles in die Zeit, und ein Fehler lässt sich einzeln wiederholen.
+      - id: auswahl
+        env:
+          WAHL: ${{ inputs.job || 'alle' }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'X'
+          import json, os
+          paare = {1: "klotzhafen,inselretter", 2: "heldenkino,wuerfelwelt"}
+          alle = []
+          for n, teil in paare.items():
+              alle += [dict(name=f"handy-{n}", api=35, profile="pixel_5", app="handy", ort="handy", teil=teil, test="test_spiele.py"),
+                       dict(name=f"fold-{n}", api=36, profile="pixel_9_pro_fold", app="fold", ort="fold", teil=teil, test="test_spiele.py"),
+                       dict(name=f"tablet-{n}", api=33, profile="Nexus 7", app="handy", ort="tablet", teil=teil, test="test_spiele.py"),
+                       dict(name=f"tv-{n}", api=34, profile="tv_1080p", app="tv", ort="tv", teil=teil, test="test_spiele_tv.py", target="android-tv", arch="x86")]
+          # Die übliche Grafik der Emulatoren stürzt mit der Webansicht ab, guest und swangle_indirect nicht.
+          alle += [dict(name="sternenreise-handy", api=35, profile="pixel_5", app="handy", ort="handy", test="test_sternenreise.py", gpu="guest"),
+                   dict(name="sternenreise-fold", api=36, profile="pixel_9_pro_fold", app="fold", ort="fold", test="test_sternenreise.py", gpu="guest"),
+                   dict(name="sternenreise-tablet", api=33, profile="Nexus 7", app="handy", ort="tablet", test="test_sternenreise.py", gpu="swangle_indirect")]
+          # Ein ganzer Abend je Gerät, für sich allein: Er dauert lange und darf nicht davon abhängen, wo das wilde Tippen aufgehört hat.
+          abend = {"abend-handy": ("handy-2", "heldenkino"), "abend-fold": ("fold-2", "wuerfelwelt"), "abend-tablet": ("tablet-1", "inselretter"), "abend-tv": ("tv-1", "klotzhafen"), "abend-sternenreise": ("sternenreise-handy", "sternenreise")}
+          alle += [{**next(g for g in alle if g["name"] == von), "name": name, "teil": teil, "abend": "ja"} for name, (von, teil) in abend.items()]
+          wahl = os.environ["WAHL"]
+          print("geraete=" + json.dumps([g for g in alle if wahl in ("alle", g["name"])]))
+          X
+      - uses: actions/checkout@v4
+        if: inputs.job != 'sternenreise-alt'
+      - uses: actions/setup-java@v4
+        if: inputs.job != 'sternenreise-alt'
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        if: inputs.job != 'sternenreise-alt'
+      - if: inputs.job != 'sternenreise-alt'
+        run: |
+          ./gradlew :app:assembleHandyRelease :app:assembleFoldRelease :app:assembleTvRelease
+          mkdir apk; for a in handy fold tv; do mv app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a.apk; done
+      - uses: actions/upload-artifact@v4
+        if: inputs.job != 'sternenreise-alt'
+        with: { name: Spiele-APK, path: apk }
+
+  geraetetest:
+    needs: bau
+    if: needs.bau.outputs.geraete != '[]'
+    name: ${{ matrix.geraet.name }}
+    runs-on: ubuntu-latest
+    # Mit 15 Minuten wildem Tippen je Spiel dauert es von Hand länger als nach einem Push.
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 70 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        geraet: ${{ fromJSON(needs.bau.outputs.geraete) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Spiele-APK }
+      - run: sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg > /dev/null
+      - name: Hardware-Beschleunigung erlauben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          SPIELE_ORT: ${{ matrix.geraet.ort }}
+          SPIELE_TEIL: ${{ matrix.geraet.teil }}
+          SPIELE_ABEND: ${{ matrix.geraet.abend }}
+          SPIELE_MINUTEN: ${{ inputs.minuten || '3' }}
+          SPIELE_ZAHL: ${{ inputs.zahl || github.run_number }}
+          # Bis dahin muss der letzte Schritt fertig sein. Der Rest bis zum Abbruch durch GitHub gehört dem Start des Emulators, einer langen Fehlerliste und den Bildern.
+          SPIELE_ENDE: ${{ github.event_name == 'workflow_dispatch' && '105' || '55' }}
+        with:
+          api-level: ${{ matrix.geraet.api }}
+          target: ${{ matrix.geraet.target || 'google_apis' }}
+          arch: ${{ matrix.geraet.arch || 'x86_64' }}
+          profile: ${{ matrix.geraet.profile }}
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -gpu ${{ matrix.geraet.gpu || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
+          script: .github/geraetetest/start.sh ${{ matrix.geraet.app }}.apk bilder ${{ matrix.geraet.test }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "Spiele-${{ matrix.geraet.name }}", path: bilder, if-no-files-found: ignore }
+
+  # Android 8 ist das älteste Gerät, auf dem die Sternenreise läuft. Fehlt seiner Schrift ein Bild, stünde dort ein leeres Kästchen.
+  schrift:
+    if: contains(fromJSON('["", "alle", "sternenreise-alt"]'), inputs.job || '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - run: pip install -q fonttools==4.60.1
+      - name: Hardware-Beschleunigung erlauben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 26
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: adb pull /system/fonts/NotoColorEmoji.ttf schrift.ttf
+      # Diese vier Bilder kamen erst mit Android 9 und 10: Lama, Zahn, Papagei und Planet. Gefragt ist, was wirklich fehlt.
+      - run: |
+          python3 - <<'X'
+          from fontTools.ttLib import TTFont
+          da = TTFont("schrift.ttf").getBestCmap()
+          for c in (0x1F999, 0x1F9B7, 0x1F99C, 0x1FA90): print(f"U+{c:X}", chr(c), "vorhanden" if c in da else "FEHLT")
+          X

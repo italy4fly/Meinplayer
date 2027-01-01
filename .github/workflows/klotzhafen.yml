@@ -25,6 +25,30 @@ jobs:
       - run: mv klotzhafen/build/outputs/apk/release/*.apk Klotzhafen.apk
       - uses: actions/upload-artifact@v4
         with: { name: Klotzhafen, path: Klotzhafen.apk }
+      # Die Seite der Sternenreise, wie die App sie ausliefert, geschrieben von PagesTest
+      - uses: actions/upload-artifact@v4
+        with: { name: Sternenreise-Seite, path: spiele/sternenreise/build/seite, if-no-files-found: error }
+
+  # Die Sternenreise im Browser: in vielen Fenstergrössen gezeichnet, gespielt und nachgemessen
+  seite:
+    needs: bau
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Sternenreise-Seite, path: seite }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      # Die farbigen Bilder kommen wie auf den Geräten aus der Schrift von Google. Ohne sie fehlen sie auf dem Rechner ganz.
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -qq -y fonts-noto-color-emoji > /dev/null
+          npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - run: node spiele/sternenreise/src/test/seite/pruefe.js seite bilder
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: Sternenreise-Bilder, path: bilder, if-no-files-found: ignore }
 
   geraetetest:
     needs: bau

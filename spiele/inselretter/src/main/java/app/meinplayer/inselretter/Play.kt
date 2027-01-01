@@ -99,8 +99,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     /** Wer lange überlegt oder schon zweimal angehalten hat, dem zeigt sich der Hinweis. Drängen tut er nie. */
     private var waited by mutableStateOf(false)
     private var patience = 0
-    /** Wann die gewählte Kachel gewählt und wann zuletzt eine gewählte weggenommen wurde. */
+    /** Wann und wo zuletzt eine Kachel gewählt oder abgewählt und wann zuletzt eine gewählte weggenommen wurde. */
     private var pickedAt = NEVER
+    private var pickedSlot = -1
     private var rubbedAt = NEVER
 
     // --- Der Inselbau ---
@@ -118,7 +119,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private var lastCell = -1
     private var lastBrush = Paint.LAND
     private var lifted = NEVER
-    /** Die Wiese hat in diesem Strich etwas weggenommen, und wann das zuletzt so war. */
+    /** Die Wiese hat in diesem Strich etwas weggenommen oder gehört noch zu so einem, und wann das zuletzt so war. Wer immer weitertippt, räumt so nicht die Nachbarn ab. */
     private var swept = false
     private var sweptAt = NEVER
 
@@ -266,6 +267,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         touched(); waited = false
         // Wer dazwischen etwas anderes drückt, tippt nicht doppelt.
         if (id.key != Btn.ERASE) rubbedAt = NEVER
+        if (id.key != Btn.SLOT) pickedAt = NEVER
         if (id.key != Btn.CELL) { lifted = NEVER; sweptAt = NEVER }
         when (id.key) {
             Btn.START -> begin()
@@ -355,7 +357,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         Btn.TAKE -> lay(Go.TAKE)
         Btn.TIMES -> times()
         Btn.ERASE -> if (tick - rubbedAt < TWICE_BELT) Unit else if (t.rest.isNotEmpty()) { change(t.copy(rest = emptyList())); tone(Tone.POP) } else if (t.plans[t.active].isNotEmpty()) { val at = if (picked >= 0) picked.also { rubbedAt = tick } else t.plans[t.active].lastIndex; change(t.put(t.plans[t.active].filterIndexed { i, _ -> i != at })); tone(Tone.POP) } else tone(Tone.HMM)
-        Btn.SLOT -> if (id.n in band.indices && !(picked == id.n && tick - pickedAt < TWICE_BELT)) { val was = picked; pickedAt = tick
+        Btn.SLOT -> if (id.n in band.indices && !(pickedSlot == id.n && tick - pickedAt < TWICE_BELT)) { val was = picked; pickedAt = tick; pickedSlot = id.n
             if (t.rest.isNotEmpty()) change(t.put(band.take(room)))
             picked = if (was == id.n) -1 else id.n; tone(Tone.POP); if (picked >= 0) tip = null else guide(); if (picked >= 0 && keys) focus = Id(Btn.ARROW, trip!!.plans[t.active][id.n].go.let { if (it == Go.TAKE) Go.RIGHT else it }.ordinal) }
         Btn.FACE -> if (id.n in t.crew.indices) { val next = (if (t.rest.isNotEmpty()) t.put(band.take(room)) else t).copy(active = id.n); change(next, keep = false); tone(Tone.POP); say("Der Weg für ${t.crew[id.n].called}.") }
@@ -494,11 +496,11 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         if (page != Page.BUILD || c !in 0 until CELLS) return
         touched(); keys = false; val isle = own.isle
         if (first) {
-            // Der zweite Tipp eines Doppeltipps nähme gleich wieder weg, was der erste gebracht hat. Er setzt ihn nur fort. Beim Tier wechselt er den Wunsch, und die Wiese stört er nicht.
-            val twice = c == lastCell && brush == lastBrush && brush != Paint.LAND && brush != Paint.BEAST && tick - lifted < TWICE
-            painting = true; touchedUp = false; lastCell = c; lastBrush = brush; if (twice) return
+            // Der zweite Tipp eines Doppeltipps nähme gleich wieder weg, was der erste gebracht hat. Er setzt ihn nur fort. Auch die Wiese nähme sonst nach dem Wasser gleich noch das Tier, das darin schwamm. Nur beim Tier zählt er, dort wechselt er den Wunsch.
+            val twice = c == lastCell && brush == lastBrush && brush != Paint.BEAST && tick - lifted < TWICE
+            painting = true; touchedUp = false; lastCell = c; lastBrush = brush; swept = brush == Paint.LAND && tick - sweptAt < TWICE; if (twice) return
             erase = isle.grounds[c] == brush.ground && brush.ground != Ground.LAND && brush.ground != Ground.WATER; if (brush == Paint.BEAST || brush == Paint.START) return press(Id(Btn.CELL, c))
-            harbour(c); val next = isle.paint(c, brush); swept = brush == Paint.LAND && next != isle; return painted(next, true)
+            harbour(c); val next = isle.paint(c, brush); if (brush == Paint.LAND && next != isle) swept = true; return painted(next, true)
         }
         if (brush == Paint.BEAST || brush == Paint.START || !painting) return
         val same = isle.grounds[c] == brush.ground; if (same != erase) return

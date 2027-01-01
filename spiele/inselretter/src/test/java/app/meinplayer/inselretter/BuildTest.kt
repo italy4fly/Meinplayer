@@ -105,6 +105,15 @@ class BuildTest {
     @Test fun afterSweepingTheNeighbourIsSafe() {
         val p = build(MEADOW.with(HERE, Ground.TREE).with(cell(4, 2), Ground.HOUSE)); p.stroke(HERE, true); p.wait(90); p.lift(); p.wait(8); assertEquals(HERE, p.meant(HERE, 5.1f, 2.5f, .3f)); p.draw(HERE); assertEquals(Ground.HOUSE, p.isle1.grounds[cell(4, 2)]); p.wait(TWICE); assertEquals(cell(4, 2), p.meant(HERE, 5.1f, 2.5f, .3f))
     }
+    /** Wer an derselben Stelle immer weitertippt, räumt nicht einen Nachbarn nach dem anderen ab. */
+    @Test fun tappingOnAndOnTakesOnlyOne() {
+        val p = build(MEADOW.with(HERE, Ground.TREE).with(cell(3, 2), Ground.HOUSE)); val c = cell(4, 2); repeat(8) { val aim = p.meant(c, 4.6f, 2.5f, .6f); p.stroke(aim, true); p.wait(8); p.lift(); p.wait(12) }
+        assertEquals(Ground.LAND, p.isle1.grounds[HERE]); assertEquals(Ground.HOUSE, p.isle1.grounds[cell(3, 2)]); p.wait(TWICE); assertEquals("Nach einer Pause zählt es wieder", cell(3, 2), p.meant(c, 4.6f, 2.5f, .6f))
+    }
+    /** Aus dem Wasser wird Wiese, und der zweite Tipp eines Doppeltipps nimmt nicht auch noch den Seehund. */
+    @Test fun aDoubleTapOnTheWaterKeepsTheSeal() {
+        val p = build(MEADOW.with(HERE, Ground.WATER).copy(friends = listOf(Friend(Beast.SEAL, HERE)))); p.draw(HERE); p.wait(8); p.draw(HERE); assertEquals(Ground.LAND, p.isle1.grounds[HERE]); assertTrue(p.isle1.friend(HERE) != null); p.wait(TWICE); p.draw(HERE); assertNull(p.isle1.friend(HERE))
+    }
     /** Der Hafen bleibt, aber er antwortet, mit dem Finger und mit der Fernbedienung. */
     @Test fun theHarbourAnswers() {
         for (b in Paint.entries) for (tv in listOf(false, true)) { val p = build(MEADOW, tv); val s = p.isle1.starts[0]; p.press(Id(Btn.BRUSH, b.ordinal)); ears.tones.clear(); ears.said.clear(); if (tv) p.press(Id(Btn.CELL, s)) else p.draw(s); assertEquals("$b, Fernseher $tv", listOf(Tone.HMM), ears.tones); assertTrue(ears.said.isEmpty()); assertEquals(MEADOW, p.isle1); assertFalse(p.undoable) }
@@ -119,6 +128,10 @@ class BuildTest {
         val p = belt(); p.go(Btn.SLOT, 1); p.wait(8); p.go(Btn.SLOT, 1); assertEquals(1, p.picked); p.wait(8); p.go(Btn.ERASE); assertEquals("Weg ist die gewählte und nicht die letzte", listOf(Go.RIGHT, Go.UP, Go.LEFT), p.tiles)
         p.wait(8); p.go(Btn.ERASE); assertEquals("Ein Doppeltipp nimmt nur eine", 3, p.tiles.size); p.wait(TWICE_BELT); p.go(Btn.ERASE); assertEquals(listOf(Go.RIGHT, Go.UP), p.tiles)
         p.go(Btn.SLOT, 0); p.go(Btn.SLOT, 1); assertEquals("Eine andere Kachel zählt sofort", 1, p.picked); p.wait(TWICE_BELT); p.go(Btn.SLOT, 1); assertEquals("Später gewählt heisst wieder abgewählt", -1, p.picked)
+    }
+    /** Auch das Abwählen hebt sich nicht gleich wieder auf. Ist die Kachel weg, zählt die nächste auf demselben Platz sofort. */
+    @Test fun aDoubleTapPutsATileDown() {
+        val p = belt(); p.go(Btn.SLOT, 1); p.wait(TWICE_BELT); p.go(Btn.SLOT, 1); p.wait(8); p.go(Btn.SLOT, 1); assertEquals(-1, p.picked); val q = belt(); q.go(Btn.SLOT, 1); q.go(Btn.ERASE); q.go(Btn.SLOT, 1); assertEquals(1, q.picked)
     }
     /** Ohne Wahl leert schnelles Drücken das Band wie bisher, und wer dazwischen etwas legt, wird nicht überhört. */
     @Test fun quickErasingStillEmptiesTheBelt() {

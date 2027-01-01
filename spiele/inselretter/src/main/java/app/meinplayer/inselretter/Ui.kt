@@ -159,7 +159,7 @@ private fun Route(play: Play, layout: Layout, d: Float, baker: Baker, clock: Sta
 
 // --- Die Insel ---
 
-/** So knapp daneben (in dp) gilt beim Wegnehmen noch als getroffen, und so weit darf der Finger dabei rutschen. */
+/** So knapp daneben (in dp) gilt beim Wegnehmen noch als getroffen, und so weit darf der Finger dabei rutschen. In einem winzigen Fenster ist es weniger, sonst träfe ein Tipp über ein ganzes Feld hinweg. */
 private const val NEAR = 24f
 
 @Composable
@@ -175,22 +175,27 @@ private fun Island(play: Play, isle: Isle, layout: Layout, d: Float, scenery: Sc
         // Der Finger zieht den Weg oder malt die Insel; bei schnellen Zügen werden die Felder dazwischen aufgefüllt.
         awaitPointerEventScope { while (true) {
             fun spot(o: Offset) = Offset((o.x / d - f.x) / f.u, (o.y / d - f.y) / (f.u * DEEP))
-            fun at(o: Offset): Int { val s = spot(o); val x = kotlin.math.floor(s.x).toInt(); val y = kotlin.math.floor(s.y).toInt(); return if (x in 0 until COLS && y in 0 until ROWS) cell(x, y) else -1 }
+            fun at(o: Offset): Int { val s = spot(o); val x = kotlin.math.floor(s.x).toInt(); val y = kotlin.math.floor(s.y).toInt(); return if (f.u > 0 && x in 0 until COLS && y in 0 until ROWS) cell(x, y) else -1 }
             fun act(c: Int, first: Boolean) { if (c >= 0 && play.settled) if (play.page == Page.BUILD) play.stroke(c, first) else play.trail(c, first) }
             // Ein Daumen, der neben den Feldern ruht, hält den anderen Finger nicht auf.
-            var p = awaitPointerEvent().changes.firstOrNull { it.changedToDown() && at(it.position) >= 0 } ?: continue
-            val start = p.position; val build = play.page == Page.BUILD; var last = at(start)
-            fun meant() = if (build) spot(start).let { play.meant(at(start), it.x, it.y, NEAR / f.u) } else at(start)
+            val build = play.page == Page.BUILD; val near = minOf(NEAR, f.u * .75f)
+            // Ein Weg darf auch von draussen hereinkommen: Der Wagen steht oft ganz am Rand.
+            var p = awaitPointerEvent().changes.firstOrNull { at(it.position) >= 0 && (it.changedToDown() || !build && it.pressed && it.previousPressed && at(it.previousPosition) < 0) } ?: continue
+            // Was schon beim Aufsetzen zu früh kam, zählt auch beim Loslassen nicht.
+            val live = !build || play.settled; val start = p.position; val outside = p.previousPressed; var last = if (outside) -1 else at(start)
+            fun draw(from: Offset) { for (i in 1..6) { val c = at(from + (p.position - from) * (i / 6f)); if (c != last && c >= 0) { last = c; if (live) act(c, false) } } }
+            fun meant() = if (build) spot(start).let { play.meant(at(start), it.x, it.y, near / f.u) } else at(start)
             // Was nur knapp verfehlt ist, geht erst beim Loslassen weg: Wer von hier aus malt, verliert nichts.
-            val aim = meant(); var begun = aim == last; if (begun) act(last, true)
+            val aim = meant(); var begun = outside || aim == last; if (outside) draw(p.previousPosition) else if (begun && live) act(last, true)
             // Beim Bauen ist ein kleines Rutschen noch kein Strich. Wird einer daraus, zählt er ab dem Anfang.
             var drawn = !build; var cut = false
-            while (p.pressed) { p = awaitPointerEvent().changes.firstOrNull { it.id == p.id } ?: break; cut = !p.pressed && p.isConsumed
-                var from = p.position - p.positionChange(); if (!drawn && (p.position - start).getDistance() >= NEAR * d) { drawn = true; from = start; if (!begun) { begun = true; act(last, true) } }
-                if (drawn) for (i in 1..6) { val c = at(from + (p.position - from) * (i / 6f)); if (c != last && c >= 0) { last = c; act(c, false) } }; p.consume() }
-            // Nimmt das System den Finger weg oder ist inzwischen ein anderer Pinsel gewählt, geschieht nichts.
-            if (!begun && !p.pressed && !cut && meant() == aim) act(aim, true)
-            play.lift()
+            try {
+                while (p.pressed) { p = awaitPointerEvent().changes.firstOrNull { it.id == p.id } ?: break; cut = !p.pressed && p.isConsumed
+                    var from = p.position - p.positionChange(); if (!drawn && (p.position - start).getDistance() >= near * d) { drawn = true; from = start; if (!begun) { begun = true; if (live) act(last, true) } }
+                    if (drawn) draw(from); p.consume(); if (outside && at(p.position) < 0) break }
+                // Nimmt das System den Finger weg oder ist inzwischen ein anderer Pinsel gewählt, geschieht nichts.
+                if (live && !begun && !p.pressed && !cut && meant() == aim) act(aim, true)
+            } finally { play.lift() }
         } }
     }) {
         val now = clock.value; val t = play.tick + now

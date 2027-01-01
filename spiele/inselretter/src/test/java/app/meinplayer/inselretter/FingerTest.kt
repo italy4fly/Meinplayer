@@ -1,9 +1,13 @@
 package app.meinplayer.inselretter
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import app.meinplayer.spiel.Baker
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -30,8 +34,8 @@ class FingerTest(private val name: String, private val window: String) {
     @After fun back() { Baker.direct = false }
 
     private fun passes(ms: Long = 100) { ui.mainClock.advanceTimeBy(ms); ui.waitForIdle() }
-    private fun show(page: Page, isle: Isle, trip: Trip? = null) {
-        ui.mainClock.autoAdvance = false; play = Play(FakeShelf(State(World(listOf(Own(1, isle))), Desk(page, 0, 1), trip)), ears, true, resume = page.name); ui.setContent { Islands(play, false) }; passes(1000); d = ui.density.density; assertEquals(page, play.page)
+    private fun show(page: Page, isle: Isle, trip: Trip? = null, room: Modifier = Modifier) {
+        ui.mainClock.autoAdvance = false; play = Play(FakeShelf(State(World(listOf(Own(1, isle))), Desk(page, 0, 1), trip)), ears, true, resume = page.name); ui.setContent { Box(room) { Islands(play, false) } }; passes(1000); d = ui.density.density; assertEquals(page, play.page)
     }
     private fun brush(b: Paint) { ui.runOnUiThread { play.tap(Id(Btn.BRUSH, b.ordinal)) }; passes(1000) }
     /** Ein Punkt auf dem Bildschirm, gezählt in Feldern. */
@@ -76,10 +80,23 @@ class FingerTest(private val name: String, private val window: String) {
     @Test fun aRestingThumbDoesNotLockTheWay() {
         show(Page.MAP, MISSIONS[0].isle, Trip(0, listOf(Helper.OTTER), listOf(emptyList()), chosen = true)); assertEquals(Mode.PLAN, play.mode); val c = play.way.last(); down(outside(), 0); val from = at(c.col + .5f, c.row + .5f); down(from, 1); move(from, from + (at(1f, 0f) - at(0f, 0f)), 1); up(1); assertEquals(listOf(Go.RIGHT), play.trip!!.plans[0].map { it.go }); up(0); assertTrue(play.trip!!.plans[0].size == 1)
     }
+    /** Der Wagen steht oft ganz am Rand. Wer knapp neben den Feldern ansetzt und hineinzieht, legt den Weg auch. */
+    @Test fun aWayMayStartOutside() {
+        show(Page.MAP, EDGE, Trip(-1, listOf(Helper.OTTER), listOf(emptyList()), chosen = true)); assertEquals(Mode.PLAN, play.mode); val from = at(0f, 1.5f) - Offset(4 * d, 0f); down(from); move(from, at(2.5f, 1.5f), steps = 12); up(); assertEquals(listOf(Tile(Go.RIGHT, 2)), play.trip!!.plans[0])
+    }
+    /** Ein Doppeltipp auf „Ändern“ trifft mit dem zweiten Tipp die eben erst erschienene Insel. Er nimmt nichts weg, auch nicht, wenn der Finger erst später geht. */
+    @Test fun aTouchOnAPageJustOpenedTakesNothing() {
+        show(Page.CARD, ALL.with(tree, Ground.TREE)); ui.runOnUiThread { play.tap(Id(Btn.EDIT)) }; passes(64); assertEquals(Page.BUILD, play.page); assertTrue(!play.settled); down(near()); passes(600); assertTrue(play.settled); up(); assertEquals(Ground.TREE, ground(tree)); passes(1000); down(near()); up(); assertEquals(Ground.LAND, ground(tree))
+    }
+    /** In einem winzigen Fenster sind die Felder kleiner als ein Finger. Was fast ein ganzes Feld weiter steht, ist trotzdem nicht gemeint. */
+    @Test fun inATinyWindowNothingFarAwayGoes() {
+        show(Page.BUILD, ALL.with(tree, Ground.TREE), room = Modifier.size(400.dp, 220.dp)); assertTrue("${field.u}", field.u in 10f..30f); brush(Paint.LAND); down(at(3.1f, 2.5f)); up(); assertEquals(Ground.TREE, ground(tree)); passes(1000); down(at(3.7f, 2.5f)); up(); assertEquals(Ground.LAND, ground(tree))
+    }
 
     companion object {
         @JvmStatic @ParameterizedRobolectricTestRunner.Parameters(name = "{0}") fun windows() = listOf(
             arrayOf("handy-hoch", "w393dp-h851dp-port-420dpi"), arrayOf("handy-quer", "w851dp-h393dp-land-420dpi"), arrayOf("fold-innen", "w852dp-h883dp-port-390dpi"), arrayOf("tablet-quer", "w960dp-h600dp-land-213dpi"), arrayOf("tablet-halb", "w476dp-h600dp-port-213dpi"))
+        private val EDGE = Isle("########" + "S#######" + "########" + "########" + "########", listOf(Friend(Beast.LAMB, cell(6, 3))))
         private val ALL = Isle("########" + "S#######" + "########" + "########" + "########", emptyList())
     }
 }

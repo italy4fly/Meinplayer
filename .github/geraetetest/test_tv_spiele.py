@@ -85,16 +85,18 @@ press("zurueck", "hoch", "hoch", "ok"); until("Rückgängig holt ein Brett zurü
 
 PARENTS = ("Ich", "Stefan")
 def walk(key, text, secs=120): until(f"mit {key} zu „{text}“", lambda: text in focus() or press(key), secs)
+ASKED = "Vier Ziffern"
+def asked(): return any(ASKED in (n.get("text") or "") for n in legible())
 def secret(must=False):
-    """Die Eltern-PIN, falls gefragt wird. So heisst die Abfrage genau: „Eltern-PIN ändern“ steht auch in der Familie, und dort fragt niemand."""
+    """Die Eltern-PIN, falls gefragt wird. Zu erkennen ist die Abfrage an ihrer zweiten Zeile: Oben steht „Eltern-PIN“ oder „Eltern-PIN für Ich“, und „Eltern-PIN ändern“ steht auch in der Familie, wo niemand fragt."""
     time.sleep(1.5)
-    if must: until("Eltern-PIN", lambda: find("Eltern-PIN"))
-    if find("Eltern-PIN"): pin("2580"); until("PIN angenommen", lambda: not find("Eltern-PIN"))
+    if must: until("Eltern-PIN", asked)
+    if asked(): pin("2580"); until("PIN angenommen", lambda: not asked())
 def watch(*names, free=False):
     """Neu gestartet fragt der Fernseher, wer schaut, und vor den Eltern nach der PIN. Ist sie eingegeben, gilt sie fünf Minuten lang überall. @param free hier darf er sie nicht verlangen, siehe [no_lock]"""
     shell(f"am force-stop {PKG}"); start_tv(); until("Wer schaut?", lambda: find("Wer schaut?"), 60); time.sleep(2); press("links", "links", "links")
     until(f"{names[-1]} ist gewählt", lambda: any(n in focus() for n in names) or press("rechts")); press("ok"); time.sleep(1.5)
-    assert not free or not find("Eltern-PIN"), "Vor den Eltern steht die PIN, obwohl der Schalter aus ist und sie zuletzt geschaut haben"
+    assert not free or not asked(), "Vor den Eltern steht die PIN, obwohl der Schalter aus ist und sie zuletzt geschaut haben"
     secret(); until("Gewählt", lambda: not find("Wer schaut?")); time.sleep(2)
 def no_lock():
     """„PIN vor Erwachsenen-Profilen“ aus und neu gestartet: Nur so steht man bei den Eltern, ohne eben die PIN eingegeben zu haben. Sonst liesse sich nicht prüfen, ob eine Seite selbst danach fragt."""

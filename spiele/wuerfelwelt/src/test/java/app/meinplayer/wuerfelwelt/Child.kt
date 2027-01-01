@@ -23,8 +23,8 @@ class Child(val shelf: FakeShelf = FakeShelf(), val tv: Boolean = false, w: Floa
 
     /** Tippt genau auf diesen Bildpunkt. */
     fun touch(x: Float, y: Float) { p.down(x, y); wait(9); p.lift(); wait(3) }
-    /** Wo das Radio steht, baut ein Tipp nichts. */
-    private fun corner() = listOfNotNull(radio?.takeIf { p.quiet }?.box(screen.h, p.slim)?.let { Rect4(0f, it.y - 6, it.right + 6, screen.h - it.y + 6) })
+    /** Wo das Radio steht, baut ein Tipp nichts, und knapp neben der Schaufel auch nicht. */
+    private fun corner() = listOfNotNull(p.layout.brim(p.layout.boxes(p)), radio?.takeIf { p.quiet }?.box(screen.h, p.slim)?.let { Rect4(0f, it.y - 6, it.right + 6, screen.h - it.y + 6) })
     fun open(x: Float, y: Float) = x in 0f..screen.w && y in 0f..screen.h && (p.layout.boxes(p).values + corner()).none { x in it.x - 2..it.right + 2 && y in it.y - 2..it.bottom + 2 }
     /** Tippt auf die Mitte der Zelle; liegt sie unter einem Knopf, schiebt das Kind zuerst mit zwei Fingern. */
     fun touch(cell: Int) {
@@ -53,7 +53,7 @@ class Child(val shelf: FakeShelf = FakeShelf(), val tv: Boolean = false, w: Floa
             if (p.focus.key == Btn.CELL) back()
             if (k == Btn.MAT || k == Btn.SHOVEL || k == Btn.DRAWER) { if (p.focus.key !in setOf(Btn.MAT, Btn.SHOVEL, Btn.DRAWER)) { back(); back() }
                 val order = p.layout.boxes(p).keys.filter { it.key in setOf(Btn.SHOVEL, Btn.DRAWER, Btn.MAT) }.let { l -> val b = p.layout.boxes(p); l.sortedWith(compareBy({ b[it]!!.y }, { b[it]!!.x })) }
-                while (p.focus != to) key(if (order.indexOf(p.focus) < order.indexOf(to)) Key.RIGHT else Key.LEFT); return key(Key.OK) }
+                while (p.focus != to) key(if (order.indexOf(p.focus) < order.indexOf(to)) Key.RIGHT else Key.LEFT); key(Key.OK); return wait(3) }
             if (p.focus.key in setOf(Btn.MAT, Btn.SHOVEL, Btn.DRAWER)) key(Key.UP)
         }
         go(to); key(Key.OK)

@@ -25,6 +25,8 @@ class LayoutTest {
         if (p.page == Page.WORLD && !p.menu && p.sheet == null && !p.large) for ((id, r) in all) if (id.key != Btn.MODEL) assertTrue("$at $id liegt auf der freien Fläche ${l.free}", !hits(r, l.free)).also { if (radio != null) assertTrue("$at Radio auf der freien Fläche ${l.free}", !hits(radio, l.free)) }
         l.sign(p)?.let { r -> for ((id, o) in all) assertTrue("$at $id liegt auf der Zurück-Taste", !hits(o, r)); assertTrue(at, r.x >= 0 && r.right <= w && r.bottom <= h); if (radio != null) assertTrue("$at Radio auf der Zurück-Taste", !hits(radio, r)) }; if (tv && p.page == Page.WORLD && !p.menu && p.sheet == null && !p.large && w == 960f) assertTrue(at, l.sign(p) != null)
         if (p.page == Page.WORLD) assertTrue("$at frei ${l.free}", l.free.w >= 300 && l.free.h >= 230)
+        // Der Streifen um die Schaufel ist nur auf kleinen Bildschirmen da und nimmt der Insel fast nichts weg.
+        val brim = l.brim(l.boxes(p)); assertEquals(at, !tv && minOf(w, h) < 480 && Id(Btn.SHOVEL) in l.boxes(p), brim != null); if (brim != null) assertTrue("$at Streifen $brim, frei ${l.free}", l.free.bottom - brim.y <= 8 && brim.w * brim.h < w * h * .04f)
         // Vom Radio kommt nur etwas, wo es auch steht, und beim Bauen nie mitten aus der Welt.
         if (p.keys && p.page == Page.WORLD && !p.menu && p.sheet == null && !p.large && p.focus.key == Btn.CELL) for (k in Key.entries) assertFalse(at, p.edge(k))
     }

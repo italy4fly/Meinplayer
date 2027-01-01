@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -122,6 +124,8 @@ fun Blocks(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
         Page.SHOP -> Workshop(play, layout, d, clock)
         else -> Canvas(Modifier.fillMaxSize()) { drawRect(Brush.verticalGradient(listOf(Color(0xFF8FDCE6), Color(0xFF5AB4D8)))) }
     }
+    // Knapp neben der Schaufel. Die Kacheln selbst liegen darüber.
+    layout.brim(boxes)?.let { r -> Box(Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp).pointerInput(Unit) { detectTapGestures { if (play.settled) play.tap(Id(Btn.SHOVEL)) } }) }
     // Ein Tipp knapp neben das Radio oder zwischen seine Knöpfe baut darunter nichts.
     if (radio != null && play.page == Page.WORLD && play.quiet && !play.ending) radio.box(h, layout.slim).let { r -> Box(Modifier.offset(0.dp, (r.y - 6).dp).size((r.right + 6).dp, (h - r.y + 6).dp).shield()) }
     if (buttons) key(play.page) {
@@ -146,6 +150,9 @@ private fun DrawScope.dusk() { drawRect(Color(0xFF55407A)); drawCircle(Color(0x4
 
 // --- Die Welt ---
 
+/** So nah am Rand hält ein Daumen das Gerät, so wenig rückt er dabei, und so lange ruht er, bis er keiner der Finger mehr ist; alles in dp und Millisekunden. Hebt er nach [ALONE] wieder ab, hat er nur gehalten. */
+private const val RIM = 24; private const val SLIP = 8; private const val REST = 300L; private const val ALONE = 1500L
+
 @Composable
 private fun World(play: Play, stage: Stage, layout: Layout, tv: Boolean, d: Float, clock: State<Float>, baker: Baker) {
     val star = baker.get(listOf("stern", d)) { Tiles.star(26 * d) }; val finger = baker.get(listOf("finger", d, tv)) { Tiles((72 * d).toInt(), (72 * d).toInt()).finger(tv) }
@@ -154,14 +161,29 @@ private fun World(play: Play, stage: Stage, layout: Layout, tv: Boolean, d: Floa
     val pen = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     Canvas(Modifier.fillMaxSize().graphicsLayer().semantics { contentDescription = "Insel" }.pointerInput(Unit) {
         // Ein Finger baut oder schiebt, zwei Finger verschieben und wechseln zwischen nah und fern. War einmal ein zweiter dabei, baut dieser Griff nichts mehr.
+        // Ein Daumen, der das Gerät am Rand hält, ist kein Finger: Neben ihm geht alles wie sonst, und wenn er loslässt, geschieht nichts.
         awaitEachGesture {
             val first = awaitFirstDown(); play.down(first.position.x, first.position.y); var many = false; var count = 1; var span = 0f; var cx = 0f; var cy = 0f; var ended = false
+            val rim = RIM * d; fun edge(p: Offset) = p.x < rim || p.y < rim || p.x > size.width - rim || p.y > size.height - rim
+            // Wo der Daumen ruht, ob er noch ruht, und wer er ist, sobald ein Finger dazukommt. [busy] ist an, solange neben ihm ein Finger aufliegt.
+            var rest = first.position; var still = edge(first.position); var thumb: PointerId? = null; var busy = true
             try { while (true) {
-                val e = awaitPointerEvent(); var n = 0; var sx = 0f; var sy = 0f; for (c in e.changes) if (c.pressed) { n++; sx += c.position.x; sy += c.position.y }; if (n == 0) { ended = true; break }
-                if (n > 1) { sx /= n; sy /= n; var r = 0f; for (c in e.changes) if (c.pressed) r += hypot(c.position.x - sx, c.position.y - sy) / n
+                val e = awaitPointerEvent(); var n = 0; var all = 0; var sx = 0f; var sy = 0f; var since = 0L; for (c in e.changes) if (c.pressed) all++
+                for (c in e.changes) if (c.id == first.id) {
+                    since = c.uptimeMillis - first.uptimeMillis; val slid = hypot(c.position.x - rest.x, c.position.y - rest.y) > SLIP * d
+                    // Rückt er weg, während ein Finger aufliegt, gehören beide zusammen und verschieben. Allein sucht er sich nur einen neuen Halt.
+                    if (slid) if (thumb != null && !busy) rest = c.position else { still = false; thumb = null }
+                    if (still && !many && thumb == null && all == 2 && c.pressed && since > REST) { thumb = c.id; play.cancel(); busy = false }
+                }
+                for (c in e.changes) if (c.pressed && c.id != thumb) { n++; sx += c.position.x; sy += c.position.y }
+                if (thumb != null && n == 0 && all == 1) { if (busy) { if (many) play.cancel() else play.lift() }; busy = false; for (c in e.changes) c.consume(); continue }
+                // Hat er lange allein geruht, war auch das kein Tipp.
+                if (n == 0) { ended = busy && !(still && thumb == null && since > ALONE); break }
+                if (!busy) { busy = true; many = false; count = 1; val c = e.changes.first { it.pressed && it.id != thumb }; play.down(c.position.x, c.position.y) }
+                if (n > 1) { sx /= n; sy /= n; var r = 0f; for (c in e.changes) if (c.pressed && c.id != thumb) r += hypot(c.position.x - sx, c.position.y - sy) / n
                     // Kommt ein Finger dazu oder geht einer, springt die Mitte: Dann wird nur neu gemessen.
                     if (n != count) { if (!many) { many = true; play.cancel() }; span = r } else { play.pan(sx - cx, sy - cy); if (r > span * 1.3f + 8 * d) { play.pinch(true); span = r } else if (r < span / 1.3f - 8 * d) { play.pinch(false); span = r } }; cx = sx; cy = sy }
-                else if (!many) { val c = e.changes.first { it.pressed }; play.move(c.position.x, c.position.y) }
+                else if (!many) { val c = e.changes.first { it.pressed && it.id != thumb }; play.move(c.position.x, c.position.y) }
                 count = n
                 for (c in e.changes) c.consume()
             } } finally { if (ended && !many) play.lift() else play.cancel() }

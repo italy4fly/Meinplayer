@@ -5,7 +5,7 @@ from collections import Counter
 from laden import *
 
 CAR = "app.meinplayer.auto"; WIDE, HIGH, DPI = 784, 445, 148
-NIGHT, RAISED, EDGE, GOLD = (11, 15, 23), (26, 34, 49), (41, 52, 74), (245, 184, 75)
+LIGHT, GOLD, BLUE = (230, 232, 236), (245, 184, 75), (74, 143, 231)
 
 # Stellen auf der Anzeige. Die vier Türen der Startseite sind auch dann getroffen, wenn es nur drei sind.
 SERIES, FILMS, LIVE, PHONE = (90, 400), (325, 400), (550, 400), (690, 400)
@@ -15,6 +15,7 @@ PAUSE, FORWARD, QUIT = (294, 400), (484, 400), (700, 400)  # Pause bei vier Knö
 
 class Car:
     number = None; frame = (0, 0, WIDE // 2, HIGH // 2)
+    child = False  # Im Kinderprofil sind die Farben warm
     dark = True  # Hinter der nachgestellten Anzeige ist das Handy schwarz
     last = ()
 
@@ -90,11 +91,11 @@ def colour(p, at):
     return tuple(min(255, round(c / 0.8)) for c in near.most_common(1)[0][0])
 def like(a, b): return len(a) == 3 and all(abs(x - y) <= 8 for x, y in zip(a, b))
 def seen(*points):
-    """Alle Stellen zeigen ihre Farbe. Ein ! davor heisst: jede andere."""
+    """Alle Stellen zeigen ihre Farbe. Ein ! davor heisst: jede andere. Mit .child daneben steht, was im Kinderprofil gilt."""
     if not Car.dark: time.sleep(10); return True  # Die Farben des Handys scheinen durch. Ob es stimmte, zeigt der nächste Schritt.
     p = grab()
     if len(p) != WIDE * HIGH * 3: return False
-    Car.last = [(at, colour(p, at), want) for at, want in points]
+    Car.last = [(at, colour(p, at), want.now() if isinstance(want, Tone) else want) for at, want in points]
     return all(like(is_, want[1:] if want[0] == "!" else want) != (want[0] == "!") for _, is_, want in Car.last)
 def moving():
     """Das Bild bewegt sich, und es ist eines da: Auch von Schwarz zu Bild ändert sich viel. Gemessen wird die untere Hälfte, dort liegt keine Schrift des Fensters."""
@@ -106,17 +107,25 @@ def picture(name):
     small = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", f"{OUT}/{name}.png", "-vf", f"crop={x2 - x1}:{y2 - y1}:{x1}:{y1},scale={WIDE}:-2", f"{OUT}/{name}-auto.png", "-vf", f"crop={x2 - x1}:{y2 - y1}:{x1}:{y1}", "-q:v", "6", "-f", "mjpeg", "-"], capture_output=True).stdout
     print(f"BILD {name}-auto {base64.b64encode(small).decode()}", flush=True)
 
-NOT = lambda c: ("!", *c)
+class Tone:
+    """Eine Farbe an einer bestimmten Stelle: für Erwachsene und im Kinderprofil. Flächen und Hintergrund verlaufen von oben nach unten, darum gilt jede nur dort, wo sie gemessen ist."""
+    def __init__(self, adult, child=None, other=False): self.adult, self.child, self.other = adult, child or adult, other
+    def now(self): c = self.child if Car.child else self.adult; return ("!", *c) if self.other else c
+def NOT(t): return Tone(t.adult, t.child, True)
+# Gemessen an den Bildern aus PicturesTest. Die zweite Tür ist auch getroffen, wenn es nur drei sind: Dann sind sie breiter.
+DOOR, DOOR_TWO, BEHIND, MAIN = Tone((45, 53, 64), (65, 51, 37)), Tone((43, 51, 62), (59, 46, 32)), Tone((18, 27, 37), (30, 26, 23)), Tone(LIGHT, GOLD)
 # Links oben (bis 720 × 95 und 260 × 195) liegt die Schrift des Fensters, rechts davon scheint die Leiste des Handys durch: dort nichts prüfen.
-AT_START = ((45, 385), RAISED), ((245, 385), RAISED)
-AT_ROWS = ((245, 385), NOT(RAISED)), (POSTER, NOT(NIGHT))
-AT_FILM = ((262, 378), GOLD),
-AT_EPISODES = ((500, 262), RAISED), ((245, 385), NOT(GOLD))
+# Die dunklen Knöpfe im laufenden Film liegen an denselben Stellen und sehen gleich aus. Nur dort steht dazwischen der helle Hauptknopf.
+AT_START = ((45, 385), DOOR), ((350, 400), DOOR_TWO), ((255, 402), NOT(MAIN))
+AT_ROWS = ((350, 400), NOT(DOOR_TWO)), (POSTER, NOT(BEHIND))
+AT_FILM = ((262, 378), MAIN),
+AT_EPISODES = ((500, 262), Tone((34, 41, 50), (46, 36, 26))), ((245, 385), NOT(MAIN))
 # Von einer Serie steht unter „Auf dem Handy“ nur die eine geladene Folge.
-AT_SAVED = ((320, 150), EDGE), ((500, 250), NIGHT)
-AT_LIVE = ((745, 118), RAISED), ((245, 385), NIGHT)
-AT_WHO = ((325, 232), RAISED),
-AT_END = ((240, 252), GOLD),
+AT_SAVED = ((320, 150), Tone((60, 72, 89), (86, 67, 42))), ((500, 250), Tone((17, 25, 33), (27, 24, 22)))
+# Der oberste Sender beginnt weiter oben als alles auf der Startseite, und zwischen Gruppen und Sendern ist Hintergrund.
+AT_LIVE = ((745, 104), Tone((35, 41, 50), (46, 36, 26))), ((245, 385), Tone((17, 23, 30), (24, 22, 22)))
+AT_WHO = ((325, 232), Tone((105, 73, 32))),
+AT_END = ((300, 252), Tone(BLUE, GOLD)),
 
 # ---- Tippen ----
 
@@ -125,7 +134,7 @@ def touch(*points):
     shell("; ".join(f"input -d {Car.number} tap {x} {y}" for x, y in points))
 def controls(*points):
     """Nach sechs Sekunden ohne Tipp sind die Knöpfe weg, und der erste Tipp holt sie nur zurück. Stehen sie schon da, werden sie neu geholt, sonst gehen sie mitten im Tippen aus."""
-    there = lambda: seen(((235, 405), GOLD))
+    there = lambda: seen(((255, 402), MAIN))
     if there(): touch((392, 200)); time.sleep(1)
     wait("Knöpfe da", lambda: there() or touch((392, 200))); touch(*points)
 

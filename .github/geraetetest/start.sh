@@ -8,7 +8,7 @@ ffmpeg -v error $bild -c:a mp2 -t 150 "$media/live.ts" & ffmpeg -v error $bild -
 setsid bash -c "while kill -0 $$; do sleep 5; done; sleep 120; pkill -9 qemu-system" < /dev/null > /dev/null 2>&1 &
 python3 -u "$here/server.py" "$media" > "$media/server.log" 2>&1 & server=$!
 trap 'kill $server; sudo dmesg | grep -iE "oom|killed|segfault|qemu" | tail -5; timeout 60 adb logcat -d -b crash | cut -c1-300 | grep -B2 -A12 -E "FATAL|Caused by" | head -60; timeout 60 adb logcat -d -s AndroidRuntime:E ExoPlayerImplInternal:E MeinPlayer:V | tail -60; tail -30 "$media/server.log"' EXIT
-if [ "$3" = test_fernbedienung.py ]; then
+if [ "$3" = test_fernbedienung.py ] || [ "$ART" = fernbedienung ]; then
   python3 -m venv "$media/venv"; "$media/venv/bin/pip" install -q androidtvremote2==0.3.3 websockets==17.4
   # Google Home gibt es auf dem Emulator nicht: eine leere App mit demselben Paketnamen
   sdk=${ANDROID_HOME:-$ANDROID_SDK_ROOT}; tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1); platform=$(ls -d "$sdk"/platforms/android-3[0-9]/ | sort -V | tail -1)

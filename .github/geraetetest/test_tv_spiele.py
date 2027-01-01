@@ -1,20 +1,12 @@
 """„Spielen“ und die neue Suche am Fernseher, nur mit den Tasten der Fernbedienung: über die 4.0 installieren, Kinderprofil anlegen, bauen, neu starten, dazu die Würfelwelt mit Regal und Werkstatt. Aufruf wie test.py"""
-from tasten import *
+from fernsehen import *
 
-PKG = "app.meinplayer.tv"
-RAIL = ("Start", "Live-TV", "Filme", "Serien", "Suche", "Spielen", "Einstellungen")
-def front(name): return any(name in l for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l)
-def pin(digits):
-    for d in digits: shell(f"input keyevent {7 + int(d)}"); time.sleep(0.4)
 def picture(name):
     return subprocess.run(["ffmpeg", "-v", "error", "-i", f"{OUT}/{name}.png", "-vf", "scale=160:90,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
 def change(a, b):
     """Anteil der Fläche zwischen Knöpfen und Regal, der sich deutlich unterscheidet."""
     x, y = picture(a)[160 * 25:160 * 65], picture(b)[160 * 25:160 * 65]
     return sum(abs(p - q) > 24 for p, q in zip(x, y)) / max(len(x), 1)
-def on_rail(who):
-    """In die Leiste, egal wo man steht. Ein Blick je Taste: Er dauert auf dem Emulator bis zu zwei Sekunden."""
-    until("in der Leiste", lambda: (focus() or "?").startswith(RAIL + tuple(who)) or press("links"), 90)
 
 print(adb("install", "-r", "Alt.apk"))
 shell("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
@@ -25,17 +17,9 @@ version = shell(f"dumpsys package {PKG} | grep versionName").strip(); print(vers
 assert not find("Spielen"), "Erwachsene sehen die Spiele"; shot("1-start")
 
 # Ein Kinderprofil anlegen
-on_rail(("Ich",)); move("hoch", "Ich"); press("ok"); until("Wer schaut?", lambda: find("Wer schaut?")); move("rechts", "Hinzufügen"); press("ok")
-focus_on("OK zum Eintippen"); press("ok"); until("Tastatur", lambda: find("Leerzeichen")); shell("input text mia"); move("runter", "Fertig"); press("ok")
-until("Name steht da", lambda: "Name ändern" in focus()); move("runter", "Nur, was du freigibst"); press("ok"); move("runter", "Weiter"); press("ok")
-until("PIN festlegen", lambda: find("Eltern-PIN festlegen")); pin("2580"); until("PIN wiederholen", lambda: find("PIN wiederholen")); pin("2580")
-focus_on("Freigeben"); shot("2-freigaben"); press("ok"); until("Freigegeben", lambda: not find("Freigeben"))
-until("Zurück am Start", lambda: find("Jetzt im Fernsehen") or press("zurueck")); time.sleep(1)
-on_rail(("Ich",)); move("hoch", "Ich"); press("ok"); until("Wer schaut?", lambda: find("Wer schaut?")); move("rechts", "Mia"); press("ok")
-until("Mia schaut", lambda: not find("Wer schaut?")); time.sleep(2)
+add_child()
 
 # Spielen: Jedes Spiel öffnet sich und nimmt die Tasten an
-def cards(): on_rail(("Mia",)); move("runter", "Spielen"); press("ok"); focus_on("Klotzhafen")
 cards(); shot("3-spielen")
 press("ok"); until("Klotzhafen ist offen", lambda: front("KlotzhafenActivity")); time.sleep(5); press("ok"); time.sleep(2); shot("4-hafen-leer")
 for tile in range(4): press("runter", "rechts", "rechts", "ok", "ok", "rechts", "ok", "rechts", "ok")
@@ -83,41 +67,14 @@ press("zurueck", "hoch", "hoch", "ok"); until("Rückgängig holt ein Brett zurü
 
 # ---- Spielstände und Spielzeit auf zwei Geräten. Die Gegenstelle (Peer.kt) ist das andere. Jeder Abschnitt fängt bei sich selbst an. ----
 
-PARENTS = ("Ich", "Stefan")
-def walk(key, text, secs=120): until(f"mit {key} zu „{text}“", lambda: text in focus() or press(key), secs)
-ASKED = "Vier Ziffern"
-def asked(): return any(ASKED in (n.get("text") or "") for n in legible())
-def secret(must=False):
-    """Die Eltern-PIN, falls gefragt wird. Zu erkennen ist die Abfrage an ihrer zweiten Zeile: Oben steht „Eltern-PIN“ oder „Eltern-PIN für Ich“, und „Eltern-PIN ändern“ steht auch in der Familie, wo niemand fragt."""
-    time.sleep(1.5)
-    if must: until("Eltern-PIN", asked)
-    if asked(): pin("2580"); until("PIN angenommen", lambda: not asked())
-def watch(*names, free=False):
-    """Neu gestartet fragt der Fernseher, wer schaut, und vor den Eltern nach der PIN. Ist sie eingegeben, gilt sie fünf Minuten lang überall. @param free hier darf er sie nicht verlangen, siehe [no_lock]"""
-    shell(f"am force-stop {PKG}"); start_tv(); until("Wer schaut?", lambda: find("Wer schaut?"), 60); time.sleep(2); press("links", "links", "links")
-    until(f"{names[-1]} ist gewählt", lambda: any(n in focus() for n in names) or press("rechts")); press("ok"); time.sleep(1.5)
-    assert not free or not asked(), "Vor den Eltern steht die PIN, obwohl der Schalter aus ist und sie zuletzt geschaut haben"
-    secret(); until("Gewählt", lambda: not find("Wer schaut?")); time.sleep(2)
 def no_lock():
     """„PIN vor Erwachsenen-Profilen“ aus und neu gestartet: Nur so steht man bei den Eltern, ohne eben die PIN eingegeben zu haben. Sonst liesse sich nicht prüfen, ob eine Seite selbst danach fragt."""
     on_rail(PARENTS); until("Auf dem eigenen Profil", lambda: any(n in focus() for n in PARENTS) or press("hoch")); press("ok"); until("Wer schaut?", lambda: find("Wer schaut?")); time.sleep(1)
     walk("runter", "Familie verwalten"); press("ok"); secret(); until("Familie", lambda: find("Familie") and not find("Wer schaut?")); walk("runter", "PIN vor Erwachsenen-Profilen"); press("ok"); time.sleep(2); shot("9-wahl-0-schalter"); watch(*PARENTS, free=True)
-def settings(entry):
-    on_rail(PARENTS); walk("runter", "Einstellungen"); press("ok"); until("In den Einstellungen", lambda: find("Inhalte aktualisieren") and not any((focus() or "?").startswith(r) for r in RAIL + PARENTS))
-    # Die Seite weiss noch, wo man zuletzt stand: Der Eintrag liegt darunter oder darüber.
-    way, last = ["runter"], [""]
-    def probe():
-        f = focus()
-        if entry in f: return True
-        if f == last[0]: way[0] = "hoch" if way[0] == "runter" else "runter"
-        last[0] = f; press(way[0])
-    until(f"Auf „{entry}“", probe, 180)
 peer = Peer("Gegenstelle"); peer.say("name Stefan"); peer.say("favorit movie:1")
 
 def paired():
-    watch(*PARENTS); until("Startseite", lambda: find("Jetzt im Fernsehen"), 60); settings("Geräte abgleichen"); press("ok"); focus_on("Code auf dem Fernseher zeigen"); walk("runter", "Code eingeben"); press("ok"); secret()
-    code = peer.code(); until("Ziffern", lambda: find("Sechs Ziffern", False)); shell(f"input text {code}"); until("Code getippt", lambda: find(f"Eingabe: {code}", False) or find(code, False))
-    move("runter", "Verbinden"); press("ok"); until("Frage, wer das ist", lambda: find("Wer ist „Ich“?")); focus_on("Stefan"); press("ok"); focus_on("Fertig"); press("ok"); focus_on("Jetzt abgleichen")
+    pair(peer)
     peer.call("Gegenstelle kennt den Fernseher und Mia", lambda: ":8898" in peer.last("GERAETE") and "Mia" in peer.last("FAVORITEN")); peer.spielbuch()
     peer.call("Der Hafen vom Fernseher ist drüben", lambda: len(peer.zeige("Mia", "klotzhafen").shas) == 1); z = peer.zeige("Mia", "klotzhafen"); print(z); assert z.open[0][1].startswith("Fernseher"), f"Unerwarteter Gerätename: {z}"
 coupled = step("Gekoppelt, der Hafen vom Fernseher kommt drüben an", paired)

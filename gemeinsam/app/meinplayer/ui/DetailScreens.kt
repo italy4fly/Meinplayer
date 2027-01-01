@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -111,10 +110,9 @@ private fun Header(title: String, poster: String?, backdrop: String?, meta: @Com
                 drawContent()
                 // Seit 4.0 endet es dort, wo der Titel beginnt: Auch ein langer Name in grosser Schrift steht auf ruhigem Grund, selbst bei einem weissen Bild.
                 val end = if (V4) (textTop / size.height).coerceIn(0.2f, 0.78f) else 0f
-                drawRect(
-                    if (V4) Brush.verticalGradient(0f to Color.Transparent, end * 0.35f to Color.Black, end * 0.5f to Color.Black, end to Color.Black.copy(alpha = 0.14f), (end + 0.16f) to Color.Transparent)
-                    else Brush.verticalGradient(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, 0.97f to Color.Transparent), blendMode = BlendMode.DstIn,
-                )
+                val fade = if (V4) Fade(0f to Color.Transparent, end * 0.35f to Color.Black, end * 0.5f to Color.Black, end to Color.Black.copy(alpha = 0.14f), (end + 0.16f) to Color.Transparent, 1f to Color.Transparent, end = size.height)
+                else Fade(0f to Color.Transparent, 0.22f to Color.Black, 0.35f to Color.Black, 0.97f to Color.Transparent, 1f to Color.Transparent, end = size.height)
+                fade.draw(this, blendMode = BlendMode.DstIn)
             },
         ) else Spacer(Modifier.fillMaxWidth().height(184.dp))
         Row(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {

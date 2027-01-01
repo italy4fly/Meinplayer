@@ -27,7 +27,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -123,7 +122,7 @@ fun WithIntro(intro: Intro, film: @Composable (Modifier) -> Unit, content: @Comp
             Box(Modifier.requiredSize(width, height).drawWithContent {
                 drawContent()
                 if (veil > 0f) drawRect(Ground, alpha = veil)
-                if (edges) drawRect(Brush.verticalGradient(0f to Ground, 0.2f to Color.Transparent, 0.8f to Color.Transparent, 1f to Ground))
+                if (edges) Fade(0f to Ground, 0.2f to Color.Transparent, 0.8f to Color.Transparent, 1f to Ground, end = size.height).draw(this)
             }) { film(Modifier.fillMaxSize()) }
         }
     }

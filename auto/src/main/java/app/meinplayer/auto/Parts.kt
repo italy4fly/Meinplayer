@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -102,7 +103,11 @@ internal val ChildTile = Glass(Color(0xFF7A5524), Color(0xFF543A1A))
 internal val glasses @Composable get() = if (accent == Gold) Warm else Cool
 /** Für Plakate und Zeilen genügt eine feine Linie. */
 internal val Fine = Color.White.copy(alpha = .13f)
-internal val Rim get() = Brush.linearGradient(0f to Color.White.copy(alpha = .40f), .35f to Color.White.copy(alpha = .14f), .7f to Color.White.copy(alpha = .10f), 1f to Color.White.copy(alpha = .22f))
+/** Licht auf der Kante: .40, .14 bei .35, .10 bei .7, am Ende .22. Als Summe zweier Verläufe mit je drei Farben, denn an vieren kann der Emulator abstürzen, siehe Fade in gemeinsam/.../Paint.kt. */
+internal val Rim get() = Brush.composite(
+    Brush.linearGradient(0f to Color.White.copy(alpha = .40f), .35f to Color.White.copy(alpha = .14f), 1f to Color.White.copy(alpha = .066f)),
+    Brush.linearGradient(0f to Color.White.copy(alpha = 0f), .7f to Color.White.copy(alpha = 0f), 1f to Color.White.copy(alpha = .154f)), BlendMode.Plus,
+)
 
 /** Der Grund jeder Seite: fast schwarz, mit zwei weiten, blauen Lichtern, bei Kindern warmen. */
 @Composable

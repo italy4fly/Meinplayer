@@ -40,6 +40,8 @@ import coil3.toBitmap
 // Was Handy und PC verschieden lösen. Das Gegenstück steht unter pc/src.
 
 const val ON_PC = false
+/** Zwei Verläufe zusammenzählen kann Android erst ab 9. Davor malt es jeden Verlauf über ein kleines Bild und kennt den Index nicht, um den es in Paint.kt geht. */
+internal val ADDS_LIGHT = android.os.Build.VERSION.SDK_INT >= 28
 /** Die Oberfläche der Version 4.0. Der Fernseher und der PC behalten ihre eigene. */
 val V4 = BuildConfig.V4
 /** Was nur Sinn hat, wo das Bild selbst läuft: kleines Bild, Bild im Bild, Erinnerungen, „Wer schaut gerade?“. Auf der Fernbedienung läuft nie eines, und sie schläft die meiste Zeit. */

@@ -11,17 +11,22 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSimple
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.dp
+import app.meinplayer.ADDS_LIGHT
 import kotlin.math.roundToInt
 
 // Gemalt wird einmal je Grösse. Ein Verlauf, den sich verschieden grosse Flächen teilen, entstünde bei jeder Fläche neu, und drawWithCache vergisst alles, sobald die Seite neu zusammengestellt wird.
@@ -45,8 +50,16 @@ private class PaintedNode<K>(private var key: K, private var paint: CacheDrawSco
 // ---- Licht auf den Kanten, in drei Stufen ----
 // Fein (Hairline): Plakate, Zeilen, Tasten, Filter.  Mittel (Rim): Knöpfe.  Hell (brightRim, dazu ein Lichtstreif oben): grosse Flächen, Leisten, Suchfeld.
 
-/** Licht von links oben, ein schwächerer Widerschein rechts unten. */
-private fun light(a: Float, b: Float, c: Float, d: Float) = Brush.linearGradient(0f to Color.White.copy(alpha = a), 0.35f to Color.White.copy(alpha = b), 0.7f to Color.White.copy(alpha = c), 1f to Color.White.copy(alpha = d))
+/**
+ * Licht von links oben, ein schwächerer Widerschein rechts unten: ein Verlauf mit vier Farben, als Summe aus zweien mit dreien, siehe [Fade].
+ * Der erste läuft nach der dritten Farbe gerade weiter, der zweite legt von dort an dazu, was noch fehlt.
+ */
+private fun light(a: Float, b: Float, c: Float, d: Float): Brush {
+    fun of(vararg stops: Pair<Float, Float>) = Brush.linearGradient(*stops.map { (at, alpha) -> at to Color.White.copy(alpha = alpha) }.toTypedArray())
+    if (!ADDS_LIGHT) return of(0f to a, 0.35f to b, 0.7f to c, 1f to d)
+    val on = c + (c - b) * 0.3f / 0.35f
+    return Brush.composite(of(0f to a, 0.35f to b, 1f to on), of(0f to 0f, 0.7f to 0f, 1f to d - on), BlendMode.Plus)
+}
 internal fun rimLight() = light(0.34f, 0.15f, 0.11f, 0.20f)
 internal fun brightLight() = light(0.44f, 0.17f, 0.11f, 0.24f)
 
@@ -71,21 +84,43 @@ internal fun CacheDrawScope.edgeOf(shape: Shape, brush: Brush): DrawScope.() -> 
 
 /** Der Lichtstreif: wo auf der Breite, und wie deckend das Weiss dort ist. */
 internal val STREAK = listOf(0.03f to 0f, 0.18f to 0.20f, 0.38f to 0.50f, 0.62f to 0.20f, 0.92f to 0f)
-/** Ein Stück davon, von [from] bis [to] gemalt. Sein Verlauf reicht von [start] bis [end], [stops] zählt darin von 0 bis 1. */
-internal class StreakPiece(val from: Float, val to: Float, val start: Float, val end: Float, val stops: List<Pair<Float, Float>>)
-
-/**
- * In zwei Stücken mit je drei Farben, die sich an einer ganzen Pixelgrenze treffen: Das sieht aus wie ein einziger Verlauf mit fünf.
- * Den zu malen ist für Android erlaubt, doch ab vier Farben sucht Skia die Stufe mit einem Index, und mit fünf an dieser Stelle stürzte der Emulator jedes Mal ab. Der Index bleibt für jeden gemalten Bildpunkt im Rahmen, der Fehler liegt beim Emulator.
- * Vermutlich liest er ihn auch für Bildpunkte neben der Fläche, wo er nie gesetzt wurde.
- */
-internal fun streakPieces(width: Float): List<StreakPiece> = listOf(0, 2).map { i ->
-    val (a, b, c) = STREAK.subList(i, i + 3); val start = a.first * width; val end = c.first * width; val middle = (STREAK[2].first * width).roundToInt().toFloat()
-    StreakPiece(if (i == 0) start else middle, if (i == 0) middle else end, start, end, listOf(0f to a.second, (b.first - a.first) / (c.first - a.first) to b.second, 1f to c.second))
-}.filter { it.to > it.from }
 
 internal fun CacheDrawScope.streakOf(): DrawScope.() -> Unit {
-    val high = 1.dp.toPx()
-    val parts = streakPieces(size.width).map { p -> p to Brush.horizontalGradient(*p.stops.map { (at, a) -> at to Color.White.copy(alpha = a) }.toTypedArray(), startX = p.start, endX = p.end) }
-    return { for ((p, shine) in parts) drawRect(shine, Offset(p.from, 0f), Size(p.to - p.from, high)) }
+    val high = 1.dp.toPx(); val light = Fade(STREAK.map { (at, a) -> at to Color.White.copy(alpha = a) }, 0f, size.width, across = true, smooth = true)
+    return { light.draw(this, high) }
+}
+
+// ---- Verläufe mit mehr als drei Farben ----
+
+/** Ein Stück eines Verlaufs, von [from] bis [to] gemalt. Sein eigener Verlauf reicht von [start] bis [end], [stops] zählt darin von 0 bis 1. */
+internal class Piece(val from: Float, val to: Float, val start: Float, val end: Float, val stops: List<Pair<Float, Color>>)
+
+/** Zerlegt einen Verlauf in Stücke mit höchstens drei Farben. Sie treffen sich bei jeder zweiten Farbe, an einer ganzen Pixelgrenze. */
+internal fun pieces(stops: List<Pair<Float, Color>>, start: Float, end: Float): List<Piece> {
+    fun at(i: Int) = start + stops[i].first * (end - start)
+    fun edge(i: Int) = if (i == 0 || i == stops.lastIndex) at(i) else at(i).roundToInt().toFloat()
+    return (0 until stops.lastIndex step 2).map { i ->
+        val part = stops.subList(i, minOf(i + 3, stops.size)); val a = part.first().first; val b = part.last().first
+        Piece(edge(i), edge(i + part.lastIndex), at(i), at(i + part.lastIndex), part.map { (at, color) -> (if (b > a) (at - a) / (b - a) else 0f) to color })
+    }.filter { it.to > it.from }
+}
+
+/**
+ * Ein Verlauf mit beliebig vielen Farben, von [start] bis [end], von oben nach unten oder quer ([across]). Gemalt wird nur zwischen der ersten und der letzten Farbe.
+ *
+ * Ein Brush mit mehr als drei Farben ist für Android erlaubt, doch ab vier sucht Skia die Stufe mit einem Index, und das tut es auch bei dreien, wenn sie nicht bei 0 beginnen und bei 1 enden.
+ * Daran stürzt der Emulator ab. Vermutlich liest sein Grafikteil den Index auch für Bildpunkte neben der Fläche, wo er nie gesetzt wurde; auf echten Geräten ist nichts davon bekannt.
+ * Ohne Kantenglättung gehört jeder Bildpunkt zu genau einem Stück. So bleibt die Naht auch dann unsichtbar, wenn die Seite gerade wächst oder gleitet. Nur der Lichtstreif braucht sie ([smooth]), denn ein dp ist selten eine ganze Zahl von Pixeln.
+ */
+internal class Fade(stops: List<Pair<Float, Color>>, start: Float, end: Float, private val across: Boolean = false, smooth: Boolean = false) {
+    constructor(vararg stops: Pair<Float, Color>, start: Float = 0f, end: Float, across: Boolean = false) : this(stops.toList(), start, end, across)
+
+    private fun at(v: Float) = if (across) Offset(v, 0f) else Offset(0f, v)
+    private val parts = pieces(stops, start, end).map { p ->
+        p to Paint().apply { isAntiAlias = smooth; shader = LinearGradientShader(at(p.start), at(p.end), p.stops.map { it.second }, p.stops.map { it.first }) }
+    }
+    /** @param side wie weit es quer zum Verlauf reicht */
+    fun draw(scope: DrawScope, side: Float = if (across) scope.size.height else scope.size.width, blendMode: BlendMode = BlendMode.SrcOver) = scope.drawIntoCanvas { canvas ->
+        for ((p, paint) in parts) { paint.blendMode = blendMode; if (across) canvas.drawRect(p.from, 0f, p.to, side, paint) else canvas.drawRect(0f, p.from, side, p.to, paint) }
+    }
 }

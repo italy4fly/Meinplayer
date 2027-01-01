@@ -3,10 +3,12 @@ package app.meinplayer
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,10 +17,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -33,10 +39,13 @@ import app.meinplayer.ui.STREAK
 import app.meinplayer.ui.Warm
 import app.meinplayer.ui.coverLight
 import app.meinplayer.ui.ground
+import app.meinplayer.ui.Fade
 import app.meinplayer.ui.painted
 import app.meinplayer.ui.pane
+import app.meinplayer.ui.pieces
+import app.meinplayer.ui.brightLight
+import app.meinplayer.ui.rimLight
 import app.meinplayer.ui.streakOf
-import app.meinplayer.ui.streakPieces
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -124,9 +133,9 @@ class GlassTest {
     /** Der Lichtstreif kommt in Stücken mit höchstens drei Farben, an mehr stirbt der Emulator. Jedes Stück hat eine brauchbare Grösse, bei jeder Breite, und zusammen sind sie lückenlos. */
     @Test fun streakIsMadeOfSimplePieces() {
         for (w in listOf(0f, 0.4f, 1f, 2f, 7.3f, 40f, 411.5f) + (100..4000 step 37).map { it / 1f }) {
-            val pieces = streakPieces(w)
+            val pieces = pieces(STREAK.map { (at, a) -> at to Color.White.copy(alpha = a) }, 0f, w)
             for (p in pieces) {
-                assertTrue("$w", p.stops.size <= 3); for (v in listOf(p.from, p.to, p.start, p.end) + p.stops.flatMap { listOf(it.first, it.second) }) assertTrue("$w: $v", v.isFinite() && v >= 0f)
+                assertTrue("$w", p.stops.size <= 3); for (v in listOf(p.from, p.to, p.start, p.end) + p.stops.flatMap { listOf(it.first, it.second.alpha) }) assertTrue("$w: $v", v.isFinite() && v >= 0f)
                 assertTrue("$w: ${p.from} bis ${p.to}", p.from < p.to && p.to <= w + 0.5f && p.start < p.end); assertEquals(0f, p.stops.first().first); assertEquals(1f, p.stops.last().first)
                 assertTrue("$w", p.stops.zipWithNext().all { (a, b) -> a.first < b.first })
             }
@@ -149,6 +158,47 @@ class GlassTest {
             }
             assertTrue("$wide: $bright", bright in 0.48f..0.52f)
         }
+    }
+
+    /** Auch jeder andere Verlauf sieht in Stücken aus wie ein einziger: längs und quer, als Schatten und als Blende, mit Stücken von oben ausserhalb der Fläche, und in krummen Grössen. */
+    @Test fun fadesLookLikeOneGradient() {
+        fun black(vararg stops: Pair<Float, Float>) = stops.map { (at, a) -> at to Color.Black.copy(alpha = a) }
+        val sets = listOf(
+            black(0f to 0.78f, 0.3f to 0.25f, 0.6f to 0.2f, 1f to 0.6f), black(0f to 0.7f, 0.24f to 0f, 0.52f to 0f, 1f to 0.6f), black(0f to 1f, 0.2f to 0f, 0.8f to 0f, 1f to 1f),
+            black(0f to 0f, 0.13f to 0.10f, 0.26f to 0.38f, 0.37f to 0.66f, 0.69f to 0.75f, 1f to 0.86f), black(0f to 0f, 0.15f to 0.26f, 0.3f to 0.6f, 0.6f to 0.66f, 1f to 0.94f),
+            black(0f to 0f, 0.2f to 0f, 0.35f to 0.12f, 0.49f to 0.34f, 0.66f to 0.7f, 0.8f to 0.93f, 0.95f to 1f, 1f to 1f), black(0f to 0f, 0.2f to 1f, 0.29f to 1f, 0.58f to 0.14f, 0.74f to 0f, 1f to 0f),
+        )
+        for (stops in sets) for (across in listOf(false, true)) for (blend in listOf(BlendMode.SrcOver, BlendMode.DstIn)) for (up in listOf(0f, 77.3f)) {
+            val (now, before) = listOf(true, false).map { pieces ->
+                render("verlauf-$pieces") {
+                    Box(Modifier.fillMaxSize().background(Color(0xFF808080))) { Box(Modifier.size(211.3.dp, 187.7.dp).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; clip = true }.background(Color.White).painted(Triple(stops, blend, pieces)) { (stops, blend, pieces) ->
+                        val end = if (across) size.width else size.height; val fade = Fade(stops, -up, end, across); val from = Offset(if (across) -up else 0f, if (across) 0f else -up)
+                        val one = if (across) Brush.horizontalGradient(*stops.toTypedArray(), startX = -up, endX = end) else Brush.verticalGradient(*stops.toTypedArray(), startY = -up, endY = end)
+                        onDrawWithContent { drawContent(); if (pieces) fade.draw(this, blendMode = blend) else drawRect(one, from, Size(size.width - from.x, size.height - from.y), blendMode = blend) }
+                    }) }
+                }
+            }
+            alike("$stops $across $blend $up", now, before, 2)
+        }
+    }
+
+    /** Das Licht auf der Kante ist die Summe zweier Verläufe und sieht aus wie der eine mit vier Farben, auf jeder Form. */
+    @Test fun edgeLooksLikeOneGradient() {
+        fun one(a: Float, b: Float, c: Float, d: Float) = Brush.linearGradient(0f to Color.White.copy(alpha = a), 0.35f to Color.White.copy(alpha = b), 0.7f to Color.White.copy(alpha = c), 1f to Color.White.copy(alpha = d))
+        for ((light, old) in listOf(rimLight() to one(0.34f, 0.15f, 0.11f, 0.20f), brightLight() to one(0.44f, 0.17f, 0.11f, 0.24f))) for (shape in listOf(CircleShape, RoundedCornerShape(22.dp))) for (wide in listOf(48.dp, 331.dp)) {
+            val (now, before) = listOf(light, old).map { brush ->
+                // Breiter als in Wirklichkeit, damit auch die Mitte verglichen wird.
+                render("kante") { Box(Modifier.fillMaxSize().background(Color(0xFF101620))) { Box(Modifier.padding(3.dp).size(wide, 48.dp).border(9.dp, brush, shape)) } }
+            }
+            alike("$shape $wide", now, before, 2)
+        }
+    }
+
+    private fun alike(what: String, now: Bitmap, before: Bitmap, most: Int) {
+        assertEquals(before.width, now.width); assertEquals(before.height, now.height); val a = IntArray(now.width * now.height); val b = IntArray(a.size)
+        now.getPixels(a, 0, now.width, 0, 0, now.width, now.height); before.getPixels(b, 0, now.width, 0, 0, now.width, now.height)
+        assertTrue("$what: kaum etwas gemalt", b.toSet().size > 20)
+        for (i in a.indices) if (a[i] != b[i]) for (s in listOf(0, 8, 16)) assertTrue("$what, ${i % now.width} ${i / now.width}: ${Integer.toHexString(a[i])} statt ${Integer.toHexString(b[i])}", abs((a[i] shr s and 255) - (b[i] shr s and 255)) <= most)
     }
 
     @Test fun paintsOncePerSize() {

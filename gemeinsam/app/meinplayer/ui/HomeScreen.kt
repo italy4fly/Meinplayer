@@ -48,9 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
@@ -65,7 +63,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -335,10 +332,11 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
             val tight = (LocalStage.current?.height?.takeIf { filling } ?: 999.dp) / LocalDensity.current.fontScale < 300.dp
             // Der dunkle Grund hängt am Text und nicht an der Karte. So trägt er auch einen langen Titel in grosser Schrift.
             Column(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth().drawBehind {
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().painted(ground) { ground ->
                     // Weit und weich: Die Landschaft läuft bis zu den Knöpfen weiter. Hinter der ersten Zeile reicht es auch auf einem weissen Plakat.
-                    val up = 130.dp.toPx(); val all = size.height + up; val at = up / all
-                    drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.35f * at to ground.copy(alpha = 0.10f), 0.7f * at to ground.copy(alpha = 0.38f), at to ground.copy(alpha = 0.66f), (at + 1f) / 2 to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0.86f), startY = -up, endY = size.height), Offset(0f, -up), Size(size.width, all))
+                    val up = 130.dp.toPx(); val at = up / (size.height + up)
+                    val fade = Fade(0f to ground.copy(alpha = 0f), 0.35f * at to ground.copy(alpha = 0.10f), 0.7f * at to ground.copy(alpha = 0.38f), at to ground.copy(alpha = 0.66f), (at + 1f) / 2 to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0.86f), start = -up, end = size.height)
+                    onDrawBehind { fade.draw(this) }
                 }.graphicsLayer { alpha = fade.value }.padding(20.dp), Arrangement.spacedBy(6.dp),
             ) {
                 // Auf dem Handy steht das Logo in der Reihe, über dem dunklen Grund und nie unter der Schrift.

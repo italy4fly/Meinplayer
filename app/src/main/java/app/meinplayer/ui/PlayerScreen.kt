@@ -449,10 +449,10 @@ private fun Controls(
     val item = state.item ?: return
     val live = item as? Playable.Live
     // Oben und unten dunkel genug zum Lesen, in der Mitte bleibt das Bild sichtbar.
-    val scrim = Brush.verticalGradient(
-        0f to Color.Black.copy(alpha = 0.78f), 0.3f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Black.copy(alpha = 0.2f), 1f to Color.Black.copy(alpha = 0.6f),
-    )
-    Box(Modifier.fillMaxSize().background(scrim).safeDrawingPadding()) {
+    Box(Modifier.fillMaxSize().painted(Unit) {
+        val scrim = Fade(0f to Color.Black.copy(alpha = 0.78f), 0.3f to Color.Black.copy(alpha = 0.25f), 0.6f to Color.Black.copy(alpha = 0.2f), 1f to Color.Black.copy(alpha = 0.6f), end = size.height)
+        onDrawBehind { scrim.draw(this) }
+    }.safeDrawingPadding()) {
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             ActionIcon(R.drawable.ic_back, "Schließen") { controller.collapse() }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -522,9 +522,11 @@ private fun ThumbControls(
     CountRebuild("Player")
     val item = state.item ?: return
     val live = item as? Playable.Live
-    val scrim = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.7f), 0.24f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f))
     // Steht darunter noch etwas, gehört der untere Rand des Geräts nicht zum Bild.
-    Box(Modifier.fillMaxSize().background(scrim).windowInsetsPadding(if (deskOpen) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top) else WindowInsets.safeDrawing)) {
+    Box(Modifier.fillMaxSize().painted(Unit) {
+        val scrim = Fade(0f to Color.Black.copy(alpha = 0.7f), 0.24f to Color.Transparent, 0.52f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.6f), end = size.height)
+        onDrawBehind { scrim.draw(this) }
+    }.windowInsetsPadding(if (deskOpen) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top) else WindowInsets.safeDrawing)) {
         Row(Modifier.align(Alignment.TopStart).fillMaxWidth().padding(8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
             ActionIcon(R.drawable.ic_back, "Schließen") { controller.collapse() }
             Column(Modifier.weight(1f).padding(horizontal = 6.dp)) {

@@ -2,6 +2,7 @@
 
 package app.meinplayer.tv
 
+import app.meinplayer.ui.Fade
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.onSizeChanged
@@ -348,9 +349,9 @@ private fun Overlay(
         if (!aside) Clock(Modifier.align(Alignment.TopEnd).padding(EdgeX, EdgeY))
         // Der Schatten hängt am Titel und nicht am Bildschirm: So ist er auch mit grosser Schrift über einem weissen Bild dunkel genug.
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().painted(live == null) { title ->
-            val rise = (if (title) 130.dp else 60.dp).toPx(); val all = rise + size.height; val at = rise / all
-            val dark = Brush.verticalGradient(0f to Color.Transparent, at * 0.5f to Color.Black.copy(alpha = if (title) 0.26f else 0.14f), at to Color.Black.copy(alpha = if (title) 0.60f else 0.34f), (at + 0.3f).coerceAtMost(0.9f) to Color.Black.copy(alpha = 0.66f), 1f to Color.Black.copy(alpha = 0.94f), startY = -rise, endY = size.height)
-            onDrawBehind { drawRect(dark, Offset(0f, -rise), size.copy(height = all)) }
+            val rise = (if (title) 130.dp else 60.dp).toPx(); val at = rise / (rise + size.height)
+            val dark = Fade(0f to Color.Transparent, at * 0.5f to Color.Black.copy(alpha = if (title) 0.26f else 0.14f), at to Color.Black.copy(alpha = if (title) 0.60f else 0.34f), (at + 0.3f).coerceAtMost(0.9f) to Color.Black.copy(alpha = 0.66f), 1f to Color.Black.copy(alpha = 0.94f), start = -rise, end = size.height)
+            onDrawBehind { dark.draw(this) }
         }.padding(start = EdgeX, end = EdgeX, bottom = 22.dp)) {
             if (live == null) {
                 Text(item.title, style = MaterialTheme.typography.headlineMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

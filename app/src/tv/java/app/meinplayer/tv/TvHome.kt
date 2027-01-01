@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.Fade
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.animation.animateColorAsState
 import app.meinplayer.ui.inRoom
@@ -276,10 +277,10 @@ internal fun BackdropImage(name: String?, backdrop: String?, poster: String?) {
                 // Winzig geladen und gross gezogen ergibt ein weiches Bild, ohne dass die Box dafür rechnen muss.
                 ImageRequest.Builder(LocalContext.current).data(url).apply { if (soft) size(Size(40, 60)) }.build(), null,
                 Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen; alpha = if (soft) 0.32f else 0.85f }.painted(Unit) {
-                    val side = Brush.horizontalGradient(0.2f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.12f), 0.49f to Color.Black.copy(alpha = 0.34f), 0.66f to Color.Black.copy(alpha = 0.7f), 0.8f to Color.Black.copy(alpha = 0.93f), 0.95f to Color.Black)
+                    val side = Fade(0f to Color.Transparent, 0.2f to Color.Transparent, 0.35f to Color.Black.copy(alpha = 0.12f), 0.49f to Color.Black.copy(alpha = 0.34f), 0.66f to Color.Black.copy(alpha = 0.7f), 0.8f to Color.Black.copy(alpha = 0.93f), 0.95f to Color.Black, 1f to Color.Black, end = size.width, across = true)
                     // Nach unten läuft es aus, bevor die Reihen beginnen.
-                    val down = Brush.verticalGradient(0.35f to Color.Black, 0.7f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent)
-                    onDrawWithContent { drawContent(); drawRect(side, blendMode = BlendMode.DstIn); drawRect(down, blendMode = BlendMode.DstIn) }
+                    val down = Fade(0f to Color.Black, 0.35f to Color.Black, 0.7f to Color.Black.copy(alpha = 0.42f), 1f to Color.Transparent, end = size.height)
+                    onDrawWithContent { drawContent(); side.draw(this, blendMode = BlendMode.DstIn); down.draw(this, blendMode = BlendMode.DstIn) }
                 },
                 contentScale = ContentScale.Crop,
             ) else Box(Modifier.fillMaxSize())

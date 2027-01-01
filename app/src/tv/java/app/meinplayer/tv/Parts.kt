@@ -72,6 +72,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -363,7 +366,14 @@ internal fun Modifier.fading(scroll: ScrollState) = painted(scroll) { scroll ->
     // Dieselben Farben, die das Glas darunter oben und unten hat.
     val h = 18.dp.toPx(); val top = Color(0xFF272E38); val low = Color(0xFF1E242D); val end = size.height - h
     val above = Brush.verticalGradient(listOf(top, top.copy(alpha = 0f)), 0f, h); val below = Brush.verticalGradient(listOf(low.copy(alpha = 0f), low), end, size.height)
-    onDrawWithContent { drawContent(); if (scroll.canScrollBackward) drawRect(above, size = Size(size.width, h)); if (scroll.canScrollForward) drawRect(below, Offset(0f, end), Size(size.width, h)) }
+    // Endet die Liste zufällig genau zwischen zwei Zeilen, sähe man den Auslauf nicht: Ein kleiner Pfeil sagt, dass noch etwas kommt.
+    val w = 9.dp.toPx(); val d = 5.dp.toPx(); val gap = 5.dp.toPx(); val x = size.width / 2; val pen = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round); val color = Color.White.copy(alpha = 0.8f)
+    val up = Path().apply { moveTo(x - w, gap + d); lineTo(x, gap); lineTo(x + w, gap + d) }; val down = Path().apply { moveTo(x - w, size.height - gap - d); lineTo(x, size.height - gap); lineTo(x + w, size.height - gap - d) }
+    onDrawWithContent {
+        drawContent()
+        if (scroll.canScrollBackward) { drawRect(above, size = Size(size.width, h)); drawPath(up, color, style = pen) }
+        if (scroll.canScrollForward) { drawRect(below, Offset(0f, end), Size(size.width, h)); drawPath(down, color, style = pen) }
+    }
 }
 
 class TvAction(@param:DrawableRes val icon: Int?, val label: String, val detail: String? = null, val selected: Boolean = false, val onClick: () -> Unit)

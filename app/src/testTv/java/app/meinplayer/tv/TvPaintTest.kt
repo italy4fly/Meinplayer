@@ -57,12 +57,12 @@ class TvPaintTest : TvRobot() {
     @Suppress("DEPRECATION") private fun allocated() = asked.invoke(bean, Thread.currentThread().id) as Long
 
     private class Ride(val most: Double, val mean: Double, val layers: Double, val bytes: Long)
-    /** Blättert nach rechts, alle [every] Bilder ein Druck, und malt jedes Bild. */
-    private fun ride(frames: Int, every: Int): Ride {
+    /** Blättert nach rechts oder mit [key] anderswohin, alle [every] Bilder ein Druck, und malt jedes Bild. */
+    private fun ride(frames: Int, every: Int, key: Int = KeyEvent.KEYCODE_DPAD_RIGHT): Ride {
         ui.mainClock.autoAdvance = false; val all = mutableListOf<Double>(); var layers = 0.0; var bytes = 0L
         try {
             repeat(frames) { n ->
-                if (n % every == 0) { send(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.ACTION_DOWN); send(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.ACTION_UP) }
+                if (n % every == 0) { send(key, KeyEvent.ACTION_DOWN); send(key, KeyEvent.ACTION_UP) }
                 ui.runOnUiThread { org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16)); val was = allocated(); ui.mainClock.advanceTimeByFrame(); counter.start(); ui.activity.window.decorView.draw(counter); bytes += allocated() - was }
                 all += counter.full; layers = maxOf(layers, counter.layers)
             }
@@ -80,5 +80,16 @@ class TvPaintTest : TvRobot() {
         ride(60, 10).let { say("Blättern schnell: höchstens %.2f, im Mittel %.2f, Ebenen höchstens %.2f, %d Byte je Bild".format(it.most, it.mean, it.layers, it.bytes)); assertTrue("Blättern ${it.mean} ${it.most} ${it.layers}", it.mean < 11 && it.most < 13 && it.layers < 3.4) }
         pause(1_500)
         ride(60, 60).let { say("Ein Schritt: höchstens %.2f, im Mittel %.2f, Ebenen höchstens %.2f, %d Byte je Bild".format(it.most, it.mean, it.layers, it.bytes)) }
+    }
+
+    /** Senderliste und Filmraster, von oben nach unten. Version 4.8 hatte im Mittel 3.8 und 4.6 Flächen, 4.9 hat 4.5 und 5.1. */
+    @Test fun lists() {
+        server.moreMovies = 60; server.showCovers(ui.activity); login(); until("Fokus") { focus().isNotEmpty() }
+        val nav = androidx.lifecycle.ViewModelProvider(ui.activity)[app.meinplayer.ui.NavViewModel::class.java]; val got = mutableListOf<Double>()
+        for (tab in listOf(app.meinplayer.ui.Tab.LIVE, app.meinplayer.ui.Tab.MOVIES)) {
+            ui.runOnUiThread { nav.select(tab) }; until("$tab") { focus().length > 4 && focus().substringBefore(" ") != "Start" }; pause(1_500); ride(10, 100)
+            ride(60, 10, KeyEvent.KEYCODE_DPAD_DOWN).let { println("MALEN $tab: höchstens %.2f, im Mittel %.2f, Ebenen höchstens %.2f, %d Byte je Bild".format(it.most, it.mean, it.layers, it.bytes)); got += it.mean }
+        }
+        assertTrue("$got", got[0] < 5.0 && got[1] < 5.6)
     }
 }

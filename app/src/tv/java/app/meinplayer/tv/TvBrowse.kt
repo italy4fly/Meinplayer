@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -152,7 +154,7 @@ fun TvLive(library: Library, nav: NavViewModel, covered: Boolean) {
         ChannelColumns(library, nav.liveCategory, { nav.liveCategory = it }, null, null, { looking = it }, { menu = it }) { c, list -> graph.player.playLive(c, list) }
         Box(Modifier.weight(1f).fillMaxHeight().padding(top = EdgeY, end = EdgeX, bottom = EdgeY)) {
             Clock(Modifier.align(Alignment.TopEnd))
-            looking?.let { ProgramPanel(it, Modifier.padding(top = 36.dp)) }
+            looking?.let { ProgramPanel(it, Modifier.padding(top = 14.dp + 22.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))) }
         }
     }
     menu?.let { c -> TvMenu(c.name, channelActions(c, user.favorites, graph, nav)) { menu = null } }
@@ -172,11 +174,12 @@ private fun ProgramPanel(channel: LiveChannel, modifier: Modifier) {
         if (current != null) {
             Text("${clock(current.start)} – ${clock(current.end)} Uhr", style = MaterialTheme.typography.labelLarge, color = quiet)
             Bar(current.progress(now), Modifier.clip(CircleShape), Color.White.copy(alpha = 0.2f))
-            if (current.description.isNotBlank()) Text(current.description, style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 5, overflow = TextOverflow.Ellipsis)
+            // Mit grosser Schrift bekommt die Beschreibung, was übrig bleibt: Was danach kommt, soll immer ganz da stehen.
+            if (current.description.isNotBlank()) Text(current.description, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 5, overflow = TextOverflow.Ellipsis)
         }
         programs.filter { it.start > now }.take(3).forEach { p ->
             Row(Modifier.fillMaxWidth()) {
-                Text(clock(p.start), Modifier.width(48.dp), style = MaterialTheme.typography.labelLarge, color = dim())
+                Text(clock(p.start), Modifier.padding(end = 8.dp).widthIn(min = 40.dp), style = MaterialTheme.typography.labelLarge, color = dim())
                 Text(p.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

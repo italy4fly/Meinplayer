@@ -62,6 +62,8 @@ class TvReadableTest : TvRobot() {
     }
     @Test fun titleOverWhite() = both("player")
     @Test @Config(fontScale = 1.3f) fun titleOverWhiteLarge() = both("player-gross")
+    /** Solange man nichts drückt, stehen nur Titel und Balken da. */
+    @Test fun titleWithoutButtons() { film(); pause(800); assertTrue(!sees("Abspielen")); title(picture("weiss-angaben"), "angaben") }
     @Test fun loadingKeepsClear() { film(Status.LOADING); press(KeyEvent.KEYCODE_MENU); picture("weiss-laden") }
 
     private fun bar(name: String) {

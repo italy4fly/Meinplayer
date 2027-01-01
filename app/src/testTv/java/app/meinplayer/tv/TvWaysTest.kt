@@ -10,6 +10,7 @@ import androidx.compose.ui.test.isFocused
 import androidx.lifecycle.ViewModelProvider
 import app.meinplayer.core.ContentType
 import app.meinplayer.data.Keys
+import app.meinplayer.ui.finds
 import app.meinplayer.showCovers
 import app.meinplayer.ui.NavViewModel
 import app.meinplayer.ui.Screen
@@ -46,6 +47,8 @@ class TvWaysTest : TvRobot() {
         if (at == null) { wrong += "$page: kein Fokus"; return }
         val seen = at.boundsInRoot; val whole = at.place()
         if (seen.width < whole.width - 2 || seen.height < whole.height - 2 || seen.left < 0 || seen.top < 0 || seen.right > 960 * dp || seen.bottom > 540 * dp) wrong += "$page: „$name“ ist angeschnitten, $seen statt $whole"
+        // Wird es eng, darf nichts zusammengedrückt werden: Der Knopf wäre dann zwar „ganz“ zu sehen, aber nur als Strich. Nur der Balken im Player ist niedriger.
+        if (at.size.height < 36 * dp && "Position" !in name) wrong += "$page: „$name“ ist nur ${at.size.height / dp} dp hoch"
         // Zeilen einer Liste werden weiss, alles andere trägt den Ring. Auf Tasten ist er schmaler. Die offene Leiste liegt mit Absicht dunkel über der Seite.
         val others = targets().filter { it.id !in below && !(it.boundsInRoot.width > 900 * dp && it.boundsInRoot.height > 400 * dp) && it.top() == at.top() && !it.inside(at) && !at.inside(it) && it.boundsInRoot.width > 1 }
         val line = others.any { it.boundsInRoot.let { o -> whole.width > 150 * dp && o.left == seen.left && o.width == seen.width && (o.top - seen.bottom in 0f..8 * dp || seen.top - o.bottom in 0f..8 * dp) } }
@@ -81,6 +84,13 @@ class TvWaysTest : TvRobot() {
     @Test @Config(fontScale = 1.3f) fun everyTabLarge() = everyTab()
     @Test fun everyTab() { begin(); for (tab in Tab.entries) { go(tab); walk(tab.name) }; done() }
 
+    /** Langer Titel und grosse Schrift: Was danach kommt und was OK tut, steht trotzdem ganz da. */
+    @Test @Config(fontScale = 1.3f) fun thePanelHasRoomForWhatFollows() {
+        server.renames = listOf("Tatort: Borowski und das Meer" to "Die unglaubliche und reichlich verwickelte Geschichte vom Uhrmacher"); begin(); go(Tab.LIVE); see("OK halten"); see("Maischberger"); pause(500); shot("49-programm-gross")
+        for (w in listOf("Tagesthemen", "Maischberger", "Sportschau", "OK halten")) words().last { w in texts(it) }.let { if (it.size.height < 30 || it.boundsInRoot.height < it.size.height - 1 || it.boundsInRoot.bottom > 1024) wrong += "„$w“ ist abgeschnitten, ${it.boundsInRoot} von ${it.size}" }
+        done()
+    }
+
     @Test @Config(fontScale = 1.3f) fun everyTitleLarge() = everyTitle()
     @Test fun everyTitle() {
         begin(); val lib = graph.repository.catalog.value!!
@@ -114,7 +124,8 @@ class TvWaysTest : TvRobot() {
     private fun player(live: Boolean) {
         begin(); val lib = graph.repository.library.value!!; pause(1_500); below = (words() + targets()).map { it.id }.toSet()
         ui.runOnUiThread { playing(if (live) lib.channels.first().let { Playable.Live(it, it.variants.first(), lib.channels) } else Playable.Film(lib.movieById.getValue(2))) }
-        press(KeyEvent.KEYCODE_MENU); pause(600)
+        // Erst wenn der Player die Tasten hat, zählt die Taste ihm und nicht der Seite darunter.
+        pause(800); press(KeyEvent.KEYCODE_MENU); focusOn(if (live) "Senderliste" else "Abspielen"); pause(600)
     }
     @Suppress("UNCHECKED_CAST")
     private fun playing(item: Playable) {
@@ -123,6 +134,28 @@ class TvWaysTest : TvRobot() {
     }
     @Test fun theFilmPlayer() { player(false); walk("Film", 40, "RRRLUDLRRRRRLL"); done() }
     @Test fun theLivePlayer() { player(true); walk("Sender", 30, "RRRRRRLLRLLRRRR"); done() }
+
+    /** Steht auf [text], auch wenn es erst ein Stück weiter kommt. */
+    private fun find(text: String, step: () -> Unit) = until(text) { if (text in focus()) true else { step(); false } }
+    private fun withPlayer(live: Boolean, entry: String, name: String) { find(entry) { right() }; ok(); pause(500); look(name); shot("49-fenster-$name"); walk(name, 14, "DDDDUUDD"); back(); focusOn(entry) }
+
+    @Test @Config(fontScale = 1.3f) fun playerWindowsLarge() = playerWindows()
+    @Test fun playerWindows() {
+        player(false); for ((e, n) in listOf("Ton & Text" to "Ton", "Bildformat" to "Format", "Timer" to "Timer")) withPlayer(false, e, n)
+        back(); player2live(); focusOn("Senderliste"); withPlayer(true, "Qualität", "Qualitaet"); done()
+    }
+    private fun player2live() { val lib = graph.repository.library.value!!; ui.runOnUiThread { playing(lib.channels.first { it.variants.size > 1 }.let { Playable.Live(it, it.variants.first(), lib.channels) }) }; pause(800); press(KeyEvent.KEYCODE_MENU); pause(600) }
+
+    @Test @Config(fontScale = 1.3f) fun typingAndChoosingLarge() = typingAndChoosing()
+    @Test fun typingAndChoosing() {
+        begin(); open(Screen.EditProfile(null), 0); focusOn("Name"); ok(); pause(400); shot("49-tastatur"); walk("Tastatur", 50); back(); pause(400)
+        find("Avatar gestalten") { down() }; ok(); pause(400); shot("49-avatar"); walk("Avatar", 24, "DDDDDDDUUU"); back(); pause(400)
+        runBlocking { graph.pin.set("2580") }; var kid = ""; ui.runOnUiThread { kid = graph.user.addProfile("Mia", 3, child = true) }
+        open(Screen.EditProfile(kid), 0); find("Profil löschen") { down() }; ok(); focusOn("Abbrechen"); shot("49-loeschen"); walk("Löschen", 8, "RLRLUD"); back(); pause(400)
+        open(Screen.Access(kid), 0); right(); pause(300); ok(); pause(300); back(); focusOn("Weiter auswählen"); shot("49-frage"); walk("Noch nicht freigegeben", 10, "RRRLLL"); back(); pause(300)
+        if (graph.finds != null) { go(Tab.MOVIES); find("Filtern") { up() }; ok(); pause(600); shot("49-filter"); walk("Filter", 24); back(); pause(400); open(Screen.Person("Michael Herbig"), 20); shot("49-person") }
+        done()
+    }
 
     @Test fun welcome() { var turn = 0; see("Willkommen"); shot("49-willkommen"); walk("Anmelden", 20); until("von Hand") { if ("Fernbedienung tippen" in focus()) true else { press(if (turn++ % 6 < 3) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP); false } }; ok(); pause(600); shot("49-anmelden"); walk("Von Hand", 30); done() }
     @Test @Config(fontScale = 1.3f) fun welcomeLarge() = welcome()

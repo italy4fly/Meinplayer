@@ -72,6 +72,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -124,7 +125,7 @@ fun TvPin(title: String, onClose: () -> Unit, change: Boolean = false, onDone: (
                 if (e.key == Key.Backspace) { if (e.type == KeyEventType.KeyDown) entry.erase(); true }
                 else if (c in '0'.code..'9'.code) { if (e.type == KeyEventType.KeyDown) entry.press(c.toChar()); true } else false
             },
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (LocalDensity.current.fontScale > 1.15f) 4.dp else 8.dp),
         ) {
             Text(entry.heading(title), style = MaterialTheme.typography.headlineSmall)
             Text(entry.hint, Modifier.announcing(entry), textAlign = TextAlign.Center, minLines = 2, color = if (entry.alarm) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -416,15 +417,17 @@ fun TvAccess(id: String, onDone: () -> Unit) {
         Row(Modifier.fillMaxSize().padding(start = ContentStart, end = EdgeX), Arrangement.spacedBy(28.dp)) {
             val left = remember { Group() }.apply { entry = "fertig" }
             FocusArea(left) { area ->
-                Column(area.width(270.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(8.dp)) {
+                // Mit grosser Schrift wird es eng. Was oben steht, rückt zusammen und rollt notfalls, damit „Freigeben“ immer ganz dasteht.
+                val near = LocalDensity.current.fontScale > 1.15f
+                Column(area.width(270.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(8.dp)) { CompositionLocalProvider(LocalBringIntoViewSpec provides Inset) { Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), Arrangement.spacedBy(if (near) 2.dp else 8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) { Avatar(profile, 52.dp); Text("Was darf ${profile.name} sehen?", Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleLarge) }
                     Text(
                         if (profile.access.confirmed) "${profile.name} sieht nur, was hier eingeschaltet ist." else "Ein Vorschlag ist schon eingeschaltet. Dein Anbieter liefert keine verlässlichen Altersangaben: Schau kurz hinein, bevor du freigibst.",
-                        Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        Modifier.padding(vertical = if (near) 2.dp else 6.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     listOf(ContentType.LIVE to "Sender", ContentType.MOVIE to "Filme", ContentType.SERIES to "Serien").forEach { (t, label) -> TvEntry("art/$t", label, selected = type == t) { type = t; opened = null } }
                     TvEntry("suche", if (query.isEmpty()) "Suchen" else "Suche: $query", icon = R.drawable.ic_search) { if (query.isEmpty()) typing = true else query = "" }
-                    Spacer(Modifier.weight(1f))
+                    } }
                     TvButton(if (profile.access.confirmed) "Fertig" else "Freigeben", "fertig", Modifier.fillMaxWidth(), R.drawable.ic_check) { save() }
                 }
             }

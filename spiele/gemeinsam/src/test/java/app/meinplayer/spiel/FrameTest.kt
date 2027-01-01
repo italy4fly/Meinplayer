@@ -41,6 +41,19 @@ class FrameTest {
         val e = evening(); var told = 0; val watch = androidx.compose.runtime.snapshots.SnapshotStateObserver { it() }; watch.start()
         watch.observeReads(Unit, { told++ }) { e.ending }; time = Time.OVER; e.go(60); androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications(); watch.stop(); assertTrue(e.ending); assertEquals(1, told)
     }
+    /** Liegt etwas vor dem Satz, kommt er danach. Geht das Kind vorher weg, hört es ihn im nächsten Spiel: Die Spielzeit gilt erst als angesagt, wenn er dasteht. */
+    @Test fun theAnnouncementWaitsAndIsNotLost() {
+        var said = false; val home = object : Allowance { override fun spend(ms: Long) = if (said) Time.ENOUGH else { said = true; Time.SOON }; override fun later(): Boolean { said = false; return true } }
+        fun Evening.run(free: Boolean) = (1..600).map { step(true, free, false, false, "bald") }.count { it == Turn.SOON }
+        val a = Evening(home, false, 100); assertEquals(0, a.run(false)); assertNull(a.words); assertFalse("Noch hat es niemand gehört", said)
+        val b = Evening(home, false, 100); assertEquals("Im nächsten Spiel", 1, b.run(true)); assertEquals("bald", b.words); assertTrue(said); assertEquals("Und nur dort", 0, a.run(true))
+        said = false; val c = Evening(home, false, 100); assertEquals(0, c.run(false)); assertEquals("Auch hier, sobald Platz ist", 1, c.run(true)); assertEquals(0, c.run(true))
+    }
+    /** Wer nur einmal meldet und sich nicht darum kümmert, für den merkt es sich weiterhin das Spiel. */
+    @Test fun withoutLaterTheGameRemembersIt() {
+        var n = 0; val e = Evening({ if (++n == 3) Time.SOON else Time.ENOUGH }, false, 100); repeat(600) { assertEquals(Turn.NONE, e.step(true, false, false, false, "bald")) }; assertNull(e.words)
+        assertEquals(Turn.SOON, e.step(true, true, false, false, "bald")); assertEquals("bald", e.words); e.morning(); assertNull(e.words)
+    }
     @Test fun anIdleDeviceSpendsNothing() { val e = evening(); e.go(IDLE * 3); assertTrue(spent <= IDLE / 60 * 1000L) }
     @Test fun withoutALimitThereIsNoEvening() { val e = Evening(null, false, 1); repeat(9999) { assertEquals(Turn.NONE, e.step(true, true, false, false, "")) } }
 }

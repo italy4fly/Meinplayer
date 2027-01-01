@@ -166,6 +166,9 @@ class KidsRadio(context: Context, private val graph: Graph, private val room: Ga
         set.tap(station); poke()
     }
 
+    /** Auch wer ein Spiel spielt, das keine Spielzeit verbraucht, ist noch da. */
+    fun played() = set.touched()
+
     override fun toggle() { val s = set.stand.value; val kid = kid() ?: return; (if (s.tune == Tune.OFF) rules.of(kid).first else s.station)?.let(::tap) }
     override fun turn() { kid()?.let(::around)?.let { (_, next) -> tap(next) } }
     /** Der Sender, der dran ist, und der danach. null, wenn höchstens einer erlaubt ist. */

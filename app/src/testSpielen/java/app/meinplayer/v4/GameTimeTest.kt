@@ -39,6 +39,12 @@ class GameTimeTest {
         assertFalse("Jedes Kind für sich", t.of("b").over)
     }
 
+    /** Die Ansage passte gerade nicht: Sie kommt eine Sekunde später wieder, und auch nach einem Neustart. */
+    @Test fun anAnnouncementNobodySawComesAgain() {
+        val t = open(); assertEquals(Time.SOON, t.play(17).last()); t.later("a"); assertEquals(Time.SOON, t.spend("a", 1000)); assertEquals("Einmal genügt", 0, t.play(1).count { it == Time.SOON })
+        t.later("a"); t.flush(); assertEquals(Time.SOON, open().spend("a", 1000)); t.later("a"); t.play(5); t.later("a"); assertEquals("Nach dem Ende gibt es nichts mehr anzukündigen", Time.OVER, t.spend("a", 1000))
+    }
+
     @Test fun aRestartForgetsNothing() {
         val t = open(); t.play(12); t.flush(); val again = open(); assertEquals(t.of("a").used, again.of("a").used)
         boot++; up = 5_000; assertEquals("Auch das Gerät neu gestartet", t.of("a").used, open().of("a").used)

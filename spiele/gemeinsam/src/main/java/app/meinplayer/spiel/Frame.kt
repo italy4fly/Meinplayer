@@ -10,7 +10,11 @@ enum class Key { LEFT, RIGHT, UP, DOWN, OK }
 /** Wie es um die Spielzeit steht. */
 enum class Time { ENOUGH, SOON, OVER }
 /** Das Spiel meldet, was gespielt wurde, und erfährt nie eine Zahl: In keinem Spiel gibt es eine Uhr. */
-fun interface Allowance { fun spend(ms: Long): Time }
+fun interface Allowance {
+    fun spend(ms: Long): Time
+    /** Die Ansage passt gerade nicht, etwa weil ein Menü davorliegt. Bei true meldet sich [Time.SOON] von selbst wieder, sonst merkt sie sich das Spiel. */
+    fun later(): Boolean = false
+}
 
 /** Wo der Spielstand liegt und wie es um die Spielzeit steht. Ohne Spielzeit darf man, so lange man will. [radio] ist null, wo es keines gibt. */
 class Home(val file: String, val prefs: String, val allowance: Allowance? = null, val radio: Radio? = null, val over: () -> Boolean = { false })
@@ -89,7 +93,7 @@ class Evening(private val allowance: Allowance?, over: Boolean, private val fade
         if (free && words != null && --wordsLeft <= 0) words = null
         if (!open) return turn
         // Liegt das Gerät nur offen da, spielt niemand.
-        if (dusk < 0 && idle < IDLE && ++spent >= 60) { spent = 0; when (allowance.spend(1000)) { Time.ENOUGH -> Unit; Time.SOON -> herald = true; Time.OVER -> { dusk = 0; dim = true; turn = Turn.DUSK } } }
+        if (dusk < 0 && idle < IDLE && ++spent >= 60) { spent = 0; when (allowance.spend(1000)) { Time.ENOUGH -> Unit; Time.SOON -> herald = free || !allowance.later(); Time.OVER -> { dusk = 0; dim = true; turn = Turn.DUSK } } }
         if (herald && free && dusk < 0) { herald = false; words = soon; wordsLeft = 60 * 16; turn = Turn.SOON }
         if (dusk >= 0 && ++dusk > fade && settled(held, busy)) turn = Turn.NIGHT
         return turn

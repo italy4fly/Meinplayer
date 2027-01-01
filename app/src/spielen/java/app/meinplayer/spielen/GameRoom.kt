@@ -23,9 +23,11 @@ import app.meinplayer.data.guarded
 import app.meinplayer.heldenkino.CinemaSaves
 import app.meinplayer.inselretter.RescueSaves
 import app.meinplayer.klotzhafen.HarbourSaves
+import app.meinplayer.spiel.Allowance
 import app.meinplayer.spiel.GameActivity
 import app.meinplayer.spiel.Home
 import app.meinplayer.spiel.SaveKind
+import app.meinplayer.spiel.Time
 import app.meinplayer.ui.rememberNow
 import app.meinplayer.wuerfelwelt.CubeSaves
 import kotlinx.coroutines.Dispatchers
@@ -96,7 +98,7 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
         // Mit einem Profil gehen auch seine Spielstände, egal auf welchem Gerät es gelöscht wurde. Gelöscht wird nur, was eben noch da war: Eine unlesbare Datei beim Start darf nie alles mitnehmen.
         graph.scope.launch {
             var before = emptySet<String>()
-            graph.user.family.map { f -> f.profiles.mapTo(HashSet()) { it.id } }.distinctUntilChanged().collect { now -> guarded { (before - now).forEach(::forget) }; before = now }
+            graph.user.family.map { f -> f.profiles.mapTo(HashSet()) { it.id } }.distinctUntilChanged().collect { now -> guarded { val gone = before - now; if (gone.isNotEmpty()) close(); gone.forEach(::forget) }; before = now }
         }
     }
 
@@ -144,6 +146,9 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
         if (shown.isEmpty()) graph.sync.playing(false)
     }
 
+    /** Schliesst, was hinten noch offen liegt. Gesichert ist es schon. Ginge in einem gelöschten Profil das Spiel weiter, läge sein Stand danach wieder da. */
+    private fun close() = pages.keys.filter { it !in shown }.forEach(Activity::finish)
+
     /** Jedes Kind hat je Spiel seinen eigenen Stand. */
     fun save(game: String, kid: String) = "${saves.name}/$game-$kid.txt"
 
@@ -154,8 +159,9 @@ class GameRoom(context: Context, private val graph: Graph) : Playroom {
         time.enter(kid)
         if (game in time.of(kid).hidden) return null
         val radio = radio.takeIf { radio.rules.of(kid).stations.isNotEmpty() }
-        if (game in time.of(kid).free) return Home(save(game, kid), game, radio = radio)
-        return Home(save(game, kid), game, { time.spend(kid, it) }, radio) { time.of(kid).over }
+        // Was keine Spielzeit braucht, geht auch nach dem Feierabend noch. Das Radio schläft dann schon, und ein Knopf ohne Wirkung wäre ein Rätsel.
+        if (game in time.of(kid).free) return Home(save(game, kid), game, { this.radio.played(); Time.ENOUGH }, radio?.takeIf { time.of(kid).left > 0 })
+        return Home(save(game, kid), game, object : Allowance { override fun spend(ms: Long) = time.spend(kid, ms); override fun later(): Boolean { time.later(kid); return true } }, radio) { time.of(kid).over }
     }
 
     private fun forget(kid: String) { time.forget(kid); radio.rules.forget(kid); keeper.forget(kid) }

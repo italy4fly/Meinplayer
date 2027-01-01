@@ -3,7 +3,7 @@ from test_spiele import *
 def alive():
     try: return open(f"/proc/{os.environ['EMULATOR']}/stat").read().rsplit(")", 1)[1].split()[0] != "Z"
     except OSError: return False
-end = time.time() + 60 * float(os.environ["MINUTEN"]); began = time.time(); rounds = 0; where = "Anmelden"
+end = time.time() + 60 * float(os.environ["MINUTEN"]); began = time.time(); rounds = 0; rng = random.Random(); where = "Anmelden"
 def over(): print(f"ZAEHLUNG TOT nach {(time.time() - began) / 60:.1f} Minuten, {rounds} Runden, bei: {where}", flush=True); sys.exit(1)
 def go(what, act):
     global where
@@ -17,8 +17,8 @@ go("Anmelden", begin)
 while time.time() < end:
     rounds += 1
     go("App neu, Seite Spielen", to_cards)
-    for t in (GAMES if rounds % 4 == 0 else ("Heldenkino", "Würfelwelt")):
-        go(f"{t} öffnen", lambda: enter(t, rounds % 2 == 0)); go(f"{t} zu", lambda: (shell("input keyevent 4"), time.sleep(1.5), None if outside() else to_cards()))
+    for t in ("Heldenkino", "Würfelwelt"):
+        go(f"{t} öffnen", lambda: enter(t, rounds % 2 == 0)); go(f"{t} wild", lambda: [shell(script(t, events(rng, *size()))) for _ in range(3)]); go(f"{t} zu", lambda: (shell("input keyevent 4"), time.sleep(1.5), None if outside() else to_cards()))
     for t in ("Start", "Filme", "Serien", "Suche", "Spielen"):
         n = None
         def page():

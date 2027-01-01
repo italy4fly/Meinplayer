@@ -205,7 +205,7 @@ internal fun GameSettings(room: GameRoom) {
     // Zählt noch ein Gerät für sich, wartet die Frage: Seine Zeit kennt hier niemand.
     if (family.link != null && lagging.isEmpty()) family.children.filter { it.id in book.ask }.forEach { kid -> TvEntry("zusammen/${kid.id}", "Spielzeit für ${kid.name}: ${choice(room.allotment(kid.id).limit)}", NOW_TOGETHER) { gate { together = kid } } }
     choices.forEach { c -> kid(c.kid)?.let { kid -> TvEntry("wahl/${kid.id}/${c.game}", openTitle(kid.name, c.cards.size), openText(c.game, c.cards.size)) { gate { choosing = kid to c.game } } } }
-    family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; TvEntry("radio/${kid.id}", "Kinderradio für ${kid.name}", rules[kid.id].orDefault().summary(room.allotment(kid.id).limit > 0 && kid.id !in book.away)) { gate { tuning = kid } } }
+    family.children.forEach { kid -> TvEntry("spielzeit/${kid.id}", "Spielzeit für ${kid.name}", room.summary(kid.id)) { gate { open = kid } }; TvEntry("radio/${kid.id}", "Kinderradio für ${kid.name}", room.radioSummary(kid.id)) { gate { tuning = kid } } }
     if (kept.isNotEmpty()) TvEntry("aufgehoben", KEPT, keptLine(kept.sumOf { it.cards.size })) { gate { keeping = true } }
     Text((listOf(rules(family.link != null), if (family.pin == null) NO_PIN else null, lagging(lagging).takeIf { family.link != null && it.isNotEmpty() }) + stuck.map { s -> kid(s.kid)?.let { s.text(it.name) } }).filterNotNull().joinToString(" "), Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp), style = MaterialTheme.typography.bodySmall, color = quiet)
     TvEntry("spielstimme", VOICE, VOICE_LINE) { gate { voice = true } }
@@ -226,7 +226,7 @@ internal fun GameSettings(room: GameRoom) {
         val time = room.allotment(kid.id)
         TvDialog("regler", { open = null }) {
             Text("Spielzeit für ${kid.name}", Modifier.padding(start = 16.dp, bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
-            if (time.limit > 0) TvEntry("zugabe", TEN, TEN_TEXT, icon = R.drawable.ic_timer) { open = null; room.time.tenMore(kid.id) }
+            if (time.limit > 0) TvEntry("zugabe", TEN, time.tenText, icon = R.drawable.ic_timer) { open = null; room.time.tenMore(kid.id) }
             TimeSlider(time.limit, { room.time.limit(kid.id, it) }) { open = null }
             // Für ein einzelnes Gerät sagt der Regler schon alles.
             val here = kid.id !in book.away

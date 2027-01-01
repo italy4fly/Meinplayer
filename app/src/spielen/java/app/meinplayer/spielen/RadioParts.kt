@@ -52,11 +52,16 @@ internal fun RadioFace(tune: Tune, modifier: Modifier) {
 /** Das Bild eines Senders. */
 internal fun DrawScope.stationPicture(station: Station, night: Boolean) { meadow(station, night); inset(size.width * .13f) { station.sign(this) } }
 
-/** Für Eltern: was gerade gilt. */
-internal fun RadioRule.summary(plays: Boolean) = when {
-    !plays -> "Aus, weil „Spielen“ aus ist"
+/**
+ * Für Eltern: was gerade gilt.
+ * @param plays „Spielen“ ist in diesem Profil zu sehen
+ * @param elsewhere nur auf diesem Gerät nicht, auf den verbundenen schon: Dort spielt auch das Radio
+ */
+internal fun RadioRule.summary(plays: Boolean, elsewhere: Boolean = false) = when {
+    !plays && !elsewhere -> "Aus, weil „Spielen“ aus ist"
     !on -> "Aus"
     stations.isEmpty() -> "Kein Sender gewählt"
+    !plays -> AWAY_TEXT
     else -> stations.map { it.name }.let { if (it.size == 1) it[0] else it.dropLast(1).joinToString() + " und " + it.last() }
 }
 internal const val RADIO_TEXT = "Musik unter „Spielen“, auch neben einem Spiel"

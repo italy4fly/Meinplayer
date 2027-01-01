@@ -41,7 +41,7 @@ private fun details(card: SaveCard) = "${from(card.device)}\n${built(card.at, re
 
 @Composable
 private fun Done(onClose: () -> Unit) = TvDialog("fertig", onClose) {
-    Text(DONE, Modifier.padding(bottom = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
+    Text(done(linked()), Modifier.padding(bottom = 20.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.titleMedium)
     TvButton(READY, "fertig", icon = R.drawable.ic_check, onClick = onClose)
 }
 
@@ -62,7 +62,7 @@ internal fun ChoiceDialog(desk: SaveDesk, kid: Profile, game: String, onClose: (
     if (choice == null) { LaunchedEffect(Unit) { onClose() }; return }
     val n = choice.cards.size
     // Die Rückfrage bleibt stehen, bis wirklich gewählt ist.
-    (working ?: sure)?.let { card -> return TvConfirm(sure(card.device), sureText(n) + if (desk.busy(game)) " $STILL_OPEN" else "", GO, { sure = null }) {
+    (working ?: sure)?.let { card -> return TvConfirm(sure(card.device), sureText(n, linked()) + if (desk.busy(game)) " $STILL_OPEN" else "", GO, { sure = null }) {
         if (working == null) { last = choice; working = card; scope.launch { if (desk.choose(kid.id, game, card)) done = true else again = true; working = null } }
     } }
     TvDialog("stand/${choice.cards.firstOrNull { !it.tooNew }?.id}", onClose, 620.dp) {
@@ -81,7 +81,7 @@ internal fun KeptDialog(desk: SaveDesk, children: List<Profile>, onClose: () -> 
     var drop by remember { mutableStateOf<Pair<Choice, SaveCard>?>(null) }
     var done by remember { mutableStateOf(false) }
     if (done) return Done(onClose)
-    drop?.let { (c, card) -> return TvConfirm("${card.line} löschen?", DROP_TEXT, DROP, { drop = null }) { desk.drop(c.kid, c.game, card.id) } }
+    drop?.let { (c, card) -> return TvConfirm("${card.line} löschen?", dropText(linked()), DROP, { drop = null }) { desk.drop(c.kid, c.game, card.id) } }
     open?.let { (c, card) ->
         return TvMenu(card.line, listOfNotNull(
             TvAction(R.drawable.ic_refresh, FETCH_BACK, FETCH_BACK_TEXT + if (desk.busy(c.game)) " $STILL_OPEN" else "") { done = true; desk.fetchBack(c.kid, c.game, card.id) }.takeIf { !card.tooNew },
@@ -103,7 +103,7 @@ internal fun KeptDialog(desk: SaveDesk, children: List<Profile>, onClose: () -> 
 @Composable
 internal fun MoreDialog(room: GameRoom, kid: Profile, onClose: () -> Unit) = TvDialog("zugabe", onClose) {
     Head("Spielzeit für ${kid.name}", room.allotment(kid.id).summary())
-    TvEntry("zugabe", TEN, TEN_TEXT, icon = R.drawable.ic_timer) { onClose(); room.time.tenMore(kid.id) }
+    TvEntry("zugabe", TEN, room.allotment(kid.id).tenText, icon = R.drawable.ic_timer) { onClose(); room.time.tenMore(kid.id) }
     TvEntry("nein", CANCEL, icon = R.drawable.ic_close, onClick = onClose)
 }
 

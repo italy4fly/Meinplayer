@@ -46,6 +46,8 @@ class TvSavesPageTest : TvRobot() {
     private fun toPlay() { until("in der Leiste") { left(); graph.user.active.name in focus() || focus().substringBefore(" ") in setOf("Start", "Live-TV", "Filme", "Serien", "Suche", "Spielen", "Einstellungen") }; repeat(8) { if ("Spielen" !in focus()) down() }; focusOn("Spielen"); ok(); focusOn("Klotzhafen") }
     private fun settings() { ui.runOnUiThread { graph.pin.lock(); nav.open(Screen.Settings) }; see("Spielzeit für Mia") }
     private fun goTo(text: String) = until("Zeile $text") { if (text in focus()) true else { down(); false } }
+    /** Kein Stück davon liegt ausserhalb des Ausschnitts. */
+    private fun whole(text: String) = ui.onNode(androidx.compose.ui.test.hasText(text, substring = true)).fetchSemanticsNode().let { n -> n.boundsInRoot.height >= n.size.height - 1 }
     private fun link() = ui.runOnUiThread { graph.user.lead(java.util.Base64.getEncoder().encodeToString(ByteArray(32).also(java.security.SecureRandom()::nextBytes))) }
     private fun hafen(id: String = kid) = File(ui.activity.filesDir, "spielen/klotzhafen-$id.txt")
     private fun town(vararg at: Int) = ActivityScenario.launch(KlotzhafenActivity::class.java).use { s -> s.onActivity { a -> if (a.play.phase != Phase.BUILD) a.play.press(Tile.START); at.forEach { a.play.touch(it, 0) } } }
@@ -62,10 +64,10 @@ class TvSavesPageTest : TvRobot() {
         val theirs = two(); val mine = hafen().readText(); toPlay(); see("Vom Klotzhafen gibt es noch einen zweiten Stand"); pause(300); shot("staende-kind"); switchTo(parent); settings(); goTo("Zwei Spielstände von Mia"); pause(300); shot("staende-einstellungen")
         ok(); see("Eltern-PIN"); assertFalse(sees("Welcher Stand soll")); type("2580"); focusOn("1 Teil im Hafen"); pause(300); shot("staende-wahl"); down(2); focusOn("Später entscheiden"); val before = book; ok(); focusOn("Zwei Spielstände von Mia"); assertEquals("Alles bleibt", before, book)
         ok(); focusOn("1 Teil im Hafen"); down(); focusOn("2 Teile im Hafen"); ok(); see("Mit dem Stand vom Tablet (Wohnzimmer)"); pause(300); shot("staende-rueckfrage"); back(); focusOn("Teil"); assertEquals(before, book)
-        until("Tablet") { if ("2 Teile" in focus()) true else { down(); false } }; ok(); see("Mit dem Stand vom"); focusOn("Abbrechen"); right(); focusOn("Weiterspielen"); ok(); see("Erledigt."); pause(300); shot("staende-erledigt"); until("getauscht") { hafen().readText() == theirs }; ok()
+        until("Tablet") { if ("2 Teile" in focus()) true else { down(); false } }; ok(); see("Mit dem Stand vom"); focusOn("Abbrechen"); right(); focusOn("Weiterspielen"); ok(); see("Erledigt."); assertFalse("Dieser Fernseher ist für sich allein", sees("anderen Geräten")); pause(300); shot("staende-erledigt"); until("getauscht") { hafen().readText() == theirs }; ok()
         // Zurückholen, und dann endgültig löschen.
         until("wieder unten") { focus().isNotEmpty() && !sees("Erledigt.") }; goTo("Aufgehobene Spielstände"); ok(); focusOn("1 Teil im Hafen"); pause(300); shot("staende-aufgehoben"); ok(); focusOn("Zurückholen"); ok(); see("Erledigt."); until("zurück") { hafen().readText() == mine }; ok()
-        goTo("Aufgehobene Spielstände"); ok(); focusOn("2 Teile im Hafen"); ok(); focusOn("Zurückholen"); down(); focusOn("Löschen"); ok(); see("Diesen Stand endgültig löschen?"); pause(300); shot("staende-loeschen")
+        goTo("Aufgehobene Spielstände"); ok(); focusOn("2 Teile im Hafen"); ok(); focusOn("Zurückholen"); down(); focusOn("Löschen"); ok(); see("Diesen Stand endgültig löschen? Das lässt sich nicht rückgängig machen."); pause(300); shot("staende-loeschen")
         focusOn("Abbrechen"); right(); focusOn("Löschen"); ok(); until("gelöscht") { book.shelf(kid, "klotzhafen").aside.isEmpty() }; assertEquals(mine, hafen().readText()); see("Gerade liegt hier nichts."); focusOn("Fertig"); ok(); until("zu") { !sees("Gerade liegt") }
     }
 
@@ -87,7 +89,8 @@ class TvSavesPageTest : TvRobot() {
         if (letters != 1f) { RuntimeEnvironment.setFontScale(letters); ui.activityRule.scenario.recreate(); until("wieder da") { focus().isNotEmpty() } }
         repeat(20 * 60) { room.time.spend(kid, 1000) }; toPlay(); see("Der Hafen schläft"); pause(300); shot("staende-$name-kind"); down(); focusOn("Für Eltern"); pause(300); shot("staende-$name-kind-eltern")
         switchTo(parent); settings(); goTo("Drei Spielstände von Mia"); pause(300); shot("staende-$name-einstellungen"); ok(); see("Eltern-PIN"); type("2580"); focusOn("1 Teil im Hafen"); pause(300); shot("staende-$name-wahl"); down(5); focusOn("Später entscheiden"); pause(300); shot("staende-$name-wahl-ende"); assertTrue(sees("braucht dieses Gerät das Update")); back()
-        goTo("Zwei Spielstände von Mia"); ok(); focusOn("5 Sterne"); assertTrue(sees("in der Sternenreise")); down(); focusOn("3 Sterne"); back(); goTo("Spielzeit für Mia"); ok(); focusOn("20 Minuten"); pause(300); shot("staende-$name-zeit"); goTo("Spielen auf diesem Gerät"); pause(300); shot("staende-$name-zeit-hier"); ok(); until("hier aus") { !room.time.here(kid) }; back(); see("Auf diesem Gerät ausgeschaltet")
+        goTo("Zwei Spielstände von Mia"); ok(); focusOn("5 Sterne"); assertTrue(sees("in der Sternenreise")); down(); focusOn("3 Sterne"); back(); goTo("Spielzeit für Mia"); ok(); focusOn("20 Minuten"); pause(300); shot("staende-$name-zeit"); goTo("Spielen auf diesem Gerät"); pause(300); shot("staende-$name-zeit-hier"); ok(); until("hier aus") { !room.time.here(kid) }; back(); see("20 Minuten am Tag, für heute aufgebraucht. Auf diesem Gerät ausgeschaltet"); assertFalse(sees("Aus, weil")); goTo("Kinderradio für Mia"); pause(300); shot("staende-$name-zeit-aus"); goTo("Stimme in den Spielen"); assertTrue("Die Regeln darüber sind ganz zu sehen", whole("Gilt für alle Spiele zusammen")); pause(300); shot("staende-$name-regeln")
+        ui.runOnUiThread { room.time.limit(kid, 60); graph.pin.lock() }; until("zurück zur Zeit") { if ("Spielzeit für Mia" in focus()) true else { up(); false } }; ok(); see("Eltern-PIN"); type("2580"); see("danach ist für heute Schluss"); pause(300); shot("staende-$name-zeit-zugabe")
     }
     @Test fun threeSaves() = three("drei")
     @Test fun threeSavesInBigLetters() = three("gross", 1.3f)
@@ -105,11 +108,11 @@ class TvSavesPageTest : TvRobot() {
     @Test fun onceAfterTheUpdate() {
         family(); @Suppress("UNCHECKED_CAST") ui.runOnUiThread {
             (room.time.javaClass.getDeclaredField("_book").apply { isAccessible = true }.get(room.time) as MutableStateFlow<Book>).value = Book(mapOf(kid to Allotment(limit = 45))); room.time.enrol(setOf(kid))
-            (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(Peer("1", "Tablet (Wohnzimmer)", "", 0, 0, "4.7"), Peer("2", "PC", "", 0, 0, "3.2"))
+            (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(Peer("1", "Tablet (Wohnzimmer)", "", 0, System.currentTimeMillis(), "4.7"), Peer("2", "PC", "", 0, System.currentTimeMillis(), "3.2"))
         }
         settings(); assertFalse(sees("Gilt neu für alle")); link(); see("Auf „Tablet (Wohnzimmer)“ wird"); assertFalse(sees("„PC“")); pause(300); assertFalse("Die Frage wartet auf das letzte Gerät", sees("Gilt neu für alle"))
         goTo("Kinderradio für Mia"); ok(); see("Eltern-PIN"); type("2580"); see("Auf „Tablet (Wohnzimmer)“ gilt sie erst"); pause(300); shot("radio-hinweis"); back(); ui.runOnUiThread { graph.pin.lock() }
-        @Suppress("UNCHECKED_CAST") ui.runOnUiThread { (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(Peer("1", "Tablet (Wohnzimmer)", "", 0, 0, "4.8", book = 1)) }
+        @Suppress("UNCHECKED_CAST") ui.runOnUiThread { (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(Peer("1", "Tablet (Wohnzimmer)", "", 0, System.currentTimeMillis(), "4.8", book = 1)) }
         see("Gilt neu für alle Geräte zusammen."); up(12); goTo("Gilt neu"); pause(300); shot("zusammen-einstellungen")
         ok(); see("Eltern-PIN"); type("2580"); focusOn("Passt"); see("Neu gilt die Spielzeit für alle Geräte zusammen: 45 Minuten am Tag für Mia."); pause(300); shot("zusammen"); down(); focusOn("Ändern"); ok(); focusOn("45 Minuten"); back(); goTo("Gilt neu"); ok(); focusOn("Passt"); ok(); until("gesehen") { !sees("Gilt neu") }; assertEquals(45, book.kid(kid).limit!!.value); until("Fokus") { focus().isNotEmpty() }
     }

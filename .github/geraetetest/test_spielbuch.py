@@ -53,7 +53,7 @@ def choice():
     other = peer.stand("Mia", "klotzhafen", harbour(9), apart=True)
     peer.call("Beide Stände sind im Buch des Handys", lambda: other.encode() in inside("spielbuch.json")); scroll_to(SECOND, False); shot("wahl-1-kind")
     assert sha("klotzhafen") == mine, "Ungefragt liegt ein anderer Stand im Spiel"
-    as_parent(); settings(TWICE); assert find("Im Klotzhafen wurde auf zwei Geräten gebaut. Beide sind noch da.", False), "Der Satz unter dem Eintrag fehlt"; shot("wahl-2-einstellungen")
+    as_parent(); settings(TWICE); assert find("Im Klotzhafen wurde auf zwei Geräten gespielt. Beide sind noch da.", False), "Der Satz unter dem Eintrag fehlt"; shot("wahl-2-einstellungen")
     tap(TWICE); until("Erst die Eltern-PIN", lambda: find("Vier Ziffern", False)); assert not find(WHICH), "Die Wahl steht ohne PIN da"; pin("2580")
     until("Beide Stände stehen zur Wahl", lambda: find(WHICH) and find("Von der Gegenstelle") and find("Vom Gegenstelle")); time.sleep(1); shot("wahl-3-karten")
     tap_node(under("Von der Gegenstelle", "Mit diesem weiterspielen")); until("Rückfrage", lambda: find(GATE)); shot("wahl-4-rueckfrage"); tap("Weiterspielen")

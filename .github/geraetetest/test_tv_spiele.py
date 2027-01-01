@@ -123,7 +123,7 @@ coupled = step("Gekoppelt, der Hafen vom Fernseher kommt drüben an", paired)
 def chosen_by_remote():
     (mine,), other = peer.zeige("Mia", "klotzhafen").shas, peer.stand("Mia", "klotzhafen", harbour(9), apart=True)
     watch("Mia"); cards(); peer.call("Mia sieht, dass es noch einen Stand gibt", lambda: find("Vom Klotzhafen gibt es noch einen zweiten Stand. Sag es deinen Eltern.")); shot("9-wahl-1-kind")
-    watch(*PARENTS); no_lock(); settings("Zwei Spielstände von Mia"); assert "Im Klotzhafen wurde auf zwei Geräten gebaut. Beide sind noch da." in focus(), f"Unter dem Eintrag steht: {focus()}"; shot("9-wahl-2-einstellungen")
+    watch(*PARENTS); no_lock(); settings("Zwei Spielstände von Mia"); assert "Im Klotzhafen wurde auf zwei Geräten gespielt. Beide sind noch da." in focus(), f"Unter dem Eintrag steht: {focus()}"; shot("9-wahl-2-einstellungen")
     press("ok"); time.sleep(2); assert not find("Welcher Stand soll weitergehen?"), "Die Wahl steht ohne PIN da"; secret(must=True)
     until("Beide Stände stehen zur Wahl", lambda: find("Welcher Stand soll weitergehen?") and find("Von der Gegenstelle")); focus_on("Von der Gegenstelle"); assert "Vom Gegenstelle" in focus(), f"Auf der Karte steht: {focus()}"; shot("9-wahl-3-karten")
     press("ok"); until("Rückfrage", lambda: find("Mit dem Stand vom Gegenstelle weiterspielen?")); focus_on("Abbrechen"); shot("9-wahl-4-rueckfrage"); move("rechts", "Weiterspielen"); press("ok")

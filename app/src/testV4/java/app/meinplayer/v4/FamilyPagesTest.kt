@@ -97,9 +97,9 @@ class FamilyPagesTest : AppRobot() {
     @Test fun anUnreleasedSelectionSurvivesTheQuestion() {
         family(); val all = graph.repository.catalog.value!!; val channel = all.channels.first(KidsPolicy::suggests)
         fun on() = ui.onNode(hasText(channel.name) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == ToggleableState.On
-        act { graph.user.askWho(true); nav.open(Screen.Access(kid)) }; waitFor("Ein Vorschlag ist schon angekreuzt"); waitFor(channel.name); assertTrue(on()); tap(channel.name); ui.waitForIdle(); assertFalse(on())
+        act { graph.user.askWho(true); nav.open(Screen.Access(kid)) }; waitFor("Ein Vorschlag ist schon angekreuzt"); waitFor(channel.name); assertTrue(on()); tap(channel.name); until { !on() }
         away(11); waitFor("Wer schaut?"); ui.onAllNodesWithText(graph.user.active.name).onLast().performClick(); ui.waitForIdle(); typePin("2580"); until { !asks.open }
-        waitFor("Ein Vorschlag ist schon angekreuzt"); waitFor(channel.name); assertFalse("Immer noch aus", on())
+        waitFor("Ein Vorschlag ist schon angekreuzt"); waitFor(channel.name); ui.waitForIdle(); assertFalse("Immer noch aus", on())
         // Auch der Weg über eine andere Seite und zurück verliert nichts.
         act { nav.open(Screen.Settings) }; act { nav.leave(graph) }; waitFor(channel.name); assertFalse(on())
         // Verworfen ist verworfen: Neu geöffnet beginnt es wieder mit dem Vorschlag.

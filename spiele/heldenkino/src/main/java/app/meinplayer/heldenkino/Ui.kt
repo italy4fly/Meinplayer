@@ -290,7 +290,7 @@ private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: St
         if (picture != null) {
             if (id.key == Btn.HERO || id.key == Btn.PREVIEW) Column(horizontalAlignment = Alignment.CenterHorizontally) { Canvas(Modifier.size((picture.width / d).dp, (picture.height / d).dp)) { native { it.drawBitmap(picture, 0f, 0f, null) } }; if (id.key == Btn.HERO || r.h >= 90) Label(name, r.w, if (id.key == Btn.HERO) 19f else r.h * .2f) }
             else Canvas(Modifier.fillMaxSize()) { native { it.drawBitmap(picture, (size.width - picture.width) / 2, (size.height - picture.height) / 2, null) } }
-        } else if (id.key == Btn.ACTION) Row { val gap = minOf(9f, r.w * .04f); for (k in 0..1) Canvas(Modifier.padding(horizontal = gap.dp).size(minOf(r.h * .62f, r.w * .5f - 2 * gap - 4).dp)) { if (k == 0) clapper() else start() } }
+        } else if (id.key == Btn.ACTION) Row { val gap = minOf(9f, r.w * .04f); for (k in 0..1) Canvas(Modifier.padding(horizontal = gap.dp).size(minOf(r.h * .62f, r.w * .5f - 2 * gap - 4).coerceAtLeast(0f).dp)) { if (k == 0) clapper() else start() } }
         else if (id.key !in setOf(Btn.HERO, Btn.REEL, Btn.AREA, Btn.TAB, Btn.PANEL, Btn.OPTION, Btn.WORKSHOP, Btn.FILM, Btn.SHELF)) Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Canvas(Modifier.size((minOf(r.w, r.h) * if (id.key in WORDED) .48f else if (id.key == Btn.DICE || id.key == Btn.MORE) .66f else .54f).dp)) { icon(play, id) }
             if (id.key in WORDED && r.h >= 90) Label(name, r.w, r.h * .25f)

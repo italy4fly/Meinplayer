@@ -35,9 +35,9 @@ class PlanTest {
     /** Fenster neben einem anderen Programm. Kleiner darf dort alles sein, aber alles ist da, liegt frei und lässt sich treffen. */
     @Test fun everyButtonFitsInASmallWindow() {
         val worlds = listOf(World(HEROES, FILMS), World(), World(List(14) { random(Hero.blank(it + 1), 3) }, List(9) { FILMS[it % 2].copy(id = it + 1) }))
-        for (size in listOf(480f to 600f, 600f to 640f, 480f to 360f)) for (radio in listOf(null, false, true)) for (world in worlds) for (page in Page.entries) for (area in Area.entries.takeIf { page == Page.WORKSHOP } ?: listOf(Area.BODY)) for (tab in Tab.entries.takeIf { page == Page.COMIC } ?: listOf(Tab.PLACE)) for (hero in listOf(1, 4)) {
+        for (size in listOf(480f to 600f, 600f to 640f, 480f to 360f, 360f to 500f, 360f to 700f, 375f to 712f, 411f to 560f, 411f to 700f, 440f to 700f)) for (radio in listOf(null, false, true)) for (world in worlds) for (page in Page.entries) for (area in Area.entries.takeIf { page == Page.WORKSHOP } ?: listOf(Area.BODY)) for (tab in Tab.entries.takeIf { page == Page.COMIC } ?: listOf(Tab.PLACE)) for (hero in listOf(1, 4)) {
             val plan = Plan(size.first, size.second, false, radio?.let { RadioCorner(false, it) }); val p = Play(FakeShelf(State(world, Desk(page, hero, 2, 1, area, tab))), FakeEars(), false, page.name); p.low = plan.flat; val what = "${size.first} x ${size.second} $page $area $tab"
-            check(what, p, plan, false, 44f); if (p.page == Page.COMIC) assertTrue("$what: ${plan.view}", plan.view.w >= 100 && plan.view.h >= 48)
+            check(what, p, plan, false, 44f); if (p.page == Page.COMIC) assertTrue("$what: ${plan.view}", plan.view.w >= 100 && plan.view.h >= 48 && plan.boxes(p)[Id(Btn.ACTION)]!!.w >= 63.5f)
             if (p.page == Page.FOYER) { p.press(Id(Btn.MOON)); check("$what Menü", p, plan, false, 44f) }
             if (p.page == Page.POSTER) { p.press(Id(Btn.WATCH)); p.pause(); check("$what Pause", p, plan, false, 44f) }
         }

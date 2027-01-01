@@ -93,6 +93,16 @@ class SmallWindowTest {
     @Test @Config(qualifiers = "w480dp-h600dp-port-hdpi") fun theComicInASmallWindow() = window("480x600")
     @Test @Config(qualifiers = "w600dp-h640dp-port-hdpi") fun theComicInAWiderWindow() = window("600x640")
     @Test @Config(qualifiers = "w480dp-h360dp-land-hdpi") fun theComicInALowWindow() = window("480x360")
+    @Test @Config(qualifiers = "w360dp-h700dp-port-hdpi") fun theComicOnANarrowPhone() = window("360x700")
+    @Test @Config(qualifiers = "w360dp-h500dp-port-hdpi") fun theComicOnHalfAPhone() = window("360x500")
+
+    /** Noch kleiner ist es nicht mehr bequem, aber abstürzen darf nichts. */
+    @Test @Config(qualifiers = "w480dp-h480dp-hdpi") fun nothingBreaksInATinyWindow() {
+        val errors = java.util.Collections.synchronizedList(ArrayList<Throwable>()); val old = Thread.getDefaultUncaughtExceptionHandler(); Thread.setDefaultUncaughtExceptionHandler { _, e -> errors += e }
+        show(); var n = 0
+        try { Baker.direct = false; for (s in listOf(411 to 400, 360 to 360, 300 to 420, 220 to 220, 150 to 150)) { size = s; everyPage { what -> repeat(3) { frame(); Thread.sleep(8); tick(48) }; assertEquals("$s $what", emptyList<Throwable>(), errors.toList()); n++; if (s.first > 350 && (what.endsWith("-0") || what == "film")) shot("winzig-${s.first}-$what") } } } finally { Baker.direct = true; Thread.setDefaultUncaughtExceptionHandler(old) }
+        assertTrue("$n Seiten", n > 100)
+    }
 
     // --- Aufklappen ---
 

@@ -115,6 +115,14 @@ class PlayTest {
         val L = Go.LEFT; val p = play(FULL); p.mission(26); p.go(Btn.CHECK); p.lay(R, L, R, L, R, L, Go.DOWN, R); repeat(4) { p.go(Btn.TIMES) }; assertEquals(SLOTS_TWO, p.trip!!.plans[0].size); p.go(Btn.GO); p.finish()
         assertEquals(End.WALL, p.stopped!!.end); assertEquals(0, p.trip!!.active); val here = p.scene!!.at[0]; assertEquals(cell(5, 2), here); p.lay(L); assertEquals(listOf(Tile(L)), p.trip!!.plans[0]); assertEquals(here, p.scene!!.at[0]); assertTrue(p.trip!!.plans[1].isEmpty())
     }
+    /** Auch wenn für den zweiten schon ein Weg liegt, den noch niemand gefahren ist. */
+    @Test fun aFullBeltRollsOnWithAPlanForTheSecond() {
+        val L = Go.LEFT; val p = play(FULL); p.mission(26); p.go(Btn.CHECK); p.go(Btn.FACE, 1); p.lay(R); p.go(Btn.FACE, 0); p.lay(R, L, R, L, R, L, Go.DOWN, R); repeat(4) { p.go(Btn.TIMES) }; p.go(Btn.GO); p.finish()
+        assertEquals(End.WALL, p.stopped!!.end); assertEquals(0, p.trip!!.active); assertEquals(SLOTS_TWO, p.trip!!.plans[0].size); val here = p.scene!!.at; assertEquals(cell(5, 2), here[0])
+        p.go(Btn.HINT); assertTrue("Der Hinweis schickt nicht den zweiten los, ${p.hint}", p.hint!!.key != Btn.GO); ears.said.clear()
+        p.lay(L); assertEquals("Das Band ist weitergerollt", listOf(Tile(L)), p.trip!!.plans[0]); assertEquals("Der Weg für den zweiten bleibt liegen", listOf(Tile(R)), p.trip!!.plans[1]); assertEquals(here, p.scene!!.at); assertTrue(ears.said.none { "voll" in it })
+        p.go(Btn.GO); assertEquals("Gefahren wird nur das neue Stück", here, p.scene!!.at); assertEquals(0, p.tour!!.beats[p.beat].who); while (p.tour!!.beats[p.beat].who == 0) p.step(); assertEquals(cell(4, 2), p.scene!!.at[0]); assertEquals("Danach fährt der zweite", 1, p.tour!!.beats[p.beat].who)
+    }
     /** Solange der erste Helfer noch gebraucht wird, bleibt er dran. */
     @Test fun theFirstHelperStaysUntilDone() {
         val p = play(FULL); p.mission(26); p.go(Btn.CHECK); ears.said.clear(); p.lay(Go.DOWN); p.go(Btn.GO); p.finish(); assertEquals("Runa hat noch nichts gegraben", 0, p.trip!!.active); assertFalse("Jetzt ist Jorin dran." in ears.said); assertEquals("Bis hierher reicht der Weg. Das Lamm wartet auf dich.", ears.said.last())

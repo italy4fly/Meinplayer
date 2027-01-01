@@ -76,4 +76,5 @@ class PicturesTest {
     @Test @Config(sdk = [34], qualifiers = "w768dp-h1024dp-port-mdpi") fun dreiZuVier() = pages("dreizuvier", false)
     @Test @Config(sdk = [34], qualifiers = "w412dp-h915dp-port-mdpi") fun handyHochkant() = pages("handyhoch", false)
     @Test @Config(sdk = [34], qualifiers = "w480dp-h640dp-port-mdpi") fun geteilt() = pages("geteilt", false)
+    @Test @Config(sdk = [34], qualifiers = "w480dp-h600dp-port-mdpi") fun halbesTablet() = pages("halbestablet", false)
 }

@@ -9,25 +9,28 @@ data class Field(val u: Float, val x: Float, val y: Float)
 /** Wo was steht, in dp. Reine Rechnung, damit sie sich für jede Bildschirmgrösse prüfen lässt. Unten links bleibt frei für das [radio], wo es zu sehen ist. */
 class Layout(val w: Float, val h: Float, val tv: Boolean, val radio: RadioCorner? = null) {
     /** Aufgeklappt ist ein Fold fast quadratisch, und auch ein Tablet mit 3 zu 4 ist hochkant kaum höher als breit: Dort ist nur nebeneinander Platz genug. */
-    val tall = h > w * 1.25f && !(w >= 700 && h < w * 1.4f)
+    val tall = h > w * 1.25f && !(w >= 700 && h < w * 1.4f) && !(w >= 440 && h < 640)
     val low = !tall && h < 480
+    /** Ein halbes Fenster auf einem Tablet: Alles rückt zusammen, damit die Insel nicht zu klein wird. */
+    private val half = !tall && !low && w < 600
     /** Fernseher schneiden den Rand gerne ab. */
-    private val m = if (tv) 26f else if (low) 8f else 14f
+    private val m = if (tv) 26f else if (low || half) 8f else 14f
     private val gap = if (low) 4f else 8f
     private val round = if (low) 64f else 68f
-    val columns = if (tall) 2 else 3
+    val columns = if (tall || half) 2 else 3
 
-    private val tile = minOf(84f, h * .068f).coerceAtLeast(64f)
+    private val tile = if (half) (h * .11f).coerceIn(52f, 64f) else minOf(84f, h * .068f).coerceAtLeast(64f)
     /** Wie hoch die Insel hochkant sein darf, damit darunter Band und Steuerkreuz noch gross genug für Finger sind. */
     private val map = minOf(w * .74f, h - 5 * m - round - 2 * tile - 8 - 3 * gap - 3 * if (h < 700) 56 else 64)
 
     /** In so vielen Reihen liegen hochkant die Pinsel. Auf einem Handy sind zwei zu wenig. */
     private val pots = if ((w - 2 * m - 5 * gap) / 6 < 64) 3 else 2
 
-    /** Unten das Band mit den Kacheln. Hochkant liegt es in zwei Reihen, sonst wären sie für Finger zu klein. */
+    /** Unten das Band mit den Kacheln. Hochkant und im halben Fenster liegt es in zwei Reihen, sonst wären sie für Finger zu klein. */
     private fun belt(faces: Int, count: Int): List<Rect4> {
         val n = count + if (faces > 1) faces else 0; val extra = if (faces > 1) 10f else 0f
         if (tall) { val s = tile; val x = (w - 5 * s - 4 * gap) / 2; return List(n) { Rect4(x + it % 5 * (s + gap), map + 2 * m + round + it / 5 * (s + gap), s, s) } }
+        if (half) { val s = tile; val x = (w - 5 * s - 4 * gap) / 2; return List(n) { Rect4(x + it % 5 * (s + gap), h - m - 2 * s - gap + it / 5 * (s + gap), s, s) } }
         // Ist es für zwei Helfer eng, rücken die Kacheln zusammen, statt kleiner als ein Finger zu werden.
         val tight = !low && (w - 2 * m - extra - (n - 1) * gap) / n < 64; val gap = if (tight) 2f else gap; val m = if (tight) 8f else m
         val s = minOf((w - 2 * m - extra - (n - 1) * gap) / n, if (low) 71f else 76f); val x = (w - n * s - (n - 1) * gap - extra) / 2
@@ -40,9 +43,9 @@ class Layout(val w: Float, val h: Float, val tv: Boolean, val radio: RadioCorner
     /** Rechts, wo der Daumen liegt: das Steuerkreuz und darunter der grosse Knopf. */
     private val t: Float; private val board: Rect4; private val go: Rect4
     init {
-        val foot = belt(1, SLOTS)[SLOTS - 1]
+        val foot = belt(1, SLOTS)[if (tall) SLOTS - 1 else 0]
         if (tall) { t = minOf(112f, (h - foot.bottom - 2 * m - 8 - 2 * gap) / 3, maxOf(64f, (w - 3 * m - 2 * gap - 96) / 3)); val pw = 3 * t + 2 * gap; val gw = minOf(200f, w - pw - 3 * m); board = Rect4((w - pw - m - gw) / 2, foot.bottom + m + 8, pw, pw); go = Rect4(board.right + m, board.y, gw, pw) }
-        else { val top = m + if (low) 0f else round + 12; val room = foot.y - gap * (if (low) 1 else 2) - top; val gh = if (low) 64f else maxOf(76f, h * .11f); t = minOf(maxOf(if (w < 760) 80f else 86f, w * .088f), (room - gh - gap * 3) / 3); val pw = 3 * t + 2 * gap; board = Rect4(w - m - pw, top, pw, pw); go = Rect4(board.x, board.bottom + gap, pw, gh) }
+        else { val most = if (half) (w * .11f).coerceAtLeast(48f) else maxOf(if (w < 760) 80f else 86f, w * .088f); val top = m + if (low) 0f else if (half) most + 12 else round + 12; val room = foot.y - gap * (if (low) 1 else 2) - top; val gh = if (low || half) 64f else maxOf(76f, h * .11f); t = minOf(most, (room - gh - gap * 3) / 3); val pw = 3 * t + 2 * gap; board = Rect4(w - m - pw, top, pw, pw); go = Rect4(board.x, board.bottom + gap, pw, gh) }
     }
     /** Der ganze Platz rechts, wenn dort etwas anderes steht als das Steuerkreuz. */
     private val side get() = Rect4(board.x, board.y, go.right - board.x, go.bottom - board.y)
@@ -57,7 +60,7 @@ class Layout(val w: Float, val h: Float, val tv: Boolean, val radio: RadioCorner
         return away(Rect4(f.x, f.y, COLS * f.u, ROWS * DEEP * f.u)) && boxes(p).values.all(::away)
     }
 
-    private fun corner(i: Int): Rect4 = if (low) Rect4(m, m + i * (round + 8), round, round) else if (tall) Rect4(m + i * (round + 12), m, round, round) else Rect4(board.x + i * (board.w - round) / 2, m, round, round)
+    private fun corner(i: Int): Rect4 = if (low) Rect4(m, m + i * (round + 8), round, round) else if (tall) Rect4(m + i * (round + 12), m, round, round) else if (half) Rect4(board.x + i * (t + gap), m, t, t) else Rect4(board.x + i * (board.w - round) / 2, m, round, round)
     private fun plain(i: Int): Rect4 = Rect4(m + i * (round + 12), m, round, round)
 
     /** Der Platz für die Insel auf der jeweiligen Seite. */

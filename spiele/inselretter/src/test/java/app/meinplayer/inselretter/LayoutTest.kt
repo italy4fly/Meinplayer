@@ -40,5 +40,5 @@ class LayoutTest {
     /** Knapp höher als breit, oder schmal wie ein Handy: Hier wurden Kacheln zu Strichen, und „Anhalten“ lag neben dem Bildschirm. */
     @Test fun everyPageOnUprightAndNarrowScreens() { for ((w, h) in listOf(768f to 1024f, 834f to 1112f, 635f to 800f, 421f to 883f, 412f to 915f)) walk(w, h, false) }
     /** Acht Felder zu 48 sind breiter als dieses Handy; dort und in kleinen Fenstern darf ein Feld kleiner sein, ein Knopf fast nicht. */
-    @Test fun everyPageInSmallWindows() { walk(360f, 800f, false, field = 40f); for ((w, h) in listOf(640f to 360f, 480f to 640f)) walk(w, h, false, 48f, 32f) }
+    @Test fun everyPageInSmallWindows() { walk(360f, 800f, false, field = 40f); for ((w, h) in listOf(640f to 360f, 480f to 640f, 480f to 600f, 474f to 600f, 474f to 560f, 480f to 480f, 560f to 700f, 590f to 480f)) walk(w, h, false, 48f, 32f) }
 }

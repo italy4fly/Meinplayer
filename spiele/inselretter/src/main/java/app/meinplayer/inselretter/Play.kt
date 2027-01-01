@@ -304,6 +304,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     /** Ist [ridden] der Anfang vom neuen Plan? Gefahren wird der Reihe nach, darum darf nach der offenen Stelle noch nichts gefahren sein. */
     private fun goesOn(plans: List<List<Tile>>): Boolean { val r = ridden ?: return false; val k = r.indices.firstOrNull { r[it] != plans[it] } ?: return true; return plans[k].size >= r[k].size && plans[k].subList(0, r[k].size) == r[k] && r.drop(k + 1).all { it.isEmpty() } }
 
+    /** Ist das Band von dem, der dran ist, ganz gefahren, darf es weiterrollen und wird wieder leer: Kein Weg ist zu lang. Was für den anderen schon liegt, stört nicht. */
+    private fun rolls(t: Trip) = ridden?.get(t.active) == whole(t)[t.active]
+
     private fun change(next: Trip, keep: Boolean = true) {
         val t = trip!!; if (next == t) return
         if (keep) remember(t)
@@ -353,8 +356,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         when {
             picked in plan.indices && plan[picked].go != go -> change(t.put(plan.mapIndexed { i, q -> if (i == picked) Tile(go, if (go == Go.TAKE == (q.go == Go.TAKE)) q.n else 1) else q }))
             plan.size < room -> change(t.put(plan + Tile(go)))
-            // Ist alles bis hierher schon gefahren, rollt das volle Band weiter und wird wieder leer: Kein Weg ist zu lang.
-            ridden != null && ridden == whole(t) -> change(t.copy(past = t.past.toMutableList().also { it[t.active] = it[t.active] + plan }).put(listOf(Tile(go))))
+            rolls(t) -> change(t.copy(past = t.past.toMutableList().also { it[t.active] = it[t.active] + plan }).put(listOf(Tile(go))))
             else -> { tip = Id(if (times) Btn.TIMES else Btn.GO); say(if (times) "Das Band ist voll. Mit den drei Punkten gilt eine Kachel mehrmals." else "Das Band ist voll. Fahr los, von dort geht es weiter.") }
         }
     }
@@ -391,7 +393,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         val wrong = (if (s.end == End.WALL) s.who else if (both) 1 else 0).let { w -> if (t.plans[w].isEmpty()) t.plans.indices.firstOrNull { t.plans[it].isNotEmpty() } ?: w else w }
         when {
             next != null && next.first != t.active -> { tip = Id(Btn.FACE, next.first); if (aloud) say("Jetzt ist ${t.crew[next.first].called} dran.") }
-            next != null && t.plans[t.active].size >= room && ridden != whole(t) -> { tip = Id(Btn.GO); if (aloud) say("Fahr los, von dort geht es weiter.") }
+            next != null && t.plans[t.active].size >= room && !rolls(t) -> { tip = Id(Btn.GO); if (aloud) say("Fahr los, von dort geht es weiter.") }
             next != null -> { val l = t.plans[t.active].lastOrNull(); tip = if (times && l?.go == next.second.go && l.n < MOST_TIMES) Id(Btn.TIMES) else if (next.second.go == Go.TAKE) Id(Btn.TAKE) else Id(Btn.ARROW, next.second.go.ordinal); if (aloud) say("Vielleicht so?") }
             isle.solve(t.crew, times) != null && wrong != t.active -> { tip = Id(Btn.FACE, wrong); if (aloud) say("Schau den Weg für ${t.crew[wrong].called} an.") }
             isle.solve(t.crew, times) != null -> { tip = Id(Btn.ERASE); if (aloud) say("Nimm die letzte Kachel weg.") }

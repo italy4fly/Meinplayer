@@ -8,7 +8,9 @@ import android.graphics.Paint
 import android.graphics.Shader
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -46,6 +48,7 @@ import app.meinplayer.draht.Rows
 import app.meinplayer.draht.Who
 import app.meinplayer.draht.Why
 import app.meinplayer.draht.Wish
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -260,7 +263,18 @@ class PicturesTest {
         assertTrue("Balken auf Weiss: ${at(bar)} auf ${at(bar - (6 * dp).toInt())}", contrast(at(bar), at(bar - (6 * dp).toInt())) >= 3f)
         act { openLive() }; act { start(lists.channels.value!!.channels[0]) }; shot("91-weiss-sender"); readable("91-weiss-sender"); act { quit(); home() }
         act { start(Item("movie:55", "Der lange Weg nach Hause")) }; act { reel.durationMs = 6_720_000; reel.positionMs = 2_530_000 }; idle(600); shot("92-weiss-film"); readable("92-weiss-film"); act { reel.loading = true }; shot("93-weiss-laedt")
-        val b = picture("93-weiss-laedt"); val ring = androidx.compose.ui.graphics.Color(b.getPixel(b.width / 2, b.height / 2)); assertTrue("Der Ladering hat einen dunklen Grund: $ring", contrast(androidx.compose.ui.graphics.Color(0xFF4A8FE7), ring) >= 3f)
+        val b = picture("93-weiss-laedt"); val turning = ui.onNodeWithContentDescription("Lädt").fetchSemanticsNode().boundsInRoot; val ring = androidx.compose.ui.graphics.Color(b.getPixel(turning.center.x.toInt(), turning.center.y.toInt())); assertTrue("Der Ladering hat einen dunklen Grund: $ring", contrast(androidx.compose.ui.graphics.Color(0xFF4A8FE7), ring) >= 3f)
+        val line = ui.onNodeWithContentDescription("Stelle im Film").fetchSemanticsNode().boundsInRoot.bottom - 30 * dp; assertTrue("Der Ladering verdeckt den Balken: ${turning.bottom} $line", turning.bottom + 10 * dp <= line)
+    }
+
+    /** Teilt das Auto die Anzeige, wird die Seite schmal oder wieder breit. Man bleibt in der Liste, wo man war. */
+    @Test @Config(qualifiers = "w1280dp-h720dp-land-mdpi") fun splittingTheDisplayKeepsThePlace() {
+        val wide = mutableStateOf(true); size = "geteilt"; val link = FakeLink(far); session = Session(reel, lock, app.store, link, app.scope, Dispatchers.Unconfined); link.hold(session); session.front = true
+        ui.setContent { androidx.compose.foundation.layout.Box(if (wide.value) Modifier.fillMaxSize() else Modifier.width(520.dp).fillMaxHeight()) { CarScreen(session, info.value) { } } }
+        act { openLive(); lists.channels("all") }
+        val list = androidx.compose.ui.test.SemanticsMatcher("Liste der Sender") { it.config.getOrNull(SemanticsProperties.CollectionInfo)?.rowCount.let { n -> n != null && n > 3 } }
+        ui.onNode(list).performScrollToNode(hasText("Doku Welt 7", substring = true))
+        for (w in listOf(false, true)) { ui.runOnIdle { wide.value = w }; ui.onNode(hasText("Doku Welt 7", substring = true) and hasClickAction()).assertIsDisplayed(); ui.onNodeWithContentDescription("Zurück").assertIsDisplayed() }
     }
     @Test @Config(qualifiers = "w847dp-h481dp-land-148dpi") fun paleFilmAndPosters() = pale("784x445")
     @Test @Config(qualifiers = "w1032dp-h389dp-land-hdpi") fun paleFilmOnAFlatDisplay() = pale("1548x583-240")

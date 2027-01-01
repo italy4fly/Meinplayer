@@ -175,16 +175,20 @@ internal fun LivePage(session: Session) = BoxWithConstraints(Modifier.page()) {
     }
     val channels: @Composable () -> Unit = { if (all == null || all.channels.isEmpty()) Empty(slot, all?.text) { lists.channels() } else ChannelList(session, all) }
     // Hochkant stehen die Gruppen über den Sendern, sonst bliebe von deren Namen nur der Anfang.
-    if (maxWidth < Narrow) Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
-        name()
-        if (groups.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(groups, { it.id }) { g -> group(g, Modifier.widthIn(min = Main, max = 232.dp)) } }
-        Box(Modifier.weight(1f).fillMaxWidth()) { channels() }
-    } else Row(Modifier.fillMaxSize(), Arrangement.spacedBy(Gap)) {
-        Column(Modifier.width(232.dp).fillMaxHeight(), Arrangement.spacedBy(16.dp)) {
+    // Die Sender stehen dabei an derselben Stelle im Code: Ändert sich die Breite, bleibt man in der Liste, wo man war.
+    val narrow = maxWidth < Narrow
+    Column(Modifier.fillMaxSize(), Arrangement.spacedBy(16.dp)) {
+        if (narrow) {
             name()
-            LazyColumn(Modifier.weight(1f), rememberLazyListState(), Below, verticalArrangement = Arrangement.spacedBy(12.dp)) { items(groups, { it.id }) { g -> group(g, Modifier.fillMaxWidth()) } }
+            if (groups.isNotEmpty()) LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) { items(groups, { it.id }) { g -> group(g, Modifier.widthIn(min = Main, max = 232.dp)) } }
         }
-        Box(Modifier.weight(1f).fillMaxHeight()) { channels() }
+        Row(Modifier.weight(1f).fillMaxWidth(), Arrangement.spacedBy(Gap)) {
+            if (!narrow) Column(Modifier.width(232.dp).fillMaxHeight(), Arrangement.spacedBy(16.dp)) {
+                name()
+                LazyColumn(Modifier.weight(1f), rememberLazyListState(), Below, verticalArrangement = Arrangement.spacedBy(12.dp)) { items(groups, { it.id }) { g -> group(g, Modifier.fillMaxWidth()) } }
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) { channels() }
+        }
     }
 }
 

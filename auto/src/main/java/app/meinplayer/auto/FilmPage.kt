@@ -68,10 +68,10 @@ internal fun FilmPage(session: Session, video: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Knöpfe zeigen oder ausblenden") { controls = !controls || !playing })
     if (controls) Controls(session) { taps++ }
     val notice = session.notice
-    if (notice == null) { if (session.waiting) Box(Modifier.fillMaxSize(), Alignment.Center) { Turning(Modifier.background(Color(0xE6161920), CircleShape).padding(14.dp)) } }
     // Zwischen Titel und Balken, damit beide frei bleiben.
-    else Box(Modifier.fillMaxSize().safeDrawingPadding().padding(Gap, Gap + Touch, Gap, Gap + Main + if (session.bar) 80.dp else 26.dp), Alignment.Center) {
-        Row(Modifier.background(Color(0xE6161920), RoundedCornerShape(24.dp)).border(1.dp, Rim, RoundedCornerShape(24.dp)).padding(20.dp, 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
+    if (notice != null || session.waiting) Box(Modifier.fillMaxSize().safeDrawingPadding().padding(Gap, Gap + Touch, Gap, Gap + Main + if (session.bar) 80.dp else 26.dp), Alignment.Center) {
+        if (notice == null) Turning(Modifier.background(Color(0xE6161920), CircleShape).padding(10.dp), 56.dp)
+        else Row(Modifier.background(Color(0xE6161920), RoundedCornerShape(24.dp)).border(1.dp, Rim, RoundedCornerShape(24.dp)).padding(20.dp, 10.dp), Arrangement.spacedBy(16.dp), Alignment.CenterVertically) {
             if (session.waiting) Turning(Modifier, 40.dp)
             Words(notice, Modifier.weight(1f, false), lines = 3, center = true)
         }

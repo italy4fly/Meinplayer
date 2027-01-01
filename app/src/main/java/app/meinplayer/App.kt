@@ -114,6 +114,9 @@ class Graph(context: Context, val box: BlackBox) {
     /** Als Fernbedienung läuft nichts auf diesem Gerät: Alles geht sofort an den eingestellten Fernseher. */
     val remote = asRemote
 
+    /** So heisst dieses Gerät bei den anderen. */
+    val device = deviceName(context, remote)
+
     val user = UserStore(context.filesDir, scope)
     val logins = LoginStore(Vault(context))
     internal val introDay by lazy { app.meinplayer.ui.IntroDay(context) }
@@ -144,7 +147,7 @@ class Graph(context: Context, val box: BlackBox) {
     val spielbuch = SpielbuchStore(context.filesDir) { android.util.Log.i("MeinPlayer", it) }.also { it.follow(user, scope) }
     /** Hält die Profile mit den anderen Geräten gleich. */
     val sync = Sync(
-        context.filesDir, user, scope, deviceName(context, remote), canHost = true, always = remote, port = syncPort,
+        context.filesDir, user, scope, device, canHost = true, always = remote, port = syncPort,
         radio = { on -> runCatching { if (on) radio?.acquire() else radio?.release() } }, onRules = { scope.launch { if (repository.session.value is SessionState.LoggedIn) repository.refresh() } },
         log = { android.util.Log.i("MeinPlayer", it) }, logins = logins, version = BuildConfig.VERSION_NAME, book = spielbuch,
     )

@@ -8,19 +8,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import app.meinplayer.graph
 import app.meinplayer.sternenreise.JourneyActivity
+import app.meinplayer.sternenreise.JourneySaves
 import app.meinplayer.ui.MeinPlayerTheme
 import app.meinplayer.ui.PinSheet
 
 /** Nur mit dem Finger zu bedienen, darum gibt es sie nicht am Fernseher. */
 internal val moreGames = listOf(
-    Game("sternenreise", "Sternenreise", "Lies und rechne dich durchs All.", "Die Rakete schläft. Morgen geht es weiter.", app.meinplayer.sternenreise.R.drawable.reise_karte, app.meinplayer.sternenreise.R.drawable.reise_schlaf, SternenreiseActivity::class.java, choosable = true),
+    Game("sternenreise", "Sternenreise", "Lies und rechne dich durchs All.", "Die Rakete schläft. Morgen geht es weiter.", app.meinplayer.sternenreise.R.drawable.reise_karte, app.meinplayer.sternenreise.R.drawable.reise_schlaf, SternenreiseActivity::class.java, choosable = true, kind = JourneySaves),
 )
 
 /** Die Sternenreise in MeinPlayer: mit den Sternen und der Spielzeit des Kindes, das gerade angemeldet ist. */
 class SternenreiseActivity : JourneyActivity() {
     private val room get() = graph.playroom as? GameRoom
     override fun home() = room?.home("sternenreise")
-    override fun onStop() { super.onStop(); room?.time?.flush() }
+    override fun onStop() { super.onStop(); room?.left(this) }
 
     /** Dieselbe PIN wie überall. Ohne PIN schützt schon in MeinPlayer nichts, dann genügt hier das lange Drücken. */
     @Composable override fun Gate(onClose: () -> Unit, onOpen: () -> Unit) {

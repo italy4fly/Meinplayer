@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import app.meinplayer.spiel.*
+import kotlin.math.abs
 
 private val Navy = Color(NAVY)
 private val Amber = Color(AMBER)
@@ -79,8 +81,10 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
     val density = LocalDensity.current
     val edge = if (tv) 36.dp else 10.dp
     val low = maxHeight < 420.dp
-    val narrow = maxWidth < 700.dp
-    val slot = ((maxWidth - (if (low) 0.dp else edge * 2) - 2.dp * 12) / 12 - 2.dp).coerceIn(64.dp, 88.dp)
+    val narrow = maxWidth < 800.dp
+    val fits = (maxWidth - (if (low) 0.dp else edge * 2) - 2.dp * 12) / 12 - 2.dp
+    // Passt nicht alles hinein, ist das letzte Fach halb zu sehen: So merkt man, dass es dort weitergeht.
+    val slot = if (fits >= 64.dp) min(fits, 88.dp) else maxWidth / ((maxWidth / 66.dp - .5f).toInt() + .5f) - 2.dp
     val tray = (if (low) 72.dp else 92.dp) + if (tv) 12.dp else 0.dp
     val w = with(density) { maxWidth.toPx() }; val h = with(density) { maxHeight.toPx() }
     val stage = remember(w, h) { Stage(Layout(w, h, with(density) { tray.toPx() }, density.density, with(density) { (if (tv) 24.dp else 6.dp).toPx() }), guest) }
@@ -108,7 +112,7 @@ fun Harbour(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tr
         if (narrow) play.words?.let { Box(safe.align(Alignment.TopCenter).padding(top = 80.dp)) { Words(stage, it, false, true) } }
         Column(safe.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
             if (play.zone == Zone.POTS) Pots(play)
-            Tray(play, icons, slot, tray, if (tv) 12.dp else 0.dp, stage)
+            Tray(play, icons, slot, if (fits < 64.dp) 2.dp else 4.dp, tray, if (tv) 12.dp else 0.dp, stage)
         }
     }
     when (play.phase) {
@@ -126,7 +130,8 @@ private val EMPTY_SPOT = List(COLS * ROWS) { Piece(-1, Kind.STONE, 0, it % COLS,
 
 /** Tippen setzt den Stein, Ziehen zeigt vorher, wo er landet. Es zählt der zuletzt aufgesetzte Finger: Ein ruhender Daumen am Rand stört nicht. */
 private fun Modifier.field(play: Play, stage: Stage) = semantics { contentDescription = "Hafen" }.pointerInput(play, stage) {
-    awaitPointerEventScope {
+    // Ändert sich das Fenster unter dem Finger, bleibt kein Rahmen stehen.
+    try { awaitPointerEventScope {
         var active: PointerId? = null
         while (true) for (p in awaitPointerEvent().changes) {
             val col = stage.at.col(p.position.x); val row = stage.at.row(p.position.y)
@@ -135,34 +140,40 @@ private fun Modifier.field(play: Play, stage: Stage) = semantics { contentDescri
             if (p.pressed) { if (col != play.col || !play.hover || play.taking) play.hover(col, row) }
             else { active = null; if (p.isConsumed) play.leave() else play.touch(col, row) }
         }
-    }
+    } } finally { play.leave() }
 }
 
 // --- Oben ---
 
 @Composable
-private fun BoxScope.TopBar(play: Play, stage: Stage, modifier: Modifier, low: Boolean, narrow: Boolean) = Row(modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.Top) {
-    val size = if (low) 64.dp else 70.dp
+private fun BoxScope.TopBar(play: Play, stage: Stage, modifier: Modifier, low: Boolean, narrow: Boolean) = BoxWithConstraints(modifier.fillMaxWidth()) {
+    val size = min(if (low) 64.dp else 70.dp, (maxWidth - 50.dp) / 5)
+    // Zwischen den Knöpfen wird die Karte höchstens etwas kleiner; ist es noch enger, hängt sie darunter.
+    val beside = maxWidth - size * 5 - 50.dp - size - 8.dp; val below = beside < 176.dp; val card = min(if (low) 200.dp else 236.dp, if (below) maxWidth - size - 8.dp else beside)
     fun ringed(b: Top) = play.keys && play.phase == Phase.BUILD && play.zone == Zone.TOP && play.topAt == b
     @Composable fun Round(b: Top, name: String, on: Boolean = true, draw: DrawScope.() -> Unit) = RoundButton(name, size, ringed(b), on, { play.press(b) }, draw)
-    Row(Modifier.shield(), Arrangement.spacedBy(10.dp)) {
-        Round(Top.MOON, "Pause") { moon() }
-        Round(Top.SOUND, if (play.sound) "Ton aus" else "Ton an") { speaker(play.sound) }
-    }
-    Box(Modifier.weight(1f), Alignment.TopCenter) {
-        play.words?.takeIf { !narrow }?.let { Words(stage, it, false, low) } ?: play.idea?.let { idea ->
-            Row(Modifier.shield(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                val shape = RoundedCornerShape(28.dp)
-                Canvas(Modifier.size(if (low) 200.dp else 236.dp, if (low) 88.dp else 112.dp).shadow(5.dp, shape).background(Color.White, shape).ring(ringed(Top.WISH), shape).tap("Wunsch: ${idea.say}") { play.press(Top.WISH) }) { wish(stage, idea, play.thanks) }
-                if (!play.thanks) Round(Top.SKIP, "Wunsch weglegen") { cross() }
-            }
+    @Composable fun Wish() = play.idea?.takeIf { play.words == null }?.let { idea ->
+        Row(Modifier.shield(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val shape = RoundedCornerShape(28.dp)
+            Canvas(Modifier.size(card, card * if (low) .44f else .475f).shadow(5.dp, shape).background(Color.White, shape).ring(ringed(Top.WISH), shape).tap("Wunsch: ${idea.say}") { play.press(Top.WISH) }) { wish(stage, idea, play.thanks) }
+            if (!play.thanks) Round(Top.SKIP, "Wunsch weglegen") { cross() }
         }
     }
-    Row(Modifier.shield(), Arrangement.spacedBy(10.dp)) {
-        Round(Top.UNDO, "Rückgängig", play.undoable) { arrow() }
-        Round(Top.IDEA, "Idee") { bubble() }
-        Round(Top.KIRO, "Kiro läuft") { drawIntoCanvas { c -> c.nativeCanvas.save(); c.nativeCanvas.translate(this.size.width / 2, this.size.height * 1.06f); stage.kiro(c.nativeCanvas, this.size.height * 1.12f, null, 0f, 100f, true, false, true); c.nativeCanvas.restore() } }
+    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.Top) {
+        Row(Modifier.shield(), Arrangement.spacedBy(10.dp)) {
+            Round(Top.MOON, "Pause") { moon() }
+            Round(Top.SOUND, if (play.sound) "Ton aus" else "Ton an") { speaker(play.sound) }
+        }
+        Box(Modifier.weight(1f), Alignment.TopCenter) {
+            play.words?.takeIf { !narrow }?.let { Words(stage, it, false, low) }; if (!below) Wish()
+        }
+        Row(Modifier.shield(), Arrangement.spacedBy(10.dp)) {
+            Round(Top.UNDO, "Rückgängig", play.undoable) { arrow() }
+            Round(Top.IDEA, "Idee") { bubble() }
+            Round(Top.KIRO, "Kiro läuft") { drawIntoCanvas { c -> c.nativeCanvas.save(); c.nativeCanvas.translate(this.size.width / 2, this.size.height * 1.06f); stage.kiro(c.nativeCanvas, this.size.height * 1.12f, null, 0f, 100f, true, false, true); c.nativeCanvas.restore() } }
+        }
     }
+    if (below) Box(Modifier.align(Alignment.TopCenter).padding(top = size + 10.dp)) { Wish() }
 }
 
 /** Am Abend sinkt die Sonne ins Wasser, in der Nacht steht der Mond da. */
@@ -202,9 +213,13 @@ private fun DrawScope.small(p: Painter, t: Town, x: Float, y: Float, wide: Float
 // --- Regal ---
 
 @Composable
-private fun Tray(play: Play, icons: Painter, slot: Dp, height: Dp, bottom: Dp, stage: Stage) = Box(
+private fun Tray(play: Play, icons: Painter, slot: Dp, gap: Dp, height: Dp, bottom: Dp, stage: Stage) = Box(
     Modifier.fillMaxWidth().height(height).shield().background(Brush.verticalGradient(listOf(Color(0xFF263A63), Color(0xFF18243F))), RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).padding(bottom = bottom), Alignment.Center) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(if (slot == 64.dp) 2.dp else 4.dp), Alignment.CenterVertically) {
+    val scroll = rememberScrollState(); val step = with(LocalDensity.current) { (slot + gap).toPx() }
+    // Was leuchtet oder den Rahmen hat, rückt ins Bild.
+    val shown = if (play.full) TAKE else if (play.keys && (play.zone == Zone.TRAY || play.zone == Zone.POTS)) play.trayAt else -1
+    LaunchedEffect(shown, step) { if (shown >= 0) scroll.animateScrollTo((step * (shown + .5f) - scroll.viewportSize / 2).toInt().coerceIn(0, scroll.maxValue)) }
+    Row(Modifier.horizontalScroll(scroll).padding(horizontal = if (gap < 4.dp) 8.dp else 0.dp), Arrangement.spacedBy(gap), Alignment.CenterVertically) {
         for (i in POT..TAKE) {
             val kind = Kind.entries.getOrNull(i - 1)
             val chosen = if (i == TAKE) play.taking else kind != null && kind == play.kind && !play.taking
@@ -231,17 +246,21 @@ private fun Modifier.pull(play: Play, stage: Stage, slot: Int, name: String, cho
         .semantics { contentDescription = name; role = Role.Button; selected = chosen; onClick { play.choose(slot); true } }
         .pointerInput(play, stage, slot) {
             awaitPointerEventScope {
-                var active: PointerId? = null; var out = false
+                var active: PointerId? = null; var out = false; var start = 0f
                 while (true) for (p in awaitPointerEvent(PointerEventPass.Main).changes) {
-                    if (p.pressed && !p.previousPressed && active == null) { active = p.id; out = false }
+                    if (p.pressed && !p.previousPressed && active == null) { active = p.id; out = false; start = from.x }
                     if (p.id != active) continue
+                    // Zurück ins Menü, während der Finger noch zieht: Dahinter wird nichts gebaut.
+                    if (play.phase != Phase.BUILD) { active = null; continue }
                     val at = from + p.position; val above = at.y < stage.at.h - stage.at.tray - 6
                     if (p.pressed) {
                         if (slot in 1 until TAKE && above) { if (!out) { out = true; play.choose(slot) }; play.hover(stage.at.col(at.x)); p.consume() } else if (out) play.leave()
                     } else {
                         active = null
                         val inside = p.position.x in 0f..size.width.toFloat() && p.position.y in 0f..size.height.toFloat()
-                        if (p.isConsumed) { if (out) play.leave() } else if (out && above) play.touch(stage.at.col(at.x), 0) else if (out) play.leave() else if (inside) play.choose(slot)
+                        if (p.isConsumed) { if (out) play.leave() } else if (out && above) play.touch(stage.at.col(at.x), 0) else if (out) play.leave()
+                        // Ist das Regal unter dem Finger mitgegangen, wurde geschoben und nicht gewählt.
+                        else if (inside && abs(from.x - start) < 1) play.choose(slot)
                     }
                 }
             }
@@ -249,8 +268,14 @@ private fun Modifier.pull(play: Play, stage: Stage, slot: Int, name: String, cho
 }
 
 @Composable
-private fun Pots(play: Play) = Row(Modifier.shield().padding(bottom = 8.dp).shadow(6.dp, RoundedCornerShape(44.dp)).background(Cream, RoundedCornerShape(44.dp)).padding(8.dp), Arrangement.spacedBy(6.dp)) {
-    for (i in 0 until COLORS) Canvas(Modifier.size(68.dp).clip(CircleShape).ring(play.keys && play.color == i, CircleShape).tap("Farbe " + COLOR_NAMES[i].removeSuffix(".")) { play.paint(i) }) {
+private fun Pots(play: Play) = BoxWithConstraints(contentAlignment = Alignment.Center) {
+    val row = if (maxWidth < 68.dp * COLORS + 6.dp * (COLORS - 1) + 16.dp) COLORS / 2 else COLORS
+    Column(Modifier.shield().padding(bottom = 8.dp).shadow(6.dp, RoundedCornerShape(44.dp)).background(Cream, RoundedCornerShape(44.dp)).padding(8.dp), Arrangement.spacedBy(6.dp)) { for (part in (0 until COLORS).chunked(row)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (i in part) Pot(play, i) } }
+}
+
+@Composable
+private fun Pot(play: Play, i: Int) {
+    Canvas(Modifier.size(68.dp).clip(CircleShape).ring(play.keys && play.color == i, CircleShape).tap("Farbe " + COLOR_NAMES[i].removeSuffix(".")) { play.paint(i) }) {
         val c = Color(PALETTE[i])
         drawCircle(Color(shade(PALETTE[i], .25f)), size.minDimension * .36f); drawCircle(c, size.minDimension * .33f, center - Offset(0f, size.height * .025f)); drawCircle(Color.White.copy(alpha = .5f), size.minDimension * .07f, center - Offset(size.width * .12f, size.height * .15f))
         if (!play.keys && play.color == i) drawCircle(Navy, size.minDimension * .44f, style = Stroke(size.width * .06f))
@@ -276,7 +301,7 @@ private fun DrawScope.brick(icons: Painter, kind: Kind, color: Int) = drawIntoCa
 private fun Tiles(play: Play, size: Dp, modifier: Modifier, icons: Painter? = null, row: IntRange = play.tiles.indices) = Row(modifier, Arrangement.spacedBy(if (size > 130.dp) 18.dp else 12.dp), Alignment.CenterVertically) {
     for (i in row) {
         val tile = play.tiles[i]
-        val name = when (tile) { Tile.START -> "Los"; Tile.GO_ON -> "Weiterbauen"; Tile.DONE -> "Fertig für heute"; Tile.WAVES -> if (play.waves) "Wellen aus" else "Wellen an"; Tile.NEW -> "Neu anfangen"; Tile.OLD -> "Alte Stadt"; Tile.WAKE -> "Weiterbauen"; Tile.CLOSE -> "Tschüss" }
+        val name = when (tile) { Tile.START -> "Los"; Tile.GO_ON -> "Weiterbauen"; Tile.DONE -> "Fertig für heute"; Tile.WAVES -> if (play.waves && play.sound) "Wellen aus" else "Wellen an"; Tile.NEW -> "Neu anfangen"; Tile.OLD -> "Alte Stadt"; Tile.WAKE -> "Weiterbauen"; Tile.CLOSE -> "Tschüss" }
         BigTile(name, size, play.keys && play.tileAt == i, tile == Tile.START, { play.press(tile) }) {
             when (tile) { Tile.START -> start(); Tile.GO_ON -> blocks(); Tile.DONE -> moon(); Tile.WAVES -> waves(play.waves && play.sound); Tile.NEW -> broom(); Tile.OLD -> if (icons != null) play.old?.let { small(icons, it, this.size.width * .5f, this.size.height * .92f, this.size.width * 1.6f, this.size.height * .8f) }; Tile.WAKE -> sun(); Tile.CLOSE -> exit() }
         }
@@ -289,18 +314,18 @@ private fun Menu(play: Play, low: Boolean, icons: Painter) = BoxWithConstraints(
     val size = min(most, (room - 18.dp * (n - 1)) / n)
     // Nebeneinander, solange die Wörter noch hineinpassen, sonst in zwei Reihen.
     if (size >= 128.dp) Tiles(play, size, Modifier, icons)
-    else Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { for (part in play.tiles.indices.chunked(3)) Tiles(play, min(most, (room - 36.dp) / 3), Modifier, icons, part.first()..part.last()) }
+    else Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) { for (part in play.tiles.indices.chunked((n + 1) / 2)) Tiles(play, min(most, (room - 36.dp) / 3), Modifier, icons, part.first()..part.last()) }
 }
 
 @Composable
-private fun Hello(play: Play, hint: String?, low: Boolean, buttons: Boolean) = Box(Modifier.fillMaxSize()) {
+private fun Hello(play: Play, hint: String?, low: Boolean, buttons: Boolean) = BoxWithConstraints(Modifier.fillMaxSize()) {
     // Der Name steht auf Klötzen, leicht versetzt wie von Hand hingestellt.
-    val s = if (low) 52.dp else 66.dp
+    val s = min(if (low) 52.dp else 66.dp, (maxWidth - 47.dp) / 10); val letters = with(LocalDensity.current) { (s * .6f).toSp() }
     Column(Modifier.align(Alignment.TopCenter).padding(top = if (low) 22.dp else 44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             "Klotzhafen".forEachIndexed { i, letter ->
                 Box(Modifier.offset(y = (if (i % 2 == 0) 0 else 5).dp).size(s).shadow(4.dp, RoundedCornerShape(14.dp)).background(Brush.verticalGradient(listOf(Color(light(PALETTE[TITLE[i]], .18f)), Color(PALETTE[TITLE[i]]))), RoundedCornerShape(14.dp)), Alignment.Center) {
-                    Text(letter.toString(), color = if (TITLE[i] == 7 || TITLE[i] == 1) Navy else Color.White, fontSize = if (low) 30.sp else 40.sp, fontWeight = FontWeight.Black)
+                    Text(letter.toString(), color = if (TITLE[i] == 7 || TITLE[i] == 1) Navy else Color.White, fontSize = letters, fontWeight = FontWeight.Black)
                 }
             }
         }

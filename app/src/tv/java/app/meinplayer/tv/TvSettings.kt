@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,7 +84,7 @@ fun TvSettings(nav: NavViewModel) {
     Entry("neu")
     Row(Modifier.fillMaxSize().padding(end = EdgeX), Arrangement.spacedBy(36.dp)) {
         Sheetlike("Einstellungen") {
-            val scroll = rememberScrollState(); Column(Modifier.fading(scroll).verticalScroll(scroll).padding(bottom = EdgeY)) {
+            Column(Modifier.rolling(rememberScrollState()).padding(bottom = Fade)) {
                 Part("Inhalte")
                 TvEntry("neu", "Inhalte aktualisieren", load.step ?: load.error ?: library?.loadedAt?.takeIf { it > 0 }?.let { "Stand: ${day(it / 1000)}, ${clock(it / 1000)} Uhr" }) { graph.repository.refresh() }
                 rememberGuideInfo(library)?.let { TvEntry("programm", "Fernsehprogramm", it) { graph.repository.reloadGuide() } }

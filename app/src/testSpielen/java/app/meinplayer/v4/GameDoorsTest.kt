@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
+import app.meinplayer.klotzhafen.Phase
 import app.meinplayer.klotzhafen.Tile
 import app.meinplayer.spiel.GameActivity
 import app.meinplayer.spielen.KlotzhafenActivity
@@ -36,13 +37,13 @@ class GameDoorsTest : ToyRobot() {
 
     /**
      * Das Spiel liegt in den letzten Apps, und inzwischen ändert sich etwas, meist auf einem anderen Gerät.
-     * @param back was geschieht, wenn das Kind einfach zurückkommt  @param closes ob es zu ist, wenn Android die Seite neu aufbauen muss
+     * @param back was geschieht, wenn das Kind einfach zurückkommt  @param closes ob es zu ist, wenn Android die Seite neu aufbauen muss  @param rebuilt was sonst auf der neu aufgebauten Seite gilt
      */
-    private fun changed(closes: Boolean = true, back: (KlotzhafenActivity) -> Unit = { }, what: () -> Unit) {
+    private fun changed(closes: Boolean = true, back: (KlotzhafenActivity) -> Unit = { }, rebuilt: (KlotzhafenActivity) -> Unit = { }, what: () -> Unit) {
         family()
         HARBOUR.open {
             onActivity { a -> a.play.press(Tile.START); a.play.touch(4, 0) }; moveToState(Lifecycle.State.CREATED); quiet("gesichert") { hafen().exists() }; val before = hafen().readText(); val used = room.time.of(kid).used
-            act(what); pass(1_000); assertEquals("Im Hintergrund verbraucht es nichts", used, room.time.of(kid).used); moveToState(Lifecycle.State.RESUMED); onActivity(back); frames(5); recreate(); if (closes) { var shut = false; if (state == Lifecycle.State.DESTROYED) shut = true else onActivity { shut = it.isFinishing }; assertTrue("Das Spiel geht zu", shut) }
+            act(what); pass(1_000); assertEquals("Im Hintergrund verbraucht es nichts", used, room.time.of(kid).used); moveToState(Lifecycle.State.RESUMED); onActivity(back); frames(5); recreate(); if (closes) { var shut = false; if (state == Lifecycle.State.DESTROYED) shut = true else onActivity { shut = it.isFinishing }; assertTrue("Das Spiel geht zu", shut) } else onActivity(rebuilt)
             pass(1_000); if (kid in graph.user.family.value.children.map { it.id }) assertEquals("Der Stand ist unberührt", before, hafen().readText())
         }
     }
@@ -52,9 +53,12 @@ class GameDoorsTest : ToyRobot() {
     @Test fun theGameIsHidden() { changed { room.time.show(kid, "klotzhafen", false) }; gone(HARBOUR); CINEMA.open { onActivity { assertFalse("Nur dieses", it.isFinishing) } } }
     /** Baut Android die Seite beim anderen Kind neu auf, ist es dessen Hafen und nie der fremde. */
     @Test fun anotherChild() {
-        lateinit var other: String; changed(closes = false) { other = graph.user.addProfile("Ben", 4, child = true); graph.switchProfile(other) }
-        HARBOUR.open { onActivity { a -> assertTrue("Jedes Kind hat seinen eigenen Hafen", a.play.town.pieces.isEmpty()); if (a.play.phase == app.meinplayer.klotzhafen.Phase.HELLO) a.play.press(Tile.START); a.play.touch(8, 0) } }
-        quiet("gesichert") { hafen(other).exists() && hafen(other).readText() != hafen().readText() }; act { graph.switchProfile(kid) }; HARBOUR.open { onActivity { a -> assertEquals(4, a.play.town.pieces.single().x) } }
+        lateinit var other: String
+        changed(closes = false, rebuilt = { a ->
+            assertTrue("Auf der neu aufgebauten Seite steht nichts vom ersten Kind", a.play.town.pieces.isEmpty()); if (a.play.phase == Phase.HELLO) a.play.press(Tile.START); a.play.touch(8, 0); assertEquals(8, a.play.town.pieces.single().x)
+        }) { other = graph.user.addProfile("Mia", 4, child = true); graph.switchProfile(other) }
+        quiet("gesichert beim zweiten Kind") { hafen(other).exists() && hafen(other).readText() != hafen().readText() }
+        HARBOUR.open { onActivity { a -> assertEquals("Jedes Kind hat seinen eigenen Hafen", 8, a.play.town.pieces.single().x) } }; act { graph.switchProfile(kid) }; HARBOUR.open { onActivity { a -> assertEquals(4, a.play.town.pieces.single().x) } }
     }
     /** Ein gelöschtes Profil nimmt sein Spiel mit, auch das, was noch in den letzten Apps liegt. Sonst läge nach dem nächsten Zug wieder ein Stand da. */
     @Test fun theProfileIsGone() {

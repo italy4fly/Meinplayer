@@ -108,6 +108,14 @@ class FamilyPagesTest : AppRobot() {
         val access = graph.user.family.value.profiles.first { it.id == kid }.access; assertTrue(access.confirmed); assertFalse(KidsPolicy(access, all).allows(channel))
     }
 
+    /** Zwei Finger oder ein träges Gerät: Alles, was noch vor dem nächsten Bild kommt, zählt auch beim Freigeben. */
+    @Test fun twoSwitchesAndTheReleaseInOneMomentAllCount() {
+        family(); val channel = graph.repository.catalog.value!!.channels.first(KidsPolicy::suggests); act { nav.open(Screen.Access(kid)) }; waitFor(channel.name); val time = "Sender nur von 6 bis 20 Uhr"
+        fun press(text: String) = ui.onNode(hasText(text) and SemanticsMatcher.keyIsDefined(SemanticsActions.OnClick)).fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        val presses = listOf(press(channel.name), press(time), press("Freigeben")); act { presses.forEach { it() } }
+        val access = graph.user.family.value.profiles.first { it.id == kid }.access; assertTrue(access.confirmed); assertFalse(access.daytimeOnly); assertFalse(access.copy(daytimeOnly = false).let { KidsPolicy(it, graph.repository.catalog.value!!).allows(channel) })
+    }
+
     @Test fun afterAWhileItAsksAndAdultsNeedThePin() {
         family(); act { graph.user.askWho(true) }
         away(5); assertFalse("Kurz weg zählt nicht", asks.open)
@@ -255,23 +263,20 @@ class FamilyPagesTest : AppRobot() {
 
     @Test fun theFeelOfKeysGoesWithThePerson() {
         family(); assertNull("Die Vorgabe sagt nichts", book[papa]?.haptics); val alex = graph.user.family.value.profiles.first { it.name == "Alex" }.id
-        act { graph.user.settings { it.copy(haptics = false) } }; val own = book[papa]!!.haptics!!; assertFalse(own.value); assertEquals("Alex gilt, was beim Anlegen galt", Timed(true, 1), book[alex]?.haptics)
+        act { graph.user.settings { it.copy(haptics = false) } }; val own = book[papa]!!.haptics!!; assertFalse(own.value); assertNull(book[alex]?.haptics)
         arrives(papa) { it.copy(haptics = Timed(true, own.mark + 1)) }; assertTrue(haptics()); assertEquals("Übernommen ist nicht geändert", own.mark + 1, book[papa]!!.haptics!!.mark)
         arrives(alex) { it.copy(haptics = Timed(false, 7)) }; assertFalse("Auch für jemanden, der hier gerade nicht schaut", haptics(alex)); assertTrue(haptics())
         val far = System.currentTimeMillis() + 3_600_000; arrives(papa) { it.copy(haptics = Timed(true, far)) }
         act { graph.user.settings { it.copy(haptics = false) } }; assertEquals("Der letzte Griff gilt, auch gegen eine Uhr, die vorgeht", Timed(false, far + 1), book[papa]!!.haptics)
     }
 
-    /** Auf dem anderen Gerät stand sonst die Einstellung dessen, der dort gerade schaut. */
+    /** Woher ein neues Profil auch kommt, vom PC oder von einem Gerät mit 4.7: Es beginnt überall mit der Vorgabe und nicht mit der Einstellung dessen, der hier gerade schaut. */
     @Test fun aNewProfileFeelsTheSameEverywhere() {
-        family(); assertEquals(setOf("Alex"), graph.user.family.value.profiles.filter { it.id in book }.mapTo(HashSet()) { it.name })
-        act { graph.user.settings { it.copy(haptics = false) } }
-        // Auf einem anderen Gerät angelegt: zuerst das Profil, dann das Spielbuch.
-        val dir = java.io.File(ui.activity.cacheDir, "fern").apply { mkdirs() }; val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
-        val user = app.meinplayer.data.UserStore(dir, scope); val store = app.meinplayer.data.SpielbuchStore(dir) { }.also { it.follow(user, scope) }; val beat = user.addProfile("Beat", 4, child = false); val eva = user.addProfile("Eva", 5, child = true)
-        val told = store.book.value.people; assertEquals(mapOf(beat to app.meinplayer.data.Personal(Timed(true, 1))), told); assertFalse(eva in told)
-        act { graph.user.merge(app.meinplayer.data.Shared(user.family.value.profiles.filter { it.id == beat })) }; arrives(beat) { told.getValue(beat) }
-        assertTrue(haptics(beat)); assertFalse(haptics()); assertEquals(Timed(true, 1), book[beat]!!.haptics); scope.cancel()
+        family(); act { graph.user.settings { it.copy(haptics = false) } }
+        fun comes(id: String) = act { graph.user.merge(app.meinplayer.data.Shared(listOf(Profile(id, id, 4, child = false)))) }
+        comes("beat"); assertTrue(haptics("beat")); assertFalse(haptics()); assertNull("Die Vorgabe sagt nichts", book["beat"]?.haptics)
+        arrives("beat") { it.copy(haptics = Timed(false, 7)) }; assertFalse("Was jemand eingestellt hat, geht vor", haptics("beat")); comes("beat"); assertFalse(haptics("beat"))
+        arrives("carla") { it.copy(haptics = Timed(false, 7)) }; comes("carla"); assertFalse("Auch wenn das zuerst da ist", haptics("carla")); assertEquals(Timed(false, 7), book["carla"]!!.haptics)
     }
 
     /** Was vor 4.8 schon da war, geht mit, aber gegen jede spätere Änderung unterliegt es. */

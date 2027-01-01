@@ -86,12 +86,14 @@ def alone():
 def torn():
     """Die App stirbt, während ein grosser Stand ankommt: Danach liegt der alte oder der neue da, nie ein halber.
     Ein Tor zwischen den Geräten hält die Übertragung nach so vielen Bytes an, dort stirbt die App sicher mittendrin. Danach geht es in feinen Schritten ab dem letzten Byte, da schreibt sie. Beim letzten Mal stirbt sie, sobald der neue im Spiel liegt."""
-    as_mia(); last = alone(); gate = Gate(); seen = []
-    def kill(n, cut, wait):
+    as_mia(); last = alone(); gate = Gate(); seen = []; sent = 0
+    def kill(cut, wait):
         """@return was danach im Spiel lag; None = Der Stand kam an diesem Mal auf einem anderen Weg, weil die App gerade selbst anrief."""
-        nonlocal last
+        nonlocal last, sent
+        # Jedes Mal eine andere Stadt: Steht im Spiel schon dieselbe, lässt die App die Datei in Ruhe, auch wenn nur der Rückgängig-Pfeil anders wäre.
+        sent += 1
         # Ein früherer Stand aus lauter Unbekanntem macht die Datei gross. Das Spiel überliest ihn, und zusammendrücken lässt er sich nur auf 450000 Bytes.
-        gate.ready(cut); new = peer.stand("Mia", "klotzhafen", harbour(5 + n % 8, os.urandom(450_000).hex())); peer.say("jetzt"); end = time.time() + 60; asked = time.time(); around = False
+        gate.ready(cut); new = peer.stand("Mia", "klotzhafen", harbour(5 + sent % 8, os.urandom(450_000).hex())); peer.say("jetzt"); end = time.time() + 60; asked = time.time(); around = False
         while not gate.hit.wait(.5) and not around:
             if time.time() > end: raise SystemExit(f"FEHLT: Der grosse Stand macht sich in einer Minute nicht auf den Weg: {peer.last('ERREICHT')}")
             if time.time() - asked > 8: around = new in [s for _, s in heads("klotzhafen")]; peer.say("jetzt"); asked = time.time()
@@ -109,15 +111,16 @@ def torn():
         last = level("Danach kommt der neue ganz an"); assert last == new, f"Statt des neuen gilt {last[:8]}"
         return result
     try:
-        for n, (cut, wait) in enumerate([(60_000, 0), (250_000, 0), (440_000, 0)] + [(None, w) for w in (0, .05, .1, .2, .4, .8, None)]):
-            r = kill(n, cut, wait)
-            if r is None: print("Das sagt nichts, noch einmal", flush=True); r = kill(n, cut, wait)
+        for cut, wait in [(60_000, 0), (250_000, 0), (440_000, 0)] + [(None, w) for w in (0, .05, .1, .2, .4, .8, None)]:
+            r = kill(cut, wait)
+            if r is None: print("Das sagt nichts, noch einmal", flush=True); r = kill(cut, wait)
             seen.append(("mitten" if cut else "danach", r))
     finally: gate.close()
     print("Im Spiel nach dem Abwürgen:", seen)
     assert ("mitten", "vorher") in seen, "Kein einziges Mal starb die App mitten in der Übertragung: So sagt diese Prüfung nichts"
     assert ("danach", "neu") in seen, "Kein einziges Mal lag danach der neue Stand da: So sagt diese Prüfung nichts"
-    small = peer.stand("Mia", "klotzhafen", harbour(6)); assert level("Ungestört kommt der nächste ganz an") == small
+    # So viele Klötze hatte oben keine.
+    small = peer.stand("Mia", "klotzhafen", harbour(13)); assert level("Ungestört kommt der nächste ganz an") == small
     told = adb("logcat", "-d", "-s", "MeinPlayer"); assert "unlesbar" not in told and "wiederhergestellt" not in told, "Die App musste etwas flicken:\n" + "\n".join(l for l in told.splitlines() if "Spiel" in l)
     open_game("klotzhafen"); tap("Los"); time.sleep(4); shot("abgewuergt"); leave()
 step("App beim Empfangen abgewürgt", torn)

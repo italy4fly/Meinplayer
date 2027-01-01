@@ -1,7 +1,14 @@
 package app.meinplayer
 
 import android.os.Looper
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -64,6 +71,16 @@ abstract class AppRobot {
 
     /** Fenster von unten liegen in einer eigenen Ebene. */
     protected fun sheetShot(name: String) = ui.onAllNodes(androidx.compose.ui.test.isRoot()).onLast().captureRoboImage("${System.getProperty("bilder")}/$name.png")
+
+    /** Ob sich eine Schrift in ihrer wirklichen Farbe auf diesem Grund lesen lässt: mindestens 4,5 zu 1. */
+    protected fun legible(text: SemanticsMatcher, ground: Color) {
+        val found = mutableListOf<TextLayoutResult>()
+        ui.onAllNodes(text and SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true).onLast().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(found) }
+        val color = found.single().layoutInput.style.color; val a = color.luminance(); val b = ground.luminance()
+        assertTrue("${text.description}: $color auf $ground", (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f) >= 4.5f)
+    }
+    /** So hell wird Glas auf Glas an seiner hellsten Stelle. */
+    protected val brightGlass = Color(0xFF2F3741)
 
     protected fun typePin(pin: String) = pin.forEach { ui.onAllNodesWithText(it.toString()).onLast().performClick() }
 

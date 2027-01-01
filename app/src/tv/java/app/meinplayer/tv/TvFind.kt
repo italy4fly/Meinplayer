@@ -1,5 +1,7 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.pane
+import app.meinplayer.ui.accentText
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -100,7 +102,7 @@ import kotlinx.coroutines.withContext
 /** Eine Reihe von Knöpfen. Sie bricht nicht um: Rauf und runter führt immer zur nächsten Reihe. */
 @Composable
 private fun Knobs(group: Group, start: Dp, content: @Composable () -> Unit) = FocusArea(group) { area ->
-    Row(area.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = start, end = EdgeX, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(10.dp)) { content() }
+    Row(area.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = start, end = EdgeX, top = 4.dp, bottom = 4.dp), Arrangement.spacedBy(16.dp)) { content() }
 }
 
 /** Der Knopf zum Eingrenzen und daneben, was schon eingestellt ist. OK nimmt es wieder weg. */
@@ -147,8 +149,8 @@ internal fun TvFilter(wish: Selection, usual: Sort, query: String, counts: Count
                 AppIcon(R.drawable.ic_chevron, null, Modifier.size(20.dp))
             }
         } }
-        Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(12.dp)) {
-            TvButton(if (counts == null) "Schliessen" else if (total == 0) "Nichts übrig" else "${titles(total)} zeigen", "fertig", mark = MaterialTheme.colorScheme.primary, icon = R.drawable.ic_check, onClick = onClose)
+        Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(16.dp)) {
+            TvButton(if (counts == null) "Schliessen" else if (total == 0) "Nichts übrig" else "${titles(total)} zeigen", "fertig", mark = accentText, icon = R.drawable.ic_check, onClick = onClose)
             // Bleibt stehen, damit einem der Knopf nicht unter dem Finger wegrutscht.
             TvButton("Zurücksetzen", "alles", enabled = wish.filter.active > 0 || wish.sort != usual) { from = "alles"; onChange(Selection(sort = usual)) }
         }
@@ -157,7 +159,7 @@ internal fun TvFilter(wish: Selection, usual: Sort, query: String, counts: Count
 
 /** Nichts übrig: Je ein Druck nimmt den Filter weg, an dem es liegt. */
 @Composable
-private fun TvNothingLeft(wish: Selection, usual: Sort, relaxed: Map<Facet, Int>, missing: String?, onChange: (Selection) -> Unit) = Column(Modifier.padding(start = 8.dp, top = 24.dp), Arrangement.spacedBy(12.dp)) {
+private fun TvNothingLeft(wish: Selection, usual: Sort, relaxed: Map<Facet, Int>, missing: String?, onChange: (Selection) -> Unit) = Column(Modifier.padding(start = Room, top = 24.dp), Arrangement.spacedBy(Apart)) {
     Text("Mit diesen Filtern bleibt nichts übrig", style = MaterialTheme.typography.titleLarge)
     if (missing != null) Text(missing, Modifier.padding(end = EdgeX), style = MaterialTheme.typography.bodyLarge, color = quiet)
     wish.wayOut(relaxed).take(3).forEach { (label, less) -> key(label) { TvButton(label, "raus/$label") { onChange(less) } } }
@@ -170,8 +172,8 @@ internal class TvSieve(private val sieved: Sieved?, category: String?, private v
     val ids = sieved?.ids?.takeIf { wish.sieves && sieved.wish.sieves }
     val mark = if (ids == null) category.orEmpty() else "${sieved!!.category} ${sieved.wish}"
     // Der Knopf wächst, wenn man auf ihm steht: Ohne den Rand links wäre er dann angeschnitten.
-    @Composable fun Top(empty: Boolean) = Column(Modifier.offset(x = (-6).dp)) {
-        WishRow(wish, "", LIST_ORDER, 6.dp, onOpen, onChange)
+    @Composable fun Top(empty: Boolean) = Column(Modifier.offset(x = -Room)) {
+        WishRow(wish, "", LIST_ORDER, Room, onOpen, onChange)
         if (ids == null) return@Column
         if (empty) TvNothingLeft(wish, LIST_ORDER, sieved?.relaxed.orEmpty(), sieved?.missing, onChange) else sieved?.missing?.let { Note(it) }
     }
@@ -225,10 +227,10 @@ internal fun TvFind(library: Library, nav: NavViewModel) {
     val keys = remember { Group() }.apply { entry = "t/a" }
     val results = remember { Group() }
     val hints = remember { Group() }
-    Row(Modifier.fillMaxSize().padding(start = RailWidth + 12.dp).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
+    Row(Modifier.fillMaxSize().padding(start = ContentStart).typing(::add, ::erase), Arrangement.spacedBy(16.dp)) {
         FocusArea(keys) { area ->
             Column(area.width(280.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth().height(48.dp).border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(48.dp).pane(androidx.compose.foundation.shape.CircleShape).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(R.drawable.ic_search, null, Modifier.padding(end = 10.dp).size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(query.ifEmpty { "Was suchst du?" }, style = MaterialTheme.typography.titleMedium, color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White, maxLines = 1, overflow = TextOverflow.StartEllipsis)
                 }
@@ -272,34 +274,34 @@ internal fun TvFind(library: Library, nav: NavViewModel) {
         CompositionLocalProvider(LocalBringIntoViewSpec provides pivot) { FocusArea(results) { area ->
             LazyColumn(area.fillMaxSize(), list, PaddingValues(top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (words.isNotEmpty()) item("vorschlaege") { Column {
-                    if (nothingAsked) Heading("Zuletzt gesucht", Modifier.padding(start = 8.dp, bottom = 2.dp))
-                    Knobs(hints, 8.dp) { words.forEach { w -> key(w.id) { TvButton(w.label, w.id, Modifier.widthIn(max = 340.dp), icon = w.icon, onClick = w.onClick) } } }
+                    if (nothingAsked) Heading("Zuletzt gesucht", Modifier.padding(start = Room, bottom = 2.dp))
+                    Knobs(hints, Room) { words.forEach { w -> key(w.id) { TvButton(w.label, w.id, Modifier.widthIn(max = 340.dp), icon = w.icon, onClick = w.onClick) } } }
                 } }
                 if (nothingAsked && moods.isNotEmpty()) item("stimmung") { Column {
                     val group = remember { Group() }.apply { entry = "m/${moods[0].name}" }
-                    Heading("Wonach ist dir?", Modifier.padding(start = 8.dp, bottom = 2.dp))
-                    Knobs(group, 8.dp) { moods.forEach { m -> key(m) { TvButton(m.label, "m/${m.name}") { nav.wish = Selection(Filter(moods = setOf(m))) } } } }
+                    Heading("Wonach ist dir?", Modifier.padding(start = Room, bottom = 2.dp))
+                    Knobs(group, Room) { moods.forEach { m -> key(m) { TvButton(m.label, "m/${m.name}") { nav.wish = Selection(Filter(moods = setOf(m))) } } } }
                 } }
-                item("filter") { WishRow(wish, query, Sort.BEST, 8.dp, { sheet = true }) { nav.wish = it } }
-                if (nothingAsked) themes.forEach { t -> item("reihe ${t.id}") { TvRow(t.title, t.titles, { it.key }, 8.dp) { x, id -> TvPoster(id, x.name, x.poster, 112.dp, caption = x.year?.toString() ?: "", onLong = { menu = x.name to listOf(listAction(x.key, user.favorites, graph)) }) { nav.open(x.movie?.let { Screen.MovieDetail(it.id) } ?: Screen.SeriesDetail(x.series!!.id)) } } } }
+                item("filter") { WishRow(wish, query, Sort.BEST, Room, { sheet = true }) { nav.wish = it } }
+                if (nothingAsked) themes.forEach { t -> item("reihe ${t.id}") { TvRow(t.title, t.titles, { it.key }, Room) { x, id -> TvPoster(id, x.name, x.poster, 112.dp, caption = x.year?.toString() ?: "", onLong = { menu = x.name to listOf(listAction(x.key, user.favorites, graph)) }) { nav.open(x.movie?.let { Screen.MovieDetail(it.id) } ?: Screen.SeriesDetail(x.series!!.id)) } } } }
                 else if (f == null) item("moment") { Note("Einen Moment …") }
                 else {
                     if (f.sieved) item("raus") { TvNothingLeft(wish, Sort.BEST, f.relaxed, f.missing) { nav.wish = it } }
                     else if (f.total == 0 && tv?.isEmpty() != false && (!television || tv != null)) item("nichts") {
                         val waiting = guide.loading || !guide.opened
-                        Column(Modifier.padding(start = 8.dp, top = 24.dp, end = EdgeX), Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.padding(start = Room, top = 24.dp, end = EdgeX), Arrangement.spacedBy(8.dp)) {
                             Text((if (waiting) "Noch nichts" else "Nichts") + " gefunden für „${f.query}“", style = MaterialTheme.typography.titleLarge)
                             Text(if (waiting) "Das Fernsehprogramm lädt noch. Sendungen erscheinen hier, sobald es da ist." else "Versuche es mit weniger Buchstaben. ${if (guide.loadedAt == 0L) "Das Fernsehprogramm ist gerade nicht erreichbar." else honest(f.known)}", style = MaterialTheme.typography.bodyLarge, color = quiet)
                         }
                     }
-                    if (f.channels.isNotEmpty()) item("sender") { TvRow("Sender", f.channels.mapNotNull { it.channel }, LiveChannel::key, 8.dp) { c, id -> NowCard(c, id, { }, { menu = c.name to channelActions(c, user.favorites, graph, nav) }) { keep(); graph.player.playLive(c, library.channels) } } }
+                    if (f.channels.isNotEmpty()) item("sender") { TvRow("Sender", f.channels.mapNotNull { it.channel }, LiveChannel::key, Room) { c, id -> NowCard(c, id, { }, { menu = c.name to channelActions(c, user.favorites, graph, nav) }) { keep(); graph.player.playLive(c, library.channels) } } }
                     hits(Kind.MOVIE, f, f.movies, { user.progress[it]?.fraction }, { menu = it.name to listOf(listAction(it.key, user.favorites, graph)) }, ::open)
                     // Nicht anzuwählen: Der Weg mit den Pfeilen bleibt derselbe.
-                    if (f.missing != null && !f.sieved) item("offen") { Column { if (f.movies.isEmpty()) Heading(Kind.MOVIE.label, Modifier.padding(start = 8.dp, bottom = 2.dp)); Note(f.missing) } }
+                    if (f.missing != null && !f.sieved) item("offen") { Column { if (f.movies.isEmpty()) Heading(Kind.MOVIE.label, Modifier.padding(start = Room, bottom = 2.dp)); Note(f.missing) } }
                     hits(Kind.SERIES, f, f.series, { null }, { menu = it.name to listOf(listAction(it.key, user.favorites, graph)) }, ::open)
                     if (f.because.isNotEmpty()) item("ehrlich") { Note(honest(f.known)) }
                     // Das Programm kommt zuletzt: Braucht es länger, rückt darüber nichts.
-                    if (!tv.isNullOrEmpty()) item("fernsehen") { TvRow(TELEVISION, tv, { it.id }, 8.dp) { hit, id ->
+                    if (!tv.isNullOrEmpty()) item("fernsehen") { TvRow(TELEVISION, tv, { it.id }, Room) { hit, id ->
                         ShowCard(hit, id, now, { menu = hit.channel.name to channelActions(hit.channel, user.favorites, graph, nav) }) {
                             keep(); if (now in hit.program.start until hit.program.end) graph.player.playLive(hit.channel, library.channels) else nav.open(Screen.Guide(hit.channel.key, hit.program.start))
                         }
@@ -319,7 +321,7 @@ internal fun TvFind(library: Library, nav: NavViewModel) {
 private class Knob(val id: String, val label: String, val icon: Int, val onClick: () -> Unit)
 
 @Composable
-private fun Note(text: String) = Text(text, Modifier.padding(start = 8.dp, end = EdgeX, top = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = quiet)
+private fun Note(text: String) = Text(text, Modifier.padding(start = Room, end = EdgeX, top = 4.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = quiet)
 
 /** Unter den Plakaten ist nur Platz für den Titel: Warum alle da sind, steht darum über der Reihe. */
 private fun heading(kind: Kind, f: Finds): String { val all = if (kind == Kind.MOVIE) f.movies else f.series; val shown = all.size; val count = f.count(kind)
@@ -328,7 +330,7 @@ private fun heading(kind: Kind, f: Finds): String { val all = if (kind == Kind.M
 
 private fun LazyListScope.hits(kind: Kind, f: Finds, hits: List<Hit>, progress: (String) -> Float?, onLong: (Hit) -> Unit, onOpen: (Hit) -> Unit) {
     if (hits.isNotEmpty()) item(kind.name) {
-        TvRow(heading(kind, f), hits, { it.key }, 8.dp) { h, id ->
+        TvRow(heading(kind, f), hits, { it.key }, Room) { h, id ->
             TvPoster(id, h.name, h.movie?.poster ?: h.series?.poster, 112.dp, progress = progress(h.key), caption = f.because[h.key] ?: (h.movie?.year ?: h.series?.year)?.toString() ?: "", onLong = { onLong(h) }) { onOpen(h) }
         }
     }
@@ -349,9 +351,9 @@ internal fun TvPerson(name: String, library: Library, nav: NavViewModel) {
     group.Keep(role?.hits.orEmpty()) { it.key }
     Entry(group.entry)
     CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) { FocusArea(group) { area ->
-        LazyVerticalGrid(GridCells.Fixed(6), area.fillMaxSize(), contentPadding = PaddingValues(start = RailWidth + 12.dp, end = EdgeX, top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyVerticalGrid(GridCells.Fixed(6), area.fillMaxSize(), contentPadding = PaddingValues(start = ContentStart, end = EdgeX, top = EdgeY, bottom = EdgeY), verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
             item("person", { GridItemSpan(maxLineSpan) }) { Column(Modifier.padding(bottom = 8.dp), Arrangement.spacedBy(6.dp)) {
-                Text(name, style = MaterialTheme.typography.headlineLarge)
+                Text(name, style = MaterialTheme.typography.headlineLarge, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 Text(if (role == null) "Einen Moment …" else "${titles(role.hits.size)} bekannt. ${honest(role.known)}", style = MaterialTheme.typography.titleSmall, color = quiet)
             } }
             items(role?.hits.orEmpty(), key = { it.key }) { h ->

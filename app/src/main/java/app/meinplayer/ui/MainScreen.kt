@@ -1,5 +1,8 @@
 package app.meinplayer.ui
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.rememberUpdatedState
@@ -108,6 +111,12 @@ import app.meinplayer.playback.Status
 
 @Composable
 fun Root(inPip: Boolean) {
+    val family by LocalContext.current.graph.user.family.whileSeen()
+    ForChild(family.active.child) { Shell(inPip) }
+}
+
+@Composable
+private fun Shell(inPip: Boolean) {
     val graph = LocalContext.current.graph
     val session by graph.repository.session.collectAsStateWithLifecycle()
     // Ohne die laufende Stelle: Wer sie zeigt, holt sie sich selbst.
@@ -115,7 +124,7 @@ fun Root(inPip: Boolean) {
     val expanded by graph.player.expanded.collectAsStateWithLifecycle()
     val docked by graph.player.docked.collectAsStateWithLifecycle()
     val asks: WhoAsks = viewModel()
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(Modifier.fillMaxSize().ground(), color = Color.Transparent, contentColor = MaterialTheme.colorScheme.onBackground) {
         when (session) {
             SessionState.Starting -> Box(Modifier.fillMaxSize(), Alignment.Center) { PoweredBy() }
             SessionState.LoggedOut -> LoginScreen()
@@ -184,11 +193,11 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
     // Auf der Seite eines Titels taucht sein Cover den ganzen Raum in Farbe, sonst fällt nur von oben etwas Licht herein.
     val deep = !split && (screen is Screen.MovieDetail || screen is Screen.SeriesDetail)
     val paneGlow = nav.besideGlow.takeIf { split }
-    val paneLight = animateColorAsState(paneGlow?.top?.copy(alpha = if (beside is Screen.Guide) 0.3f else 0.55f) ?: Color.Transparent, tween(600), label = "Licht rechts")
-    val paneShade = animateColorAsState(paneGlow?.bottom?.copy(alpha = if (beside is Screen.Guide) 0.15f else 0.35f) ?: Color.Transparent, tween(600), label = "Schatten rechts")
-    val paneGround = MaterialTheme.colorScheme.surfaceContainerLow
-    val light by animateColorAsState(glow?.top?.copy(alpha = if (deep) 0.75f else 0.55f) ?: Color.Transparent, tween(600), label = "Licht")
-    val shade by animateColorAsState(glow?.bottom?.takeIf { deep || keys }?.copy(alpha = 0.7f) ?: Color.Transparent, tween(600), label = "Schatten")
+    val paneLight = animateColorAsState(paneGlow?.top?.let { inRoom(it) }?.copy(alpha = if (beside is Screen.Guide) 0.18f else 0.28f) ?: Color.Transparent, tween(600), label = "Licht rechts")
+    val paneShade = animateColorAsState(paneGlow?.bottom?.let { inRoom(it) }?.copy(alpha = if (beside is Screen.Guide) 0.10f else 0.14f) ?: Color.Transparent, tween(600), label = "Schatten rechts")
+    val paneGround = MaterialTheme.colorScheme.surfaceContainerLow; val paneHigh = lerp(paneGround, roomLight, 0.38f)
+    val light = animateColorAsState(glow?.top?.let { inRoom(it) }?.copy(alpha = if (deep) 0.34f else 0.28f) ?: Color.Transparent, tween(600), label = "Licht")
+    val shade = animateColorAsState(glow?.bottom?.takeIf { keys }?.let { inRoom(it) }?.copy(alpha = 0.30f) ?: Color.Transparent, tween(600), label = "Schatten")
     val backdrop = rememberBackdrop()
     // Seiten zum Blättern laufen unter der Leiste durch. Wo unten etwas feststeht oder getippt wird, bleibt sie frei.
     val under = !keys && (screen == null || showsTitle || playing)
@@ -217,19 +226,18 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
 
     Scaffold(
         // Das Licht des wichtigsten Titels fällt von oben in den Raum.
-        Modifier.background(MaterialTheme.colorScheme.background).drawBehind {
-            drawRect(shade)
-            drawRect(Brush.verticalGradient(listOf(light, light.copy(alpha = 0f)), endY = size.height * 0.6f))
+        Modifier.drawBehind { if (shade.value.alpha > 0f) drawRect(shade.value) }.coverLight(light).then(
             // Die rechte Seite liegt als eigenes Blatt neben dem Scharnier. Rechts reicht es über den Rand hinaus.
-            if (split) {
-                val at = Offset((RAIL + left + SEAM).toPx(), 0f)
-                val sheet = Size(size.width - at.x + RoundStage.toPx(), size.height)
-                val round = CornerRadius(RoundStage.toPx())
-                drawRoundRect(paneGround, at, sheet, round)
-                drawRoundRect(paneShade.value, at, sheet, round)
-                drawRoundRect(Brush.verticalGradient(listOf(paneLight.value, paneLight.value.copy(alpha = 0f)), endY = size.height * 0.6f), at, sheet, round)
-            }
-        },
+            if (!split) Modifier else Modifier.drawWithCache {
+                val at = Offset((RAIL + left + SEAM).toPx(), 0f); val sheet = Size(size.width - at.x + RoundStage.toPx(), size.height); val round = CornerRadius(RoundStage.toPx())
+                val fill = paneShade.value.compositeOver(paneGround); val top = paneShade.value.compositeOver(paneHigh); val c = paneLight.value; val high = size.height * COVER_REACH
+                // Wo das Licht aufhört, ist es durchsichtig. Die Rundung unten braucht darum keine eigene Form.
+                val shine = Brush.verticalGradient(0f to c, 0.45f to c.copy(alpha = c.alpha * 0.48f), 1f to c.copy(alpha = 0f), endY = high)
+                // Auch rechts fällt das Licht des Raums von oben herein, und eine feine Kante zeigt, wo das Blatt beginnt.
+                val body = Brush.verticalGradient(0f to top, 0.6f to fill, endY = size.height); val line = Stroke(1.dp.toPx())
+                onDrawBehind { drawRoundRect(body, at, sheet, round); if (c.alpha > 0f) drawRoundRect(shine, at, sheet, round); drawRoundRect(Hairline, at, sheet, round, line) }
+            },
+        ),
         containerColor = Color.Transparent,
         topBar = {
             if (keys) RemoteTopBar(profile, play, nav) { choosing = true }
@@ -256,7 +264,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
         },
         bottomBar = {
             // Frei schwebend: Die Seite ist ringsum zu sehen und verliert sich nach unten im Dunkeln.
-            val ground = shade.compositeOver(MaterialTheme.colorScheme.background)
+            val ground = shade.value.compositeOver(MaterialTheme.colorScheme.background)
             Column(
                 // Fängt auch Tipps knapp neben dem Glas ab: Was darunter liegt, war nicht gemeint.
                 Modifier.fillMaxWidth().pointerInput(Unit) {}.drawBehind { if (under && (!posture.wide || play.item != null && !docked)) drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.6f to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0.92f))) }
@@ -266,7 +274,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                 Undo()
                 if (dock != null) { if (!posture.wide) Spacer(Modifier.height(dock.height)) }
                 else if (play.item != null && !keys) MiniPlayer(play, backdrop.takeIf { under })
-                if (!posture.wide) TabBar(nav.tab.takeIf { screen == null }, remote, door = remote && !profile.child, backdrop.takeIf { under }, shade, playroom, playing, onPlay = ::play, onDoor = { goingHome = true }) { switchTo(it) }
+                if (!posture.wide) TabBar(nav.tab.takeIf { screen == null }, remote, door = remote && !profile.child, backdrop.takeIf { under }, shade.value, playroom, playing, onPlay = ::play, onDoor = { goingHome = true }) { switchTo(it) }
             }
         },
     ) { padding ->
@@ -281,7 +289,8 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
             if ((load.error != null || offer != null) && lib != null && !lib.isEmpty && !(offer != null && screen == Screen.Downloads)) {
                 // Oben in einer Ecke läge das kleine Bild sonst auf der Meldung, rechts sogar auf ihrem Knopf.
                 val aside = if (dock != null && corner?.top == true) dock.width + 24.dp else 0.dp
-                Box(Modifier.padding(start = if (aside > 0.dp && corner?.left == true) RAIL + aside else 0.dp, end = if (corner?.left == false) aside else 0.dp)) { if (offer != null) OfferBar(offer, posture.wide && !(aside > 0.dp && corner?.left == true), ::downloads) { graph.repository.refresh() } else Banner(load.error!!) { graph.repository.refresh() } }
+                val besideRail = posture.wide && !(aside > 0.dp && corner?.left == true)
+                Box(Modifier.padding(start = if (aside > 0.dp && corner?.left == true) RAIL + aside else 0.dp, end = if (corner?.left == false) aside else 0.dp)) { if (offer != null) OfferBar(offer, besideRail, ::downloads) { graph.repository.refresh() } else Banner(load.error!!, besideRail) { graph.repository.refresh() } }
             }
             // Eigener Zustand je Seite: Beim Zurückkehren steht die Liste noch an derselben Stelle.
             val content = @Composable { screen: Screen? -> pages.SaveableStateProvider(page(screen)) {
@@ -411,7 +420,7 @@ private fun SideRail(selected: Tab?, low: Boolean, playroom: Playroom?, playing:
     val play by rememberUpdatedState(onPlay)
     val shape = RoundedCornerShape(36.dp)
     Column(
-        Modifier.width(76.dp).heightIn(max = (380.dp + 60.dp * (labelScale() - 1f)) * (count.toFloat() / Tab.entries.size)).fillMaxHeight().clip(shape).background(Glass).border(1.dp, Rim, shape).padding(vertical = 5.dp)
+        Modifier.width(76.dp).heightIn(max = (380.dp + 60.dp * (labelScale() - 1f)) * (count.toFloat() / Tab.entries.size)).fillMaxHeight().pane(shape).padding(vertical = 5.dp)
             .pointerInput(count) {
                 detectVerticalDragGestures(
                     onDragStart = { finger = it.y / size.height }, onDragCancel = { finger = null },
@@ -446,7 +455,7 @@ private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Bac
     val shape = RoundedCornerShape(32.dp)
     Row(
         Modifier.widthIn(max = 560.dp).fillMaxWidth().height(if (remote) 64.dp else tabHeight(LocalDensity.current.fontScale))
-            .then(if (backdrop != null) Modifier.glass(backdrop, shade, 32.dp) else Modifier.clip(shape).background(Glass)).border(1.dp, Rim, shape).padding(horizontal = 5.dp)
+            .then(if (backdrop != null) Modifier.glass(backdrop, shade, 32.dp) else Modifier.clip(shape).background(Glass)).brightRim(shape).padding(horizontal = 5.dp)
             .pointerInput(count) {
                 detectHorizontalDragGestures(
                     onDragStart = { finger = it.x / size.width }, onDragCancel = { finger = null },
@@ -471,13 +480,13 @@ private fun TabItem(label: String, @DrawableRes icon: Int, selected: Boolean, mo
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(0.45f, 700f), label = "Druck")
-    val color by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else 0.82f), label = "Farbe")
+    val color by animateColorAsState(Color.White.copy(alpha = if (selected) 1f else 0.74f), label = "Farbe")
     Column(
         modifier.selectable(selected, source, null, role = Role.Tab, onClick = onClick).padding(horizontal = if (tight) 2.dp else 5.dp).graphicsLayer { scaleX = scale; scaleY = scale },
         Arrangement.spacedBy(2.dp, Alignment.CenterVertically), Alignment.CenterHorizontally,
     ) {
-        // Der offene Reiter ist die eine Stelle in der Leiste, die leuchtet.
-        AppIcon(icon, null, Modifier.size(24.dp), if (BuildConfig.V4 && selected) MaterialTheme.colorScheme.primary else color)
+        // Der offene Reiter liegt auf der helleren Kapsel; bei Kindern leuchtet sein Zeichen warm.
+        AppIcon(icon, null, Modifier.size(24.dp), if (selected && LocalChild.current) MaterialTheme.colorScheme.primary else color)
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.labelSmall.let { it.copy(color = color, fontSize = it.fontSize * (if (tight) labelScale().coerceAtMost(1.2f) else labelScale()) / LocalDensity.current.fontScale.coerceAtLeast(1f), lineHeight = if (BuildConfig.V4) 1.2.em else it.lineHeight) }) { TabLabel(label) }
     }
 }
@@ -557,8 +566,8 @@ private fun EmptyLibrary(load: LoadState, ready: Boolean, nav: NavViewModel) {
 }
 
 @Composable
-private fun Banner(text: String, onRetry: () -> Unit) = Row(
-    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
+private fun Banner(text: String, wide: Boolean, onRetry: () -> Unit) = Row(
+    Modifier.padding(if (wide) RAIL + 16.dp else 16.dp, 4.dp, 16.dp, 4.dp).fillMaxWidth().pane(RoundedCornerShape(RoundCard)).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(text, Modifier.weight(1f).padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, style = MaterialTheme.typography.bodyMedium)
     TextButton(onRetry) { Text("Erneut") }
@@ -583,10 +592,11 @@ private fun MiniPlayer(play: PlayState, backdrop: Backdrop?) {
     val shape = RoundedCornerShape(22.dp)
     val mood = rememberMood(item.title, item.art).softly()
     Column(
-        Modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (backdrop != null) Modifier.glass(backdrop, mood.top.copy(alpha = 0.7f), 22.dp) else Modifier.clip(shape).ambience(mood, 0.72f)).border(1.dp, Rim, shape)
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (backdrop != null) Modifier.glass(backdrop, mood.top.copy(alpha = 0.7f), 22.dp) else Modifier.clip(shape).ambience(mood, 0.72f)).brightRim(shape)
             .clickable(!hidden, onClickLabel = "Player öffnen") { controller.expanded.value = true },
     ) {
-        if (play.durationMs > 0 && !item.isLive) Elapsed(play.durationMs)
+        // Erst nach der Rundung, sonst ragt der Strich aus der Ecke.
+        if (play.durationMs > 0 && !item.isLive) Box(Modifier.padding(horizontal = 22.dp)) { Elapsed(play.durationMs) }
         Row(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (item.art != null) Artwork(item.art, item.title, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)))
             else AppIcon(if (item.isLive) R.drawable.ic_live else R.drawable.ic_movie, null, Modifier.size(44.dp).padding(8.dp), Color.White.copy(alpha = 0.8f))

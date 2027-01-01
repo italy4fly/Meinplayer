@@ -62,5 +62,5 @@ class ManifestTest {
         assertTrue("<package android:name=\"${Draht.HOST}\"" in text); assertEquals(Draht.CAR, app.packageName)
     }
 
-    @Test fun name() = assertEquals("4.8", BuildConfig.VERSION_NAME)
+    @Test fun name() = assertEquals("4.9", BuildConfig.VERSION_NAME)
 }

@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.pane
 import app.meinplayer.playback.KidsGate
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -40,6 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -147,11 +150,11 @@ fun TvLive(library: Library, nav: NavViewModel, covered: Boolean) {
     var menu by remember { mutableStateOf<LiveChannel?>(null) }
     var looking by remember { mutableStateOf<LiveChannel?>(null) }
     if (library.channels.isEmpty()) return if (graph.user.active.child) NothingForKids(R.drawable.ic_live) else TvMessage(R.drawable.ic_live, "Keine Sender gefunden", "Unter Einstellungen → Kategorien kannst du weitere freigeben.", "Kategorien") { nav.open(Screen.Categories(ContentType.LIVE)) }
-    Row(Modifier.fillMaxSize().padding(start = RailWidth), Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxSize().padding(start = RailWidth + 10.dp), Arrangement.spacedBy(12.dp)) {
         ChannelColumns(library, nav.liveCategory, { nav.liveCategory = it }, null, null, { looking = it }, { menu = it }) { c, list -> graph.player.playLive(c, list) }
         Box(Modifier.weight(1f).fillMaxHeight().padding(top = EdgeY, end = EdgeX, bottom = EdgeY)) {
             Clock(Modifier.align(Alignment.TopEnd))
-            looking?.let { ProgramPanel(it, Modifier.padding(top = 36.dp)) }
+            looking?.let { ProgramPanel(it, Modifier.padding(top = 14.dp + 22.dp * LocalDensity.current.fontScale.coerceAtLeast(1f))) }
         }
     }
     menu?.let { c -> TvMenu(c.name, channelActions(c, user.favorites, graph, nav)) { menu = null } }
@@ -164,18 +167,19 @@ private fun ProgramPanel(channel: LiveChannel, modifier: Modifier) {
     val programs = rememberPrograms(channel)
     val now = rememberNow()
     val current = programs.firstOrNull { now in it.start until it.end }
-    Column(modifier, Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().pane(Panel).padding(16.dp), Arrangement.spacedBy(8.dp)) {
         ChannelLogo(channel, Modifier.size(112.dp, 70.dp))
         if (profile.child && profile.access.daytimeOnly && !KidsPolicy.daytime(now)) Text(KidsGate.BEDTIME, style = MaterialTheme.typography.titleSmall)
         Text(current?.title ?: channel.name, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (current != null) {
             Text("${clock(current.start)} – ${clock(current.end)} Uhr", style = MaterialTheme.typography.labelLarge, color = quiet)
             Bar(current.progress(now), Modifier.clip(CircleShape), Color.White.copy(alpha = 0.2f))
-            if (current.description.isNotBlank()) Text(current.description, style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 5, overflow = TextOverflow.Ellipsis)
+            // Mit grosser Schrift bekommt die Beschreibung, was übrig bleibt: Was danach kommt, soll immer ganz da stehen.
+            if (current.description.isNotBlank()) Text(current.description, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 5, overflow = TextOverflow.Ellipsis)
         }
         programs.filter { it.start > now }.take(3).forEach { p ->
             Row(Modifier.fillMaxWidth()) {
-                Text(clock(p.start), Modifier.width(48.dp), style = MaterialTheme.typography.labelLarge, color = dim())
+                Text(clock(p.start), Modifier.padding(end = 8.dp).widthIn(min = 40.dp), style = MaterialTheme.typography.labelLarge, color = dim())
                 Text(p.title, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -221,13 +225,13 @@ private fun TitleGrid(titles: List<Tile>, entries: List<Pair<String?, String>>, 
     // Steht man auf dem Filterknopf, bleibt man dort, auch wenn sich die Liste darunter ändert.
     if (right.last?.startsWith("f/") != true) right.Keep(titles, mark) { it.key }
     Entry(right.entry ?: "kat/${category.orEmpty()}")
-    Row(Modifier.fillMaxSize().padding(start = RailWidth), Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.fillMaxSize().padding(start = RailWidth + 10.dp), Arrangement.spacedBy(4.dp)) {
         CategoryColumn(entries, category, left, 190.dp, onCategory)
         CompositionLocalProvider(LocalBringIntoViewSpec provides Middle) {
             FocusArea(right) { area ->
                 LazyVerticalGrid(
-                    GridCells.Fixed(5), area.weight(1f).fillMaxHeight(), state, PaddingValues(start = 6.dp, end = EdgeX, top = EdgeY, bottom = EdgeY),
-                    verticalArrangement = Arrangement.spacedBy(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    GridCells.Fixed(5), area.weight(1f).fillMaxHeight(), state, PaddingValues(start = Room, end = EdgeX, top = EdgeY, bottom = EdgeY),
+                    verticalArrangement = Arrangement.spacedBy(18.dp), horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
                     if (sieve != null) item("filter", { GridItemSpan(maxLineSpan) }) { sieve.Top(titles.isEmpty()) }
                     items(titles, key = { it.key }) { t ->

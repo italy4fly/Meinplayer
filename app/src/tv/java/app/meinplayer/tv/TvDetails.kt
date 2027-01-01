@@ -1,5 +1,6 @@
 package app.meinplayer.tv
 
+import app.meinplayer.ui.accentText
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -93,7 +95,7 @@ import app.meinplayer.ui.rememberNow
 import app.meinplayer.ui.whileSeen
 import java.util.Locale
 
-private val Left = RailWidth + 12.dp
+private val Left = ContentStart
 
 private fun stars(rating: Double?) = rating?.takeIf { it > 0 }?.let { "★ " + String.format(Locale.GERMANY, "%.1f", it) }
 
@@ -103,7 +105,7 @@ private fun About(reason: String?, title: String, meta: String, plot: String?, l
     if (reason != null) Text(reason, style = MaterialTheme.typography.labelLarge, color = OnStage, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Text(title, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
     if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.titleSmall, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    if (!plot.isNullOrBlank()) Text(plot, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f), maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { onLong(it.hasVisualOverflow) })
+    if (!plot.isNullOrBlank()) Text(plot, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.85f), maxLines = lines, overflow = TextOverflow.Ellipsis, onTextLayout = { onLong(it.hasVisualOverflow) })
 }
 
 @Composable
@@ -113,7 +115,7 @@ private fun More(title: String, text: String, facts: List<Pair<String, String?>>
     facts.filter { !it.second.isNullOrBlank() }.forEach { (label, value) ->
         Text(label, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.labelLarge, color = quiet)
         val open = personLink(nav); val names = if (open == null) emptyList() else Fact.people(value)
-        if (open != null && names.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(10.dp), Arrangement.spacedBy(10.dp)) { names.forEach { n -> TvButton(n, "$label/$n", icon = R.drawable.ic_person) { onClose(); open(n) } } }
+        if (open != null && names.isNotEmpty()) FlowRow(Modifier.padding(top = 8.dp), Arrangement.spacedBy(16.dp), Arrangement.spacedBy(14.dp)) { names.forEach { n -> TvButton(n, "$label/$n", icon = R.drawable.ic_person) { onClose(); open(n) } } }
         else Text(value!!, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
     TvButton("Schliessen", "zu", Modifier.padding(top = 20.dp), onClick = onClose)
@@ -167,7 +169,11 @@ private fun WithAlike(heading: String, alike: Alike, peek: Dp, content: @Composa
     CompositionLocalProvider(LocalBringIntoViewSpec provides Still) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             CompositionLocalProvider(LocalBringIntoViewSpec provides usual) {
-                Box(Modifier.fillMaxWidth().height(top).graphicsLayer { alpha = 1f - 0.65f * scroll.value / scroll.maxValue.coerceAtLeast(1).toFloat() }) { content() }
+                Box(Modifier.fillMaxWidth().height(top).graphicsLayer {
+                    alpha = 1f - 0.65f * scroll.value / scroll.maxValue.coerceAtLeast(1).toFloat()
+                    // Als fertiges Bild gemerkt: Sonst malte die Box den halben Bildschirm beim Blättern in der Reihe jedes Mal neu.
+                    compositingStrategy = if (scroll.value > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                }) { content() }
                 if (enough && alike.titles.isNotEmpty()) Box(Modifier.onFocusChanged { below = it.hasFocus }.padding(bottom = 16.dp)) {
                     TvRow(heading, alike.titles, { it.key }, Left) { t, id ->
                         TvPoster(id, t.name, t.poster, 108.dp, progress = t.movie?.let { user.progress[Keys.movie(it.id)]?.fraction }, caption = t.year?.toString() ?: "", onLong = { menu = t }) {
@@ -185,7 +191,7 @@ private fun WithAlike(heading: String, alike: Alike, peek: Dp, content: @Composa
 private fun Buttons(content: @Composable () -> Unit) {
     // Von unten kommend beginnt es bei der Hauptsache und nicht bei dem Knopf, der gerade darüber liegt.
     val group = remember { Group() }.apply { entry = "abspielen" }
-    FocusArea(group) { area -> Row(area.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp).padding(start = Left, end = EdgeX), Arrangement.spacedBy(12.dp)) { content() } }
+    FocusArea(group) { area -> Row(area.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp).padding(start = Left, end = EdgeX), Arrangement.spacedBy(16.dp)) { content() } }
 }
 
 @Composable
@@ -216,7 +222,7 @@ fun TvMovie(movie: Movie, library: Library, nav: NavViewModel) {
         }
         Spacer(Modifier.height(16.dp))
         Buttons {
-            TvButton(if (resumable) "Weiterschauen ab ${duration(progress.positionMs)}" else "Abspielen", "abspielen", icon = R.drawable.ic_play, mark = MaterialTheme.colorScheme.primary) { graph.player.playMovie(playable) }
+            TvButton(if (resumable) "Weiterschauen ab ${duration(progress.positionMs)}" else "Abspielen", "abspielen", icon = R.drawable.ic_play, mark = accentText) { graph.player.playMovie(playable) }
             if (resumable) TvButton("Von vorn", "vorn", icon = R.drawable.ic_replay) { graph.player.playMovie(playable, fromStart = true) }
             MyList(Keys.movie(movie.id), user.favorites)
             if (long || !details?.cast.isNullOrBlank()) TvButton("Mehr dazu", "mehr") { more = true }
@@ -246,7 +252,7 @@ fun TvSeries(series: Series, library: Library, nav: NavViewModel) {
     BackdropImage(series.name, details?.backdrop, series.poster)
     WithAlike("Mehr wie diese", alike, 34.dp) { Column(Modifier.fillMaxSize().padding(top = EdgeY)) {
         val plot = details?.plot ?: series.plot
-        Box(Modifier.fillMaxWidth().height(204.dp).padding(start = Left)) {
+        Box(Modifier.fillMaxWidth().height(198.dp).padding(start = Left)) {
             val e = aimed
             // Steht man auf einer Folge, geht es oben um die Folge.
             if (e != null) About(series.name, "${e.number}. ${e.title}", listOfNotNull(if (e.season > 0) "Staffel ${e.season}" else "Extras", e.durationSecs?.let(::minutes)).joinToString("  ·  "), e.plot, 3) { }
@@ -258,7 +264,7 @@ fun TvSeries(series: Series, library: Library, nav: NavViewModel) {
         Buttons {
             if (upNext != null) {
                 val started = user.progress[Keys.episode(upNext.id)]?.let { !it.finished && it.positionMs > 30_000 } == true
-                TvButton("${episodeName(upNext.season, upNext.number)} ${if (started) "weiterschauen" else "abspielen"}", "abspielen", icon = R.drawable.ic_play, mark = MaterialTheme.colorScheme.primary, onFocus = { aimed = null }) { graph.player.playEpisode(Playable.Show(playable, upNext, details!!.episodes)) }
+                TvButton("${episodeName(upNext.season, upNext.number)} ${if (started) "weiterschauen" else "abspielen"}", "abspielen", icon = R.drawable.ic_play, mark = accentText, onFocus = { aimed = null }) { graph.player.playEpisode(Playable.Show(playable, upNext, details!!.episodes)) }
             }
             MyList(Keys.series(series.id), user.favorites)
             if (long || !details?.cast.isNullOrBlank()) TvButton("Mehr dazu", "mehr", onFocus = { aimed = null }) { more = true }
@@ -285,7 +291,7 @@ fun TvSeries(series: Series, library: Library, nav: NavViewModel) {
                         val chips = rememberLazyListState(at.coerceAtLeast(0))
                         LaunchedEffect(at) { if (at >= 0 && chips.layoutInfo.visibleItemsInfo.none { it.index == at }) chips.scrollToItem(at) }
                         FocusArea(group) { area ->
-                            LazyRow(area.padding(top = 6.dp), chips, contentPadding = PaddingValues(start = Left, end = EdgeX, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LazyRow(area.padding(top = 6.dp), chips, contentPadding = PaddingValues(start = Left, end = EdgeX, top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 items(seasons) { s -> TvButton(if (s == 0) "Extras" else "Staffel $s", "staffel/$s", on = s == season, onFocus = { season = s; aimed = null }) { season = s } }
                             }
                         }
@@ -296,7 +302,7 @@ fun TvSeries(series: Series, library: Library, nav: NavViewModel) {
                     androidx.compose.runtime.key(season) {
                         val list = rememberLazyListState(shown.indexOfFirst { it.id == upNext?.id }.coerceAtLeast(0))
                         FocusArea(group) { area ->
-                            LazyRow(area, list, PaddingValues(start = Left, end = EdgeX, top = 12.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            LazyRow(area, list, PaddingValues(start = Left, end = 40.dp, top = 12.dp, bottom = 2.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                                 items(shown, key = { it.id }) { e -> EpisodeCard(e, series.poster, user.progress[Keys.episode(e.id)]?.fraction, user.progress[Keys.episode(e.id)]?.finished == true, { aimed = e }) { graph.player.playEpisode(Playable.Show(playable, e, all)) } }
                             }
                         }
@@ -315,7 +321,7 @@ private fun EpisodeCard(e: Episode, fallback: String?, progress: Float?, seen: B
         if (seen) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).padding(8.dp), Alignment.TopEnd) { AppIcon(R.drawable.ic_check, "Gesehen", Modifier.size(22.dp), Color.White) }
         else if (progress != null) Bar(progress, Modifier.align(Alignment.BottomCenter).padding(8.dp).clip(CircleShape))
     }
-    Text("${e.number}. ${e.title}", Modifier.padding(top = 9.dp, start = 2.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text("${e.number}. ${e.title}", Modifier.padding(top = Under, start = 2.dp), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 /**
@@ -356,23 +362,22 @@ fun TvGuide(channel: LiveChannel, library: Library, at: Long? = null) {
     Entry(if (loaded is Loaded.Loading) null else right.entry ?: "live")
     Row(Modifier.fillMaxSize().padding(start = Left, end = EdgeX), Arrangement.spacedBy(28.dp)) {
         FocusArea(left) { area ->
-            Column(area.width(320.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(10.dp)) {
+            Column(area.width(320.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ChannelLogo(channel, Modifier.size(96.dp, 60.dp))
                     Text(channel.name, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Spacer(Modifier.height(4.dp))
-                TvButton("Live ansehen", "live", icon = R.drawable.ic_play, mark = MaterialTheme.colorScheme.primary) { graph.player.playLive(channel, library.channels) }
+                TvButton("Live ansehen", "live", icon = R.drawable.ic_play, mark = accentText) { graph.player.playLive(channel, library.channels) }
                 MyList(Keys.live(channel.key), user.favorites)
                 ForKids(Keys.live(channel.key), channel.name, channel.adult) { it.allows(channel) }
-                Spacer(Modifier.weight(1f))
-                aimed?.let { p ->
+                Column(Modifier.weight(1f), Arrangement.spacedBy(10.dp, Alignment.Bottom)) { aimed?.let { p ->
                     Text(p.title, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
                     Text("${day(p.start)}, ${clock(p.start)} – ${clock(p.end)} Uhr", style = MaterialTheme.typography.labelLarge, color = quiet)
                     // Vor der Beschreibung: Eine lange schöbe diese Zeile sonst aus dem Bild.
-                    Text(effect(p), Modifier.announced(), style = MaterialTheme.typography.labelLarge, color = if (idle == p.start) MaterialTheme.colorScheme.primary else Color.White)
-                    if (p.description.isNotBlank()) Text(p.description, style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 6, overflow = TextOverflow.Ellipsis)
-                }
+                    Text(effect(p), Modifier.announced(), style = MaterialTheme.typography.labelLarge, color = if (idle == p.start) accentText else Color.White)
+                    if (p.description.isNotBlank()) Text(p.description, Modifier.weight(1f, false), style = MaterialTheme.typography.bodyMedium, color = dim(), maxLines = 6, overflow = TextOverflow.Ellipsis)
+                } }
             }
         }
         when {

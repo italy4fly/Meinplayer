@@ -2,6 +2,7 @@ package app.meinplayer.auto
 
 import android.app.KeyguardManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.os.Bundle
 import android.os.Handler
@@ -9,6 +10,7 @@ import android.os.Looper
 import android.view.Display
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
@@ -52,7 +54,8 @@ open class CarActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Die Seiten sind immer dunkel, auch am Tag: Uhr und Akku darüber bleiben deshalb hell.
+        SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
         if (!forCar) return
         session = Session(car.film(this, store::log), car.lock, store, car.link, car.scope, car.io)
         speed = car.speed(this)

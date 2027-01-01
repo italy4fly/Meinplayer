@@ -64,7 +64,7 @@ fun ProgramCard(channel: LiveChannel, number: Int?, favorite: Boolean, playing: 
                     if (channel.archive != null) R.drawable.ic_replay else R.drawable.ic_schedule,
                     if (channel.archive != null) "Programm und Rückblick" else "Programm", tint = quiet, onClick = onGuide,
                 )
-                FavoriteButton(favorite, onFavorite)
+                FavoriteButton(favorite, onClick = onFavorite)
             }
             Row(Modifier.padding(top = 4.dp).heightIn(min = 48.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

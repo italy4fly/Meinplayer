@@ -1,7 +1,11 @@
 package app.meinplayer.v4
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
@@ -35,6 +39,8 @@ class FindPicturesTest : FindRobot() {
         type("Komödie"); gone("Meintest du"); shows("Filme"); main { nav.suggesting = false }; pic("05-genre")
         click("Filtern und sortieren"); shows("Zeit"); sheet("06-blatt")
         main { nav.wish = Selection(Filter(kinds = setOf(Kind.MOVIE), years = 2000..2009), Sort.RATING) }; shows("Zurücksetzen"); sheet("07-blatt-gewaehlt")
+        // Auch die Zahl im gewählten Filter steht dunkel auf Blau.
+        legible(hasContentDescription("Titel", substring = true) and hasAnyAncestor(isSelected()), Color(0xFF4A8FE7))
         click("zeigen"); shows("Filme  ·"); pic("08-raster")
         main { nav.wish = Selection(Filter(genres = setOf(Genre.WESTERN), years = 2010..2019)) }; shows("bleibt nichts übrig"); pic("09-leer-durch-filter")
         main { nav.wish = Selection() }; type("xyzxyz"); shows("Nichts gefunden"); pic("10-nichts")

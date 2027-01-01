@@ -7,7 +7,7 @@ plugins {
 }
 
 // Dieselbe Nummer wie die Haupt-App: Zusammen gebaut, passen sie auch zusammen.
-val number = "4.8"
+val number = "4.9"
 
 // Die Version steht im Dateinamen, damit man auf dem Handy sieht, was man installiert.
 base.archivesName.set("MeinPlayer_Auto_v$number")
@@ -20,7 +20,7 @@ android {
         applicationId = "app.meinplayer.auto"
         minSdk = 35 // Android Auto zeigt solche Apps erst ab Android 15
         targetSdk = 36
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: 22) + 22 // wie in :app
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: 22) + 23 // wie in :app
         versionName = number
     }
 

@@ -234,19 +234,20 @@ fun RemoteSettings() {
     var choosing by remember { mutableStateOf(false) }
     var linking by remember { mutableStateOf(false) }
     val control = family.controls[family.tv?.id]
-    Group("Fernbedienung")
-    Entry("Fernseher", family.tv?.name ?: "Noch keiner gewählt") { choosing = true }
-    if (family.tv != null) Entry(
-        "Lautstärke und Ausschalten", if (control != null) "Eingerichtet über ${control.name}" else "Antippen, um sie direkt am Fernseher zu steuern",
-    ) { linking = true }
-    Entry(
-        "Automatisch starten",
-        if (home) "An – die Fernbedienung ist der Startbildschirm. Antippen, um wieder den normalen zu wählen." else "Aus – antippen, damit sie nach dem Entsperren von selbst erscheint",
-    ) { if (home) HomeRole.openSettings(context) else request() }
-    Entry("WLAN", "Muss dasselbe sein wie beim Fernseher") { HomeRole.open(context, Settings.ACTION_WIFI_SETTINGS) }
-    if (family.link != null) ReachEntry()
-    Entry("Displaysperre", "Tippe dort auf „Displaysperre“ und wähle „Keine“: Dann ist die Fernbedienung ohne Wischen und PIN sofort da") { HomeRole.open(context, Settings.ACTION_SECURITY_SETTINGS) }
-    Entry("Android-Einstellungen", null) { HomeRole.open(context, Settings.ACTION_SETTINGS) }
+    Group("Fernbedienung") {
+        Entry("Fernseher", family.tv?.name ?: "Noch keiner gewählt") { choosing = true }
+        if (family.tv != null) Entry(
+            "Lautstärke und Ausschalten", if (control != null) "Eingerichtet über ${control.name}" else "Antippen, um sie direkt am Fernseher zu steuern",
+        ) { linking = true }
+        Entry(
+            "Automatisch starten",
+            if (home) "An – die Fernbedienung ist der Startbildschirm. Antippen, um wieder den normalen zu wählen." else "Aus – antippen, damit sie nach dem Entsperren von selbst erscheint",
+        ) { if (home) HomeRole.openSettings(context) else request() }
+        Entry("WLAN", "Muss dasselbe sein wie beim Fernseher") { HomeRole.open(context, Settings.ACTION_WIFI_SETTINGS) }
+        if (family.link != null) ReachEntry()
+        Entry("Displaysperre", "Tippe dort auf „Displaysperre“ und wähle „Keine“: Dann ist die Fernbedienung ohne Wischen und PIN sofort da") { HomeRole.open(context, Settings.ACTION_SECURITY_SETTINGS) }
+        Entry("Android-Einstellungen", null) { HomeRole.open(context, Settings.ACTION_SETTINGS) }
+    }
     if (choosing) TvSheet { choosing = false }
     if (linking) ControlSheet { linking = false }
 }

@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -89,8 +90,10 @@ fun TvLogin() {
         LaunchedEffect(byHand) { spots.last = null; spots.tend { spots.last != null } }
         Box(Modifier.fillMaxSize().padding(EdgeX, EdgeY)) {
             if (byHand) ByHand { byHand = false } else Row(Modifier.fillMaxSize(), Arrangement.spacedBy(56.dp), Alignment.CenterVertically) {
+                // Mit grosser Schrift weicht das Zeichen: Die Knöpfe müssen immer ganz zu sehen sein.
+                val large = LocalDensity.current.fontScale > 1.15f
                 Column(Modifier.weight(1f), Arrangement.spacedBy(14.dp)) {
-                    BrandMark(Modifier.size(64.dp))
+                    if (!large) BrandMark(Modifier.size(64.dp))
                     Text("Willkommen bei MeinPlayer", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                     Text("Melde deinen Fernseher ganz bequem mit dem Handy an:", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Step(1, "Richte die Kamera deines Handys auf den Code rechts. Das Handy muss im selben WLAN sein.")
@@ -159,7 +162,7 @@ private fun ByHand(onBack: () -> Unit) {
             Text(error ?: "Die Zugangsdaten werden nur verschlüsselt gespeichert.", Modifier.padding(horizontal = 16.dp).announced(), color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             val buttons = remember { Group() }.apply { entry = "anmelden" }
             FocusArea(buttons) { area ->
-                Row(area.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Row(area.fillMaxWidth().padding(top = 8.dp), Arrangement.spacedBy(Apart), Alignment.CenterVertically) {
                     TvButton("Anmelden", "anmelden", enabled = Field.entries.all { !values[it].isNullOrBlank() }) { login() }
                     TvButton("Lieber mit dem Handy", "handy", onClick = onBack)
                     if (busy) CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 3.dp)

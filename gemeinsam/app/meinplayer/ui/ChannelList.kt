@@ -85,7 +85,7 @@ internal fun ChannelList(channels: List<LiveChannel>, numbers: Map<String, Int>?
 
 @Composable
 private fun ListHint(evening: Boolean, onClose: () -> Unit) = Row(
-    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(14.dp)).padding(start = 14.dp),
+    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 4.dp).pane(RoundedCornerShape(14.dp), small = true).padding(start = 14.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(if (evening) "Antippen zeigt das Programm. Die Glocke erinnert dich." else "Antippen zeigt das Programm. Das Dreieck schaltet ein.", Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
@@ -120,7 +120,7 @@ internal fun ChannelLine(channel: LiveChannel, number: Int?, evening: Long?, pla
     val missing = programs != null && current == null && next == null
     val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp).clip(shape).then(if (selected == true) Modifier.background(GlassStrong) else Modifier)
+        Modifier.fillMaxWidth().padding(start = 8.dp, end = 4.dp, top = 2.dp, bottom = 2.dp).clip(shape).then(if (selected == true) Modifier.pane(shape, small = true) else Modifier)
             .combinedClickable(
                 null, TouchIndication(selected == null), onClick = if (shows) onGuide else onPlay, onClickLabel = if (shows) "Programm zeigen" else "Einschalten",
                 onLongClick = onGuide.takeIf { selected == null }, onLongClickLabel = "Programm zeigen".takeIf { selected == null },
@@ -165,7 +165,7 @@ internal fun ChannelLine(channel: LiveChannel, number: Int?, evening: Long?, pla
         if (selected == null) ActionIcon(R.drawable.ic_schedule, "Programm von ${channel.name}", tint = quiet, onClick = onGuide)
         // Was erst am Abend kommt, lässt sich noch nicht einschalten. Dafür erinnert das Handy daran.
         if (evening != null && current != null && !live && now < current.start) ReminderBell(channel, current)
-        else FilledTonalIconButton(onPlay, Modifier.size(48.dp).border(1.dp, Hairline, CircleShape), IconButtonDefaults.filledTonalIconButtonColors(GlassStrong, Color.White)) {
+        else FilledTonalIconButton(onPlay, Modifier.size(48.dp).rim(CircleShape), IconButtonDefaults.filledTonalIconButtonColors(GlassStrong, Color.White)) {
             AppIcon(R.drawable.ic_play, "${channel.name} einschalten", Modifier.size(26.dp))
         }
     }

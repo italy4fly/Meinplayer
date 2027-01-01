@@ -141,6 +141,17 @@ class HookTest {
         assertEquals("Beim Bauen zählt jeder Tipp", 2, change { twice(spot(8, 1), spot(8, 1), 100) }.second)
     }
 
+    @Test fun aBounceAfterPullingTheHookTakesNoSecondPiece() {
+        town(take = false); val b = box("Wegnehmen").center; val a = spot(4, 1); tick(400)
+        assertEquals(listOf("WINDOW 4/1") to 0, change { ui.onNode(isRoot()).performTouchInput { down(b); for (n in 1..4) moveTo(b + (a - b) * (n / 4f), 20); up(); advanceEventTime(90); down(a); advanceEventTime(40); up() }; tick() })
+    }
+    /** Liegt noch ein Finger im Hafen, während die andere Hand im Regal wählt, gehört er nicht zum neuen Griff. */
+    @Test fun aRestingFingerDoesNothingWhenTheHookChanges() {
+        town(take = false)
+        for (slot in listOf(TAKE, 1)) assertEquals("Fach $slot", nothing, change { ui.onNode(isRoot()).performTouchInput { down(spot(4, 1)) }; tick(); ui.runOnUiThread { play.choose(slot) }; tick(); ui.onNode(isRoot()).performTouchInput { moveBy(Offset(2f, 2f)); up() }; tick() })
+        assertFalse(play.hover); ui.runOnUiThread { play.choose(TAKE) }; tick(); assertEquals(listOf("WINDOW 4/1") to 0, change { finger(spot(4, 1)) })
+    }
+
     // --- Knapp neben dem Pfeil ---
 
     private fun besideTheArrow() {
@@ -155,6 +166,11 @@ class HookTest {
     @Test fun aNearMissOfTheArrowHurtsNothing() = besideTheArrow()
     @Test @Config(qualifiers = "w851dp-h393dp-land-420dpi") fun aNearMissOnThePhone() = besideTheArrow()
     @Test @Config(qualifiers = "w437dp-h852dp-port-390dpi") fun aNearMissOnHalfAFold() = besideTheArrow()
+    /** Auf dem Handy reicht ein Turm bis neben die Knöpfe. Ganz oben lässt er sich trotzdem weiterbauen. */
+    @Test @Config(qualifiers = "w851dp-h393dp-land-420dpi") fun aHighTowerBesideTheButtonsStillGrows() {
+        tap("Los"); ui.runOnUiThread { for (c in listOf(0, 13)) repeat(4) { put(Kind.STONE, c) }; repeat(60) { play.step() }; if (play.idea != null) play.press(Top.SKIP); play.choose(1) }; tick()
+        for (c in listOf(0, 13)) { val p = spot(c, 4); assertEquals("Spalte $c, zu hoch aufgesetzt", 1, change { finger(Offset(p.x, p.y - 20 * d)) }.second); assertTrue(spot(c, 5).y < 102 * d); assertEquals("Spalte $c, sechste Etage", 1, change { finger(spot(c, 5)) }.second); assertEquals(6, play.town.heights[c]) }
+    }
 
     // --- Ein Schiff unterwegs ---
 

@@ -76,7 +76,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
     override val greeting get() = phase == Phase.HELLO
     override val quiet get() = phase == Phase.HELLO || phase == Phase.MENU
     private var nightFrom = 0
-    /** Wann OK aus dem Regal in den Hafen geführt hat. */
+    /** Wann OK aus dem Regal in den Hafen geführt hat, mit dem Greifhaken auch aus dem Menü. */
     private var arrived = -SETTLE
     /** Eben ging es von einem Ende des Regals zum anderen. Wer die Taste weiter hält, bleibt dort. */
     private var leapt = false
@@ -288,7 +288,8 @@ class Play(private val shelf: Shelf, private val ears: Ears, calm: Boolean, resu
         if (phase != Phase.BUILD) return when (k) {
             Key.LEFT -> tileAt = (tileAt - 1).coerceAtLeast(0)
             Key.RIGHT -> tileAt = (tileAt + 1).coerceAtMost(tiles.lastIndex)
-            Key.OK -> press(tiles[tileAt.coerceIn(tiles.indices)])
+            // Wer das Menü mit einem doppelten Druck verlässt, nimmt mit dem Greifhaken nicht gleich etwas weg.
+            Key.OK -> { if (taking) arrived = life.tick; press(tiles[tileAt.coerceIn(tiles.indices)]) }
             else -> Unit
         }
         when (zone) {

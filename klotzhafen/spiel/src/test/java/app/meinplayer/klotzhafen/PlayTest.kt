@@ -174,6 +174,13 @@ class PlayTest {
         }
         val q = play(tv = true); q.key(Key.DOWN); q.key(Key.LEFT); q.keys(Key.OK, Key.RIGHT, Key.OK); assertEquals(Zone.FIELD, q.zone); q.key(Key.OK); assertTrue("Nach der Farbe auch", q.town.pieces.isEmpty())
     }
+    /** Mit dem Greifhaken gilt das auch für das Menü und den Morgen. */
+    @Test fun aDoubleOkInTheMenuTakesNothing() {
+        for (way in listOf(Tile.GO_ON, Tile.WAKE)) {
+            val p = play(tv = true); p.touch(4, 0); p.choose(TAKE); p.press(Top.MOON); if (way == Tile.WAKE) p.press(Tile.DONE); p.key(Key.LEFT); repeat(5) { p.key(Key.LEFT) }; assertEquals(way, p.tiles[p.tileAt])
+            p.key(Key.OK); assertEquals(Phase.BUILD, p.phase); p.run(10); p.key(Key.OK); assertEquals("$way", 1, p.town.pieces.size); p.run(SETTLE); p.key(Key.OK); assertTrue(p.town.pieces.isEmpty())
+        }
+    }
     /** Wo nichts liegt, ist wenigstens ein leiser Klick zu hören, mit der Fernbedienung und mit dem Finger. */
     @Test fun theHookOnAnEmptySpotAnswers() {
         val p = play(tv = true); p.choose(TAKE); ears.tones.clear(); ears.said.clear(); p.key(Key.OK); assertEquals(listOf(Tone.CLICK), ears.tones); p.touch(6, 0); p.touch(6, -1); assertEquals(List(3) { Tone.CLICK }, ears.tones); assertTrue(ears.said.isEmpty() && !p.undoable)

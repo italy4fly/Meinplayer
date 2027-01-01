@@ -50,6 +50,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
 
 /** Ablauf beim Verbinden mit dem Code eines anderen Geräts. Handy, PC und Fernseher zeigen ihn verschieden an. */
 class Joining(private val sync: Sync, private val family: () -> Family, private val scope: CoroutineScope) {
@@ -132,6 +134,7 @@ const val SYNC_WHERE = "Öffne auf dem anderen Gerät „Einstellungen“ → �
 const val SYNC_REVERSE = "Steht dort „Weiteres Gerät verbinden“? Dann tippe darauf und gib den Code hier ein."
 const val SYNC_LEAVE = "Steht dort „Weiteres Gerät verbinden“? Dann wähle dort zuerst „Abgleich beenden“, danach erscheint „Code eingeben“."
 const val SYNC_CODE = "Den Code findest du auf dem anderen Gerät unter „Einstellungen“ → „Geräte abgleichen“ → „Code zeigen“. Ist es schon mit anderen verbunden, heisst es dort „Weiteres Gerät verbinden“."
+const val SYNC_WHEN = "Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN"
 const val SYNC_LAPSED = "Dieser Code gilt nicht mehr."
 
 fun almost(name: String) = "$name kennt den Code. Fragt es dort nach einem Profil, beantworte das jetzt."
@@ -141,15 +144,18 @@ fun newPin(from: String) = "Hier gilt jetzt die Eltern-PIN von „$from“."
 const val TELL_TITLE = "Anderen Geräten zeigen, was hier läuft"
 const val TELL_TEXT = "Ausgeschaltet sehen sie nur, dass etwas läuft, aber nicht was."
 
-/** "gerade eben", "vor 5 Min.", … */
-fun ago(at: Long, now: Long): String {
+/** "gerade eben", "vor 5 Min.", … Ab einem Tag zählt der Kalender: Vorgestern um 23 Uhr ist nicht gestern. */
+fun ago(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
     val min = (now - at) / 60_000
+    fun day(t: Long) = Instant.ofEpochMilli(t).atZone(zone).toLocalDate().toEpochDay()
+    val days = day(now) - day(at)
     return when {
         min < 2 -> "gerade eben"
         min < 60 -> "vor $min Min."
-        min < 24 * 60 -> "vor ${min / 60} Std."
-        min < 48 * 60 -> "gestern"
-        else -> "vor ${min / (24 * 60)} Tagen"
+        // Endet die Sommerzeit, hat der Tag 25 Stunden.
+        min < 24 * 60 || days < 1 -> "vor ${min / 60} Std."
+        days == 1L -> "gestern"
+        else -> "vor $days Tagen"
     }
 }
 
@@ -214,7 +220,7 @@ fun DevicesScreen() {
                 }
             }
             Group("Abgleich")
-            Entry("Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: "Sonst von selbst, sobald zwei Geräte gleichzeitig im WLAN sind") {
+            Entry("Jetzt abgleichen", if (busy) "Suche deine Geräte …" else result ?: SYNC_WHEN) {
                 if (!busy) scope.launch { result = sync.now().let { if (it.isEmpty()) "Gerade ist kein anderes Gerät erreichbar. Öffne dort die App." else "Abgeglichen mit ${it.sorted().joinToString(", ")}" } }
             }
             if (sync.canHost) Entry("Weiteres Gerät verbinden", "Zeigt einen Code") { gate { hosting = true } }

@@ -11,6 +11,7 @@ import app.meinplayer.spiel.Playing
 import app.meinplayer.spiel.Spot
 import app.meinplayer.spiel.Turn
 import app.meinplayer.spiel.next
+import kotlin.math.abs
 
 /** Die Räume im Heldenkino. CARD ist ein Held im Rampenlicht, POSTER ein Film im Schaukasten, PAINT der Tisch für das eigene Zeichen. */
 enum class Page { HELLO, FOYER, HEROES, CARD, WORKSHOP, PAINT, COMIC, SHOW, FILMS, POSTER, NIGHT }
@@ -120,6 +121,11 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private var dabbed = 0L
     private var dabbedAt = 0
     private var deaf = false
+    /** Wo der Strich begann, was der Finger berührte, während er noch als Doppeltipp galt, und ob der Strich schon etwas änderte. */
+    private var startCol = 0
+    private var startLine = 0
+    private var touched = 0L
+    private var marked = false
     /** Der letzte Druck auf einen Knopf, und wann er war. */
     private var pressed: Id? = null
     private var pressedAt = 0
@@ -268,10 +274,10 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     // --- Knöpfe ---
 
-    /** Manche Knöpfe schalten um: Ein Doppeltipp nähme gleich wieder zurück, was der erste Tipp tat. Mit den Tasten steht der Rahmen nach „Tauschen“ schon auf einem Bild, und der zweite Druck träfe dieses. */
+    /** Manche Knöpfe schalten um: Ein Doppeltipp nähme gleich wieder zurück, was der erste Tipp tat. Mit den Tasten steht der Rahmen nach „Tauschen“ schon auf einem Bild und nach dem Reiter der Helden auf einem Helden, und der zweite Druck träfe diese. Die Schere verschwindet unter dem Finger, und der zweite Tipp gälte dem Knopf daneben. */
     private fun twice(id: Id) = tick - pressedAt < DOUBLE && when (id.key) {
-        Btn.SWAP -> id == pressed
-        Btn.OPTION -> id == pressed && page == Page.COMIC && tab == Tab.CAST
+        Btn.SWAP -> id == pressed || !keys && pressed?.key == Btn.CUT
+        Btn.OPTION -> page == Page.COMIC && tab == Tab.CAST && (id == pressed || keys && pressed?.key == Btn.TAB)
         Btn.PANEL -> keys && swapping && pressed?.key == Btn.SWAP
         else -> false
     }
@@ -400,14 +406,15 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     fun stroke(col: Int, line: Int, first: Boolean) {
         if (page != Page.PAINT) return
         evening.touch(); keys = false; painting = true
-        val at = cell(col.coerceIn(0, 2 * HALF - 1), line.coerceIn(0, LINES - 1))
+        val c = col.coerceIn(0, 2 * HALF - 1); val l = line.coerceIn(0, LINES - 1); var at = cell(c, l)
         // Ein Doppeltipp auf dasselbe Kästchen ist einer: Der zweite malte sonst gleich wieder an, was der erste radierte.
-        if (first) { deaf = at == dabbed && tick - dabbedAt < DAB; dabbed = at }
-        dabbedAt = tick; if (deaf) return
-        if (first) brushOn = hero.drawing and at == 0L
+        if (first) { deaf = at == dabbed && tick - dabbedAt < DAB; dabbed = at; startCol = c; startLine = l; touched = 0L; marked = false; if (!deaf) brushOn = hero.drawing and at == 0L }
+        dabbedAt = tick
+        // Zieht der Finger aber weiter, ist es ein neuer Strich aus derselben Ecke: Er malt weiter wie der letzte. Weiter radiert wird so nicht.
+        if (deaf) { touched = touched or at; if (!brushOn || maxOf(abs(c - startCol), abs(l - startLine)) < 2) return; deaf = false; at = touched }
         val to = if (brushOn) hero.drawing or at else hero.drawing and at.inv()
         if (to == hero.drawing) return
-        if (first) return paint(to)
+        if (!marked) { marked = true; return paint(to) }
         hero = hero.copy(emblem = Emblem.OWN, drawing = to); world = world.with(hero)
     }
     fun lift() { if (painting) { painting = false; dabbedAt = tick; save() } }

@@ -72,6 +72,17 @@ class PlayTest {
         val q = painter(one); q.dab(2, 3); q.wait(3); q.go(Btn.UNDO); assertEquals(one, q.hero.drawing); q.wait(3); q.dab(2, 3); assertEquals(0L, q.hero.drawing); q.dab(1, 1); q.go(Btn.CLEAR); q.dab(1, 1); assertEquals(cell(1, 1), q.hero.drawing)
     }
 
+    /** Mehrere Striche schnell hintereinander aus derselben Ecke malen alle, und jeder ist ein Schritt. Beim Radieren bleibt stehen, was nicht gemeint war. */
+    @Test fun aFanFromOneCornerPaintsEveryStroke() {
+        fun Play.line(vararg at: Pair<Int, Int>) { at.forEachIndexed { i, (c, l) -> stroke(c, l, i == 0) }; wait(3); lift(); wait(10) }
+        val across = cell(0, 0) or cell(1, 0) or cell(2, 0) or cell(3, 0); val down = cell(0, 0) or cell(0, 1) or cell(0, 2) or cell(0, 3)
+        val p = painter(0L); p.line(0 to 0, 1 to 0, 2 to 0, 3 to 0); assertEquals(across, p.hero.drawing); p.line(0 to 0, 0 to 1, 0 to 2, 0 to 3); assertEquals(across or down, p.hero.drawing)
+        // Erst über Gemaltes, dann ins Freie: Auch das ist ein eigener Schritt.
+        p.line(0 to 0, 1 to 0, 2 to 0, 3 to 0, 3 to 1); assertEquals(across or down or cell(3, 1), p.hero.drawing)
+        p.go(Btn.UNDO); assertEquals(across or down, p.hero.drawing); p.go(Btn.UNDO); assertEquals(across, p.hero.drawing); p.go(Btn.UNDO); assertEquals(0L, p.hero.drawing); assertFalse(p.undoable)
+        val q = painter(across or down); q.line(0 to 0); q.line(0 to 0, 1 to 0, 2 to 0, 3 to 0); assertEquals((across or down) and cell(0, 0).inv(), q.hero.drawing)
+    }
+
     /** Ein Doppeltipp auf „Tauschen“ fragt einmal, und der nächste Tipp auf ein Bild tauscht. Das gilt mit dem Finger und mit der Fernbedienung. */
     @Test fun aDoublePressOnSwapAsksOnce() {
         for (gap in listOf(1, 10, DOUBLE - 1)) {
@@ -90,6 +101,12 @@ class PlayTest {
             val first = cast(); ears.said.clear()
             hit(0); p.wait(10); hit(0); assertEquals(first + 4, cast()); assertEquals(listOf("Auch ${HEROES[3].called} ist dabei."), ears.said); p.go(Btn.UNDO); assertEquals(first, cast()); hit(0); assertEquals("Gleich nach dem Zurücknehmen zählt er wieder", first + 4, cast())
             p.wait(DOUBLE); hit(0); assertEquals("Später nimmt ein Tipp ihn heraus", first, cast()); hit(1); assertEquals("Ein anderer zählt sofort", first + 3, cast()) }
+    }
+    /** Mit der Fernbedienung steht der Rahmen nach dem Reiter schon auf dem ersten Helden. Ein zweites OK schickt ihn nicht in die Pause. */
+    @Test fun aDoublePressOnTheCastTabKeepsTheCast() {
+        val p = play(State(World(HEROES, FILMS), Desk(Page.COMIC, 1, 1, tab = Tab.PLACE)), true, Page.COMIC.name); p.go(Btn.TAB, Tab.CAST.ordinal); p.go(Btn.OPTION, 0); val cast = p.film!!.cast; p.wait(DOUBLE); assertTrue(HEROES[3] in cast)
+        p.press(Id(Btn.TAB, Tab.CAST.ordinal)); p.key(Key.OK); assertEquals("Auch gleich nach dem Finger", cast, p.film!!.cast)
+        p.press(Id(Btn.TAB, Tab.CAST.ordinal)); assertEquals(Id(Btn.OPTION, 0), p.focus); p.wait(10); p.key(Key.OK); assertEquals(cast, p.film!!.cast); p.wait(DOUBLE); p.key(Key.OK); assertFalse("Später zählt es", HEROES[3] in p.film!!.cast)
     }
     /** Die Schere verschwindet beim dritten Bild. Der Rahmen steht danach auf dem offenen Bild, und ein zweites OK ändert nichts. */
     @Test fun afterTheScissorsTheFrameIsOnThePicture() {

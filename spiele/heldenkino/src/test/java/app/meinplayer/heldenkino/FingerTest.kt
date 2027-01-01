@@ -63,6 +63,24 @@ class FingerTest {
     @Test @Config(qualifiers = "w851dp-h393dp-land-420dpi") fun aNearMissCountsOnThePhone() = nearMisses()
     @Test @Config(qualifiers = "w393dp-h851dp-port-420dpi") fun aNearMissCountsOnTheUprightPhone() = nearMisses()
 
+    /** Ein Daumen, der lange am Rand ruht, drückt beim Hochheben nichts, was er nicht berührt. Auf dem Knopf selbst zählt auch ein langer Druck. */
+    private fun restingThumb() {
+        show(); val desk = Desk(Page.COMIC, 1, 2, 1, tab = Tab.PLACE); open(desk); val all = boxes().values.toList(); val cut = boxes().getValue(Id(Btn.CUT)); var n = 0
+        fun hold(x: Float, y: Float) { open(desk); ui.onNode(isRoot()).performTouchInput { down(Offset(x * d, y * d)) }; tick(1500); ui.onNode(isRoot()).performTouchInput { up() }; tick(50) }
+        for (i in 0..9) { val t = (i + .5f) / 10; for ((x, y) in listOf(w * t to 5f, w * t to h - 5, 5f to h * t, w - 5 to h * t) + if (i == 0) listOf(cut.right + 4 to cut.y + cut.h / 2, cut.x + cut.w / 2 to cut.bottom + 4) else emptyList()) if (all.none { it.away(x, y) == 0f }) { hold(x, y); n++
+            assertEquals("Daumen bei $x/$y", listOf(Page.COMIC, FILMS[1].panels, 1, false, true), listOf(p.page, p.film!!.panels, p.panel, p.swapping, p.sound)); assertTrue("Daumen bei $x/$y", ears.tones.isEmpty() && ears.said.isEmpty()) } }
+        assertTrue("$n Stellen", n > 15); hold(cut.x + cut.w / 2, cut.y + cut.h / 2); assertEquals(FEWEST, p.film!!.panels.size)
+    }
+    @Test fun aRestingThumbPressesNothingOnTheTablet() = restingThumb()
+    @Test @Config(qualifiers = "w393dp-h851dp-port-420dpi") fun aRestingThumbPressesNothingOnTheUprightPhone() = restingThumb()
+
+    /** Nach dem Schnitt ist die Schere weg. Der zweite Tipp eines Doppeltipps trifft dann nicht den Knopf daneben, der Pfeil zurück aber zählt sofort. */
+    @Test @Config(qualifiers = "w476dp-h600dp-port-213dpi") fun aDoubleTapOnTheScissorsOnlyCuts() {
+        show(); val desk = Desk(Page.COMIC, 1, 2, 1, tab = Tab.PLACE); open(desk); val all = boxes(); val r = all.getValue(Id(Btn.CUT)); val back = all.getValue(Id(Btn.UNDO)); val y = r.y + r.h / 2
+        for (x in listOf(r.x + 4, r.x + r.w / 2, r.right - 4)) { open(desk); val old = p.film!!; touch(x, y); tick(130); touch(x, y); assertEquals(FEWEST, p.film!!.panels.size); assertEquals(Page.COMIC, p.page); assertTrue("Bei $x", !p.swapping); touch(back.x + back.w / 2, back.y + back.h / 2); assertEquals(old, p.film) }
+        open(desk); val x = r.x + 4; touch(x, y); tick(1000); touch(x, y); assertTrue("Später gilt der Tipp dem Nachbarn", p.swapping)
+    }
+
     /** Der zweite Tipp auf „Dein eigenes Zeichen“ landet schon auf dem Blatt. Gemalt wird damit noch nichts, auch nicht, wenn er weiterrutscht. */
     private fun ownSign() {
         show(); open(Desk(Page.WORKSHOP, 1, 1, area = Area.EMBLEM), listOf(HEROES[0])); while (Emblem.OWN.ordinal !in p.onSheet) { p.tap(Id(Btn.MORE)); tick() }

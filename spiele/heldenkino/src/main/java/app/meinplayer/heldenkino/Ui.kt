@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
@@ -135,6 +136,13 @@ fun Cinema(play: Play, tv: Boolean, hint: String? = null, buttons: Boolean = tru
     play.words?.takeIf { play.page != Page.SHOW }?.let { Box(Modifier.align(if (play.page == Page.NIGHT) Alignment.BottomCenter else Alignment.TopCenter).padding(if (tv) 32.dp else 12.dp).then(if (play.page == Page.NIGHT) Modifier else Modifier.tap("Verstanden") { play.heard() })) { Spoken(it, play.page == Page.NIGHT, plan.low) { if (play.page == Page.NIGHT) asleep() else dusk() } } }
     if (hint != null) ParentHint(hint)
 }
+
+/** Neben dem Knopf zählt nur ein Tipp. Ein Daumen, der dort ruht, drückt beim Hochheben nichts. */
+private fun Modifier.brief() = pointerInput(Unit) { awaitEachGesture {
+    val p = awaitFirstDown(false, PointerEventPass.Initial); if (p.position.x in 0f..size.width.toFloat() && p.position.y in 0f..size.height.toFloat()) return@awaitEachGesture
+    do { val e = awaitPointerEvent(PointerEventPass.Initial); val q = e.changes.firstOrNull { it.id == p.id } ?: break; if (q.uptimeMillis - p.uptimeMillis > RESTING) q.consume() } while (q.pressed)
+} }
+private const val RESTING = 800L
 
 private class Generous(usual: ViewConfiguration) : ViewConfiguration by usual { override val minimumTouchTargetSize = DpSize(100.dp, 100.dp) }
 
@@ -272,7 +280,7 @@ private val WORDED = setOf(Btn.FINISH, Btn.WAKE, Btn.CLOSE, Btn.STOP, Btn.EDIT, 
 
 @Composable
 private fun Item(play: Play, id: Id, r: Rect4, d: Float, baker: Baker, clock: State<Float>) {
-    val ringed = play.keys && play.focus == id; val name = name(play, id); val act = { if (play.settled) play.tap(id) }; val place = Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp)
+    val ringed = play.keys && play.focus == id; val name = name(play, id); val act = { if (play.settled) play.tap(id) }; val place = Modifier.offset(r.x.dp, r.y.dp).size(r.w.dp, r.h.dp).then(if (play.page == Page.COMIC) Modifier.brief() else Modifier)
     val hinted = play.hint == id; val radius = minOf(r.w, r.h, 100f) * .24f
     if (hinted) Glow(r, if (id.key == Btn.DONE) r.w / 2 + 8 else radius + 8, play.calm) { play.tick + clock.value }
     if (id.key in ROUND || id.key == Btn.DICE && play.page == Page.WORKSHOP) return Box(place) { val on = id.key != Btn.UNDO || play.undoable; RoundButton(name, r.w.dp, ringed, on, act) { if (id.key == Btn.SWAP && play.swapping) drawCircle(Amber, size.width * .78f); icon(play, id) } }

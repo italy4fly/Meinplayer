@@ -136,8 +136,16 @@ def laughing():
         if focus().split()[:1] == ["Suche"]: press("ok")
         else: press("runter")
     until("Die Suche ist offen", at_search, 60); until("Auf den Tasten", lambda: (f := focus()).split()[:1] == ["A"] or f and press("rechts" if leftover() else "links"))
-    burst(*["loeschen"] * 12); until("Suche leer", lambda: find("Wonach ist dir?")); way = ["rechts"] * 8 + ["runter"] * 4 + ["hoch"] * 8
-    until("Auf „Zum Lachen“", lambda: focus().startswith("Zum Lachen") or way and press(way.pop(0)), 60); shot("19-stimmungen"); before = details(); press("ok")
+    burst(*["loeschen"] * 12); until("Suche leer", lambda: find("Wonach ist dir?"))
+    # Erst über die Tasten hinweg nach rechts, dann hinunter, an „Zuletzt gesucht“ vorbei. Auf einem langsamen Gerät dauert jeder Druck samt Nachsehen sieben Sekunden.
+    ways = []
+    def to_laughing():
+        f = focus()
+        if f.startswith("Zum Lachen"): return True
+        if f: ways.append(f); press("rechts" if all(len(w) == 1 for w in f.split()) else "runter" if len(ways) < 14 else "hoch")
+    try: until("Auf „Zum Lachen“", to_laughing, 150)
+    finally: print("Weg dorthin:", " > ".join(ways), flush=True)
+    shot("19-stimmungen"); before = details(); press("ok")
     until("Lustige Filme", lambda: find("Filme") and find("Good Bye Lenin", False) and not find("Das Boot", False)); time.sleep(8); shot("20-zum-lachen"); no_details(before)
 step("„Zum Lachen“, ohne den Anbieter zu fragen", laughing)
 

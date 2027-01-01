@@ -44,6 +44,10 @@ const val PREVIEW_ACT = 118f
 /** Hier ist die Vorschau zu Ende; danach geht sie weich in das Standbild über. */
 const val PREVIEW_END = PREVIEW_ACT + ACTION + 40
 const val PREVIEW_FADE = 40f
+/** So viele Schritte lang gilt ein zweiter Druck auf denselben Umschalter als Doppeltipp. */
+const val DOUBLE = 50
+/** Dasselbe für ein Kästchen am Maltisch. Dort geht es schneller weiter. */
+const val DAB = 30
 
 /** Das ganze Spiel ohne Bild und Ton. */
 class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, resume: String? = null, tv: Boolean = false, allowance: Allowance? = null, over: Boolean = false) : Playing {
@@ -112,6 +116,13 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
     private var turns = 0
     private var painting = false
     private var brushOn = true
+    /** Das Kästchen, auf dem der letzte Strich begann, und wann der Finger es zuletzt berührte. */
+    private var dabbed = 0L
+    private var dabbedAt = 0
+    private var deaf = false
+    /** Der letzte Druck auf einen Knopf, und wann er war. */
+    private var pressed: Id? = null
+    private var pressedAt = 0
 
     init {
         when {
@@ -236,7 +247,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         if (!keys) { keys = true; settle(); if (k != Key.OK) return }
         if (page == Page.SHOW && !paused && !menu) { if (k == Key.OK && rolling) pause(); return }
         settle()
-        if (k == Key.OK) press(focus) else focus = spots().next(focus, k)
+        if (k == Key.OK) press(focus) else { pressed = null; focus = spots().next(focus, k) }
     }
     /** Verschwindet ein Knopf unter dem Rahmen, steht er sofort auf einem, den es gibt. */
     private fun settle() { val all = spots(); if (all.isNotEmpty() && all.none { it.id == focus }) focus = entry().takeIf { e -> all.any { it.id == e } } ?: (all.firstOrNull { it.id.key == Btn.OPTION } ?: all[0]).id }
@@ -257,8 +268,19 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     // --- Knöpfe ---
 
+    /** Manche Knöpfe schalten um: Ein Doppeltipp nähme gleich wieder zurück, was der erste Tipp tat. Mit den Tasten steht der Rahmen nach „Tauschen“ schon auf einem Bild, und der zweite Druck träfe dieses. */
+    private fun twice(id: Id) = tick - pressedAt < DOUBLE && when (id.key) {
+        Btn.SWAP -> id == pressed
+        Btn.OPTION -> id == pressed && page == Page.COMIC && tab == Tab.CAST
+        Btn.PANEL -> keys && swapping && pressed?.key == Btn.SWAP
+        else -> false
+    }
+
     fun press(id: Id) {
         evening.touch()
+        if (twice(id)) return
+        // Jeder andere Knopf dazwischen, auch der Pfeil zurück, macht aus dem nächsten Tipp wieder einen ersten.
+        pressed = id; pressedAt = tick; dabbed = 0L
         when (id.key) {
             Btn.START -> begin()
             Btn.MOON -> openMenu()
@@ -379,13 +401,16 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
         if (page != Page.PAINT) return
         evening.touch(); keys = false; painting = true
         val at = cell(col.coerceIn(0, 2 * HALF - 1), line.coerceIn(0, LINES - 1))
+        // Ein Doppeltipp auf dasselbe Kästchen ist einer: Der zweite malte sonst gleich wieder an, was der erste radierte.
+        if (first) { deaf = at == dabbed && tick - dabbedAt < DAB; dabbed = at }
+        dabbedAt = tick; if (deaf) return
         if (first) brushOn = hero.drawing and at == 0L
         val to = if (brushOn) hero.drawing or at else hero.drawing and at.inv()
         if (to == hero.drawing) return
         if (first) return paint(to)
         hero = hero.copy(emblem = Emblem.OWN, drawing = to); world = world.with(hero)
     }
-    fun lift() { if (painting) { painting = false; save() } }
+    fun lift() { if (painting) { painting = false; dabbedAt = tick; save() } }
 
     // --- Comic ---
 
@@ -403,7 +428,9 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
             Btn.PREVIEW -> { replay(); tone(Tone.POP) }
             Btn.PANEL -> if (swapping) swapWith(id.n) else { panel = id.n; tone(Tone.PAGE); if (tab != Tab.CAST) sheetTo(tab.of(shown)); if (shown.deed == null) say("Und was passiert hier?"); rest(); save() }
             Btn.SWAP -> { swapping = !swapping; tone(Tone.POP); if (swapping) { say("Mit welchem Bild möchtest du tauschen?"); if (keys) focus = Id(Btn.PANEL, if (panel == 0) 1 else panel - 1) } }
-            Btn.CUT -> if (f.panels.size > FEWEST) { change(f.copy(panels = f.panels.filterIndexed { i, _ -> i != panel })); panel = panel.coerceAtMost(film!!.panels.lastIndex); tone(Tone.PAGE); rest(); settle() }
+            Btn.CUT -> if (f.panels.size > FEWEST) { change(f.copy(panels = f.panels.filterIndexed { i, _ -> i != panel })); panel = panel.coerceAtMost(film!!.panels.lastIndex); tone(Tone.PAGE); rest()
+                // Mit der Schere verschwände auch der Rahmen; er bleibt beim Bild, das jetzt offen ist.
+                focus = Id(Btn.PANEL, panel); settle() }
             Btn.ACTION -> if (f.told.isEmpty()) { tab = Tab.DEED; sheet = 0; if (keys) focus = Id(Btn.OPTION, 0); say("Such zuerst aus, was passiert.") } else { change(f); watch() }
             else -> Unit
         }
@@ -451,7 +478,7 @@ class Play(private val shelf: Shelf, private val ears: Ears, val calm: Boolean, 
 
     /** Zurück geht genau einen Schritt hinauf, und hinaus führt es immer nur über die Nacht. */
     override fun back() {
-        evening.touch()
+        evening.touch(); pressed = null
         when {
             menu -> press(Id(Btn.GO_ON))
             swapping -> swapping = false

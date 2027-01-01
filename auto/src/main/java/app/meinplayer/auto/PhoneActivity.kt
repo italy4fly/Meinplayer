@@ -10,6 +10,7 @@ import android.view.Display
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +25,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -36,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -172,6 +174,6 @@ private fun Heading(text: String, small: Boolean = false) = Text(text, color = B
 private fun Body(text: String) = Text(text, color = Soft, fontSize = 17.sp, lineHeight = 24.sp)
 @Composable
 private fun PhoneButton(text: String, main: Boolean, onClick: () -> Unit) = Button(
-    onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp),
-    colors = ButtonDefaults.buttonColors(if (main) accent else Raised, if (main) Night else Bright),
+    onClick, Modifier.fillMaxWidth().heightIn(min = 56.dp).then(if (main) Modifier else Modifier.background(glasses.button.brush(), CircleShape)), shape = CircleShape,
+    colors = ButtonDefaults.buttonColors(if (main) accent else Color.Transparent, if (main) Night else Bright), border = if (main) null else BorderStroke(1.dp, Rim),
 ) { Text(text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }

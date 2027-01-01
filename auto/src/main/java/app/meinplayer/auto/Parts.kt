@@ -90,12 +90,19 @@ internal val Main = 96.dp
 internal val Gap = 24.dp
 private val Corner = RoundedCornerShape(24.dp)
 
-// Glas, nur gemalt: oben etwas heller, mit einer feinen Lichtkante.
-internal val GlassFill = Brush.verticalGradient(listOf(Color(0xFF38424F), Color(0xFF272E38)))
-private val ChosenFill = Brush.verticalGradient(listOf(Color(0xFF435062), Color(0xFF374252)))
+/** Glas, nur gemalt: oben etwas heller als unten. Der [brush] ist je Stelle ein eigener, so baut ihn Android nur bei neuer Grösse neu. */
+internal class Glass(val top: Color, val bottom: Color) { fun brush() = Brush.verticalGradient(listOf(top, bottom)) }
+/** Die Flächen einer Familie. [row] liegt ruhiger als [button], [chosen] ist heller. */
+internal class Glasses(val button: Glass, val row: Glass, val chosen: Glass, val card: Color)
+internal val Cool = Glasses(Glass(Color(0xFF38424F), Color(0xFF272E38)), Glass(Color(0xFF2C343F), Color(0xFF1E242C)), Glass(Color(0xFF435062), Color(0xFF374252)), Raised)
+/** Ist ein Kinderprofil aktiv, ist auch das Glas warm und nicht nur der Grund. */
+internal val Warm = Glasses(Glass(Color(0xFF4E4030), Color(0xFF36291C)), Glass(Color(0xFF3B3024), Color(0xFF281F16)), Glass(Color(0xFF5F4B30), Color(0xFF4F3D26)), Color(0xFF36291C))
+/** Die Kachel eines Kindes leuchtet kräftiger, auch bei den Grossen. */
+internal val ChildTile = Glass(Color(0xFF7A5524), Color(0xFF543A1A))
+internal val glasses @Composable get() = if (accent == Gold) Warm else Cool
 /** Für Plakate und Zeilen genügt eine feine Linie. */
 internal val Fine = Color.White.copy(alpha = .13f)
-internal val Rim = Brush.linearGradient(0f to Color.White.copy(alpha = .40f), .35f to Color.White.copy(alpha = .14f), .7f to Color.White.copy(alpha = .10f), 1f to Color.White.copy(alpha = .22f))
+internal val Rim get() = Brush.linearGradient(0f to Color.White.copy(alpha = .40f), .35f to Color.White.copy(alpha = .14f), .7f to Color.White.copy(alpha = .10f), 1f to Color.White.copy(alpha = .22f))
 
 /** Der Grund jeder Seite: fast schwarz, mit zwei weiten, blauen Lichtern, bei Kindern warmen. */
 @Composable
@@ -125,7 +132,7 @@ internal fun Words(text: String, modifier: Modifier = Modifier, color: Color = B
 internal fun CarButton(text: String, modifier: Modifier = Modifier, main: Boolean = false, big: Boolean = false, enabled: Boolean = true, light: Boolean = false, onClick: () -> Unit) {
     val scheme = MaterialTheme.colorScheme; val fill = if (light && scheme.primary != Gold) White else scheme.primary; val bold = (main || light) && enabled
     Button(
-        onClick, modifier.heightIn(min = if (big) Main else Touch).then(if (bold) Modifier else Modifier.background(if (enabled) GlassFill else Off, CircleShape)), enabled, CircleShape,
+        onClick, modifier.heightIn(min = if (big) Main else Touch).then(if (bold) Modifier else Modifier.background(if (enabled) glasses.button.brush() else Off, CircleShape)), enabled, CircleShape,
         ButtonDefaults.buttonColors(if (bold) fill else Color.Transparent, if (bold) (if (fill == White) Night else scheme.onPrimary) else Bright, Color.Transparent, Soft.copy(alpha = .85f)),
         border = if (enabled) BorderStroke(1.dp, Rim) else null, contentPadding = PaddingValues(if (big) 28.dp else 14.dp, 8.dp),
     ) { Text(text, fontSize = if (big) 28.sp else 24.sp, lineHeight = if (big) 32.sp else 28.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis) }
@@ -134,7 +141,7 @@ internal fun CarButton(text: String, modifier: Modifier = Modifier, main: Boolea
 /** Ein Knopf nur mit einem Zeichen; [name] liest die Sprachausgabe vor. */
 @Composable
 internal fun SignButton(sign: Sign, name: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) = Box(
-    modifier.size(Touch).clip(CircleShape).then(if (enabled) Modifier.background(GlassFill).border(1.dp, Rim, CircleShape) else Modifier.background(Off)).clickable(enabled, name, Role.Button, onClick = onClick).semantics { contentDescription = name }, Alignment.Center,
+    modifier.size(Touch).clip(CircleShape).then(if (enabled) Modifier.background(glasses.button.brush()).border(1.dp, Rim, CircleShape) else Modifier.background(Off)).clickable(enabled, name, Role.Button, onClick = onClick).semantics { contentDescription = name }, Alignment.Center,
 ) { Glyph(sign, if (enabled) Bright else Color(0xFF5A6678), 32.dp) }
 
 /** Ausgeschaltet: kaum mehr als der Grund, ohne Kante. */
@@ -184,7 +191,7 @@ internal fun Cover(lists: Lists, key: String, title: String, exists: Boolean, mo
     val (top, bottom) = light(title)
     Box(modifier.clip(RoundedCornerShape(18.dp)).background(Brush.verticalGradient(listOf(top, bottom))).border(1.dp, Fine, RoundedCornerShape(18.dp))) {
         Picture(lists, key, exists, Modifier.fillMaxSize()) { Words(title, Modifier.padding(10.dp), bold = true, lines = 5, center = true) }
-        if (fraction != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Night.copy(alpha = .8f)))).padding(12.dp, 14.dp)) { Meter(fraction, Modifier.fillMaxWidth()) }
+        if (fraction != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .5f to Night.copy(alpha = .82f), 1f to Night.copy(alpha = .9f))).padding(start = 12.dp, top = 28.dp, end = 12.dp, bottom = 14.dp)) { Meter(fraction, Modifier.fillMaxWidth()) }
     }
 }
 
@@ -201,13 +208,11 @@ internal fun Header(title: String, onBack: () -> Unit, modifier: Modifier = Modi
     end()
 }
 
-/** Zeilen liegen ruhiger als Knöpfe. */
-private val RowFill = Brush.verticalGradient(listOf(Color(0xFF2C343F), Color(0xFF1E242C)))
 private val ChosenRim = SolidColor(Color.White.copy(alpha = .42f))
 /** Gewählt heisst wie überall: helleres Glas, dazu die Schrift im Akzent. */
-internal fun Modifier.tile(chosen: Boolean = false, warm: Boolean = false, shape: Shape = Corner) = clip(shape).background(if (chosen) ChosenFill else if (warm) WarmFill else RowFill).border(1.dp, if (chosen) ChosenRim else if (warm) Rim else SolidColor(Fine), shape)
-/** Kinder leuchten warm. */
-private val WarmFill = Brush.verticalGradient(listOf(Color(0xFF7A5524), Color(0xFF543A1A)))
+@Composable
+internal fun Modifier.tile(chosen: Boolean = false, child: Boolean = false, shape: Shape = Corner) =
+    clip(shape).background((if (chosen) glasses.chosen else if (child) ChildTile else glasses.row).brush()).border(1.dp, if (chosen) ChosenRim else if (child) Rim else SolidColor(Fine), shape)
 
 /** Was auf einer Seite steht, solange sie leer ist: unterwegs, nicht geklappt oder ein Satz. */
 @Composable

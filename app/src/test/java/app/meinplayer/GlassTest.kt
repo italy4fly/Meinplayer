@@ -87,7 +87,8 @@ class GlassTest {
     /** Ein grünes oder rotes Cover färbt nur den oberen Teil. Darunter ist jede Seite gleich. */
     @Test fun everyPageStandsOnTheSameGround() {
         val plain = render("grund") { Box(Modifier.fillMaxSize().ground()) }
-        val film = render("grund-film") { Box(Modifier.fillMaxSize().ground().coverLight(mutableStateOf(Color(0xFF2E5E3A).copy(alpha = 0.34f)))) }
+        val green = mutableStateOf(Color(0xFF2E5E3A).copy(alpha = 0.34f))
+        val film = render("grund-film") { Box(Modifier.fillMaxSize().ground().coverLight(green)) }
         assertTrue(plain[0.5f, 0.02f] != film[0.5f, 0.02f])
         for (x in listOf(0f, 0.5f, 1f)) for (y in listOf(COVER_REACH + 0.01f, 0.6f, 0.9f)) assertEquals("$x $y", plain[x, y], film[x, y])
         // Blau bei den Grossen, warm bei den Kindern, und nirgends eine harte Stelle.

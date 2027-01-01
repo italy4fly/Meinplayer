@@ -650,6 +650,29 @@ class RemoteTest : AppRobot() {
         assertEquals("192.168.1.30", graph.buttons.control?.host)
     }
 
+    /** Koppeln, Lautstärke und Ausschalten auf einem kleinen Handy mit grosser Schrift: jeder Knopf erreichbar, gross genug und ganz zu lesen. */
+    @Test @Config(qualifiers = "w360dp-h640dp-320dpi", fontScale = 1.5f)
+    fun linkingOnASmallPhoneWithLargeText() {
+        fun whole(vararg names: String) = names.forEach { name ->
+            val node = ui.onNode(hasText(name) and androidx.compose.ui.test.hasClickAction()).performScrollTo().fetchSemanticsNode(); val d = node.layoutInfo.density.density; val b = node.boundsInRoot
+            assertTrue("$name $b", b.left >= 0 && b.right <= 360 * d && b.bottom <= 640 * d && node.touchBoundsInRoot.height / d >= 47.5f)
+            val out = ArrayList<androidx.compose.ui.text.TextLayoutResult>(); ui.runOnUiThread { ui.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out) }
+            out.single().let { assertTrue("$name ist abgeschnitten: ${it.size} ${it.multiParagraph.height}", (0 until it.lineCount).none { i -> it.isLineEllipsized(i) || it.getLineRight(i) > it.size.width + 2 } && it.multiParagraph.height <= b.height) }
+        }
+        links.samsungs = listOf(samsung); startLinking(streamer); waitFor("Samsung Q80"); shot("r26-klein-gross-samsung"); whole("Nochmal suchen", "Über Stube mit Code verbinden", "Später")
+        tap("Über Stube mit Code verbinden"); waitFor("Tippe den Code ein"); shot("r27-klein-gross-code"); whole("Verbinden", "Später")
+        ui.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("4f21ab"); ui.waitForIdle(); ui.onNodeWithText("Verbinden").performScrollTo().performClick()
+        waitFor("Verbunden mit Stube"); shot("r28-klein-gross-ausprobieren"); whole("Leiser", "Lauter", "Klappt, fertig", "Klappt nicht, anders verbinden")
+    }
+
+    /** Das Profil eines Kindes macht auch die Fernbedienung warm: die Haupttaste in Gold statt Blau. */
+    @Test fun childKeysAreWarm() {
+        setUp(); ui.runOnUiThread { graph.switchProfile(graph.user.addProfile("Mia", 0, child = true).also { id -> graph.user.editProfile(id) { it.copy(access = app.meinplayer.core.KidsAccess(daytimeOnly = false).withItem("live:zdf", "ZDF", true)) } }) }; waitFor("schaltet ZDF ein"); ui.waitForIdle(); shot("r29-kind-tasten")
+        val key = ui.onNodeWithContentDescription("Einschalten").fetchSemanticsNode().boundsInRoot
+        val c = android.graphics.BitmapFactory.decodeFile("${System.getProperty("bilder")}/r29-kind-tasten.png").getPixel(key.left.toInt() + 30, key.center.y.toInt())
+        assertTrue(Integer.toHexString(c), android.graphics.Color.red(c) > 200 && android.graphics.Color.blue(c) < 120)
+    }
+
     @Test fun refusalIsExplainedAndSettingsOfferItAgain() {
         links.samsungs = listOf(samsung)
         links.allowed = kotlinx.coroutines.CompletableDeferred(false)

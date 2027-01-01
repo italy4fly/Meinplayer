@@ -16,7 +16,7 @@ class FakeHost(
     /** Was ein Sender schickt. Danach bleibt die Leitung offen und stumm, wie bei einem hängenden Anbieter. */
     var stream: ByteArray = ByteArray(200_000) { (it * 7).toByte() },
 ) : Host {
-    val adult = Who("p1", "Ich"); val kid = Who("p2", "Nia", child = true, color = 2)
+    val adult = Who("p1", "Ich"); val kid = Who("p2", "Mia", child = true, color = 2)
     var home = Home(
         Phase.READY, who = adult, series = true, movies = true, live = true, phone = true, children = listOf(kid),
         resume = listOf(

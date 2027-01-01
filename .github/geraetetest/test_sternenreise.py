@@ -118,17 +118,23 @@ def one_right():
     time.sleep(4)
 def killed():
     """Die App verschwindet mitten in einer Runde: Sterne und Sticker sind danach dieselben, und die Runde geht dort weiter, wo sie war."""
+    # Der Schritt davor endet auf der Seite „Spielen“, und ein Zurück von dort führte aus der App hinaus.
+    if not front(T): enter()
     open_task("Zählen"); one_right(); at = progress(); was = checked(T); to_cards(); enter(); until("Die Runde geht weiter", task_open); assert progress() == at, f"Vorher Aufgabe {at}, nach dem Neustart {progress()}"
     picture("10-runde-wieder"); assert save(T) == was, f"Der Spielstand hat sich geändert:\n{was[:800]}\n--- jetzt\n{save(T)[:800]}"; home()
 def quick():
     leave(); scroll_to(T); x1, y1, x2, y2 = box(find(T)); at = f"{(x1 + x2) // 2} {(y1 + y2) // 2}"; shell(f"input tap {at}; input tap {at}"); until("Die Sternenreise ist offen", lambda: front(T) and readable(), 60); assert pages(T) == 1, f"{pages(T)} Seiten der Sternenreise sind offen"
 def fold():
     open_task("Zählen"); was = progress()
-    def answer(): n = next(iter(answers(screen()).values()), None); tap_node(n) if n else None
+    def answer(): n = next(iter(answers(screen()).values()), None); return lambda: tap_node(n) if n else None
     spiele.folded(T, answer, lambda: until("Die Aufgabe ist noch offen", lambda: (p := progress()) is not None and p >= was and find("Aufgabe nochmal anhören")), "12-klappen")
 def evening():
-    """Ein Abend mitten in einer Aufgabe: noch drei Minuten und fünf Sekunden."""
-    nearly_over(); to_cards(); enter(); open_task("Zählen"); said = False; end = time.time() + 14 * 60; last = time.time()
+    """Ein Abend mitten in einer Aufgabe: noch drei Minuten und eine gute halbe. Schon das Öffnen kostet davon eine Viertelminute, der Weg in eine Aufgabe noch einmal so viel, und der Satz steht nur sechzehn Sekunden da. Darum zuerst hinschauen, bis er kommt, und erst dann die Aufgabe öffnen."""
+    nearly_over(220); to_cards(); enter(); said = False; end = time.time() + 14 * 60; last = time.time()
+    while not said and time.time() - last < 75 and not find("Jetzt landet die Rakete", False):
+        if find(SOON[T], False): said = True; print("ok   Der Satz vom Feierabend steht da", flush=True); picture("20-feierabend")
+    if (n := find("Verstanden")) is not None: tap_node(n); time.sleep(1); assert not find(SOON[T], False), "Ein Tipp auf den Satz räumt ihn nicht weg"
+    open_task("Zählen")
     while not find("Jetzt landet die Rakete", False):
         assert time.time() < end, f"Nach 14 Minuten ist es noch nicht Nacht. Satz gesehen: {said}, zu lesen {texts()}"; seen = named()
         if not said and any(SOON[T] in t for t in seen): said = True; print("ok   Der Satz vom Feierabend steht da", flush=True); picture("20-feierabend")

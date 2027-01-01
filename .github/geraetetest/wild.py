@@ -187,12 +187,15 @@ def audible(what, act, again=None, secs=40):
     assert told() > n, f"{what}: Die Erzählerin sagt nichts"
     assert ear.heard, f"{what}: Die App meldet, dass die Erzählerin spricht, aber Android mischt keine Tonspur der App. Entweder ist wirklich nichts zu hören, oder die Prüfungen auf Stille beweisen auf diesem Gerät nichts.\n" + "\n".join(l for l in shell("dumpsys media.audio_flinger").splitlines() if "Tracks" in l or re.search(r"\byes\b", l))[:1500]
     print(f"ok   {what}: zu hören, {ear.heard[0]}", flush=True)
-def told(what="Erzählerin spricht"): return adb("logcat", "-d", "-s", "MeinPlayer").count(what)
+SAID = {}
+def told(what="Erzählerin spricht"):
+    """Wie oft das im Protokoll stand. Auf dem Fold fallen alte Zeilen schon nach drei Minuten heraus, und eine Zahl, die dabei kleiner wird, sähe aus wie ein neuer Satz. Darum bleibt jede einmal gelesene Zeile gezählt."""
+    SAID.update(dict.fromkeys(adb("logcat", "-d", "-v", "threadtime", "-s", "MeinPlayer").splitlines())); return sum(what in l for l in SAID)
 def hush(what, secs=3):
     """Spätestens [secs] Sekunden nach dem Hinausgehen ist nichts mehr zu hören, und es fängt auch niemand neu an zu sprechen."""
     time.sleep(secs); said = told(); loud = (tracks() or sounding()) and (time.sleep(.7) or tracks() or sounding())
     assert not loud, f"{what}: nach {secs} Sekunden ist noch etwas zu hören: " + " | ".join(tracks() + [l.strip()[:160] for l in playbacks() if "state:started" in l])
-    time.sleep(1.5); assert not tracks() and told() == said, f"{what}: Erst war es still, dann spricht doch wieder jemand"
+    time.sleep(1.5); late, n = tracks(), told(); assert not late and n == said, f"{what}: Erst war es still, dann spricht doch wieder jemand. Sätze vorher {said}, jetzt {n}. " + " | ".join(late)
     print(f"ok   {what}: still", flush=True)
 
 # --- Nach jedem Spiel ---

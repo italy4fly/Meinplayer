@@ -110,11 +110,19 @@ def phone():
 
 # ---- Fernseher ----
 
+def same_network():
+    """Der Rechner mit der Gegenstelle steht bei 10.0.2.2. Im Abbild mit Android 9 liegt das WLAN dahinter in einem eigenen Netz, von dort findet die App niemanden: Dann läuft alles über den anderen Anschluss."""
+    def near(): return re.search(r"inet 10\.0\.2\.\d+/(1[6-9]|2[0-4]) ", shell("ip -4 addr"))
+    print("Anschlüsse:", *re.findall(r"inet (\S+) .*?(\S+)\n", shell("ip -4 addr")), flush=True)
+    if "inet 192.168." in shell("ip -4 addr") or not near(): shell("svc wifi disable"); time.sleep(8); print("Ohne WLAN:", shell("ip -4 addr"), shell("ip route"), flush=True)
+    until("Im selben Netz wie die Gegenstelle", near, 60)
+    until("Das Netz steht", lambda: "1 received" in shell("ping -c 1 -W 3 10.0.2.2"), 60)
+
 def television():
     import fernsehen as T
     put_on("Vorher.apk"); assert OLD in number(); adb("logcat", "-G", "8M"); adb("logcat", "-c")
     shell("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
-    T.start_tv(); T.sign_in_by_phone(); until("4.8 angemeldet", lambda: find("Jetzt im Fernsehen"), 60); T.add_child(); T.cards()
+    same_network(); T.start_tv(); T.sign_in_by_phone(); until("4.8 angemeldet", lambda: find("Jetzt im Fernsehen"), 60); T.add_child(); T.cards()
     T.press("ok"); until("Klotzhafen ist offen", lambda: T.front("KlotzhafenActivity")); time.sleep(5); T.press("ok"); time.sleep(2); [T.press("runter", "rechts", "rechts", "ok", "ok", "rechts", "ok", "rechts", "ok") for _ in range(4)]; time.sleep(4)
     furnish(); peer = Peer("Gegenstelle"); peer.say("name Stefan"); peer.say("favorit movie:1"); T.pair(peer)
     peer.call("Gegenstelle kennt den Fernseher und Mia", lambda: ":8898" in peer.last("GERAETE") and "Mia" in peer.last("FAVORITEN")); peer.spielbuch(); peer.call("Mias Spielbuch ist drüben", lambda: peer.count("SPIELBUCH Mia")); limit(peer)

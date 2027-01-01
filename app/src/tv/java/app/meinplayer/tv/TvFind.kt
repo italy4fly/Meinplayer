@@ -230,7 +230,7 @@ internal fun TvFind(library: Library, nav: NavViewModel) {
     Row(Modifier.fillMaxSize().padding(start = ContentStart).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
         FocusArea(keys) { area ->
             Column(area.width(280.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth().height(48.dp).pane(androidx.compose.foundation.shape.CircleShape, small = true).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(48.dp).pane(androidx.compose.foundation.shape.CircleShape).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(R.drawable.ic_search, null, Modifier.padding(end = 10.dp).size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(query.ifEmpty { "Was suchst du?" }, style = MaterialTheme.typography.titleMedium, color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White, maxLines = 1, overflow = TextOverflow.StartEllipsis)
                 }

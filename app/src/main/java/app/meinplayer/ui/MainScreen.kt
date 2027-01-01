@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.runtime.rememberUpdatedState
@@ -190,11 +191,11 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
     // Auf der Seite eines Titels taucht sein Cover den ganzen Raum in Farbe, sonst fällt nur von oben etwas Licht herein.
     val deep = !split && (screen is Screen.MovieDetail || screen is Screen.SeriesDetail)
     val paneGlow = nav.besideGlow.takeIf { split }
-    val paneLight = animateColorAsState(paneGlow?.top?.copy(alpha = if (beside is Screen.Guide) 0.18f else 0.28f) ?: Color.Transparent, tween(600), label = "Licht rechts")
-    val paneShade = animateColorAsState(paneGlow?.bottom?.copy(alpha = if (beside is Screen.Guide) 0.10f else 0.14f) ?: Color.Transparent, tween(600), label = "Schatten rechts")
+    val paneLight = animateColorAsState(paneGlow?.top?.let { inRoom(it) }?.copy(alpha = if (beside is Screen.Guide) 0.18f else 0.28f) ?: Color.Transparent, tween(600), label = "Licht rechts")
+    val paneShade = animateColorAsState(paneGlow?.bottom?.let { inRoom(it) }?.copy(alpha = if (beside is Screen.Guide) 0.10f else 0.14f) ?: Color.Transparent, tween(600), label = "Schatten rechts")
     val paneGround = MaterialTheme.colorScheme.surfaceContainerLow
-    val light by animateColorAsState(glow?.top?.copy(alpha = if (deep) 0.30f else 0.24f) ?: Color.Transparent, tween(600), label = "Licht")
-    val shade by animateColorAsState(glow?.bottom?.takeIf { keys }?.copy(alpha = 0.30f) ?: Color.Transparent, tween(600), label = "Schatten")
+    val light = animateColorAsState(glow?.top?.let { inRoom(it) }?.copy(alpha = if (deep) 0.34f else 0.28f) ?: Color.Transparent, tween(600), label = "Licht")
+    val shade = animateColorAsState(glow?.bottom?.takeIf { keys }?.let { inRoom(it) }?.copy(alpha = 0.30f) ?: Color.Transparent, tween(600), label = "Schatten")
     val backdrop = rememberBackdrop()
     // Seiten zum Blättern laufen unter der Leiste durch. Wo unten etwas feststeht oder getippt wird, bleibt sie frei.
     val under = !keys && (screen == null || showsTitle || playing)
@@ -223,19 +224,16 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
 
     Scaffold(
         // Das Licht des wichtigsten Titels fällt von oben in den Raum.
-        Modifier.drawBehind {
-            drawRect(shade)
-            drawRect(Brush.verticalGradient(listOf(light, light.copy(alpha = 0f)), endY = size.height * 0.45f))
+        Modifier.drawBehind { if (shade.value.alpha > 0f) drawRect(shade.value) }.coverLight(light).then(
             // Die rechte Seite liegt als eigenes Blatt neben dem Scharnier. Rechts reicht es über den Rand hinaus.
-            if (split) {
-                val at = Offset((RAIL + left + SEAM).toPx(), 0f)
-                val sheet = Size(size.width - at.x + RoundStage.toPx(), size.height)
-                val round = CornerRadius(RoundStage.toPx())
-                drawRoundRect(paneGround, at, sheet, round)
-                drawRoundRect(paneShade.value, at, sheet, round)
-                drawRoundRect(Brush.verticalGradient(listOf(paneLight.value, paneLight.value.copy(alpha = 0f)), endY = size.height * 0.45f), at, sheet, round)
-            }
-        },
+            if (!split) Modifier else Modifier.drawWithCache {
+                val at = Offset((RAIL + left + SEAM).toPx(), 0f); val sheet = Size(size.width - at.x + RoundStage.toPx(), size.height); val round = CornerRadius(RoundStage.toPx())
+                val fill = paneShade.value.compositeOver(paneGround); val c = paneLight.value; val high = size.height * COVER_REACH
+                // Wo das Licht aufhört, ist es durchsichtig. Die Rundung unten braucht darum keine eigene Form.
+                val shine = Brush.verticalGradient(0f to c, 0.45f to c.copy(alpha = c.alpha * 0.48f), 1f to c.copy(alpha = 0f), endY = high)
+                onDrawBehind { drawRoundRect(fill, at, sheet, round); if (c.alpha > 0f) drawRoundRect(shine, at, sheet, round) }
+            },
+        ),
         containerColor = Color.Transparent,
         topBar = {
             if (keys) RemoteTopBar(profile, play, nav) { choosing = true }
@@ -262,7 +260,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
         },
         bottomBar = {
             // Frei schwebend: Die Seite ist ringsum zu sehen und verliert sich nach unten im Dunkeln.
-            val ground = shade.compositeOver(MaterialTheme.colorScheme.background)
+            val ground = shade.value.compositeOver(MaterialTheme.colorScheme.background)
             Column(
                 // Fängt auch Tipps knapp neben dem Glas ab: Was darunter liegt, war nicht gemeint.
                 Modifier.fillMaxWidth().pointerInput(Unit) {}.drawBehind { if (under && (!posture.wide || play.item != null && !docked)) drawRect(Brush.verticalGradient(0f to ground.copy(alpha = 0f), 0.6f to ground.copy(alpha = 0.75f), 1f to ground.copy(alpha = 0.92f))) }
@@ -272,7 +270,7 @@ fun MainScreen(play: PlayState, covered: Boolean, docked: Boolean = false, nav: 
                 Undo()
                 if (dock != null) { if (!posture.wide) Spacer(Modifier.height(dock.height)) }
                 else if (play.item != null && !keys) MiniPlayer(play, backdrop.takeIf { under })
-                if (!posture.wide) TabBar(nav.tab.takeIf { screen == null }, remote, door = remote && !profile.child, backdrop.takeIf { under }, shade, playroom, playing, onPlay = ::play, onDoor = { goingHome = true }) { switchTo(it) }
+                if (!posture.wide) TabBar(nav.tab.takeIf { screen == null }, remote, door = remote && !profile.child, backdrop.takeIf { under }, shade.value, playroom, playing, onPlay = ::play, onDoor = { goingHome = true }) { switchTo(it) }
             }
         },
     ) { padding ->
@@ -417,7 +415,7 @@ private fun SideRail(selected: Tab?, low: Boolean, playroom: Playroom?, playing:
     val play by rememberUpdatedState(onPlay)
     val shape = RoundedCornerShape(36.dp)
     Column(
-        Modifier.width(76.dp).heightIn(max = (380.dp + 60.dp * (labelScale() - 1f)) * (count.toFloat() / Tab.entries.size)).fillMaxHeight().clip(shape).background(Glass).border(1.dp, Rim, shape).padding(vertical = 5.dp)
+        Modifier.width(76.dp).heightIn(max = (380.dp + 60.dp * (labelScale() - 1f)) * (count.toFloat() / Tab.entries.size)).fillMaxHeight().pane(shape).padding(vertical = 5.dp)
             .pointerInput(count) {
                 detectVerticalDragGestures(
                     onDragStart = { finger = it.y / size.height }, onDragCancel = { finger = null },
@@ -452,7 +450,7 @@ private fun TabBar(selected: Tab?, remote: Boolean, door: Boolean, backdrop: Bac
     val shape = RoundedCornerShape(32.dp)
     Row(
         Modifier.widthIn(max = 560.dp).fillMaxWidth().height(if (remote) 64.dp else tabHeight(LocalDensity.current.fontScale))
-            .then(if (backdrop != null) Modifier.glass(backdrop, shade, 32.dp) else Modifier.clip(shape).background(Glass)).border(1.dp, Rim, shape).padding(horizontal = 5.dp)
+            .then(if (backdrop != null) Modifier.glass(backdrop, shade, 32.dp) else Modifier.clip(shape).background(Glass)).brightRim(shape).padding(horizontal = 5.dp)
             .pointerInput(count) {
                 detectHorizontalDragGestures(
                     onDragStart = { finger = it.x / size.width }, onDragCancel = { finger = null },
@@ -589,7 +587,7 @@ private fun MiniPlayer(play: PlayState, backdrop: Backdrop?) {
     val shape = RoundedCornerShape(22.dp)
     val mood = rememberMood(item.title, item.art).softly()
     Column(
-        Modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (backdrop != null) Modifier.glass(backdrop, mood.top.copy(alpha = 0.7f), 22.dp) else Modifier.clip(shape).ambience(mood, 0.72f)).border(1.dp, Rim, shape)
+        Modifier.widthIn(max = 560.dp).fillMaxWidth().then(if (backdrop != null) Modifier.glass(backdrop, mood.top.copy(alpha = 0.7f), 22.dp) else Modifier.clip(shape).ambience(mood, 0.72f)).brightRim(shape)
             .clickable(!hidden, onClickLabel = "Player öffnen") { controller.expanded.value = true },
     ) {
         if (play.durationMs > 0 && !item.isLive) Elapsed(play.durationMs)

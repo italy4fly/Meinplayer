@@ -8,7 +8,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import java.io.ByteArrayOutputStream
 
-// Für die Bilder des Entwurfs: erfundene Namen und gemalte Plakate, gleich für Handy, Fold und Fernseher.
+// Für Bilder, auf denen Plakate zählen: erfundene Namen und gemalte Plakate, gleich für Handy, Fold und Fernseher.
 
 internal val SKIES = listOf(0xFF173A5E to 0xFFF0A35E, 0xFF1F5B57 to 0xFFE9C46A, 0xFF4A2A5C to 0xFFF08A8A, 0xFF20486B to 0xFFBFE3F2, 0xFF6B2F2A to 0xFFF6C177, 0xFF2B3F73 to 0xFFB8C4F5, 0xFF2F5D3A to 0xFFE8E3A0)
 internal val NAMES = listOf(

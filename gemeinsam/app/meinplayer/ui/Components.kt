@@ -217,8 +217,14 @@ fun Modifier.softEdges(state: ScrollableState): Modifier {
 /** Fortschritt ohne Lücke und Endpunkt. */
 @Composable
 fun Bar(fraction: Float, modifier: Modifier = Modifier, track: Color = Color.Black.copy(alpha = 0.55f), color: Color = MaterialTheme.colorScheme.primary, tip: Color = lerp(color, Color.White, 0.45f)) {
-    Box(modifier.fillMaxWidth().height(4.dp).progressSemantics(fraction.coerceIn(0f, 1f)).drawBehind { rail(fraction, 0f, size.height, color, tip, track) })
+    Box(modifier.fillMaxWidth().height(4.dp).progressSemantics(fraction.coerceIn(0f, 1f)).painted(BarLook(fraction, color, tip, track)) { b ->
+        val done = size.width * b.fraction.coerceIn(0f, 1f); val round = CornerRadius(size.height / 2); val long = Size(done.coerceAtLeast(size.height).coerceAtMost(size.width), size.height)
+        val fill = Brush.horizontalGradient(0f to b.color, 0.55f to b.color, 1f to b.tip, endX = done.coerceAtLeast(1f))
+        onDrawBehind { drawRoundRect(b.track, cornerRadius = round); if (done > 0f) drawRoundRect(fill, size = long, cornerRadius = round) }
+    })
 }
+
+private data class BarLook(val fraction: Float, val color: Color, val tip: Color, val track: Color)
 
 /** Eine Schiene mit dem Stück, das schon zurückgelegt ist. Zur Spitze hin wird es heller. */
 internal fun DrawScope.rail(fraction: Float, top: Float, thick: Float, color: Color, tip: Color, track: Color) {
@@ -227,31 +233,35 @@ internal fun DrawScope.rail(fraction: Float, top: Float, thick: Float, color: Co
     if (done > 0f) drawRoundRect(Brush.horizontalGradient(0f to color, 0.55f to color, 1f to tip, endX = done.coerceAtLeast(1f)), Offset(0f, top), Size(done.coerceAtLeast(thick).coerceAtMost(size.width), thick), round)
 }
 
-/** Schalter aus Glas. Ein und Aus unterscheiden sich auch ohne Farbe: Ein ist gefüllt, steht rechts und trägt einen Haken, Aus ist klar und steht links. @param onChange null, wenn die ganze Zeile schaltet  @param light auf hellem Grund, wie ihn am Fernseher die angewählte Zeile hat */
+/** Schalter aus Glas. Ein und Aus unterscheiden sich auch ohne Farbe: Ein ist gefüllt, steht rechts und trägt einen Haken, Aus ist klar und steht links. Kante und Griff heben sich auch ausgeschaltet mindestens 3 zu 1 ab. @param onChange null, wenn die ganze Zeile schaltet  @param light auf hellem Grund, wie ihn am Fernseher die angewählte Zeile hat */
 @Composable
 fun GlassSwitch(on: Boolean, onChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true, light: Boolean = false) {
-    val at by animateFloatAsState(if (on) 1f else 0f, spring(0.8f, 700f), label = "Schalter")
-    val accent = MaterialTheme.colorScheme.primary; val ink = MaterialTheme.colorScheme.onPrimary
-    Canvas((if (onChange != null) Modifier.minimumInteractiveComponentSize() else Modifier).then(modifier)
+    val at = animateFloatAsState(if (on) 1f else 0f, spring(0.8f, 700f), label = "Schalter")
+    Spacer((if (onChange != null) Modifier.minimumInteractiveComponentSize() else Modifier).then(modifier)
         .then(if (onChange != null) Modifier.toggleable(on, remember { MutableInteractionSource() }, null, enabled, Role.Switch, onChange) else Modifier)
-        .graphicsLayer { alpha = if (enabled) 1f else 0.4f }.size(54.dp, 32.dp)) {
-        val h = size.height; val line = 1.dp.toPx(); val round = CornerRadius(h / 2)
-        // Der Schein um den eingeschalteten Schalter, in drei Ringen gemalt.
-        for (i in 3 downTo 1) { val o = i * 2.2.dp.toPx(); if (!light) drawRoundRect(accent, Offset(-o, -o), Size(size.width + 2 * o, h + 2 * o), CornerRadius(h / 2 + o), alpha = 0.10f * at) }
-        if (light) drawRoundRect(Color(0xFF59636F), cornerRadius = round)
-        drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFB4C8E0).copy(alpha = 0.16f), Color(0xFFB4C8E0).copy(alpha = 0.24f))), cornerRadius = round)
-        drawRoundRect(accent, cornerRadius = round, alpha = at)
-        drawRoundRect(Color.White.copy(alpha = 0.34f + 0.20f * (1f - at)), Offset(line / 2, line / 2), Size(size.width - line, h - line), round, style = Stroke(line))
-        val r = h / 2 - 4.dp.toPx(); val x = h / 2 + (size.width - h) * at; val c = Offset(x, h / 2)
-        drawCircle(lerp(if (light) Color(0xFFC3CAD3) else Color(0xFF78828F), Color(0xFFF2F4F8), at), r, c)
-        drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f)), c.y - r, c.y + r), r - line / 2, c, style = Stroke(line))
-        if (at > 0.01f) {
-            val m = Offset(h * 0.52f, h / 2); val u = h * 0.15f
+        .graphicsLayer { alpha = if (enabled) 1f else 0.4f }.size(54.dp, 32.dp).painted(SwitchLook(at, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, light)) { (place, accent, ink, light) ->
+            val h = size.height; val line = 1.dp.toPx(); val round = CornerRadius(h / 2); val r = h / 2 - 4.dp.toPx(); val pen = Stroke(line); val inner = Size(size.width - line, h - line); val half = Offset(line / 2, line / 2)
+            val rail = Brush.verticalGradient(listOf(Color(0xFFB4C8E0).copy(alpha = 0.14f), Color(0xFFB4C8E0).copy(alpha = 0.20f)))
+            val shine = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.55f), Color.White.copy(alpha = 0.12f)), h / 2 - r, h / 2 + r)
+            val m = Offset(h * 0.52f, h / 2); val u = h * 0.15f; val tick = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             val check = Path().apply { moveTo(m.x - u, m.y); lineTo(m.x - u * 0.2f, m.y + u * 0.8f); lineTo(m.x + u * 1.2f, m.y - u * 0.8f) }
-            drawPath(check, ink, at, Stroke(2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-        }
-    }
+            val off = if (light) Color(0xFFDFE4EA) else Color(0xFF9AA5B3)
+            onDrawBehind {
+                val at = place.value
+                // Der Schein um den eingeschalteten Schalter, in drei Ringen gemalt.
+                if (!light && at > 0f) for (i in 3 downTo 1) { val o = i * 2.2.dp.toPx(); drawRoundRect(accent, Offset(-o, -o), Size(size.width + 2 * o, h + 2 * o), CornerRadius(h / 2 + o), alpha = 0.10f * at) }
+                if (light) drawRoundRect(Color(0xFF59636F), cornerRadius = round)
+                drawRoundRect(rail, cornerRadius = round)
+                drawRoundRect(accent, cornerRadius = round, alpha = at)
+                drawRoundRect(Color.White, half, inner, round, pen, 0.34f + 0.22f * (1f - at))
+                val c = Offset(h / 2 + (size.width - h) * at, h / 2)
+                drawCircle(lerp(off, Color(0xFFF2F4F8), at), r, c)
+                drawCircle(shine, r - line / 2, c, style = pen)
+                if (at > 0.01f) drawPath(check, ink, at, tick)
+            }
+        })
 }
+private data class SwitchLook(val place: State<Float>, val accent: Color, val ink: Color, val light: Boolean)
 
 /** Schmaler Regler mit rundem Griff, für Position und Lautstärke. @param reach so hoch reicht er für den Finger. Über dem Fernsehbild fängt sonst schon knapp daneben die Wischfläche an. @param ticks feine Striche für jede Stufe  @param marks längere für die beschrifteten */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -339,7 +349,7 @@ fun CategoryChips(categories: List<Category>, selected: String?, extra: List<Pai
 
 /** Eingabefelder: Seit 4.0 wird der Rand beim Tippen nur heller. Amber bleibt der Hauptsache vorbehalten. */
 @Composable
-fun fieldColors() = if (!V4) OutlinedTextFieldDefaults.colors() else MaterialTheme.colorScheme.onSurfaceVariant.let { OutlinedTextFieldDefaults.colors(focusedBorderColor = it, focusedLabelColor = it, unfocusedBorderColor = Color.White.copy(alpha = 0.2f), unfocusedContainerColor = Glass, focusedContainerColor = Glass) }
+fun fieldColors() = if (!V4) OutlinedTextFieldDefaults.colors() else MaterialTheme.colorScheme.onSurfaceVariant.let { OutlinedTextFieldDefaults.colors(focusedBorderColor = it, focusedLabelColor = it, unfocusedBorderColor = Color.White.copy(alpha = 0.38f), unfocusedContainerColor = Glass, focusedContainerColor = Glass) }
 
 /** Gewähltes ist ganz in der Akzentfarbe gefüllt. */
 @Composable

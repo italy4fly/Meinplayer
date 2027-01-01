@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.runtime.State
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ButtonDefaults
@@ -9,8 +10,8 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -20,13 +21,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import app.meinplayer.V4
 import app.meinplayer.core.Names
-
-/**
- * Entwurf: zwei Farben stehen zur Wahl. BLAU ist die Vorlage, GOLD behält das bisherige Gold als Akzent.
- * Umschalten: hier, oder für die Bilder mit -Pentwurf=blau|gold.
- */
-enum class ColorWay { BLUE, GOLD }
-val LOOK = if (System.getProperty("entwurf") == "gold") ColorWay.GOLD else ColorWay.BLUE
 
 /** Tiefer Grund, helles Glas, Weiss für die Hauptsache. */
 val Deep = Color(0xFF0F1115)
@@ -61,10 +55,12 @@ private fun scheme(accent: Color, on: Color, tint: Color, light: Color) = darkCo
     error = Color(0xFFFF8A80),
     onError = Color(0xFF3B0A06),
 )
+/** Gold ist allein den Kindern vorbehalten. */
 private val Warm = scheme(Gold, OnGold, Color(0xFF4A3510), Color(0xFFFFD58A))
-internal val Colors = if (LOOK == ColorWay.GOLD) Warm else scheme(Color(0xFF4A8FE7), Color(0xFF06121F), Color(0xFF1B3A63), Color(0xFFA3CBFF))
+/** Blau für alle Seiten der Erwachsenen. */
+internal val Colors = scheme(Color(0xFF4A8FE7), Color(0xFF06121F), Color(0xFF1B3A63), Color(0xFFA3CBFF))
 
-/** Im Bereich der Kinder bleibt es in beiden Farben warm. */
+/** Im Bereich der Kinder ist alles warm. */
 val LocalChild = staticCompositionLocalOf { false }
 
 @Composable
@@ -102,7 +98,7 @@ val LiveRed = Color(0xFFFF6B5E)
 
 /**
  * Jeder Titel und jeder Sender wirft sein eigenes Licht in den Raum. So sieht die App auch dann nach etwas aus,
- * wenn der Anbieter kein einziges Bild liefert. Amber bleibt allein den Knöpfen vorbehalten.
+ * wenn der Anbieter kein einziges Bild liefert. Der Akzent bleibt Knöpfen und Fortschritt vorbehalten.
  */
 class Ambience(val top: Color, val bottom: Color)
 
@@ -114,8 +110,8 @@ internal val ambiences = listOf(
 /** Derselbe Name bekommt immer dieselbe Farbe – daran erkennt man Dinge wieder. */
 fun ambienceOf(name: String): Ambience = ambiences[Math.floorMod(Names.searchable(name).hashCode(), ambiences.size)]
 
-fun Modifier.ambience(a: Ambience, alpha: Float = 1f): Modifier = drawWithCache {
-    val base = Brush.linearGradient(listOf(a.top, a.bottom), Offset.Zero, Offset(size.width, size.height))
+fun Modifier.ambience(a: Ambience, alpha: Float = 1f): Modifier = painted(Triple(a.top, a.bottom, alpha)) { (top, bottom, alpha) ->
+    val base = Brush.linearGradient(listOf(top, bottom), Offset.Zero, Offset(size.width, size.height))
     val glow = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.13f), Color.Transparent), Offset(size.width * 0.12f, 0f), size.maxDimension.coerceAtLeast(1f) * 0.8f)
     onDrawBehind { drawRect(base, alpha = alpha); drawRect(glow, alpha = alpha) }
 }
@@ -123,16 +119,37 @@ fun Modifier.ambience(a: Ambience, alpha: Float = 1f): Modifier = drawWithCache 
 /** Zwölf Prozent Weiss: die feine Kante jeder Fläche. */
 val Hairline = Color.White.copy(alpha = 0.12f)
 
-/** Der Raum hinter allem: fast schwarz, mit zwei weiten, blauen Lichtern, bei Kindern warmen. Nur gemalt. */
+private val NearLight = Color(0xFF1D3E59)
+private val FarLight = Color(0xFF17293C)
+private val WarmNear = Color(0xFF52381A)
+private val WarmFar = Color(0xFF33261A)
+
+/** Der Raum hinter allem: fast schwarz, mit zwei weiten, blauen Lichtern, bei Kindern warmen. Das erste ist mit dem Grund schon verrechnet, das zweite nur dort gemalt, wo es scheint: So wird kein Bildpunkt öfter bemalt als nötig. */
 @Composable
 fun Modifier.ground(): Modifier = ground(LocalChild.current)
-private fun Modifier.ground(warm: Boolean): Modifier = drawWithCache {
-    val GlowNear = Color(if (warm) 0xFF52381A else 0xFF1D3E59); val GlowFar = Color(if (warm) 0xFF33261A else 0xFF17293C)
-    val far = size.maxDimension.coerceAtLeast(1f)
-    val near = Brush.radialGradient(0f to GlowNear.copy(alpha = 0.85f), 0.5f to GlowNear.copy(alpha = 0.32f), 1f to GlowNear.copy(alpha = 0f), center = Offset(size.width, size.height * 0.12f), radius = far * 0.62f)
-    val low = Brush.radialGradient(0f to GlowFar.copy(alpha = 0.9f), 0.5f to GlowFar.copy(alpha = 0.36f), 1f to GlowFar.copy(alpha = 0f), center = Offset(0f, size.height * 0.86f), radius = far * 0.5f)
-    onDrawBehind { drawRect(Deep); drawRect(near); drawRect(low) }
+private fun Modifier.ground(warm: Boolean): Modifier = painted(warm) {
+    val glow = if (it) WarmNear else NearLight; val dim = if (it) WarmFar else FarLight; val far = size.maxDimension.coerceAtLeast(1f)
+    val near = Brush.radialGradient(0f to lerp(Deep, glow, 0.85f), 0.5f to lerp(Deep, glow, 0.32f), 1f to Deep, center = Offset(size.width, size.height * 0.12f), radius = far * 0.62f)
+    val r = far * 0.5f; val y = size.height * 0.86f
+    val low = Brush.radialGradient(0f to dim.copy(alpha = 0.9f), 0.5f to dim.copy(alpha = 0.36f), 1f to dim.copy(alpha = 0f), center = Offset(0f, y), radius = r)
+    val top = (y - r).coerceAtLeast(0f); val area = Size(minOf(r, size.width), size.height - top)
+    onDrawBehind { drawRect(near); drawRect(low, Offset(0f, top), area) }
 }
+
+/**
+ * Das Licht eines Covers über dem Grund: nur im oberen Drittel, und mit dem Licht des Raums gemischt. So bleibt jede Seite in derselben Farbe, auch wenn das Plakat grün oder rot ist, und bei Kindern warm.
+ * @param color gilt schon mit Deckkraft; erst beim Malen gelesen, damit beim Überblenden nichts neu aufgebaut wird
+ */
+fun Modifier.coverLight(color: State<Color>): Modifier = painted(color) {
+    val c = it.value; val high = size.height * COVER_REACH
+    val brush = Brush.verticalGradient(0f to c, 0.45f to c.copy(alpha = c.alpha * 0.48f), 1f to c.copy(alpha = 0f), startY = 0f, endY = high.coerceAtLeast(1f))
+    onDrawBehind { if (c.alpha > 0f) drawRect(brush, size = Size(size.width, high)) }
+}
+/** So weit reicht das Licht nach unten. */
+internal const val COVER_REACH = 0.38f
+/** Die Farbe eines Covers, dem Raum angeglichen. */
+@Composable
+fun inRoom(c: Color): Color = lerp(c, if (LocalChild.current) WarmNear else NearLight, 0.35f)
 
 // ---- Ruhige Bühne: nur mit V4 ----
 
@@ -157,10 +174,10 @@ fun coverOf(name: String): Ambience {
 
 private fun seed(name: String) = (name.hashCode() * -0x61c88647) ushr 1
 
-fun Modifier.cover(name: String, a: Ambience = coverOf(name)): Modifier = drawWithCache {
+fun Modifier.cover(name: String, a: Ambience = coverOf(name)): Modifier = painted(Triple(name, a.top, a.bottom)) { (name, top, bottom) ->
     val h = seed(name)
     val right = h and 1 == 1
-    val base = Brush.verticalGradient(listOf(a.top, a.bottom))
+    val base = Brush.verticalGradient(listOf(top, bottom))
     val from = Offset(size.width * if (right) 0.9f else 0.1f, size.height * (0.05f + (h ushr 2) % 4 * 0.08f))
     val glow = Brush.radialGradient(listOf(Color.White.copy(alpha = 0.10f), Color.Transparent), from, size.maxDimension.coerceAtLeast(1f) * 0.7f)
     val round = size.width * (0.55f + (h ushr 5) % 4 * 0.09f)

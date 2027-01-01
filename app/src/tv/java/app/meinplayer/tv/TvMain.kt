@@ -1,9 +1,11 @@
 package app.meinplayer.tv
 
+import androidx.compose.ui.graphics.compositeOver
+import app.meinplayer.ui.painted
 import app.meinplayer.ui.accentText
 import app.meinplayer.ui.LocalChild
 import androidx.compose.ui.graphics.drawscope.Stroke
-import app.meinplayer.ui.Rim
+import app.meinplayer.ui.brightLight
 import app.meinplayer.ui.ground
 import app.meinplayer.ui.ForChild
 import app.meinplayer.ui.LocalCovered
@@ -363,13 +365,17 @@ private class RailPlaces(val at: (String, Pair<Float, Float>) -> Unit, val focus
 private val LocalRail = staticCompositionLocalOf { RailPlaces({ _, _ -> }, { _, _ -> }) }
 
 /** Die Kapsel aus Glas um die Reiter, darin eine hellere unter dem, wo man gerade ist. */
-private fun Modifier.capsule(places: Map<String, Pair<Float, Float>>, last: String, here: String) = drawBehind {
-    val from = places[Tab.entries.first().name]?.first ?: return@drawBehind; val to = places[last]?.second ?: return@drawBehind
+private fun Modifier.capsule(places: Map<String, Pair<Float, Float>>, last: String, here: String) = painted(Triple(places, last, here)) { (places, last, here) ->
+    val from = places[Tab.entries.first().name]?.first; val to = places[last]?.second
+    if (from == null || to == null) return@painted onDrawBehind { }
     val out = 3.dp.toPx(); val line = 1.dp.toPx(); val at = Offset(-out, from - out); val area = Size(size.width + 2 * out, to - from + 2 * out); val round = CornerRadius(27.dp.toPx())
-    drawRoundRect(Color(0xB3161920), at, area, round)
-    drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFA9C1DC).copy(alpha = 0.22f), Color(0xFFA9C1DC).copy(alpha = 0.11f)), at.y, at.y + area.height), at, area, round)
-    drawRoundRect(Rim, at, area, round, style = Stroke(line))
-    places[here]?.let { (top, end) -> val size = Size(size.width, end - top); drawRoundRect(Color.White.copy(alpha = 0.20f), Offset(0f, top), size, CornerRadius(24.dp.toPx())); drawRoundRect(Rim, Offset(0f, top), size, CornerRadius(24.dp.toPx()), style = Stroke(line)) }
+    val glass = Color(0xFFA9C1DC); val base = Color(0xB3161920); val pen = Stroke(line)
+    val fill = Brush.verticalGradient(listOf(glass.copy(alpha = 0.18f).compositeOver(base), glass.copy(alpha = 0.09f).compositeOver(base)), at.y, at.y + area.height)
+    val edge = brightLight(); val spot = places[here]; val inner = CornerRadius(24.dp.toPx())
+    onDrawBehind {
+        drawRoundRect(fill, at, area, round); drawRoundRect(edge, at, area, round, style = pen)
+        if (spot != null) { val (top, end) = spot; val size = Size(size.width, end - top); drawRoundRect(Color.White.copy(alpha = 0.20f), Offset(0f, top), size, inner); drawRoundRect(Color.White.copy(alpha = 0.26f), Offset(0f, top), size, inner, style = pen) }
+    }
 }
 
 private fun Modifier.dropDown(drop: Drop) = drawBehind {

@@ -1,7 +1,6 @@
 package app.meinplayer.tv
 
 import app.meinplayer.ui.Hairline
-import app.meinplayer.ui.Rim
 import app.meinplayer.ui.pane
 import app.meinplayer.ui.accentText
 import android.app.Activity
@@ -98,7 +97,7 @@ internal fun RowScope.KeyCap(id: String, label: String, weight: Float = 1f, icon
     val focused by source.collectIsFocusedAsState()
     val color = if (focused) OnHere else if (on) accentText else Color.White
     Box(
-        Modifier.weight(weight).height(40.dp).halo(focused, 11.dp, tight = true).spot(id).clip(RoundedCornerShape(11.dp)).then(if (focused) Modifier.background(Here) else Modifier.background(KnobFill)).border(1.dp, Hairline, RoundedCornerShape(11.dp)).press(source, onClick = onClick).semantics { contentDescription = label }, Alignment.Center,
+        Modifier.weight(weight).height(40.dp).halo(focused, 11.dp, tight = true).spot(id).clip(RoundedCornerShape(11.dp)).then(if (focused) Modifier.background(Here) else Modifier.knob()).border(1.dp, Hairline, RoundedCornerShape(11.dp)).press(source, onClick = onClick).semantics { contentDescription = label }, Alignment.Center,
     ) { if (icon != null) AppIcon(icon, null, Modifier.size(20.dp), color) else Text(label, color = color, style = MaterialTheme.typography.titleMedium, maxLines = 1) }
 }
 
@@ -136,7 +135,7 @@ internal fun ShowCard(hit: ProgramSearch.Hit, id: String, now: Long, onLong: () 
     val live = now in p.start until p.end
     val time = moment(p.start, p.end, now) + if (live) "  ·  noch ${minutes((p.end - now).toInt().coerceAtLeast(60))}" else ""
     TvCard(id, Modifier.size(236.dp, ShowHeight).semantics { contentDescription = "${p.title}, $time, ${hit.channel.name}" }, onLong = onLong, onClick = onClick) {
-        val ground = if (live) Modifier.ambience(rememberMood(hit.channel.name, hit.channel.logo).softly()) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).background(KnobFill)
+        val ground = if (live) Modifier.ambience(rememberMood(hit.channel.name, hit.channel.logo).softly()) else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh).knob()
         Column(Modifier.fillMaxSize().then(ground).padding(12.dp), Arrangement.SpaceBetween) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ChannelLogo(hit.channel, Modifier.size(52.dp, 32.dp))
@@ -196,7 +195,7 @@ fun TvSearch(library: Library, nav: NavViewModel) {
     Row(Modifier.fillMaxSize().padding(start = ContentStart).typing(::add, ::erase), Arrangement.spacedBy(24.dp)) {
         FocusArea(keys) { area ->
             Column(area.width(280.dp).fillMaxHeight().padding(vertical = EdgeY), Arrangement.spacedBy(6.dp)) {
-                Row(Modifier.fillMaxWidth().height(48.dp).pane(CircleShape, small = true).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().height(48.dp).pane(CircleShape).padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
                     AppIcon(R.drawable.ic_search, null, Modifier.padding(end = 10.dp).size(20.dp), MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(query.ifEmpty { "Was suchst du?" }, style = MaterialTheme.typography.titleMedium, color = if (query.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White, maxLines = 1, overflow = TextOverflow.StartEllipsis)
                 }

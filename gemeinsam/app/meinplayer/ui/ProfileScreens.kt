@@ -115,7 +115,7 @@ fun Avatar(profile: Profile, size: Dp, modifier: Modifier = Modifier, active: Bo
     val nameless = profile.id.isNotEmpty() && !profile.child && profile.look == null && profile.color == 0 && profile.name == Family.DEFAULT_NAME
     Box(modifier.size(size)) {
         Box(
-            (if (active) Modifier.border(3.dp, if (nameless) Color.White.copy(alpha = 0.7f) else color, CircleShape).padding(6.dp) else Modifier).fillMaxSize().clip(CircleShape).then(if (nameless) Modifier.background(NamelessFill).border(1.dp, Rim, CircleShape) else Modifier.background(color)),
+            (if (active) Modifier.border(3.dp, if (nameless) Color.White.copy(alpha = 0.7f) else color, CircleShape).padding(6.dp) else Modifier).fillMaxSize().clip(CircleShape).then(if (nameless) Modifier.background(NamelessFill).rim(CircleShape) else Modifier.background(color)),
             Alignment.Center,
         ) {
             if (profile.look != null) Face(profile.look, color, Modifier.fillMaxSize())
@@ -183,8 +183,8 @@ fun ProfileSheet(nav: NavViewModel, onClose: () -> Unit) {
 internal fun Faces(profiles: List<Profile>, active: String?, size: Dp = 76.dp, modifier: Modifier = Modifier, onPick: (Profile) -> Unit) =
     FlowRow(modifier.padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(12.dp), maxItemsInEachRow = 3) {
         profiles.forEach { p ->
-            val here = p.id == active; // Gold gehört hier den Kindern: Ist es auch der Akzent, ist der Rahmen weiss.
-            val line = if (LOOK == ColorWay.GOLD || LocalChild.current) HighlightWhite else MaterialTheme.colorScheme.primary; val tile = RoundedCornerShape(RoundStage)
+            val here = p.id == active; // Gold gehört den Kindern: Ist es auch der Akzent, ist der Rahmen weiss.
+            val line = if (LocalChild.current) HighlightWhite else MaterialTheme.colorScheme.primary; val tile = RoundedCornerShape(RoundStage)
             Box { Column(
                 // Kinder leuchten warm. Wer gerade schaut, trägt Rahmen und Haken.
                 Modifier.width(size + 28.dp).pressable(RoundedCornerShape(RoundStage)) { onPick(p) }.pane(RoundedCornerShape(RoundStage), warm = p.child).then(if (here) Modifier.background(line.copy(alpha = 0.16f)).border(2.5.dp, line, tile) else Modifier).padding(horizontal = 8.dp, vertical = 12.dp),
@@ -277,7 +277,7 @@ fun PinSheet(title: String, onClose: () -> Unit, onDone: () -> Unit) {
                             ' ' -> Spacer(Modifier.size(72.dp))
                             '<' -> Box(Modifier.size(72.dp).clip(CircleShape).clickable(enabled) { entry.erase() }, Alignment.Center) { AppIcon(R.drawable.ic_backspace, "Ziffer löschen") }
                             else -> Box(
-                                Modifier.size(72.dp).clip(CircleShape).background(Glass).border(1.dp, Rim, CircleShape).clickable(null, ripple(), enabled, role = Role.Button) { touch(Feel.SOFT); entry.press(c) }, Alignment.Center,
+                                Modifier.size(72.dp).clip(CircleShape).background(Glass).rim(CircleShape).clickable(null, ripple(), enabled, role = Role.Button) { touch(Feel.SOFT); entry.press(c) }, Alignment.Center,
                             ) { Text(c.toString(), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.35f)) }
                         }
                     }

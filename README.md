@@ -6,7 +6,7 @@ IPTV-App für Android und Windows: Live-TV, Filme und Serien vom eigenen Xtream-
 
 ## Installieren
 
-1. `MeinPlayer_Mobile_v4.8.apk` auf dem Handy oder Tablet öffnen (für den Pixel Fold gibt es `MeinPlayer_Fold_v4.8.apk`) und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
+1. `MeinPlayer_Mobile_v4.9.apk` auf dem Handy oder Tablet öffnen (für den Pixel Fold gibt es `MeinPlayer_Fold_v4.9.apk`) und „Aus dieser Quelle installieren“ erlauben (Android 8 oder neuer).
 2. Die Nachricht des Anbieters mit Benutzername, Passwort und Server kopieren.
 3. In der App auf **Einfügen und anmelden** tippen. Fertig.
 
@@ -14,7 +14,7 @@ Zugangsdaten werden nur verschlüsselt auf dem Gerät gespeichert und nur auf au
 
 ## Fernbedienung für ein eigenes Gerät
 
-`MeinPlayer_Fernbedienung_v4.8.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
+`MeinPlayer_Fernbedienung_v4.9.apk` ist eine zweite App für ein altes Handy, das nur noch die Fernbedienung sein soll (z. B. ein Pixel 4). Beide Apps können nebeneinander installiert sein.
 
 1. Installieren und einmal mit den Zugangsdaten anmelden.
 2. Den Fernseher auswählen. Er bleibt gemerkt und lässt sich oben jederzeit wechseln.
@@ -32,7 +32,7 @@ Ohne die Einrichtung in Schritt 3 gelten die Grenzen von Google Cast: Der Fernse
 
 ## Für den Fernseher (Google TV Streamer)
 
-`MeinPlayer_TV_v4.8.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
+`MeinPlayer_TV_v4.9.apk` läuft direkt auf der Box: eigene Oberfläche fürs Steuerkreuz, kein Handy und kein Übertragen nötig.
 
 1. Auf der Box: Einstellungen → System → Info → siebenmal auf **Android TV OS-Build** drücken. Das schaltet die Entwickleroptionen frei.
 2. Die App **Send files to TV** auf Box und Handy installieren und die APK vom Handy an die Box schicken.
@@ -51,7 +51,7 @@ Bei Filmen hält OK an, ◀ ▶ spult. In Listen öffnet langes Drücken von OK 
 
 ## Im geparkten Auto (Android Auto)
 
-`MeinPlayer_Auto_v4.8.apk` ist eine kleine zweite App fürs Handy. Sie zeigt Filme, Serien und Live-TV auf der Anzeige im Auto, aber nur, solange es steht: Beim Losfahren schliesst Android Auto die Seite, und zusätzlich sperrt die App selbst, sobald das GPS Tempo meldet. Sie braucht MeinPlayer auf demselben Handy (nicht auf der Fernbedienung), Android 15 oder neuer und beide APKs aus demselben Release.
+`MeinPlayer_Auto_v4.9.apk` ist eine kleine zweite App fürs Handy. Sie zeigt Filme, Serien und Live-TV auf der Anzeige im Auto, aber nur, solange es steht: Beim Losfahren schliesst Android Auto die Seite, und zusätzlich sperrt die App selbst, sobald das GPS Tempo meldet. Sie braucht MeinPlayer auf demselben Handy (nicht auf der Fernbedienung), Android 15 oder neuer und beide APKs aus demselben Release.
 
 1. Beide APKs installieren und in MeinPlayer angemeldet sein.
 2. MeinPlayer Auto am Handy öffnen und der Anleitung folgen. In Android Auto müssen „Unbekannte Quellen“ erlaubt sein, weil die App nicht aus dem Play Store kommt.

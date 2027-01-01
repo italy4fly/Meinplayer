@@ -72,8 +72,6 @@ internal val Bright = Color(0xFFEDF1F8)
 internal val Soft = Color(0xFFB9C2CF)
 private val Gold = Color(0xFFF5B84B)
 private val Blue = Color(0xFF4A8FE7)
-/** Entwurf: wie LOOK in der Haupt-App. */
-private val LOOK = if (System.getProperty("entwurf") == "gold") Gold else Blue
 /** Für Flächen und Balken. Bei Kindern bleibt es warm. */
 internal val accent @Composable get() = MaterialTheme.colorScheme.primary
 /** Dasselbe für Schrift und Zeichen: heller, damit es auch auf Glas gut zu lesen ist. */
@@ -111,8 +109,7 @@ private fun Modifier.ground(warm: Boolean) = drawWithCache {
 
 @Composable
 internal fun CarTheme(child: Boolean = false, content: @Composable () -> Unit) {
-    val warm = child || LOOK == Gold
-    MaterialTheme(darkColorScheme(primary = if (warm) Gold else Blue, onPrimary = if (warm) Color(0xFF2A1C00) else Color(0xFF06121F), onPrimaryContainer = if (warm) Color(0xFFFFD58A) else Color(0xFFA3CBFF), background = Night, surface = Night, onSurface = Bright), content = content)
+    MaterialTheme(darkColorScheme(primary = if (child) Gold else Blue, onPrimary = if (child) Color(0xFF2A1C00) else Color(0xFF06121F), onPrimaryContainer = if (child) Color(0xFFFFD58A) else Color(0xFFA3CBFF), background = Night, surface = Night, onSurface = Bright), content = content)
 }
 
 /** „S2 F5“ ist kurz genug für die Anzeige, vorgelesen wären es Buchstaben. */

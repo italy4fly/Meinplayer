@@ -293,7 +293,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
                 }
             }
             if (onNext != null) FilledTonalIconButton(
-                onNext, Modifier.size(52.dp).border(1.dp, Rim, CircleShape), colors = IconButtonDefaults.filledTonalIconButtonColors(GlassStrong, Color.White),
+                onNext, Modifier.size(52.dp).rim(CircleShape), colors = IconButtonDefaults.filledTonalIconButtonColors(GlassStrong, Color.White),
             ) { AppIcon(R.drawable.ic_refresh, "Anderer Vorschlag") }
         }
     }
@@ -305,7 +305,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
         // Unten so dunkel, dass die Schrift auf jedem Plakat gleich gut zu lesen ist.
         val ground = lerp(mood.bottom, MaterialTheme.colorScheme.surfaceContainerLowest, 0.90f)
         Box((if (filling) Modifier else Modifier.padding(horizontal = 16.dp, vertical = 4.dp)).then(onOpen?.let { Modifier.pressable(shape, onOptions, "Optionen", it) } ?: Modifier.clip(shape))
-            .then(if (filling) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(min = (low * 0.38f).coerceIn(232.dp, 400.dp))).cover(hero.name, mood).border(1.dp, Rim, shape)
+            .then(if (filling) Modifier.fillMaxSize() else Modifier.fillMaxWidth().heightIn(min = (low * 0.38f).coerceIn(232.dp, 400.dp))).cover(hero.name, mood).rim(shape)
             // Als ein Bild gerundet, sonst blitzt ein helles Plakat an den Ecken unter dem dunklen Grund hervor.
             .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             if (poster != null) Box(Modifier.matchParentSize()) { Artwork(poster, title, Modifier.fillMaxWidth().wrapContentHeight(BiasAlignment.Vertical(-0.6f), unbounded = true).aspectRatio(2f / 3f)) }
@@ -333,7 +333,7 @@ private fun HeroCard(hero: Hero, library: Library, nav: NavViewModel, onNext: ((
         return
     }
     val outer = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, if (V4) SolidColor(Hairline) else Rim, shape).ambience(rememberMood(hero.name, hero.art).softly()).heightIn(min = 248.dp)) {
+    Box((onOpen?.let { outer.pressable(shape, onOptions, "Optionen", it) } ?: outer.clip(shape)).border(1.dp, Hairline, shape).ambience(rememberMood(hero.name, hero.art).softly()).heightIn(min = 248.dp)) {
         // Ohne Bild füllt ein großer, fast unsichtbarer Anfangsbuchstabe die Fläche.
         if (poster == null) Text(
             title.take(1), Modifier.align(Alignment.TopEnd).padding(end = 20.dp).graphicsLayer { alpha = 0.06f * fade.value }.clearAndSetSemantics { }, color = Color.White,
@@ -457,7 +457,7 @@ private fun SmallHint(icon: Int, title: String, text: String, onClose: () -> Uni
 @Composable
 private fun FamilyHint(onLater: () -> Unit, onCreate: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(Glass).border(1.dp, Rim, shape).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+    Column(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().pane(shape).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
         Text("Für die ganze Familie", style = MaterialTheme.typography.titleMedium)
         Text(
             "Eigene Vorschläge für deinen Partner oder deine Partnerin, ein sicherer Bereich für die Kinder.", Modifier.padding(top = 4.dp),

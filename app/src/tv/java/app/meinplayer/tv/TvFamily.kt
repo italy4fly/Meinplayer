@@ -7,7 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.draw.drawBehind
 import app.meinplayer.ui.Deep
-import app.meinplayer.ui.Rim
+import app.meinplayer.ui.rim
 import app.meinplayer.ui.pane
 import app.meinplayer.ui.announcing
 import app.meinplayer.ui.lost
@@ -145,7 +145,7 @@ fun TvPin(title: String, onClose: () -> Unit, change: Boolean = false, onDone: (
                             val focused by source.collectIsFocusedAsState()
                             // Bleibt auch während des Prüfens anwählbar, sonst verlöre der Fokus seinen Platz.
                             Box(
-                                Modifier.size(56.dp).graphicsLayer { alpha = if (entry.enabled) 1f else 0.4f }.halo(focused).spot(c.toString()).clip(CircleShape).then(if (focused) Modifier.background(Here) else Modifier.background(KnobFill)).border(1.dp, Rim, CircleShape)
+                                Modifier.size(56.dp).graphicsLayer { alpha = if (entry.enabled) 1f else 0.4f }.halo(focused).spot(c.toString()).clip(CircleShape).then(if (focused) Modifier.background(Here) else Modifier.knob()).rim(CircleShape)
                                     .press(source) { if (c == '<') entry.erase() else entry.press(c) }.semantics { contentDescription = if (c == '<') "Ziffer löschen" else c.toString() }, Alignment.Center,
                             ) {
                                 val color = if (focused) OnHere else Color.White

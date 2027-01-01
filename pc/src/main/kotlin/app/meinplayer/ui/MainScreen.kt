@@ -1,5 +1,6 @@
 package app.meinplayer.ui
 
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -114,7 +115,7 @@ private fun Notices() {
     LaunchedEffect(Unit) { notices.collectLatest { shown = it; text = it; delay(5_000); text = null } }
     Box(Modifier.fillMaxSize().padding(32.dp), Alignment.BottomCenter) {
         AnimatedVisibility(text != null, enter = fadeIn() + slideInVertically { it }, exit = fadeOut()) {
-            Text(shown, Modifier.widthIn(max = 560.dp).background(Color(0xF22A3448), CircleShape).border(1.dp, Rim, CircleShape).padding(horizontal = 24.dp, vertical = 14.dp), textAlign = TextAlign.Center)
+            Text(shown, Modifier.widthIn(max = 560.dp).background(Color(0xF22A3448), CircleShape).rim(CircleShape).padding(horizontal = 24.dp, vertical = 14.dp), textAlign = TextAlign.Center)
         }
     }
 }
@@ -215,7 +216,7 @@ private fun SideBar(selected: Tab?, profile: Profile, settings: Boolean, onProfi
     val shape = RoundedCornerShape(28.dp)
     val drop = rememberDrop(selected?.let { it.ordinal.toFloat() to it.ordinal + 1f })
     Column(
-        Modifier.fillMaxHeight().padding(12.dp).width(if (wide) 208.dp else 64.dp).clip(shape).background(Glass).border(1.dp, Rim, shape).padding(8.dp),
+        Modifier.fillMaxHeight().padding(12.dp).width(if (wide) 208.dp else 64.dp).pane(shape).padding(8.dp),
         horizontalAlignment = if (wide) Alignment.Start else Alignment.CenterHorizontally,
     ) {
         Row(Modifier.padding(if (wide) PaddingValues(12.dp, 12.dp) else PaddingValues(vertical = 12.dp)), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -256,16 +257,16 @@ private fun SideItem(label: String, icon: Int, on: Boolean, wide: Boolean, onCli
 }
 
 /** Der Tropfen hinter dem gewählten Eintrag. Seine Kanten sind Vielfache der Zeilenhöhe. */
-private fun Modifier.dropBeside(drop: Drop, count: Int) = drawBehind {
+private fun Modifier.dropBeside(drop: Drop, count: Int) = drawWithCache { val edge = brightLight(); onDrawBehind {
     val row = size.height / count
     val top = drop.start.value * row
     val height = (drop.end.value - drop.start.value) * row
-    if (height <= 0f || drop.alpha.value == 0f) return@drawBehind
+    if (height <= 0f || drop.alpha.value == 0f) return@onDrawBehind
     val round = CornerRadius(row / 2)
     val line = 1.dp.toPx()
     drawRoundRect(Color.White.copy(alpha = 0.15f), Offset(0f, top), Size(size.width, height), round, alpha = drop.alpha.value)
-    drawRoundRect(Rim, Offset(line / 2, top + line / 2), Size(size.width - line, height - line), round, drop.alpha.value, Stroke(line))
-}
+    drawRoundRect(edge, Offset(line / 2, top + line / 2), Size(size.width - line, height - line), round, drop.alpha.value, Stroke(line))
+} }
 
 private fun title(screen: Screen?, tab: Tab) = when (screen) {
     null -> tab.label
@@ -333,7 +334,7 @@ private fun MiniPlayer(play: PlayState, modifier: Modifier) {
     val controller = appGraph().player
     val item = play.item ?: return
     val shape = RoundedCornerShape(20.dp)
-    Column(modifier.width(320.dp).clip(shape).background(Color(0xFF141B28)).border(1.dp, Rim, shape).clickable(onClickLabel = "Player öffnen") { controller.expanded.value = true }) {
+    Column(modifier.width(320.dp).clip(shape).background(Color(0xFF141B28)).rim(shape).clickable(onClickLabel = "Player öffnen") { controller.expanded.value = true }) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), Alignment.Center) {
             VideoImage(controller.picture, Modifier.fillMaxSize())
             if (play.status == Status.LOADING) CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 2.dp)

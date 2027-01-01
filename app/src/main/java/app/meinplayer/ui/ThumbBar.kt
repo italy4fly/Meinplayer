@@ -116,12 +116,11 @@ internal fun ThumbBar(state: PlayState, controller: PlaybackController, seam: Dp
 internal val BAR_EDGE = 12.dp
 internal val BarGlass = Color(0xDE161920)
 private val NoticeGlass = Color(0xFF222832)
-internal val Sheen = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.09f), 0.5f to Color.Transparent)
 
 /**
  * Alles zum Bedienen auf einer einzigen Glasfläche. Hinter dem Fernsehbild gibt es nichts zum Weichzeichnen: Das Video liegt auf einer eigenen Ebene. Darum ein ruhiges, dunkles Glas.
  */
-internal fun Modifier.playerPanel(): Modifier = RoundedCornerShape(28.dp).let { padding(BAR_EDGE).fillMaxWidth().clip(it).background(BarGlass).background(Sheen).border(1.dp, Rim, it) }
+internal fun Modifier.playerPanel(): Modifier = RoundedCornerShape(28.dp).let { padding(BAR_EDGE).fillMaxWidth().pane(it, base = BarGlass) }
 
 /** Entweder steht unter jedem Symbol sein Wort oder unter keinem: Abgeschnittene Wörter helfen niemandem. */
 @Composable
@@ -160,7 +159,7 @@ private fun WordIcon(tool: Tool, words: Boolean, modifier: Modifier, icon: Dp = 
 /** Warum gerade kein Bild kommt. TalkBack liest es von selbst vor, ohne etwas zu unterbrechen. */
 @Composable
 internal fun Notice(text: String, modifier: Modifier = Modifier) = Text(
-    text, modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(22.dp)).background(NoticeGlass).border(1.dp, Rim, RoundedCornerShape(22.dp)).padding(14.dp, 11.dp).semantics { liveRegion = LiveRegionMode.Polite },
+    text, modifier.widthIn(max = 480.dp).clip(RoundedCornerShape(22.dp)).background(NoticeGlass).rim(RoundedCornerShape(22.dp)).padding(14.dp, 11.dp).semantics { liveRegion = LiveRegionMode.Polite },
     // Bricht der Text um, soll nicht ein einzelnes Wort übrig bleiben.
     Color.White, style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading), textAlign = TextAlign.Center,
 )

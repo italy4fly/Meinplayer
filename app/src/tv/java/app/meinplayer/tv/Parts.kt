@@ -15,7 +15,8 @@ import app.meinplayer.ui.accentText
 import app.meinplayer.ui.Deep
 import app.meinplayer.ui.GlassSwitch
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import app.meinplayer.ui.Rim
+import app.meinplayer.ui.painted
+import app.meinplayer.ui.rim
 import app.meinplayer.ui.softly
 import app.meinplayer.ui.rememberMood
 import androidx.compose.ui.focus.onFocusChanged
@@ -111,10 +112,10 @@ val shape = RoundedCornerShape(Round)
 /** Grosse Flächen: Listen, Fenster, Bedienung. */
 internal val Panel = RoundedCornerShape(24.dp)
 /** Glas über dem Fernsehbild oder einer anderen Seite. Die Box rechnet keine Unschärfe; dunkler Grund hält die Schrift lesbar. */
-internal fun Modifier.smoked(shape: androidx.compose.ui.graphics.Shape) = clip(shape).background(Color(0xE0161920)).pane(shape)
+internal fun Modifier.smoked(shape: androidx.compose.ui.graphics.Shape) = pane(shape, base = Color(0xF2161920))
 
 /** Glas für Knöpfe und Tasten, oben etwas heller. */
-internal val KnobFill = Brush.verticalGradient(listOf(Color(0xFFC6D6EA).copy(alpha = 0.19f), Color(0xFFC6D6EA).copy(alpha = 0.12f)))
+internal fun Modifier.knob() = painted(Unit) { val fill = Brush.verticalGradient(listOf(Color(0xFFC6D6EA).copy(alpha = 0.19f), Color(0xFFC6D6EA).copy(alpha = 0.12f))); onDrawBehind { drawRect(fill) } }
 
 /** Der leuchtende Rahmen um das Gewählte: ein heller Ring mit etwas Abstand, darum herum ein Schein, der rasch ausläuft. Nur gemalt, und nur für das eine Stück, auf dem man steht. @param round null für runde Knöpfe  @param tight für Tasten dicht an dicht: schmaler Ring ohne Schein */
 @Composable
@@ -174,7 +175,7 @@ fun TvButton(text: String, id: String, modifier: Modifier = Modifier, @DrawableR
     val color = if (focused) OnHere else if (on) accentText else Color.White
     Row(
         modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.4f }.halo(focused).spot(id, onFocus).clip(CircleShape)
-            .then(if (focused) Modifier.background(Here) else if (on) Modifier.background(Color.White.copy(alpha = 0.22f)) else Modifier.background(KnobFill)).border(1.dp, Rim, CircleShape).press(source, enabled, onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 18.dp),
+            .then(if (focused) Modifier.background(Here) else if (on) Modifier.background(Color.White.copy(alpha = 0.22f)) else Modifier.knob()).rim(CircleShape).press(source, enabled, onClick = onClick).heightIn(min = 42.dp).padding(horizontal = 18.dp),
         Arrangement.spacedBy(9.dp, Alignment.CenterHorizontally), Alignment.CenterVertically,
     ) {
         if (icon != null) AppIcon(icon, null, Modifier.size(20.dp), mark?.takeIf { !focused } ?: color)
@@ -190,7 +191,7 @@ fun TvIcon(@DrawableRes icon: Int, label: String, id: String, modifier: Modifier
     val scale = grow(focused, 1.08f, source)
     Column(modifier.width(if (big) 84.dp else 76.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.35f }.halo(focused).spot(id).clip(CircleShape).then(if (focused) Modifier.background(Here) else Modifier.background(KnobFill)).border(1.dp, Rim, CircleShape)
+            Modifier.graphicsLayer { scaleX = scale; scaleY = scale; alpha = if (enabled) 1f else 0.35f }.halo(focused).spot(id).clip(CircleShape).then(if (focused) Modifier.background(Here) else Modifier.knob()).rim(CircleShape)
                 .press(source, enabled, onClick = onClick).size(if (big) 58.dp else 48.dp).semantics { contentDescription = label }, Alignment.Center,
         ) { AppIcon(icon, null, Modifier.size(if (big) 32.dp else 25.dp), if (focused) OnHere else mark ?: if (on) accentText else Color.White) }
         Text(label, Modifier.padding(top = 10.dp).graphicsLayer { alpha = if (focused) 1f else 0f }, style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1, softWrap = false)
@@ -206,7 +207,7 @@ fun TvLine(
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     Row(
-        modifier.fillMaxWidth().spot(id, onFocus).clip(shape).then(if (focused) Modifier.background(Here) else if (selected) Modifier.background(KnobFill).border(1.dp, Rim, shape) else Modifier)
+        modifier.fillMaxWidth().spot(id, onFocus).clip(shape).then(if (focused) Modifier.background(Here) else if (selected) Modifier.knob().rim(shape) else Modifier)
             .press(source, enabled, onLong, onClick).padding(padding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -326,7 +327,7 @@ fun TvDialog(entry: String, onClose: () -> Unit, width: Dp = 440.dp, aside: Bool
     CompositionLocalProvider(LocalSpots provides spots, LocalContentColor provides MaterialTheme.colorScheme.onSurface, LocalBringIntoViewSpec provides Inset) {
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (aside) 0.35f else 0.6f)).freshKeys(), if (above > 0.dp) Alignment.BottomEnd else if (aside) Alignment.CenterEnd else Alignment.Center) {
             Column(
-                Modifier.padding(top = EdgeY, bottom = maxOf(EdgeY, above), start = 0.dp, end = if (aside) EdgeX else 0.dp).width(width).clip(Panel).background(Color(0xFF1A1E27)).pane(Panel)
+                Modifier.padding(top = EdgeY, bottom = maxOf(EdgeY, above), start = 0.dp, end = if (aside) EdgeX else 0.dp).width(width).pane(Panel, base = Color(0xFF181B23))
                     .padding(vertical = 10.dp).fading(scroll).verticalScroll(scroll).padding(horizontal = if (above > 0.dp) 14.dp else 24.dp, vertical = if (above > 0.dp) 4.dp else 14.dp), content = content,
             )
         }
@@ -343,10 +344,11 @@ internal object Inset : androidx.compose.foundation.gestures.BringIntoViewSpec {
 }
 
 /** Oben und unten läuft eine Liste weich aus, aber nur dort, wo noch etwas kommt. Ohne eigene Ebene, die Box soll dafür nichts rechnen. */
-internal fun Modifier.fading(scroll: ScrollState, color: Color = Color(0xFF1E232D)) = drawWithContent {
-    drawContent(); val h = 18.dp.toPx()
-    if (scroll.canScrollBackward) drawRect(Brush.verticalGradient(listOf(color, color.copy(alpha = 0f)), 0f, h), size = Size(size.width, h))
-    if (scroll.canScrollForward) drawRect(Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), size.height - h, size.height), Offset(0f, size.height - h))
+internal fun Modifier.fading(scroll: ScrollState) = painted(scroll) { scroll ->
+    // Dieselben Farben, die das Glas darunter oben und unten hat.
+    val h = 18.dp.toPx(); val top = Color(0xFF272E38); val low = Color(0xFF1E242D); val end = size.height - h
+    val above = Brush.verticalGradient(listOf(top, top.copy(alpha = 0f)), 0f, h); val below = Brush.verticalGradient(listOf(low.copy(alpha = 0f), low), end, size.height)
+    onDrawWithContent { drawContent(); if (scroll.canScrollBackward) drawRect(above, size = Size(size.width, h)); if (scroll.canScrollForward) drawRect(below, Offset(0f, end), Size(size.width, h)) }
 }
 
 class TvAction(@param:DrawableRes val icon: Int?, val label: String, val detail: String? = null, val selected: Boolean = false, val onClick: () -> Unit)

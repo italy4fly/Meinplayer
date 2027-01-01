@@ -1,0 +1,124 @@
+package app.meinplayer.v4
+
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import org.junit.Assert.assertTrue
+import android.widget.ImageView
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.ui.PlayerView
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowLayoutInfo
+import androidx.window.testing.layout.FoldingFeature
+import androidx.window.testing.layout.WindowLayoutInfoPublisherRule
+import app.meinplayer.data.Keys
+import app.meinplayer.data.Progress
+import app.meinplayer.playback.Playable
+import app.meinplayer.playback.PlayState
+import app.meinplayer.playback.PlaybackController
+import app.meinplayer.playback.Status
+import app.meinplayer.NAMES
+import app.meinplayer.SKIES
+import app.meinplayer.scenery
+import app.meinplayer.showCovers
+import app.meinplayer.ui.Screen
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/** Was am Glas seit 4.9 heikel ist und sonst kein Test fotografiert: fast weisse Plakate, das kleinste Handy, die Fenster rechts im Player. Alle Titel sind erfunden. */
+@Config(sdk = [35], qualifiers = PHONE)
+class GlassPicturesTest : GameRobot() {
+    @get:Rule(order = -2) val hinge = WindowLayoutInfoPublisherRule()
+    private val library get() = graph.repository.library.value!!
+
+    @Before fun names() {
+        server.renames = NAMES
+        server.coverColors = SKIES
+        server.plot = "Auf der letzten Fähre des Jahres begegnen sich zwei Menschen, die beide etwas zurücklassen wollen. Dann zieht Nebel auf, und der Hafen ist plötzlich weiter weg als je zuvor."
+        server.scenes = true
+    }
+
+    private fun begin() {
+        server.showCovers(ui.activity); server.painter = { a, b -> scenery(400, 600, a, b) }; server.widePainter = { a, b -> scenery(960, 540, a, b) }
+        login()
+    }
+    private fun used() {
+        val now = System.currentTimeMillis()
+        ui.runOnUiThread {
+            graph.user.introSeen(); library.channels.take(3).forEach { graph.user.toggleFavorite(Keys.live(it.key)) }; graph.user.addRecent(library.channels[4].key)
+            graph.user.saveProgress(Keys.movie(4), Progress(1_500_000, 5_200_000, now - 9_000)); graph.user.saveProgress(Keys.movie(7), Progress(4_100_000, 5_900_000, now - 8_000))
+            graph.user.saveProgress(Keys.episode(102), Progress(1_700_000, 3_060_000, now - 7_000, 1, 1, 2, "Lügen", "mkv")); graph.user.saveProgress(Keys.movie(2), Progress(3_000_000, 8_000_000, now))
+        }
+        until { nav.picks != null }; waitFor("Mach da weiter, wo du warst")
+    }
+    private fun settle() { val end = System.nanoTime() + 2_000_000_000; until { System.nanoTime() > end }; ui.waitForIdle() }
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun picture(name: String) { settle(); captureScreenRoboImage("${System.getProperty("bilder")}/glas-$name.png") }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> flow(name: String) = PlaybackController::class.java.getDeclaredField(name).apply { isAccessible = true }.get(graph.player) as MutableStateFlow<T>
+    private fun show(s: PlayState) { ui.runOnUiThread { graph.player.expanded.value = true; flow<PlayState>("_state").value = s }; ui.waitForIdle() }
+
+    /** Robolectric zeigt kein Video: Ein gemaltes Standbild steht an seiner Stelle. */
+    private fun still(a: Long, b: Long) = ui.runOnUiThread {
+        fun find(v: android.view.View): PlayerView? = v as? PlayerView ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        val bytes = scenery(1600, 900, a.toInt(), b.toInt())
+        find(ui.activity.window.decorView)!!.overlayFrameLayout!!.addView(ImageView(ui.activity).apply { scaleType = ImageView.ScaleType.CENTER_CROP; setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) })
+    }
+    private fun tracks() {
+        fun group(id: String, selected: Boolean, f: Format) = Tracks.Group(TrackGroup(id, f), false, intArrayOf(C.FORMAT_HANDLED), booleanArrayOf(selected))
+        fun sound(l: String, n: Int) = Format.Builder().setSampleMimeType("audio/mp4a-latm").setLanguage(l).setChannelCount(n).build()
+        ui.runOnUiThread { flow<Tracks>("_tracks").value = Tracks(listOf(group("1", true, sound("de", 6)), group("2", false, sound("en", 2)), group("3", false, Format.Builder().setSampleMimeType("text/vtt").setLanguage("de").build()), group("4", true, Format.Builder().setSampleMimeType("text/vtt").setLanguage("fr").build()))) }
+    }
+
+    private fun watch() { begin(); show(PlayState(Playable.Film(library.movieById.getValue(2)), Status.PAUSED, positionMs = 3_120_000, durationMs = 5_220_000)); still(0xFF173A5E, 0xFFF0A35E) }
+    private fun press(what: String) { ui.onAllNodesWithContentDescription(what).onFirst().performClick(); ui.waitForIdle() }
+
+    // ---- Startseite und Film ----
+    @Test fun startAndFilm() { begin(); used(); picture("start"); ui.runOnUiThread { nav.open(Screen.MovieDetail(2)) }; waitFor("Fähre"); picture("film") }
+    @Test fun brightCovers() {
+        server.coverColors = listOf(0xFFF4F6F8 to 0xFFFFFFFF, 0xFFFFF6E0 to 0xFFFFFFFF, 0xFFE8F2FA to 0xFFFFFFFF)
+        begin(); used(); picture("start-hell"); ui.runOnUiThread { nav.open(Screen.MovieDetail(2)) }; waitFor("Fähre"); picture("film-hell")
+    }
+    /** Auch auf dem kleinsten Handy steht der grosse Knopf über der Leiste. */
+    private fun mainButtonShows() {
+        val button = ui.onNode(hasText("Weiterschauen") and hasClickAction()).getBoundsInRoot(); val bar = ui.onAllNodesWithText("Live-TV").onFirst().getBoundsInRoot()
+        assertTrue("$button über $bar", button.height >= 48.dp && button.bottom < bar.top)
+    }
+    @Test @Config(qualifiers = SMALL) fun smallestPhone() { begin(); used(); picture("start-klein"); mainButtonShows() }
+    @Test @Config(qualifiers = SMALL, fontScale = 1.5f) fun smallestPhoneLargeType() { begin(); used(); picture("start-klein-gross"); mainButtonShows() }
+    @Test @Config(qualifiers = OPENED) fun unfolded() {
+        begin(); hinge.overrideWindowLayoutInfo(WindowLayoutInfo(listOf(FoldingFeature(ui.activity, state = FoldingFeature.State.FLAT, orientation = FoldingFeature.Orientation.VERTICAL)))); ui.waitForIdle()
+        used(); picture("start-innen")
+    }
+
+    // ---- Fenster rechts im Player ----
+    private fun sound(name: String) { watch(); tracks(); press("Ton und Untertitel"); waitFor("Untertitel"); picture(name); ui.onNodeWithText("Französisch").assertIsDisplayed() }
+    @Test @Config(qualifiers = PHONE_ACROSS) fun soundWindow() = sound("player-ton")
+    @Test @Config(qualifiers = PHONE_ACROSS, fontScale = 1.5f) fun soundWindowLargeType() = sound("player-ton-gross")
+    @Test @Config(qualifiers = PHONE_ACROSS) fun timerWindow() { watch(); press("Schlummer-Timer"); waitFor("15 Minuten"); picture("player-timer") }
+    @Test @Config(qualifiers = PHONE_ACROSS) fun qualityWindow() {
+        begin(); show(library.channels.first { it.variants.size > 1 }.let { PlayState(Playable.Live(it, it.variants[0], library.channels), Status.PAUSED) }); still(0xFF1F5B57, 0xFFE9C46A); press("Qualität"); picture("player-qualitaet")
+    }
+}
+
+private const val SMALL = "w360dp-h640dp-xhdpi"
+private const val PHONE = "w411dp-h891dp-420dpi"
+private const val PHONE_ACROSS = "w891dp-h411dp-land-420dpi"
+private const val OPENED = "w852dp-h883dp-390dpi"

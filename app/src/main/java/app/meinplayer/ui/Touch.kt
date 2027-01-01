@@ -151,16 +151,16 @@ fun Button(
 ) = androidx.compose.material3.Button(
     // Ohne eigene Farbe trägt er den Akzent. Weiss ist nur der eine Knopf auf der Bühne und der Titelseite, alle anderen sind aus Glas.
     felt(Feel.KEY, onClick), modifier, enabled, shape, colors ?: ButtonDefaults.buttonColors(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary, Glass, MaterialTheme.colorScheme.onSurfaceVariant),
-    border = if (colors != null) BorderStroke(1.dp, Rim) else null, contentPadding = contentPadding, content = content,
+    border = if (colors != null) rimStroke() else null, contentPadding = contentPadding, content = content,
 )
 
 @Composable
 fun FilledTonalButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, colors: ButtonColors = ButtonDefaults.filledTonalButtonColors(GlassStrong, Color.White), content: @Composable RowScope.() -> Unit) =
-    androidx.compose.material3.FilledTonalButton(felt(Feel.KEY, onClick), modifier, enabled, colors = colors, border = BorderStroke(1.dp, Rim), content = content)
+    androidx.compose.material3.FilledTonalButton(felt(Feel.KEY, onClick), modifier, enabled, colors = colors, border = rimStroke(), content = content)
 
 @Composable
 fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
-    androidx.compose.material3.OutlinedButton(felt(Feel.KEY, onClick), modifier, enabled, colors = ButtonDefaults.outlinedButtonColors(Glass, MaterialTheme.colorScheme.onSurface), border = BorderStroke(1.dp, Rim), content = content)
+    androidx.compose.material3.OutlinedButton(felt(Feel.KEY, onClick), modifier, enabled, colors = ButtonDefaults.outlinedButtonColors(Glass, MaterialTheme.colorScheme.onSurface), border = rimStroke(), content = content)
 
 @Composable
 fun TextButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
@@ -175,7 +175,7 @@ fun IconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Bool
 
 @Composable
 fun FilterChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier, shape: Shape, colors: SelectableChipColors) =
-    androidx.compose.material3.FilterChip(selected, felt(Feel.SNAP, onClick), label, modifier, shape = shape, colors = colors, border = BorderStroke(1.dp, if (selected) Rim else SolidColor(Hairline)))
+    androidx.compose.material3.FilterChip(selected, felt(Feel.SNAP, onClick), label, modifier, shape = shape, colors = colors, border = BorderStroke(1.dp, Hairline))
 
 @Composable
 fun FilledIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) =

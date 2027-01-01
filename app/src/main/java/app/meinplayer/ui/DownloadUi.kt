@@ -161,7 +161,7 @@ internal fun FilmMark(movie: Movie, library: Library, details: MovieDetails?, wi
     Mark(d, Playable.Film(movie), { filmWish(d, movie, library, details) }) { entry, onClick ->
         if (wide) Labelled(if (entry == null) "Herunterladen" else entry.words(), modifier, entry, onClick)
         else FilledTonalIconButton(
-            onClick, modifier.size(48.dp).border(1.dp, Rim, CircleShape).semantics { contentDescription = if (entry == null) "Film herunterladen" else "Download"; if (entry != null) stateDescription = entry.words() },
+            onClick, modifier.size(48.dp).rim(CircleShape).semantics { contentDescription = if (entry == null) "Film herunterladen" else "Download"; if (entry != null) stateDescription = entry.words() },
             colors = IconButtonDefaults.filledTonalIconButtonColors(Glass, Color.White),
         ) { Sign(entry) }
     }

@@ -274,7 +274,7 @@ private fun Picture(name: String, poster: String?, backdrop: String?, modifier: 
     var scene by remember(backdrop) { mutableStateOf(false) }
     val over = animateFloatAsState(if (scene) 1f else 0f, tween(400), label = "Szenenbild")
     val covered by remember { derivedStateOf { over.value == 1f } }
-    Box(modifier.clip(RoundedCornerShape(RoundStage)).border(1.dp, Rim, RoundedCornerShape(RoundStage)).cover(name, mood)) {
+    Box(modifier.clip(RoundedCornerShape(RoundStage)).rim(RoundedCornerShape(RoundStage)).cover(name, mood)) {
         if (!covered) {
             if (poster != null) Artwork(poster, name, Modifier.align(Alignment.Center).padding(vertical = 16.dp).fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(cardShape).border(1.dp, Hairline, cardShape))
             else Artwork(null, name, Modifier.fillMaxSize())

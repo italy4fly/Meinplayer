@@ -4,7 +4,7 @@ import xml.etree.ElementTree as ET
 
 APK, OUT, LOG = sys.argv[1:4]
 os.makedirs(OUT, exist_ok=True)
-VERSION = "4.8"  # die Version, die gerade geprüft wird
+VERSION = "4.9"  # die Version, die gerade geprüft wird
 
 def adb(*a, check=False, raw=False):
     try: r = subprocess.run(["adb", *a], capture_output=True, timeout=120, check=check)

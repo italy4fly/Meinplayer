@@ -90,7 +90,7 @@ fun LoginsScreen(nav: NavViewModel) {
         all.forEach { l ->
             val state = states[l.id]
             Row(
-                Modifier.padding(16.dp, 6.dp).fillMaxWidth().clip(shape).background(Glass).border(1.dp, Rim, shape).clickable { chosen = l }.padding(16.dp, 14.dp),
+                Modifier.padding(16.dp, 6.dp).fillMaxWidth().pane(shape).clickable { chosen = l }.padding(16.dp, 14.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
@@ -208,7 +208,7 @@ fun expiryText(name: String, at: Long): String = ((at - now()).toDouble() / DAY)
 @Composable
 internal fun ExpiryHint(name: String, at: Long, onOk: () -> Unit) {
     val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().clip(shape).background(Glass).border(1.dp, Rim, shape).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
+    Column(Modifier.padding(16.dp, 12.dp, 16.dp, 0.dp).fillMaxWidth().pane(shape).padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 8.dp)) {
         Text(expiryText(name, at), style = MaterialTheme.typography.titleMedium)
         Text("Am ${date(at)}. Verlängern kannst du bei deinem Anbieter.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         TextButton(onOk, Modifier.align(Alignment.End)) { Text("Verstanden") }

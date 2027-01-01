@@ -613,7 +613,7 @@ private fun TimeBubble(text: String, at: Float, modifier: Modifier) = Text(
         val p = measurable.measure(Constraints())
         val thumb = 10.dp.roundToPx()
         layout(room.maxWidth, room.maxHeight) { p.place((thumb + ((room.maxWidth - 2 * thumb) * at).toInt() - p.width / 2).coerceIn(0, (room.maxWidth - p.width).coerceAtLeast(0)), 2.dp.roundToPx() - p.height) }
-    }.clearAndSetSemantics { testTag = "Vorschau" }.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).border(1.dp, Rim, CircleShape).padding(16.dp, 7.dp),
+    }.clearAndSetSemantics { testTag = "Vorschau" }.clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest).rim(CircleShape).padding(16.dp, 7.dp),
     Color.White, style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
 )
 

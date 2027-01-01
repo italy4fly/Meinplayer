@@ -7,7 +7,7 @@ plugins {
 }
 
 // Dieselbe Nummer wie die Haupt-App: Zusammen gebaut, passen sie auch zusammen.
-val number = "4.8"
+val number = "4.9"
 
 // Die Version steht im Dateinamen, damit man auf dem Handy sieht, was man installiert.
 base.archivesName.set("MeinPlayer_Auto_v$number")
@@ -20,7 +20,7 @@ android {
         applicationId = "app.meinplayer.auto"
         minSdk = 35 // Android Auto zeigt solche Apps erst ab Android 15
         targetSdk = 36
-        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: 22) + 22 // wie in :app
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.plus(100) ?: 22) + 23 // wie in :app
         versionName = number
     }
 
@@ -58,8 +58,6 @@ android {
             it.systemProperty("manifest", "build/intermediates/merged_manifest/release/processReleaseMainManifest/AndroidManifest.xml")
             it.systemProperty("bilder", "build/outputs/roborazzi")
             it.systemProperty("roborazzi.test.record", "true")
-            // Entwurf fürs neue Aussehen, wie in :app.
-            providers.gradleProperty("entwurf").orNull?.let { e -> it.systemProperty("entwurf", e) }
             it.systemProperty("robolectric.dependency.repo.id", "mirror")
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
         }

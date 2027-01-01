@@ -51,8 +51,14 @@ def until(what, probe, secs=40):
     raise SystemExit("FEHLT: " + what)
 
 def chosen(nodes, n):
-    """Ist das gewählt? Compose meldet „selected“ nur bei Reitern unter diesem Namen, sonst als „checked“. Und liegt etwas in der Kachel, steht ihr Name in einem eigenen, gleich grossen Knoten darin."""
-    return any(m.get("bounds") == n.get("bounds") and m.get("checked") == "true" for m in nodes)
+    """Ist das gewählt? Compose meldet „selected“ nur bei Reitern unter diesem Namen, sonst als „checked“. Und liegt etwas in der Kachel, steht ihr Name in einem eigenen Knoten darin.
+    Der ist gleich gross oder, wo auch ein Tipp knapp daneben zählt, rundum kleiner als die Kachel: Dann haben beide dieselbe Mitte."""
+    box = lambda m: list(map(int, re.findall(r"-?\d+", m.get("bounds", "")))) or [0] * 4
+    x1, y1, x2, y2 = box(n)
+    def same(m):
+        a1, b1, a2, b2 = box(m)
+        return a1 <= x1 and b1 <= y1 and a2 >= x2 and b2 >= y2 and abs(a1 + a2 - x1 - x2) <= 4 and abs(b1 + b2 - y1 - y2) <= 4
+    return any(m.get("checked") == "true" and same(m) for m in nodes)
 
 def tap_node(n):
     x1, y1, x2, y2 = map(int, re.findall(r"\d+", n.get("bounds")))

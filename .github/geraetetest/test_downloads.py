@@ -5,9 +5,9 @@ from laden import *
 FILM = os.path.join(os.path.dirname(LOG), "movie.mkv"); SIZE = os.path.getsize(FILM)
 
 # So liegt die App heute auf den Geräten: 4.0, angemeldet
-print(adb("install", "-r", "Alt.apk")); prepare()
+put_on("Alt.apk"); prepare()
 open_app(); until("Vorspann der 4.0 vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("4.0 angemeldet")
-print(adb("install", "-r", APK)); open_app(); signed_in("Nach dem Update noch angemeldet"); assert VERSION in version()
+put_on(APK); open_app(); signed_in("Nach dem Update noch angemeldet"); assert VERSION in version()
 
 # Laden, langsam wie zu Hause, und einmal reisst die Leitung
 server(f"bremse?rate=400000&cut={SIZE // 3}")

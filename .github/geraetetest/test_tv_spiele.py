@@ -8,11 +8,11 @@ def change(a, b):
     x, y = picture(a)[160 * 25:160 * 65], picture(b)[160 * 25:160 * 65]
     return sum(abs(p - q) > 24 for p, q in zip(x, y)) / max(len(x), 1)
 
-print(adb("install", "-r", "Alt.apk"))
+put_on("Alt.apk")
 shell("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
 adb("logcat", "-G", "8M"); adb("logcat", "-c")
 start_tv(); sign_in_by_phone(); until("4.0 angemeldet", lambda: find("Jetzt im Fernsehen"), 60)
-print(adb("install", "-r", APK)); start_tv(); until("Nach dem Update noch angemeldet", lambda: find("Jetzt im Fernsehen"), 60)
+put_on(APK); start_tv(); until("Nach dem Update noch angemeldet", lambda: find("Jetzt im Fernsehen"), 60)
 version = shell(f"dumpsys package {PKG} | grep versionName").strip(); print(version); assert VERSION in version
 assert not find("Spielen"), "Erwachsene sehen die Spiele"; shot("1-start")
 

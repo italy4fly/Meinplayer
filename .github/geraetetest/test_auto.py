@@ -15,9 +15,9 @@ shell(f"settings put global auto_time_zone 0; cmd alarm set-timezone Etc/GMT{-ah
 # Beide Reihenfolgen. Die Haupt-App war dabei noch nie offen.
 def phone_page(): shell(f"am start -n {CAR}/.PhoneActivity")
 if os.environ.get("ZUERST") == "auto":
-    print(adb("install", "-r", "MeinPlayer-Auto.apk")); phone_page()
-    until("Ohne MeinPlayer sagt sie das", lambda: find("MeinPlayer ist auf diesem Handy nicht installiert.")); shot("au-0-fehlt"); print(adb("install", "-r", APK))
-else: print(adb("install", "-r", APK)); print(adb("install", "-r", "MeinPlayer-Auto.apk")); phone_page()
+    put_on("MeinPlayer-Auto.apk"); phone_page()
+    until("Ohne MeinPlayer sagt sie das", lambda: find("MeinPlayer ist auf diesem Handy nicht installiert.")); shot("au-0-fehlt"); put_on(APK)
+else: put_on(APK); put_on("MeinPlayer-Auto.apk"); phone_page()
 until("Die beiden finden sich", lambda: find("MeinPlayer gefunden."), 60); until("Noch nicht angemeldet", lambda: find("Melde dich am Handy in MeinPlayer an.")); shot("au-1-handy")
 both = [re.findall(r"versionName=(\S+)", shell(f"dumpsys package {a} | grep versionName"))[0] for a in ("app.meinplayer", CAR)]; print("Versionen", both); assert both[0] == both[1]
 assert "android.permission.INTERNET" not in shell(f"dumpsys package {CAR}"), "Die Auto-App darf nicht ins Internet"

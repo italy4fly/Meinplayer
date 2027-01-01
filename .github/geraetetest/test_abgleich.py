@@ -2,7 +2,7 @@
 Gegenstelle.jar stammt hier aus dem Code der 4.7, sie kennt noch kein Spielbuch. Siehe spielbuch.yml."""
 from spielstand import *
 
-print(adb("install", "-r", APK)); prepare(); assert VERSION in version()
+put_on(APK); prepare(); assert VERSION in version()
 open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("Angemeldet"); child(); build()
 as_mia(); mine = save("klotzhafen"); assert town(mine).count(";") >= 1, f"Gebaut ist fast nichts: {mine[-200:]}"
 peer = couple()

@@ -2,7 +2,7 @@
 Jeder Abschnitt fängt bei sich selbst an: Scheitert einer, sagen die anderen trotzdem etwas."""
 from spielstand import *
 
-print(adb("install", "-r", APK)); prepare(); assert VERSION in version()
+put_on(APK); prepare(); assert VERSION in version()
 open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("Angemeldet"); child()
 peer = couple(); peer.spielbuch()
 peer.call("Die Gegenstelle kennt Mia", lambda: "Mia" in peer.last("FAVORITEN") and peer.count("SPIELBUCH Mia"))

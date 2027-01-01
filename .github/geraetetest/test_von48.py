@@ -65,7 +65,7 @@ def still_paired(peer):
     peer.meet("Gegenstelle erreicht die neue Version, ohne neu zu koppeln"); peer.say("favorit movie:2")
     peer.call("Ein neuer Favorit von drüben kommt an", lambda: "movie:2" in owner()["data"].get("favorites", []))
 def away(): shell("input keyevent 3"); time.sleep(4)
-def update(): print(adb("install", "-r", APK)); v = number(); assert VERSION in v and OLD not in v, f"Die neue Version liegt nicht über der 4.8: {v}"
+def update(): put_on(APK); v = number(); assert VERSION in v and OLD not in v, f"Die neue Version liegt nicht über der 4.8: {v}"
 
 # ---- Handy und Fold ----
 
@@ -75,7 +75,7 @@ def alarm():
     return re.search(PENDING, shell("dumpsys alarm")) is not None
 
 def phone():
-    print(adb("install", "-r", "Vorher.apk")); prepare(); assert OLD in number()
+    put_on("Vorher.apk"); prepare(); assert OLD in number()
     open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("4.8 angemeldet")
     order("Das Boot", first=True); until("Der Film ist ganz da", done, 180); child()
     # Klotzhafen und Würfelwelt schreiben ihren Stand selbst, die anderen Spiele bekommen einen hingelegt.
@@ -112,7 +112,7 @@ def phone():
 
 def television():
     import fernsehen as T
-    print(adb("install", "-r", "Vorher.apk")); assert OLD in number(); adb("logcat", "-G", "8M"); adb("logcat", "-c")
+    put_on("Vorher.apk"); assert OLD in number(); adb("logcat", "-G", "8M"); adb("logcat", "-c")
     shell("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
     T.start_tv(); T.sign_in_by_phone(); until("4.8 angemeldet", lambda: find("Jetzt im Fernsehen"), 60); T.add_child(); T.cards()
     T.press("ok"); until("Klotzhafen ist offen", lambda: T.front("KlotzhafenActivity")); time.sleep(5); T.press("ok"); time.sleep(2); [T.press("runter", "rechts", "rechts", "ok", "ok", "rechts", "ok", "rechts", "ok") for _ in range(4)]; time.sleep(4)
@@ -139,7 +139,7 @@ def remote():
     def start(): shell(f"am start -n {PKG}/app.meinplayer.MainActivity")
     def keys(): return find("Bereit") and find("Einschalten")
     shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0; settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed")
-    adb("logcat", "-G", "8M"); adb("logcat", "-c"); print(adb("install", "-r", "Vorher.apk")); assert OLD in number()
+    adb("logcat", "-G", "8M"); adb("logcat", "-c"); put_on("Vorher.apk"); assert OLD in number()
     start(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); until("Frage nach dem Fernseher", lambda: find("Welcher Fernseher?"), 60)
     # Einen Fernseher finden kann der Emulator nicht, also wird einer eingetragen, wie in test_fernbedienung.py.
     furnish(); family = read("family.json"); family["tv"] = dict(id="test", name="Wohnzimmer TV", host="10.0.2.2"); put("family.json", json.dumps(family).encode()); start()
@@ -175,7 +175,7 @@ def car():
     import autoanzeige as A
     def phone_page(what): shell(f"am force-stop {A.CAR}; am start -n {A.CAR}/.PhoneActivity"); until(what, lambda: find("MeinPlayer gefunden."), 60)
     def prefs(): return {e.get("name"): e.get("value") or e.text for e in ET.fromstring(root(f"cat /data/data/{A.CAR}/shared_prefs/auto.xml"))}
-    print(adb("install", "-r", "Vorher.apk")); print(adb("install", "-r", "Vorher-Auto.apk")); prepare(); assert OLD in number() and OLD in number(A.CAR)
+    put_on("Vorher.apk"); put_on("Vorher-Auto.apk"); prepare(); assert OLD in number() and OLD in number(A.CAR)
     open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("4.8 angemeldet"); phone_page("In der 4.8 finden sich die beiden"); A.home()
     # Die Farben in autoanzeige.py gelten erst ab 4.9. Ob in der 4.8 etwas läuft, sagen Bericht, Ton und Anbieter.
     A.dock(); now = A.Since(); A.page(); A.wait("Die Seite der 4.8 ist im Auto", lambda: now.said(r"Geöffnet auf einer zweiten Anzeige \(Auto\)")); time.sleep(20); A.touch(A.LIVE); time.sleep(12); now = A.Since(); A.touch(A.ROWS[0]); A.runs(now, "Sender in der 4.8"); A.picture("von48-1-alt")
@@ -185,7 +185,7 @@ def car():
     adb("push", local, "/data/local/tmp/hinein"); root(f"cat /data/local/tmp/hinein > {place}"); kept = prefs(); assert kept.get("fill") == "true" and len(kept["events"]) > 100, f"In der 4.8 steht nicht alles: {list(kept)}"
     shell("am force-stop app.meinplayer"); time.sleep(1); old = snapshot(); A.undock()
 
-    update(); phone_page("Neu und alt nebeneinander finden sich"); print(adb("install", "-r", "MeinPlayer-Auto.apk")); v = number(A.CAR); assert VERSION in v and OLD not in v, f"Die neue Auto-App liegt nicht über der alten: {v}"
+    update(); phone_page("Neu und alt nebeneinander finden sich"); put_on("MeinPlayer-Auto.apk"); v = number(A.CAR); assert VERSION in v and OLD not in v, f"Die neue Auto-App liegt nicht über der alten: {v}"
     phone_page("Beide neu finden sich"); shot("von48-2-neu"); shell(f"am force-stop {A.CAR}"); time.sleep(1)
     def own():
         now = prefs(); assert now.get("fill") == "true", "„Ausfüllen“ ist vergessen"

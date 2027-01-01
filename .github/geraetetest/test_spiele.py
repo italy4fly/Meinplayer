@@ -541,7 +541,7 @@ def two_cards():
 # --- Der Lauf ---
 
 def begin():
-    print(adb("install", "-r", APK))
+    put_on(APK)
     if PLACE_NAME == "tablet":
         # Masse wie beim Tablet im Kinderzimmer, siehe klotzhafen.py
         shell("wm size 800x1280"); shell("wm density 213"); shell("settings put system accelerometer_rotation 0"); shell("settings put system user_rotation 1"); time.sleep(3)

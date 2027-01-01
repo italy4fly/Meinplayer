@@ -121,7 +121,7 @@ until("Mit Home wieder bei den Tasten", lambda: front() and find("Einschalten"))
 
 # Zuhause: hinüber zu Google Home (hier eine leere App mit demselben Namen) und auf jedem Weg wieder zurück.
 def google(): return any("com.google.android.apps.chromecast.app" in l for l in shell("dumpsys activity activities").splitlines() if "ResumedActivity" in l)
-print(adb("install", "-r", f"{TV}/google-home.apk"))
+put_on(f"{TV}/google-home.apk")
 tap("Zuhause")
 until("Erklärung des Rückwegs", lambda: find("So kommst du zurück"))
 time.sleep(1)
@@ -252,7 +252,7 @@ shot("9-neustart")
 until("Läuft nach dem Einschalten wieder", relays, 90)
 # Beim Update liegt eine andere App darüber: Dann kann nur der Empfänger VermittlerStart den Dienst wieder starten.
 shell("am start -a android.settings.SETTINGS"); until("Andere App vorn", lambda: not front())
-print(adb("install", "-r", APK))
+put_on(APK)
 until("Gibt nach einem Update von selbst weiter, ohne dass jemand die App öffnet", relays, 90)
 assert not front(), "Die App ist selbst nach vorn gekommen, das belegt den Empfänger nicht"
 shell("input keyevent 3"); until("Mit Home wieder da", lambda: front() and find("Einschalten"), 60)

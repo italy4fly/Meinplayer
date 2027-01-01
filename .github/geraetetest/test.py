@@ -64,9 +64,17 @@ assert not playing(), "Das Programm anzusehen darf nichts einschalten"
 tap("Zurück")
 tap_node(until("Taste 20:15", lambda: find("20:15") or find("Morgen 20:15")))  # abends heißt sie so
 def evening():
-    """Zwischen 20:15 und 22 Uhr läuft das Abendprogramm schon: Dann steht in der Zeile nicht von wann bis wann, sondern wie lange noch."""
-    lines = [n.get("text") for n in screen()]; on_air = "2015" <= shell("date +%H%M").strip() < "2200"
-    return len([t for t in lines if re.match(r"(19|20):\d\d – ", t) or on_air and t.startswith("noch ")]) >= 2
+    """In mindestens zwei Zeilen steht die Sendung, die um 20:20 läuft, nach der Uhr des Geräts. Läuft sie schon, sagt die Zeile nicht von wann bis wann, sondern wie lange noch.
+    Das hängt an der Sendung und nicht an der Uhrzeit: Die Uhr des Emulators geht nach Weltzeit, deutsche Sender beginnen ihren Abend darum schon um 18:15 oder 19:15."""
+    h, m = map(int, shell("date +%H:%M").strip().split(":")); now = h * 60 + m; goal = 20 * 60 + 20; tomorrow = h >= 22
+    def fits(t):
+        if r := re.match(r"(\d\d):(\d\d) – (\d\d):(\d\d)", t):
+            a, b, c, d = map(int, r.groups()); start, end = a * 60 + b, c * 60 + d
+            return start <= goal < (end if end > start else end + 24 * 60)
+        # „3 Std.“ ist auf die halbe Stunde gerundet. Nach 20:20 läuft die Sendung noch, wenn überhaupt etwas übrig ist.
+        r = re.match(r"noch (\d+) (Min|Std)", t)
+        return r is not None and not tomorrow and now + (int(r[1]) + 1 if r[2] == "Min" else int(r[1]) * 60 + 30) > goal
+    return sum(fits(n.get("text") or "") for n in screen()) >= 2
 until("Abendprogramm", evening)
 shot("3b-abend")
 tap("Jetzt")

@@ -2,7 +2,7 @@
 Auf dem Emulator geht das nur mit der Wiedergabe am Handy; an den Fernseher zu schicken, prüfen die echten Geräte."""
 from laden import *
 
-print(adb("install", "-r", APK)); prepare(); assert VERSION in version()
+put_on(APK); prepare(); assert VERSION in version()
 open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("Angemeldet")
 def films(): return [l for l in requests('GET /movie/') if "OHNE ANTWORT" not in l]
 def stopped():

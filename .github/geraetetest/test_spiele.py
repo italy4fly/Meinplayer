@@ -65,10 +65,10 @@ def round_trips(title):
     for i in range(5): enter(title); leave(title); used.append(memory())
     print(f"SPEICHER {title} nach jedem Schliessen: {used} MB, vom 2. zum 5. {used[4] - used[1]:+d} MB", flush=True); assert max(used) < 900, f"{max(used)} MB sind zu viel"; healthy()
 def quick_taps(title):
-    """Zweimal schnell auf dieselbe Karte: genau eine Seite, und nach „Los“ spricht die Erzählerin. Nur die Würfelwelt grüsst beim Öffnen und lässt ein Kind, das sie schon kennt, nach „Los“ gleich bauen: Bei ihr zählt alles vom Tipp auf die Karte an."""
+    """Zweimal schnell auf dieselbe Karte: genau eine Seite, und nach „Los“ spricht die Erzählerin. Nur die Würfelwelt grüsst beim Öffnen und lässt ein Kind, das sie schon kennt, nach „Los“ gleich bauen: Bei ihr muss der Gruss kommen, bevor jemand „Los“ drückt, denn das bricht ihn ab."""
     scroll_to(title); x1, y1, x2, y2 = box(find(title)); at = f"{(x1 + x2) // 2} {(y1 + y2) // 2}"
     def twice(): double(at); until(f"{title} ist offen", lambda: front(title) and find("Los")); time.sleep(2); assert pages(title) == 1, f"{pages(title)} Seiten von {title} sind offen"
-    if title == "Würfelwelt": audible(f"{title} vom Öffnen an", lambda: (twice(), tap("Los")))
+    if title == "Würfelwelt": audible(f"{title} beim Öffnen", twice); tap("Los")
     else: twice(); audible(f"{title} nach „Los“", lambda: tap("Los"))
     wait(40); leave(title)
 def ears(title):

@@ -67,6 +67,7 @@ import app.meinplayer.tv.FocusArea
 import app.meinplayer.tv.Group
 import app.meinplayer.tv.Middle
 import app.meinplayer.tv.Part
+import app.meinplayer.tv.Pivot
 import app.meinplayer.tv.RailWidth
 import app.meinplayer.tv.TvButton
 import app.meinplayer.tv.TvCard
@@ -100,9 +101,10 @@ internal fun GamePage(room: GameRoom) {
     val below = parents || second.isNotEmpty()
     // Mit grosser Schrift gibt das Bild dem Text darunter Platz ab.
     val large = (LocalDensity.current.fontScale - 1).coerceIn(0f, .6f)
-    val wide = if (room.games.size == 1) 560.dp else if (below) 230.dp else (316 - 120 * large).dp
-    // Mit grosser Schrift passt nicht immer alles darunter. Dann schiebt es sich hinein, sobald man dort steht.
-    Column(Modifier.fillMaxSize().then(if (below) Modifier.verticalScroll(rememberScrollState()) else Modifier).padding(top = EdgeY, bottom = EdgeY), Arrangement.Center) {
+    val wide = if (room.games.size == 1) 560.dp else if (below || time.over && large > 0) 230.dp else (316 - 120 * large).dp
+    // Mit grosser Schrift passt am Abend nicht alles darunter. Die Karte mit dem Rahmen rückt dann weit hinauf, so ist auch ihr Text ganz zu sehen.
+    val high = with(LocalDensity.current) { remember(density) { Pivot(60.dp.toPx()) } }
+    CompositionLocalProvider(LocalBringIntoViewSpec provides high) { Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = EdgeY, bottom = EdgeY), Arrangement.Center) {
         RadioRow(room, kid.id, time.over)
         FocusArea(group) { area ->
             // Ein einzelnes Spiel steht in der Mitte, mehrere ziehen durch. Die gewählte Karte rückt zur Mitte, so ist auch die letzte samt Rahmen ganz zu sehen.
@@ -129,7 +131,7 @@ internal fun GamePage(room: GameRoom) {
                 }
             }
         }
-    }
+    } }
     if (asking) TvPin("Eltern-PIN", { asking = false }) { asking = false; more = true }
     if (more) MoreDialog(room, kid) { more = false }
 }
@@ -144,8 +146,10 @@ private fun RadioRow(room: GameRoom, kid: String, night: Boolean) {
     // Geht der Bildschirm von selbst aus, ist die App nicht mehr zu sehen und das Radio still. Wer zuhört, tippt aber nichts an.
     if (look.on) KeepAwake()
     val group = remember { Group() }.apply { entry = "radio/an" }
-    FocusArea(group) { area ->
-        Row(area.fillMaxWidth().padding(start = RailWidth + 28.dp, end = EdgeX, top = 10.dp, bottom = 10.dp), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)) {
+    // Neben drei Sendern bliebe dem langen Satz am Abend mit grosser Schrift nur eine schmale Spalte. Darunter genügt ihm eine Zeile.
+    val under = night && look.rule.stations.size > 1 && LocalDensity.current.fontScale > 1
+    FocusArea(group) { area -> Column(area.fillMaxWidth().padding(start = RailWidth + 28.dp, end = EdgeX, top = 10.dp, bottom = 10.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally)) {
             TvCard("radio/an", Modifier.size(210.dp, 104.dp).semantics { contentDescription = if (look.on) "Radio aus" else "Radio an" }, onClick = { room.radio.toggle() }) {
                 Meadow(look.station, night, Modifier.matchParentSize())
                 Row(Modifier.matchParentSize(), Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
@@ -165,12 +169,16 @@ private fun RadioRow(room: GameRoom, kid: String, night: Boolean) {
                 }
             }
             // Immer gleich breit: Sonst rutschten die Bilder bei jedem neuen Satz zur Seite.
-            Column(Modifier.width(230.dp).heightIn(min = 104.dp).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
+            if (!under) Column(Modifier.width(230.dp).heightIn(min = 104.dp).padding(start = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.Center) {
                 Text(look.title, style = MaterialTheme.typography.headlineSmall)
                 Text(look.line, Modifier.padding(top = 4.dp), color = quiet, style = MaterialTheme.typography.titleMedium)
             }
         }
-    }
+        if (under) Row(Modifier.fillMaxWidth().padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally)) {
+            Text(look.title, Modifier.alignByBaseline(), style = MaterialTheme.typography.headlineSmall)
+            Text(look.line, Modifier.weight(1f, false).alignByBaseline(), color = quiet, style = MaterialTheme.typography.titleMedium)
+        }
+    } }
 }
 
 /** Für Eltern. Ohne Kinderprofil gibt es hier nichts zu regeln, und darum auch nichts zu sehen. */

@@ -2,6 +2,10 @@ package app.meinplayer.tv
 
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.ViewModelProvider
@@ -47,8 +51,8 @@ class TvGameKeysTest : TvRobot() {
     private val nav get() = ViewModelProvider(ui.activity)[NavViewModel::class.java]
     private lateinit var kid: String
 
-    private fun family(child: Boolean = true) {
-        login(); ui.runOnUiThread { kid = graph.user.addProfile("Mia", 3, child = true); graph.user.editProfile(kid) { it.copy(access = it.access.copy(confirmed = true)) } }; runBlocking { graph.pin.set("2580") }
+    private fun family(child: Boolean = true, pin: Boolean = true) {
+        login(); ui.runOnUiThread { kid = graph.user.addProfile("Mia", 3, child = true); graph.user.editProfile(kid) { it.copy(access = it.access.copy(confirmed = true)) } }; if (pin) runBlocking { graph.pin.set("2580") }
         if (child) { ui.runOnUiThread { nav.reset(); graph.switchProfile(kid) }; until("Profil") { graph.repository.library.value?.profileId == kid && focus().isNotEmpty() } }
     }
     private fun toPlay() { until("in der Leiste") { left(); "Mia" in focus() || focus().substringBefore(" ") in setOf("Start", "Suche", "Spielen", "Einstellungen") }; repeat(8) { if ("Spielen" !in focus()) down() }; ok(); until("Fokus auf der Seite") { "Klotzhafen" in focus() || "Radio an" in focus() }; if ("Radio" in focus()) down(); focusOn("Klotzhafen") }
@@ -56,19 +60,38 @@ class TvGameKeysTest : TvRobot() {
     private fun to(entry: String) = until("Eintrag $entry") { if (entry in focus()) true else { down(); false } }
     private fun allowed(change: () -> Unit) { ui.runOnUiThread(change); ui.waitForIdle() }
 
-    /** Kein Wort ist abgeschnitten, und die Karte mit dem Rahmen ist ganz zu sehen. */
+    private fun every(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap(::every)
+    private fun all() = ui.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes().flatMap(::every)
+    /** Kein Text ist in seinem eigenen Platz abgeschnitten. Ob er auch auf dem Bildschirm steht, prüft [there]. */
     private fun whole(where: String) {
-        fun every(n: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(n) + n.children.flatMap(::every)
-        for (n in ui.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes().flatMap(::every)) { val lay = mutableListOf<TextLayoutResult>(); if (SemanticsActions.GetTextLayoutResult in n.config) n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(lay)
+        for (n in all()) { val lay = mutableListOf<TextLayoutResult>(); if (SemanticsActions.GetTextLayoutResult in n.config) n.config[SemanticsActions.GetTextLayoutResult].action?.invoke(lay)
             for (l in lay) if (l.layoutInput.text.length > 1) assertFalse("$where: „${l.layoutInput.text}“ ist abgeschnitten", l.multiParagraph.height > l.size.height + 1 || (0 until l.lineCount).any { l.isLineEllipsized(it) || l.getLineRight(it) > l.size.width + 1 }) }
     }
-    @Test fun bigLetters() {
-        family(); for (letters in listOf(1.3f, 1.5f)) {
-            RuntimeEnvironment.setFontScale(letters); ui.activityRule.scenario.recreate(); ui.waitForIdle(); ui.runOnUiThread { nav.reset() }; until("Fokus") { focus().isNotEmpty() }; toPlay(); pause(300)
-            for (name in listOf("Klotzhafen", "Heldenkino", "Inselretter", "Würfelwelt")) { focusOn(name); pause(200); shot("spielen-gross-$letters-$name"); whole("$name $letters"); right() }; up(); pause(200); shot("spielen-gross-$letters-radio"); whole("Radio $letters")
-        }
-        room.time.let { allowed { repeat(20 * 60) { _ -> it.spend(kid, 1000) } } }; see("Der Hafen schläft"); pause(300); shot("spielen-gross-nacht"); whole("Nacht")
+    /** Was den Rahmen hat und diese Texte stehen ganz auf dem Bildschirm, nichts ragt hinaus. */
+    private fun there(where: String, vararg words: String) {
+        fun inside(n: SemanticsNode, what: String) { val b = n.boundsInRoot; assertTrue("$where: „$what“ ragt hinaus, zu sehen sind $b von ${n.size}", b.width >= n.size.width - 1 && b.height >= n.size.height - 1) }
+        inside(ui.onAllNodes(isFocused(), useUnmergedTree = true).fetchSemanticsNodes().last(), focus())
+        for (w in words) inside(all().firstOrNull { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == w } } ?: throw AssertionError("$where: „$w“ fehlt"), w)
     }
+    private fun letters(size: Float) { RuntimeEnvironment.setFontScale(size); ui.activityRule.scenario.recreate(); ui.waitForIdle(); ui.runOnUiThread { nav.reset() }; until("Fokus") { focus().isNotEmpty() }; toPlay(); pause(300) }
+    @Test fun bigLetters() {
+        family(); for (size in listOf(1.3f, 1.5f)) {
+            letters(size)
+            for (g in room.games) { focusOn(g.title); pause(200); shot("spielen-gross-$size-${g.id}"); whole("${g.title} $size"); there("${g.title} $size", g.title, g.line); right() }; up(); pause(200); shot("spielen-gross-$size-radio"); whole("Radio $size"); there("Radio $size", "Kinderradio")
+        }
+    }
+    /** Am Abend stehen längere Sätze da. Oben beim Radio darf unten noch etwas fehlen, aber wo man hingeht, ist alles ganz zu sehen. */
+    private fun evening(pin: Boolean) {
+        family(pin = pin); allowed { repeat(20 * 60) { room.time.spend(kid, 1000) } }
+        for (size in listOf(1f, 1.3f, 1.5f)) {
+            val at = "Nacht $size ${if (pin) "mit" else "ohne"} PIN"; val name = "spielen-nacht-$size-${if (pin) "pin" else "ohne"}"; letters(size); see("Der Hafen schläft")
+            for (g in room.games) { focusOn(g.title); pause(200); shot("$name-${g.id}"); whole(at); there("$at, ${g.title}", g.title, g.asleep); if (g != room.games.last()) right() }
+            if (pin) { down(); focusOn("Für Eltern"); pause(200); shot("$name-eltern"); whole(at); there("$at, unten", "Für Eltern"); up(); focusOn(room.games.last().title) } else assertFalse(sees("Für Eltern"))
+            up(); focusOn("Radio an"); pause(200); shot("$name-radio"); whole(at); there("$at, Radio", "Kinderradio", "Das Radio schläft. Morgen spielt es wieder.")
+        }
+    }
+    @Test fun bigLettersInTheEvening() = evening(true)
+    @Test fun bigLettersInTheEveningWithoutAPin() = evening(false)
 
     /** Fehlt das Radio oder gibt es nur einen Sender, sitzt der Rahmen trotzdem immer irgendwo. */
     @Test fun withoutRadioAndWithOneStation() {

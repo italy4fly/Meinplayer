@@ -82,7 +82,9 @@ def leave():
     """Hinaus, wie es das Spiel anbietet: zurück, und im Menü „Fertig für heute“ und im Gute-Nacht-Bild „Tschüss“."""
     def probe():
         if front("MainActivity"): return True
-        n = next((n for t in ("Tschüss", "Fertig für heute", "Fertig") if (n := find(t)) is not None), None)
+        # Alles aus einer Lesung: Dreimal nachsehen dauert auf einem langsamen Gerät über eine halbe Minute. Und lässt sich der Bildschirm gerade nicht lesen, wird nichts gedrückt: Ein blindes Zurück schlösse das Menü wieder.
+        nodes = screen(); n = next((n for t in ("Tschüss", "Fertig für heute", "Fertig") for n in reversed(nodes) if t in (n.get("text"), n.get("content-desc"))), None)
+        if not nodes: return
         if n is not None: tap_node(n)
         else: shell("input keyevent 4")
         time.sleep(3)

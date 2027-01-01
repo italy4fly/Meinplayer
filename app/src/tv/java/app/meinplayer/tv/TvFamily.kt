@@ -356,7 +356,8 @@ fun TvAccess(id: String, onDone: () -> Unit) {
     val catalog = graph.repository.catalog.collectAsStateWithLifecycle().value
     val profile = family.profiles.firstOrNull { it.id == id && it.child }
     if (profile == null || catalog == null) return TvMessage(R.drawable.ic_schedule, "Inhalte werden noch geladen", "Schau gleich nochmal vorbei.", "Zurück") { onDone() }
-    var suggestion by remember { mutableStateOf(if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access)) }
+    val first = remember { if (profile.access.confirmed) profile.access else KidsPolicy.suggestion(catalog, profile.access) }
+    val suggestion = nav.draft?.takeIf { it.first == id }?.second ?: first
     // Nach der Freigabe zählt immer der gespeicherte Stand: Er kann sich auch von einem anderen Gerät aus ändern.
     val draft = if (profile.access.confirmed) profile.access else suggestion
     var type by remember { mutableStateOf(ContentType.LIVE) }
@@ -367,7 +368,7 @@ fun TvAccess(id: String, onDone: () -> Unit) {
     fun save() { if (!profile.access.confirmed) graph.user.editProfile(profile.id) { if (it.access.confirmed) it else it.copy(access = suggestion.copy(confirmed = true)) }; onDone() }
     /** Einmal freigegeben, gilt jeder Schalter sofort: Zurück darf nichts verwerfen. */
     fun change(edit: (KidsAccess) -> KidsAccess) {
-        if (profile.access.confirmed) graph.user.editProfile(profile.id) { it.copy(access = edit(it.access).copy(confirmed = true)) } else suggestion = edit(suggestion)
+        if (profile.access.confirmed) graph.user.editProfile(profile.id) { it.copy(access = edit(it.access).copy(confirmed = true)) } else nav.draft = id to edit(suggestion)
     }
 
     var asking by remember { mutableStateOf(false) }

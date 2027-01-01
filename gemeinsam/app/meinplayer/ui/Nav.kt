@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import app.meinplayer.Graph
 import app.meinplayer.R
 import app.meinplayer.core.ContentType
+import app.meinplayer.core.KidsAccess
 import app.meinplayer.core.Title
 import app.meinplayer.core.search.Sort
 import app.meinplayer.data.HomePicks
@@ -98,6 +99,7 @@ class NavViewModel : ViewModel() {
 
     /** Nochmal auf den offenen Reiter tippen führt wie gewohnt an den Anfang. */
     fun select(target: Tab) {
+        endVisit()
         typed = ""
         origin = null
         if (tab == target && stack.isEmpty()) jump(target)
@@ -107,6 +109,7 @@ class NavViewModel : ViewModel() {
 
     /** Von der Startseite über "Alle" in die volle Liste, immer von vorn. */
     fun browse(target: Tab) {
+        endVisit()
         if (target == Tab.LIVE) evening = false
         jump(target)
         stack.clear()
@@ -117,6 +120,7 @@ class NavViewModel : ViewModel() {
 
     fun open(screen: Screen) {
         typed = ""
+        if (screen is Screen.Access && screen !in stack) draft = null
         if (stack.lastOrNull() != screen) visits[screen] = visit(screen) + 1
         if (beside && screen.title && stack.isNotEmpty() && stack.all { it.title }) { stack.removeRange(1, stack.size); stack[0] = screen }
         else if (stack.lastOrNull() != screen) stack.add(screen)
@@ -132,7 +136,7 @@ class NavViewModel : ViewModel() {
         if (stack.lastOrNull() != screen) visits[screen] = visit(screen) + 1
         val at = stack.indexOf(screen)
         if (at >= 0) { if (at < stack.lastIndex) stack.removeRange(at + 1, stack.size) }
-        else { stack.add(screen); if (stack.size > TRAIL) stack.removeAt(0) }
+        else { stack.add(screen); if (stack.size > TRAIL) stack.removeAt(if (stack.first() is Screen.Access) 1 else 0) }
     }
 
     // Nur lose gemerkt: Ein überholter Katalog soll nicht deswegen im Speicher bleiben.
@@ -169,8 +173,17 @@ class NavViewModel : ViewModel() {
     /** Fragt vor dem Verlassen nach, ob etwas verloren gehen soll; true = die Seite kümmert sich. */
     var guard: (() -> Boolean)? = null
 
+    /** Noch nicht freigegebene Auswahl und für wen sie ist. Gehört zur offenen Seite, auch solange eine andere oder „Wer schaut?“ sie verdeckt. */
+    var draft by mutableStateOf<Pair<String, KidsAccess>?>(null)
+
     /** Bringt aus dem Besuch der Eltern zurück zum Kind. */
     private var comeBack: (() -> Unit)? = null
+
+    /** Eltern sind aus dem Kinderprofil heraus hier, auch wenn über den Freigaben inzwischen etwas anderes offen ist. */
+    private val visit get() = (stack + origin?.second.orEmpty()).any { it is Screen.Access && it.fromChild }
+
+    /** Wohin es auch geht: Ohne die Freigaben im Stapel gehört die App wieder dem Kind. @return false, wenn niemand zu Besuch ist */
+    fun endVisit(): Boolean = visit.also { if (it) { reset(); comeBack?.invoke() } }
 
     /** „Für Eltern“ im leeren Kinderprofil, nach der PIN: Eltern geben etwas frei, danach gehört die App wieder dem Kind. */
     fun letParentsIn(graph: Graph) {
@@ -183,7 +196,7 @@ class NavViewModel : ViewModel() {
     }
 
     /** Die Seite ist weg, die App lebt vielleicht noch weiter: Beim nächsten Öffnen stünde sonst das Profil der Eltern offen. */
-    override fun onCleared() { if (stack.any { it is Screen.Access && it.fromChild }) comeBack?.invoke() }
+    override fun onCleared() { endVisit() }
 
     /** Die aktuelle Seite verlassen. Wer aus dem Kinderprofil kam, landet wieder dort. */
     fun leave(graph: Graph) {
@@ -216,6 +229,7 @@ class NavViewModel : ViewModel() {
         liveCategory = null; movieCategory = null; seriesCategory = null
         query = ""
         found = null
+        draft = null
         wish = Selection(); movieWish = LIST; seriesWish = LIST
         suggesting = false
         kept.clear()

@@ -115,6 +115,8 @@ class SpielbuchStore(dir: File, private val log: (String) -> Unit) {
         this.user = user
         val others = user.renamed
         user.renamed = { ids -> others(ids); rename(ids) }
+        // Die anderen Geräte nähmen sonst für ein neues Profil die Vibration dessen, der dort gerade schaut. Jede spätere Änderung geht vor.
+        user.created = { p -> if (!p.child) change { b -> b.copy(people = b.people + (p.id to Personal(Timed(p.data.settings.haptics, 1)))) } }
         scope.launch { user.family.map { it.removed.keys to it.activeId }.distinctUntilChanged().collect { guarded { clean() } } }
     }
 

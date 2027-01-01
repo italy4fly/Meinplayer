@@ -214,6 +214,9 @@ class UserStore(
     /** Beim Koppeln und Trennen bekommen Profile neue Kennungen (alt zu neu). Was nur auf diesem Gerät dazu gehört, muss mitgehen. */
     var renamed: (Map<String, String>) -> Unit = { }
 
+    /** Ein Profil, das eben auf diesem Gerät angelegt wurde. */
+    var created: (Profile) -> Unit = { }
+
     private var settled = _family.value.settled()
 
     init {
@@ -290,6 +293,7 @@ class UserStore(
         val id = Family.newId()
         val profile = Profile(id, name, color, child, UserData(settings = Settings(autoNext = !child)), look = look)
         commit { it.copy(profiles = it.profiles + profile, introSeen = true) }
+        created(profile)
         return id
     }
 

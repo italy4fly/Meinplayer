@@ -4,6 +4,7 @@ import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import app.meinplayer.AppRobot
+import app.meinplayer.core.KidsPolicy
 import app.meinplayer.data.LoadState
 import app.meinplayer.data.Peer
 import app.meinplayer.data.Profile
@@ -34,6 +36,7 @@ import app.meinplayer.ui.WhoAsks
 import app.meinplayer.ui.behind
 import app.meinplayer.ui.lost
 import app.meinplayer.ui.seen
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -83,6 +86,26 @@ class FamilyPagesTest : AppRobot() {
         act { graph.user.addProfile("Mia", 3, child = true) }; ui.onNodeWithText(ASK_TITLE).performScrollTo().performClick(); ui.waitForIdle()
         assertTrue(graph.user.family.value.askWho); assertFalse("Erst beim nächsten Öffnen", asks.open); shot("G-schalter")
         ui.onNodeWithText("Filmgenres").performScrollTo(); assertEquals(1, count("Wikidata (CC0)")); shot("G-lizenz")
+    }
+
+    @Test fun theSwitchSaysWhatChildrenMay() {
+        family(); act { nav.open(Screen.Settings) }; ui.onNodeWithText(ASK_TITLE).performScrollTo(); waitFor("Kinderprofile öffnen sich ohne, auch das eines Geschwisters"); shot("G-schalter-pin")
+        turn(OUTSIDE, 2f); ui.onNodeWithText("Kinderprofile öffnen sich ohne", substring = true).performScrollTo(); shot("G-schalter-pin-gross"); turn(INSIDE); ui.onNodeWithText("Kinderprofile öffnen sich ohne", substring = true).performScrollTo(); shot("G-schalter-pin-innen")
+    }
+
+    /** Was die Eltern herausgenommen, aber noch nicht freigegeben haben, steht nach der Frage nicht still wieder drin. */
+    @Test fun anUnreleasedSelectionSurvivesTheQuestion() {
+        family(); val all = graph.repository.catalog.value!!; val channel = all.channels.first(KidsPolicy::suggests)
+        fun on() = ui.onNode(hasText(channel.name) and SemanticsMatcher.keyIsDefined(SemanticsProperties.ToggleableState)).fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == ToggleableState.On
+        act { graph.user.askWho(true); nav.open(Screen.Access(kid)) }; waitFor("Ein Vorschlag ist schon angekreuzt"); waitFor(channel.name); assertTrue(on()); tap(channel.name); ui.waitForIdle(); assertFalse(on())
+        away(11); waitFor("Wer schaut?"); ui.onAllNodesWithText(graph.user.active.name).onLast().performClick(); ui.waitForIdle(); typePin("2580"); until { !asks.open }
+        waitFor("Ein Vorschlag ist schon angekreuzt"); waitFor(channel.name); assertFalse("Immer noch aus", on())
+        // Auch der Weg über eine andere Seite und zurück verliert nichts.
+        act { nav.open(Screen.Settings) }; act { nav.leave(graph) }; waitFor(channel.name); assertFalse(on())
+        // Verworfen ist verworfen: Neu geöffnet beginnt es wieder mit dem Vorschlag.
+        act { nav.guard!!() }; waitFor("Noch nicht freigegeben"); tap("Verwerfen"); ui.waitForIdle(); assertTrue(nav.stack.isEmpty())
+        act { nav.open(Screen.Access(kid)) }; waitFor(channel.name); assertTrue(on()); tap(channel.name); ui.waitForIdle(); tap("Freigeben"); ui.waitForIdle()
+        val access = graph.user.family.value.profiles.first { it.id == kid }.access; assertTrue(access.confirmed); assertFalse(KidsPolicy(access, all).allows(channel))
     }
 
     @Test fun afterAWhileItAsksAndAdultsNeedThePin() {
@@ -232,11 +255,23 @@ class FamilyPagesTest : AppRobot() {
 
     @Test fun theFeelOfKeysGoesWithThePerson() {
         family(); assertNull("Die Vorgabe sagt nichts", book[papa]?.haptics); val alex = graph.user.family.value.profiles.first { it.name == "Alex" }.id
-        act { graph.user.settings { it.copy(haptics = false) } }; val own = book[papa]!!.haptics!!; assertFalse(own.value); assertNull(book[alex]?.haptics)
+        act { graph.user.settings { it.copy(haptics = false) } }; val own = book[papa]!!.haptics!!; assertFalse(own.value); assertEquals("Alex gilt, was beim Anlegen galt", Timed(true, 1), book[alex]?.haptics)
         arrives(papa) { it.copy(haptics = Timed(true, own.mark + 1)) }; assertTrue(haptics()); assertEquals("Übernommen ist nicht geändert", own.mark + 1, book[papa]!!.haptics!!.mark)
         arrives(alex) { it.copy(haptics = Timed(false, 7)) }; assertFalse("Auch für jemanden, der hier gerade nicht schaut", haptics(alex)); assertTrue(haptics())
         val far = System.currentTimeMillis() + 3_600_000; arrives(papa) { it.copy(haptics = Timed(true, far)) }
         act { graph.user.settings { it.copy(haptics = false) } }; assertEquals("Der letzte Griff gilt, auch gegen eine Uhr, die vorgeht", Timed(false, far + 1), book[papa]!!.haptics)
+    }
+
+    /** Auf dem anderen Gerät stand sonst die Einstellung dessen, der dort gerade schaut. */
+    @Test fun aNewProfileFeelsTheSameEverywhere() {
+        family(); assertEquals(setOf("Alex"), graph.user.family.value.profiles.filter { it.id in book }.mapTo(HashSet()) { it.name })
+        act { graph.user.settings { it.copy(haptics = false) } }
+        // Auf einem anderen Gerät angelegt: zuerst das Profil, dann das Spielbuch.
+        val dir = java.io.File(ui.activity.cacheDir, "fern").apply { mkdirs() }; val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val user = app.meinplayer.data.UserStore(dir, scope); val store = app.meinplayer.data.SpielbuchStore(dir) { }.also { it.follow(user, scope) }; val beat = user.addProfile("Beat", 4, child = false); val eva = user.addProfile("Eva", 5, child = true)
+        val told = store.book.value.people; assertEquals(mapOf(beat to app.meinplayer.data.Personal(Timed(true, 1))), told); assertFalse(eva in told)
+        act { graph.user.merge(app.meinplayer.data.Shared(user.family.value.profiles.filter { it.id == beat })) }; arrives(beat) { told.getValue(beat) }
+        assertTrue(haptics(beat)); assertFalse(haptics()); assertEquals(Timed(true, 1), book[beat]!!.haptics); scope.cancel()
     }
 
     /** Was vor 4.8 schon da war, geht mit, aber gegen jede spätere Änderung unterliegt es. */

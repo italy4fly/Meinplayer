@@ -69,20 +69,55 @@ def choice():
     peer.call("Und drüben ist es auch so", lambda: kept(mine, other))
 step("Getrennt gebaut, wählen, zurückholen", choice)
 
+def level(what):
+    """Wartet, bis beide Geräte denselben einen Stand haben und er auch im Spiel liegt. Erst dann darf die Gegenstelle weiterbauen, sonst wüsste sie nicht, wovon. Gibt seine Prüfsumme zurück."""
+    def one():
+        mine = [s for _, s in heads("klotzhafen")]; return mine[0] if len(mine) == 1 and peer.zeige("Mia", "klotzhafen").shas == mine and sha("klotzhafen") == mine[0] else None
+    try: return peer.call(what, one)
+    except SystemExit:
+        mine, there = [s for _, s in heads("klotzhafen")], peer.zeige("Mia", "klotzhafen"); state = f"auf dem Handy {[s[:8] for s in mine]}, im Spiel {sha('klotzhafen')[:8]}, drüben {there}"
+        raise SystemExit(f"FEHLT: {what}: " + ("Es sind ZWEI STÄNDE nebeneinander entstanden, obwohl niemand getrennt gebaut hat: " if max(len(mine), len(there.open)) > 1 else "Die Geräte werden nicht gleich: ") + state)
+def alone():
+    """Ein gemeinsamer Anfang, was auch immer vorher geschah: mehrere offene Stände werden einer, und ohne einen kommt einer von drüben."""
+    peer.meet("Die Gegenstelle weiss, was es hier gibt"); z = peer.zeige("Mia", "klotzhafen")
+    if len(z.open) > 1: print("Noch von vorher offen, die Gegenstelle wählt:", z, flush=True); peer.ask("waehle Mia klotzhafen", "GEWAEHLT ")
+    elif not z.open: print("Noch nichts gebaut, die Gegenstelle fängt an", flush=True); peer.stand("Mia", "klotzhafen", harbour(4))
+    return level("Beide Geräte fangen mit demselben Stand an")
 def torn():
-    """Die App stirbt, während ein grosser Stand ankommt: Danach liegt der alte oder der neue da, nie ein halber."""
-    as_mia(); last = sha("klotzhafen"); assert save("klotzhafen"), "Hier wurde noch nichts gebaut"; known = {last}; seen = []
-    for n, wait in enumerate((.05, .2, .4, .7, 1.1, 1.6, 2.4)):
-        # Ein früherer Stand aus lauter Unbekanntem macht die Datei gross. Das Spiel überliest ihn, und zusammendrücken lässt er sich nicht.
-        new = peer.stand("Mia", "klotzhafen", harbour(5 + n, os.urandom(450_000).hex())); known.add(new)
-        peer.say("jetzt"); time.sleep(wait); shell(f"am force-stop {PKG}"); time.sleep(.5)
-        got = sha("klotzhafen"); seen.append("neu" if got == new else "vorher" if got in known else "KAPUTT"); print(f"Abgewürgt nach {wait} s: {seen[-1]}", flush=True)
-        assert got in known, f"Nach dem Abwürgen liegt ein Stand da, den es nie gab: {len(save('klotzhafen'))} Bytes, Anfang {save('klotzhafen')[:40]}"
-        book = inside("spielbuch.json"); json.loads(book)
-        half = {f: s for f, s in sums("spielbuch/*.txt").items() if f != s + ".txt"}; assert not half, f"Halbe Texte im Spielbuch: {half}"
+    """Die App stirbt, während ein grosser Stand ankommt: Danach liegt der alte oder der neue da, nie ein halber.
+    Ein Tor zwischen den Geräten hält die Übertragung nach so vielen Bytes an, dort stirbt die App sicher mittendrin. Danach geht es in feinen Schritten ab dem letzten Byte, da schreibt sie. Beim letzten Mal stirbt sie, sobald der neue im Spiel liegt."""
+    as_mia(); last = alone(); gate = Gate(); seen = []
+    def kill(n, cut, wait):
+        """@return was danach im Spiel lag; None = Der Stand kam an diesem Mal auf einem anderen Weg, weil die App gerade selbst anrief."""
+        nonlocal last
+        # Ein früherer Stand aus lauter Unbekanntem macht die Datei gross. Das Spiel überliest ihn, und zusammendrücken lässt er sich nur auf 450000 Bytes.
+        gate.ready(cut); new = peer.stand("Mia", "klotzhafen", harbour(5 + n % 8, os.urandom(450_000).hex())); peer.say("jetzt"); end = time.time() + 60; asked = time.time(); around = False
+        while not gate.hit.wait(.5) and not around:
+            if time.time() > end: raise SystemExit(f"FEHLT: Der grosse Stand macht sich in einer Minute nicht auf den Weg: {peer.last('ERREICHT')}")
+            if time.time() - asked > 8: around = new in [s for _, s in heads("klotzhafen")]; peer.say("jetzt"); asked = time.time()
+        if cut: time.sleep(.3)
+        elif wait is None:
+            while sha("klotzhafen") != new and time.time() < end: pass
+        elif not around: time.sleep(max(0, gate.at + wait - time.time()))
+        late = time.time() - gate.at; shell(f"am force-stop {PKG}"); gate.release(); time.sleep(.5); got = sha("klotzhafen")
+        where = "auf anderem Weg gekommen" if around else f"nach {gate.sent} Bytes angehalten" if cut else f"{late:.2f} s nach dem letzten von {gate.sent} Bytes"
+        print(f"Abgewürgt, {where}: im Spiel liegt {'der neue' if got == new else 'der vorige' if got == last else 'KAPUTT'}", flush=True)
+        assert got in (last, new), f"Nach dem Abwürgen ({where}) liegt ein Stand da, den es nie gab: {len(save('klotzhafen'))} Bytes, Anfang {save('klotzhafen')[:40]}"
+        json.loads(inside("spielbuch.json")); half = {f: s for f, s in sums("spielbuch/*.txt").items() if f != s + ".txt"}; assert not half, f"Halbe Texte im Spielbuch ({where}): {half}"
+        result = None if around or cut and got == new else "neu" if got == new else "vorher"
         open_app(); until("Die App startet danach wie immer", lambda: front("MainActivity") and find("Klotzhafen", False) or find("Spielen") and tab("Spielen"), 60)
-    print("Stände nach dem Abwürgen:", seen)
-    small = peer.stand("Mia", "klotzhafen", harbour(6)); peer.call("Ungestört kommt der nächste ganz an", lambda: sha("klotzhafen") == small)
+        last = level("Danach kommt der neue ganz an"); assert last == new, f"Statt des neuen gilt {last[:8]}"
+        return result
+    try:
+        for n, (cut, wait) in enumerate([(60_000, 0), (250_000, 0), (440_000, 0)] + [(None, w) for w in (0, .05, .1, .2, .4, .8, None)]):
+            r = kill(n, cut, wait)
+            if r is None: print("Das sagt nichts, noch einmal", flush=True); r = kill(n, cut, wait)
+            seen.append(("mitten" if cut else "danach", r))
+    finally: gate.close()
+    print("Im Spiel nach dem Abwürgen:", seen)
+    assert ("mitten", "vorher") in seen, "Kein einziges Mal starb die App mitten in der Übertragung: So sagt diese Prüfung nichts"
+    assert ("danach", "neu") in seen, "Kein einziges Mal lag danach der neue Stand da: So sagt diese Prüfung nichts"
+    small = peer.stand("Mia", "klotzhafen", harbour(6)); assert level("Ungestört kommt der nächste ganz an") == small
     told = adb("logcat", "-d", "-s", "MeinPlayer"); assert "unlesbar" not in told and "wiederhergestellt" not in told, "Die App musste etwas flicken:\n" + "\n".join(l for l in told.splitlines() if "Spiel" in l)
     open_game("klotzhafen"); tap("Los"); time.sleep(4); shot("abgewuergt"); leave()
 step("App beim Empfangen abgewürgt", torn)

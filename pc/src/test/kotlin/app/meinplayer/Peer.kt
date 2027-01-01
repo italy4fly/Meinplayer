@@ -11,6 +11,7 @@ import app.meinplayer.data.Used
 import app.meinplayer.data.UserStore
 import app.meinplayer.data.Vault
 import app.meinplayer.data.built
+import app.meinplayer.data.chosen
 import app.meinplayer.data.kid
 import app.meinplayer.data.shelf
 import kotlinx.coroutines.CoroutineScope
@@ -112,6 +113,13 @@ fun main(args: Array<String>) {
                             }
                         }
                     }
+                }
+            }
+            // „waehle Mia klotzhafen“: Stehen mehrere offen, geht es mit dem jüngsten weiter, als hätten die Eltern hier gewählt.
+            "waehle" -> line[1].split(' ').let { (name, game) ->
+                with(name) { b, kid ->
+                    b.change { it.shelf(kid, game) { s -> s.chosen(s.heads.maxByOrNull { h -> h.at }?.id.orEmpty(), b.me, System.currentTimeMillis()) } }
+                    say("GEWAEHLT $game")
                 }
             }
             // „zeige Mia klotzhafen“: jeder Stand mit Prüfsumme und Herkunft

@@ -90,10 +90,16 @@ def secret(must=False):
     time.sleep(1.5)
     if must: until("Eltern-PIN", lambda: find("Eltern-PIN", False))
     if find("Eltern-PIN", False): pin("2580"); until("PIN angenommen", lambda: not find("Eltern-PIN", False))
-def watch(*names):
-    """Neu gestartet fragt der Fernseher, wer schaut. Auch die PIN gilt dann nicht mehr von vorhin."""
+def watch(*names, free=False):
+    """Neu gestartet fragt der Fernseher, wer schaut, und vor den Eltern nach der PIN. Ist sie eingegeben, gilt sie fünf Minuten lang überall. @param free hier darf er sie nicht verlangen, siehe [no_lock]"""
     shell(f"am force-stop {PKG}"); start_tv(); until("Wer schaut?", lambda: find("Wer schaut?"), 60); time.sleep(2); press("links", "links", "links")
-    until(f"{names[-1]} ist gewählt", lambda: any(n in focus() for n in names) or press("rechts")); press("ok"); secret(); until("Gewählt", lambda: not find("Wer schaut?")); time.sleep(2)
+    until(f"{names[-1]} ist gewählt", lambda: any(n in focus() for n in names) or press("rechts")); press("ok"); time.sleep(1.5)
+    assert not free or not find("Eltern-PIN", False), "Vor den Eltern steht die PIN, obwohl der Schalter aus ist und sie zuletzt geschaut haben"
+    secret(); until("Gewählt", lambda: not find("Wer schaut?")); time.sleep(2)
+def no_lock():
+    """„PIN vor Erwachsenen-Profilen“ aus und neu gestartet: Nur so steht man bei den Eltern, ohne eben die PIN eingegeben zu haben. Sonst liesse sich nicht prüfen, ob eine Seite selbst danach fragt."""
+    on_rail(PARENTS); until("Auf dem eigenen Profil", lambda: any(n in focus() for n in PARENTS) or press("hoch")); press("ok"); until("Wer schaut?", lambda: find("Wer schaut?")); time.sleep(1)
+    walk("runter", "Familie verwalten"); press("ok"); secret(); until("Familie", lambda: find("Familie") and not find("Wer schaut?")); walk("runter", "PIN vor Erwachsenen-Profilen"); press("ok"); time.sleep(2); shot("9-wahl-0-schalter"); watch(*PARENTS, free=True)
 def settings(entry):
     on_rail(PARENTS); walk("runter", "Einstellungen"); press("ok"); until("In den Einstellungen", lambda: find("Inhalte aktualisieren") and not any((focus() or "?").startswith(r) for r in RAIL + PARENTS))
     # Die Seite weiss noch, wo man zuletzt stand: Der Eintrag liegt darunter oder darüber.
@@ -117,7 +123,7 @@ coupled = step("Gekoppelt, der Hafen vom Fernseher kommt drüben an", paired)
 def chosen_by_remote():
     (mine,), other = peer.zeige("Mia", "klotzhafen").shas, peer.stand("Mia", "klotzhafen", harbour(9), apart=True)
     watch("Mia"); cards(); peer.call("Mia sieht, dass es noch einen Stand gibt", lambda: find("Vom Klotzhafen gibt es noch einen zweiten Stand. Sag es deinen Eltern.")); shot("9-wahl-1-kind")
-    watch(*PARENTS); settings("Zwei Spielstände von Mia"); assert "Im Klotzhafen wurde auf zwei Geräten gebaut. Beide sind noch da." in focus(), f"Unter dem Eintrag steht: {focus()}"; shot("9-wahl-2-einstellungen")
+    watch(*PARENTS); no_lock(); settings("Zwei Spielstände von Mia"); assert "Im Klotzhafen wurde auf zwei Geräten gebaut. Beide sind noch da." in focus(), f"Unter dem Eintrag steht: {focus()}"; shot("9-wahl-2-einstellungen")
     press("ok"); time.sleep(2); assert not find("Welcher Stand soll weitergehen?"), "Die Wahl steht ohne PIN da"; secret(must=True)
     until("Beide Stände stehen zur Wahl", lambda: find("Welcher Stand soll weitergehen?") and find("Von der Gegenstelle")); focus_on("Von der Gegenstelle"); assert "Vom Gegenstelle" in focus(), f"Auf der Karte steht: {focus()}"; shot("9-wahl-3-karten")
     press("ok"); until("Rückfrage", lambda: find("Mit dem Stand vom Gegenstelle weiterspielen?")); focus_on("Abbrechen"); shot("9-wahl-4-rueckfrage"); move("rechts", "Weiterspielen"); press("ok")

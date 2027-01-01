@@ -197,10 +197,10 @@ class Peer:
     def __init__(self, name):
         # Anrufe beim Emulator laufen über den Rechner. Der Anschluss ist damit vergeben, das zweite Gerät nimmt von selbst einen anderen.
         print(adb("forward", "tcp:8898", "tcp:8898"))
-        self.log = f"{OUT}/gegenstelle.log"
+        self.log = f"{OUT}/gegenstelle.log"; self.rounds = 0
         java = f"{os.environ['JAVA_HOME']}/bin/java" if "JAVA_HOME" in os.environ else "java"
         self.p = subprocess.Popen([java, "-jar", "Gegenstelle.jar", f"{OUT}/gegenstelle", name], stdin=subprocess.PIPE, stdout=open(self.log, "w"), stderr=subprocess.STDOUT)
-    def say(self, line): self.p.stdin.write((line + "\n").encode()); self.p.stdin.flush()
+    def say(self, line): self.rounds += line == "jetzt"; self.p.stdin.write((line + "\n").encode()); self.p.stdin.flush()
     def last(self, kind): return next((l.strip() for l in reversed(open(self.log).readlines()) if l.startswith(kind + " ")), "")
     def sees(self, kind, text): return lambda: text in self.last(kind)
     def count(self, start): return sum(l.startswith(start) for l in open(self.log, errors="replace"))
@@ -220,6 +220,14 @@ class Peer:
             if r: print("ok  ", what, flush=True); return r
             self.say("jetzt"); time.sleep(4)
         raise SystemExit("FEHLT: " + what)
+    def meet(self, what, secs=90):
+        """Eine Runde, die jetzt erst beginnt und die App erreicht. Jedes „jetzt“ gibt genau eine Antwort: Erst müssen die früheren da sein, sonst zählte eine alte."""
+        end = time.time() + secs
+        while time.time() < end:
+            if self.count("ERREICHT ") >= self.rounds:
+                if "(" in self.ask("jetzt", "ERREICHT ", 40): print("ok  ", what, flush=True); return
+            time.sleep(1)
+        raise SystemExit(f"FEHLT: {what}: Die Gegenstelle erreicht die App nicht ({self.count('ERREICHT ')} von {self.rounds} Runden beantwortet, zuletzt: {self.last('ERREICHT')})")
     def spielbuch(self, what="an"):
         """„an“: Ab jetzt ist es ein Gerät mit 4.8. „leer“: Es hat alle Spielstände verloren."""
         self.ask(f"spielbuch {what}", f"SPIELBUCH {what}", 40)
@@ -240,6 +248,46 @@ class Peer:
         return until("Gegenstelle zeigt einen Code", lambda: (m := re.search(r"\d{6}", self.last("CODE"))) and m[0])
     def close(self): adb("forward", "--remove", "tcp:8898"); self.p.kill()
 
+class Gate:
+    """Ein Tor auf dem Weg von der Gegenstelle zur App. Es zählt, was hindurchgeht, und hält es auf Wunsch mittendrin an: So ist sicher, wo die Übertragung gerade steht. Nur der Weg von der Gegenstelle her geht hier durch, die App ruft selbst direkt an."""
+    BIG = 100_000  # So viel ist nie nur ein Gruss, ein Profil oder ein Buch. Da reist ein grosser Spielstand.
+    def __init__(self, port=8898, inner=18898):
+        adb("forward", "--remove", f"tcp:{port}"); adb("forward", f"tcp:{inner}", f"tcp:{port}"); self.port, self.inner = port, inner; self.ready()
+        self.server = socket.create_server(("127.0.0.1", port)); threading.Thread(target=self.accept, daemon=True).start()
+    def ready(self, limit=None):
+        """@param limit nach so vielen Bytes eines Anrufs bleibt alles stehen, bis [release] kommt; None = offen"""
+        self.limit, self.hit, self.free, self.sent, self.at = limit, threading.Event(), threading.Event(), 0, 0.0
+    def release(self): self.limit = None; self.free.set()
+    def accept(self):
+        while True:
+            try: a, _ = self.server.accept()
+            except OSError: return
+            try: b = socket.create_connection(("127.0.0.1", self.inner), 5); b.settimeout(None)
+            except OSError: a.close(); continue
+            threading.Thread(target=self.pump, args=(a, b, True), daemon=True).start(); threading.Thread(target=self.pump, args=(b, a, False), daemon=True).start()
+    def pump(self, x, y, toward):
+        n = 0
+        try:
+            while d := x.recv(16384):
+                limit, hit, free = self.limit, self.hit, self.free
+                if toward and limit is not None and n + len(d) > limit:
+                    y.sendall(d[:max(limit - n, 0)]); self.sent, self.at = limit, time.time(); hit.set(); free.wait(30); break
+                y.sendall(d); n += len(d)
+            else:
+                if toward and self.limit is None and n > self.BIG: self.sent, self.at = n, time.time(); self.hit.set()
+                y.shutdown(socket.SHUT_WR); return
+        except OSError: pass
+        for s in (x, y):
+            try: s.shutdown(socket.SHUT_RDWR)
+            except OSError: pass
+            s.close()
+    def close(self):
+        """Wieder der gerade Weg."""
+        self.release()
+        try: self.server.shutdown(socket.SHUT_RDWR)
+        except OSError: pass
+        self.server.close(); adb("forward", "--remove", f"tcp:{self.inner}"); adb("forward", f"tcp:{self.port}", f"tcp:{self.port}")
+
 def harbour(n, more=""):
     """Ein Spielstand vom Klotzhafen mit [n] Klötzen, geschrieben wie in Save.kt. Jeder steht in seiner eigenen Spalte. [more] ist ein früherer Stand für den Rückgängig-Pfeil."""
     return f"klotzhafen 1\n{more}\n" + ";".join(f"{i + 1},s,{i % 8},{i}" for i in range(n))
@@ -253,11 +301,14 @@ def record_return(what, icon):
         print(f"AUFGEZEICHNET {what}: vorher {start}, nach Home {away}, nach dem Symbol {back}; zu sehen: {' | '.join(dict.fromkeys(texts))[:400]}", flush=True)
     except (SystemExit, Exception) as e: print(f"AUFGEZEICHNET {what}: nichts, denn {type(e).__name__}: {e}", flush=True)
 
-def details(): return len(requests("action=get_vod_info"))
+def details():
+    """Wie oft und bis wann die App nach einzelnen Filmen gefragt hat."""
+    return len(requests("action=get_vod_info")), time.time()
 def no_details(before, since=None):
     """Für die Auswahl nach Stimmung darf die App den Anbieter nichts über einzelne Filme fragen. Ab anderthalb Minuten nach dem Öffnen sammelt sie von sich aus, höchstens alle vierzig Sekunden etwas: Das darf dazwischenkommen."""
-    asked, late = details() - before, since is None or time.time() - since > 80; print(f"Nachfragen zu einzelnen Filmen: {asked}", *requests("action=get_vod_info")[before:][:5])
-    assert asked <= (1 if late else 0), f"Für „Zum Lachen“ hat die App {asked}-mal beim Anbieter nachgefragt (erwartet: gar nicht)"
+    (had, at), (now, end) = before, details(); asked = now - had; late = since is None or end - since > 80; most = 1 + int((end - at) // 40) if late else 0
+    print(f"Nachfragen zu einzelnen Filmen in {end - at:.0f} s: {asked}, von selbst wären es höchstens {most}", *requests("action=get_vod_info")[had:][:5])
+    assert asked <= most, f"Für „Zum Lachen“ hat die App {asked}-mal beim Anbieter nachgefragt (von selbst höchstens {most}-mal in {end - at:.0f} s)"
 
 def frames(app):
     """Gezeichnete Bilder in drei Sekunden. Ein ruhendes Fenster zeichnet fast nichts, sonst kostet es Strom."""

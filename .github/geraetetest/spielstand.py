@@ -36,6 +36,10 @@ def mia():
 def path(game): return f"spielen/{game}-{mia()}.txt"
 def save(game): return inside(path(game))
 def sha(game): return hashlib.sha256(save(game)).hexdigest()
+def book():
+    """Das Spielbuch des Handys für Mia: je Spiel ihre Stände."""
+    return json.loads(inside("spielbuch.json")).get("book", {}).get("kids", {}).get(mia(), {}).get("saves", {})
+def heads(game, saves=None): return [(h["id"], h["sha"]) for h in (book() if saves is None else saves).get(game, {}).get("heads", [])]
 def town(text): return text.decode(errors="replace").split("\n")[-1]
 
 # ---- Wer schaut? ----
@@ -87,16 +91,18 @@ def couple():
     def devices(): settings("Geräte abgleichen"); tap("Geräte abgleichen")
     connect(PKG, peer, devices); return peer
 
+def same_on_both(saves): return saves if all(sorted(s for _, s in here) == there.shas for here, there in saves.values()) else None
 def untouched(peer, games=GAMES):
-    """Jedes Spiel öffnen, nichts tun, hinausgehen: Davon entsteht nirgends ein neuer Stand und nichts zu entscheiden."""
-    as_mia(); before = {}
-    peer.call("Vorher kennt die Gegenstelle alles", lambda: [before.update({g: peer.zeige("Mia", g)}) for g in games] and "(" in peer.last("ERREICHT"))
-    bad = []
+    """Jedes Spiel öffnen, nichts tun, hinausgehen: Davon entsteht nirgends ein neuer Stand und nichts zu entscheiden. Nachgesehen wird auf beiden Geräten, und erst nach einem Abgleich, der wirklich durchkam."""
+    def both():
+        saves = book(); return {g: (heads(g, saves), peer.zeige("Mia", g)) for g in games}
+    as_mia(); before = peer.call("Vorher haben beide Geräte dasselbe", lambda: same_on_both(both())); bad = []
     for g in games:
         open_game(g); shot(f"auf-zu-{g}"); leave()
-    for _ in range(3): peer.say("jetzt"); time.sleep(5)
+    until("Mias Seite ist vorn, so legt die App alles ab", lambda: front("MainActivity")); peer.meet("Abgeglichen nach dem letzten Schliessen"); peer.meet("Und noch einmal"); after = both()
     for g in games:
-        now = peer.zeige("Mia", g); print(f"{g}: vorher {before[g]}; nachher {now}", flush=True)
-        if now.shas != before[g].shas or len(now.open) > 1: bad.append(f"{g}: vorher {before[g]}, nachher {now}")
-    as_mia(); assert not find(SECOND, False), "Nach blossem Öffnen gibt es einen zweiten Stand"
+        (old, was), (new, now) = before[g], after[g]; print(f"{g}: vorher {was}; nachher {now}; im Buch des Handys {len(old)}, dann {len(new)}", flush=True)
+        if new != old: bad.append(f"{g} auf dem Handy: vorher {[s[:8] for _, s in old]}, nachher {[s[:8] for _, s in new]}")
+        if now.shas != was.shas: bad.append(f"{g} drüben: vorher {was}, nachher {now}")
+    as_mia(); assert any(len(old) > 1 for old, _ in before.values()) or not find(SECOND, False), "Nach blossem Öffnen gibt es einen zweiten Stand"
     assert not bad, "Nur öffnen und schliessen hat neue Stände erzeugt: " + "; ".join(bad)

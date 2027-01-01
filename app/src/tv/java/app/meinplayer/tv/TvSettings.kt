@@ -85,7 +85,7 @@ fun TvSettings(nav: NavViewModel) {
     Entry("neu")
     Row(Modifier.fillMaxSize().padding(end = EdgeX), Arrangement.spacedBy(36.dp)) {
         Sheetlike("Einstellungen") {
-            val scroll = rememberScrollState(); Column(Modifier.fading(scroll).verticalScroll(scroll).padding(bottom = EdgeY)) {
+            val scroll = rememberScrollState(); Column(Modifier.fading(scroll).verticalScroll(scroll).padding(bottom = Fade)) {
                 Part("Inhalte")
                 TvEntry("neu", "Inhalte aktualisieren", load.step ?: load.error ?: library?.loadedAt?.takeIf { it > 0 }?.let { "Stand: ${day(it / 1000)}, ${clock(it / 1000)} Uhr" }) { graph.repository.refresh() }
                 rememberGuideInfo(library)?.let { TvEntry("programm", "Fernsehprogramm", it) { graph.repository.reloadGuide() } }

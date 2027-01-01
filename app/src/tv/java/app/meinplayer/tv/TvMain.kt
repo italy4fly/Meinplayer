@@ -338,7 +338,7 @@ private fun Rail(spots: Spots, here: String, child: Boolean, playroom: Playroom?
     val item = remember { RailPlaces({ id, at -> places[id] = at }, { id, on -> if (on) focus = id else if (focus == id) focus = null }) }
     CompositionLocalProvider(LocalSpots provides spots, LocalRail provides item) {
         // Die Reihen ziehen hier unten durch; ohne Grund wären die Symbole auf den Plakaten nicht zu erkennen.
-        Box(Modifier.fillMaxHeight().width(RailWidth).background(Brush.horizontalGradient(0f to base.copy(alpha = 0.88f), 0.4f to base.copy(alpha = 0.7f), 0.7f to base.copy(alpha = 0.34f), 1f to base.copy(alpha = 0f))))
+        Box(Modifier.fillMaxHeight().width(RailWidth).background(Brush.horizontalGradient(0f to base.copy(alpha = 0.92f), 0.62f to base.copy(alpha = 0.84f), 1f to base.copy(alpha = 0f))))
         Box(Modifier.fillMaxHeight().width(460.dp).graphicsLayer { alpha = shade }.background(Brush.horizontalGradient(0f to dark, 0.52f to dark, 1f to dark.copy(alpha = 0f))))
         Column(
             Modifier.fillMaxHeight().width(width).onFocusChanged { open = it.hasFocus; onFocus(it.hasFocus) }
@@ -367,12 +367,12 @@ private fun Rail(spots: Spots, here: String, child: Boolean, playroom: Playroom?
 private class RailPlaces(val at: (String, Pair<Float, Float>) -> Unit, val focus: (String, Boolean) -> Unit)
 private val LocalRail = staticCompositionLocalOf { RailPlaces({ _, _ -> }, { _, _ -> }) }
 
-/** Die Kapsel aus Glas um die Reiter, darin eine hellere unter dem, wo man gerade ist. */
+/** Die Kapsel aus Glas um die Reiter, fast deckend: Ein weisses Plakat oder halbe Wörter, die darunter durchziehen, stören die Zeichen nicht. Darin liegt eine hellere unter dem, wo man gerade ist. */
 private fun Modifier.capsule(places: Map<String, Pair<Float, Float>>, last: String, here: String) = painted(Triple(places, last, here)) { (places, last, here) ->
     val from = places[Tab.entries.first().name]?.first; val to = places[last]?.second
     if (from == null || to == null) return@painted onDrawBehind { }
     val out = 3.dp.toPx(); val line = 1.dp.toPx(); val at = Offset(-out, from - out); val area = Size(size.width + 2 * out, to - from + 2 * out); val round = CornerRadius(27.dp.toPx())
-    val glass = Color(0xFFA9C1DC); val base = Color(0xB3161920); val pen = Stroke(line)
+    val glass = Color(0xFFA9C1DC); val base = Color(0xF2161920); val pen = Stroke(line)
     val fill = Brush.verticalGradient(listOf(glass.copy(alpha = 0.18f).compositeOver(base), glass.copy(alpha = 0.09f).compositeOver(base)), at.y, at.y + area.height)
     val edge = brightLight(); val spot = places[here]; val inner = CornerRadius(24.dp.toPx())
     onDrawBehind {

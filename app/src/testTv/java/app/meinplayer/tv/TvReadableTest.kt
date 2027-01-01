@@ -12,7 +12,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.ui.PlayerView
 import app.meinplayer.playback.PlayState
@@ -81,4 +83,33 @@ class TvReadableTest : TvRobot() {
         ui.runOnUiThread { val kid = graph.user.addProfile("Mia", 3, child = true); graph.user.editProfile(kid) { it.copy(access = app.meinplayer.core.KidsPolicy.suggestion(graph.repository.catalog.value!!).copy(confirmed = true, daytimeOnly = false)) }; graph.switchProfile(kid) }
         pause(1_500); bar("balken-kind")
     }
+
+    /** Eine Reihe mit fast weissen Plakaten zieht unter der Leiste durch: Die Zeichen darin bleiben gut zu sehen, auch das Zahnrad ganz unten. */
+    @Test fun railOverWhiteCovers() {
+        server.coverColors = listOf(0xFFF4F6F8 to 0xFFFFFFFF, 0xFFE8F2FA to 0xFFFFFFFF); server.showCovers(ui.activity); server.painter = { a, b -> app.meinplayer.scenery(400, 600, a, b) }; login { history() }; until("Fokus") { focus().isNotEmpty() }
+        var worst = Float.MAX_VALUE; val dp = ui.activity.resources.displayMetrics.density; val gear = ui.onAllNodesWithContentDescription("Einstellungen").onFirst().fetchSemanticsNode().boundsInRoot
+        for (n in 0..3) {
+            down(); pause(300); right(2); val image = picture("leiste-$n")
+            // Gleich links und rechts neben jedem Zeichen, von oben bis unten.
+            for (x in listOf(28, 34, 50, 56)) for (y in 0 until (gear.bottom / dp).toInt()) {
+                val at = light(image.getPixel((x * dp).toInt(), (y * dp).toInt())); val near = PLACES.any { ui.onAllNodesWithContentDescription(it).fetchSemanticsNodes(false).firstOrNull()?.boundsInRoot?.let { b -> y * dp in b.top + 2 * dp..b.top + 10 * dp || y * dp in b.bottom - 10 * dp..b.bottom - 2 * dp } == true }
+                if (near) worst = minOf(worst, contrast(light(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.76f).let { c -> Color.argb(255, (255 * c.alpha).toInt(), (255 * c.alpha).toInt(), (255 * c.alpha).toInt()) }), at))
+            }
+        }
+        println("LESBAR Leiste über weissen Plakaten %.1f".format(worst)); assertTrue("$worst", worst >= 4.5f)
+    }
+
+    /** Ein langer Name und grosse Schrift: Die Frage oben auf der Seite der Freigaben steht trotzdem ganz da, und „Freigeben“ auch. */
+    @Test @Config(fontScale = 1.3f) fun longNameFitsOnTheAccessPage() {
+        login(); val name = "Maximilian-Alexander der Jüngere"
+        ui.runOnUiThread { val kid = graph.user.addProfile(name, 3, child = true); ViewModelProvider(ui.activity)[NavViewModel::class.java].open(app.meinplayer.ui.Screen.Access(kid)) }
+        see("Was darf $name"); pause(800); picture("langer-name")
+        for (text in listOf("Was darf $name", "Ein Vorschlag ist schon", "Sender", "Filme", "Serien", "Suchen", "Freigeben")) {
+            val n = ui.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().first { it.boundsInRoot.left < 700 }; val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            ui.runOnUiThread { n.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action!!(out) }
+            assertTrue("„$text“ ${n.boundsInRoot} von ${n.size}", n.boundsInRoot.height >= n.size.height - 1 && !out.single().isLineEllipsized(out.single().lineCount - 1))
+        }
+    }
 }
+
+private val PLACES = listOf("Live-TV", "Filme", "Serien", "Suche", "Einstellungen")

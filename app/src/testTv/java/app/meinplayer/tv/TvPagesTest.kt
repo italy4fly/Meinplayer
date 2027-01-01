@@ -163,7 +163,13 @@ class TvPagesTest : TvRobot() {
             (graph.sync.javaClass.getDeclaredField("_peers").apply { isAccessible = true }.get(graph.sync) as MutableStateFlow<List<Peer>>).value = listOf(old) + (1..5).map { old.copy(id = "g$it", name = "Gerät $it") }
             nav.open(Screen.Devices)
         }
-        see("Tablet"); see(old.seen(System.currentTimeMillis())); focusOn("Jetzt abgleichen"); see("Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN"); pause(300); shot("78-geraete"); down(9); focusOn("Gerät 5"); pause(300); shot("78-geraet-alt")
+        see("Tablet"); see(old.seen(System.currentTimeMillis())); focusOn("Jetzt abgleichen"); see("Sonst von selbst, sobald MeinPlayer auf zwei Geräten gleichzeitig offen ist, im selben WLAN"); pause(300); shot("78-geraete"); assertTrue("Ein Pfeil sagt, dass unten noch etwas kommt", arrow("78-geraete", 1003..1012)); down(9); focusOn("Gerät 5"); pause(300); shot("78-geraet-alt"); assertTrue("und hier oben", arrow("78-geraet-alt", 183..192)); assertFalse("Unten kommt nichts mehr", arrow("78-geraet-alt", 1003..1012))
+    }
+
+    /** Am Rand der Liste steht der Pfeil, und er steht frei: keine halbe Schrift daneben. */
+    private fun arrow(name: String, rows: IntRange): Boolean {
+        val image = android.graphics.BitmapFactory.decodeFile("build/outputs/roborazzi/tv-$name.png")
+        return rows.all { y -> (260..1250).filter { x -> androidx.core.graphics.ColorUtils.calculateLuminance(image.getPixel(x, y)) > 0.3 }.let { it.isNotEmpty() && it.first() > 785 && it.last() < 838 } }
     }
 
     @Test fun aWrongCodeIsReadOut() {

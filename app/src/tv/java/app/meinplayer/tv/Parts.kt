@@ -356,16 +356,20 @@ fun TvDialog(entry: String, onClose: () -> Unit, width: Dp = 440.dp, aside: Bool
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal object Inset : androidx.compose.foundation.gestures.BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
-        val edge = minOf(36f, (containerSize - size).coerceAtLeast(0f) / 2)
+        val edge = minOf(52f, (containerSize - size).coerceAtLeast(0f) / 2)
         return if (offset < edge) offset - edge else if (offset + size > containerSize - edge) offset + size - containerSize + edge else 0f
     }
 }
 
+/** So hoch ist der Auslauf einer Liste. Genau so viel bleibt unter ihrem letzten Eintrag frei: Steht man darauf, kommt wirklich nichts mehr, und der Pfeil ist weg. */
+internal val Fade = 26.dp
+
 /** Oben und unten läuft eine Liste weich aus, aber nur dort, wo noch etwas kommt. Ohne eigene Ebene, die Box soll dafür nichts rechnen. */
 internal fun Modifier.fading(scroll: ScrollState) = painted(scroll) { scroll ->
     // Dieselben Farben, die das Glas darunter oben und unten hat.
-    val h = 18.dp.toPx(); val top = Color(0xFF272E38); val low = Color(0xFF1E242D); val end = size.height - h
-    val above = Brush.verticalGradient(listOf(top, top.copy(alpha = 0f)), 0f, h); val below = Brush.verticalGradient(listOf(low.copy(alpha = 0f), low), end, size.height)
+    // Ganz am Rand ist der Auslauf deckend: Dort steht der Pfeil, und halbe Wörter dahinter machten ihn unkenntlich.
+    val h = Fade.toPx(); val top = Color(0xFF272E38); val low = Color(0xFF1E242D); val end = size.height - h
+    val above = Brush.verticalGradient(listOf(top, top, top.copy(alpha = 0f)), 0f, h); val below = Brush.verticalGradient(listOf(low.copy(alpha = 0f), low, low), end, size.height)
     // Endet die Liste zufällig genau zwischen zwei Zeilen, sähe man den Auslauf nicht: Ein kleiner Pfeil sagt, dass noch etwas kommt.
     val w = 9.dp.toPx(); val d = 5.dp.toPx(); val gap = 5.dp.toPx(); val x = size.width / 2; val pen = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round); val color = Color.White.copy(alpha = 0.8f)
     val up = Path().apply { moveTo(x - w, gap + d); lineTo(x, gap); lineTo(x + w, gap + d) }; val down = Path().apply { moveTo(x - w, size.height - gap - d); lineTo(x, size.height - gap); lineTo(x + w, size.height - gap - d) }

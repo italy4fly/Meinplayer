@@ -71,7 +71,7 @@ fun TvDevices() {
     // Der erste Eintrag heisst in beiden Fällen gleich: Nach dem Verbinden steht der Fokus nicht im Leeren.
     Entry("erstes")
     Sheetlike("Geräte abgleichen") {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = EdgeY)) {
+        val scroll = rememberScrollState(); Column(Modifier.fading(scroll).verticalScroll(scroll).padding(bottom = Fade)) {
             if (family.link == null) {
                 Text(SYNC_INTRO, Modifier.padding(16.dp, 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TvEntry("erstes", "Code auf dem Fernseher zeigen", "Und auf Handy, Fernbedienung oder PC eingeben", icon = R.drawable.ic_tv) { gate { hosting = true } }

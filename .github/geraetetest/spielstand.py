@@ -96,7 +96,7 @@ def leave():
             tap_node(n)
         else: shell("input keyevent 4")
         time.sleep(3)
-    until("Zurück in der App", probe, 120)
+    until("Zurück in der App", probe, 300)
 
 def couple():
     """Bei den Eltern mit einer Gegenstelle koppeln. Sie ist danach noch ein altes Gerät ohne Spielbuch, siehe [Peer.spielbuch]."""

@@ -16,18 +16,21 @@ def label(nodes, n):
         if a >= x1 and b >= y1 and c <= x2 and d <= y2: out += [m.get("text", ""), m.get("content-desc", "")]
     return " ".join(t for t in out if t)
 
-def focus():
-    nodes = screen()
+def focus(nodes=None):
+    nodes = screen() if nodes is None else nodes
     f = [n for n in nodes if n.get("focused") == "true" and "ComposeView" not in n.get("class", "")]
     return label(nodes, f[-1]) if f else ""
 
 def focus_on(text): until(f"Fokus auf „{text}“", lambda: text in focus())
 
-def move(key, text):
+def move(key, text, secs=90):
     def probe():
-        if text in focus(): return True
+        nodes = screen()
+        # Liess sich der Bildschirm gerade nicht lesen, steht die Wahl vielleicht schon richtig. Ein Druck auf Verdacht führte daran vorbei.
+        if not nodes: return False
+        if text in focus(nodes): return True
         press(key)
-    until(f"mit {key} zu „{text}“", probe, 90)
+    until(f"mit {key} zu „{text}“", probe, secs)
 
 STARTED = [0.0]
 def start_tv(): STARTED[0] = time.time(); shell("am start -W -n app.meinplayer.tv/app.meinplayer.tv.TvActivity")

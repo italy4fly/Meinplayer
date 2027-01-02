@@ -23,7 +23,7 @@ def add_child():
 def cards(): on_rail(("Mia",)); move("runter", "Spielen"); press("ok"); focus_on("Klotzhafen")
 
 PARENTS = ("Ich", "Stefan")
-def walk(key, text, secs=120): until(f"mit {key} zu „{text}“", lambda: text in focus() or press(key), secs)
+def walk(key, text, secs=120): move(key, text, secs)
 ASKED = "Vier Ziffern"
 def asked(): return any(ASKED in (n.get("text") or "") for n in legible())
 def secret(must=False):
@@ -34,7 +34,7 @@ def secret(must=False):
 def watch(*names, free=False):
     """Neu gestartet fragt der Fernseher, wer schaut, und vor den Eltern nach der PIN. Ist sie eingegeben, gilt sie fünf Minuten lang überall. @param free hier darf er sie nicht verlangen, siehe [no_lock]"""
     shell(f"am force-stop {PKG}"); start_tv(); until("Wer schaut?", lambda: find("Wer schaut?"), 60); time.sleep(2); press("links", "links", "links")
-    until(f"{names[-1]} ist gewählt", lambda: any(n in focus() for n in names) or press("rechts")); press("ok"); time.sleep(1.5)
+    until(f"{names[-1]} ist gewählt", lambda: (f := focus()) and (any(n in f for n in names) or press("rechts"))); press("ok"); time.sleep(1.5)
     assert not free or not asked(), "Vor den Eltern steht die PIN, obwohl der Schalter aus ist und sie zuletzt geschaut haben"
     secret(); until("Gewählt", lambda: not find("Wer schaut?")); time.sleep(2)
 def settings(entry):

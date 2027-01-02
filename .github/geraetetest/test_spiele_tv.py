@@ -23,7 +23,7 @@ def on_rail(who):
     until("in der Leiste", lambda: (focus() or "?").startswith(RAIL + who) or press("links"), 90)
 def seek(key, text):
     """Wie move(), für lange Listen: Jeder Blick dauert auf dem Emulator ein bis zwei Sekunden."""
-    until(f"mit {key} bis zu „{text}“", lambda: text in focus() or press(key), 150)
+    move(key, text, 150)
 
 # --- Wohin führt eine Taste? Der Rahmen der Spiele ist kein Fokus von Android, darum rechnet der Test mit: dieselbe Regel wie next() in Frame.kt. ---
 
@@ -71,7 +71,7 @@ def to_cards(title="Klotzhafen"):
         missing = 0 if outside() else missing + 1
         if missing >= 5: print("Die App liegt nicht vorn:", *resumed(), flush=True); start_tv(); missing = 0
     until("Wieder da", there, 90); time.sleep(2)
-    if find("Wer schaut?"): until("Mia gewählt", lambda: "Mia" in focus() or press("rechts")); press("ok"); until("Mia schaut", lambda: not find("Wer schaut?")); time.sleep(2)
+    if find("Wer schaut?"): move("rechts", "Mia"); press("ok"); until("Mia schaut", lambda: not find("Wer schaut?")); time.sleep(2)
     assert not find("Einstellungen"), "Nach dem Neustart steht das Kind im Profil der Eltern"; cards(title)
 def enter(title, start=True):
     """Öffnet das Spiel. Der Fokus steht auf seiner Karte oder einer daneben."""

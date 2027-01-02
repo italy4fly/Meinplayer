@@ -98,7 +98,8 @@ def scroll_to(text, exact=True):
             if (y1 + y2) / 2 < h * 0.76 or where == before: return True
             before = where
         shell(f"input swipe {w // 2} {h * 7 // 10} {w // 2} {h * 4 // 10} 600")
-    until(f"„{text}“ auf der Startseite", probe, 90)
+    # Bis zur fünften Karte braucht ein langsamer Emulator allein für das Wischen und Hinschauen schon 65 bis 100 Sekunden.
+    until(f"„{text}“ auf der Startseite", probe, 180)
 
 def greeted():
     """Steht die Begrüssung auf der Startseite? Auf einem niedrigen Handy kommt sie erst nach der Reihe mit den laufenden Sendern und damit vielleicht unter dem Rand: dann ein kleines Stück hinunter. Auf dem Fold steht sie darüber, erscheint aber manchmal erst nach der Reihe: Ist die Reihe schon weggewischt, geht es darum wieder ganz nach oben."""

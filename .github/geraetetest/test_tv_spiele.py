@@ -26,7 +26,7 @@ for tile in range(4): press("runter", "rechts", "rechts", "ok", "ok", "rechts", 
 time.sleep(3); shot("5-hafen-gebaut"); built = change("4-hafen-leer", "5-hafen-gebaut"); print("Gebaut:", f"{built:.3f}"); assert built > 0.02, "Es wurde nichts gebaut"
 def again():
     shell(f"am force-stop {PKG}"); start_tv(); until("Wieder da", lambda: find("Wer schaut?") or find("Start"), 60); time.sleep(2)
-    if find("Wer schaut?"): until("Mia gewählt", lambda: "Mia" in focus() or press("rechts")); press("ok"); until("Mia schaut", lambda: not find("Wer schaut?")); time.sleep(2)
+    if find("Wer schaut?"): move("rechts", "Mia"); press("ok"); until("Mia schaut", lambda: not find("Wer schaut?")); time.sleep(2)
     assert not find("Einstellungen"), "Nach dem Neustart steht das Kind im Profil der Eltern"
     cards()
 again(); press("ok"); until("Klotzhafen ist wieder offen", lambda: front("KlotzhafenActivity")); time.sleep(5); press("ok"); time.sleep(3); shot("6-hafen-wieder")
@@ -106,7 +106,7 @@ def ten_more():
     walk("runter", "Für Eltern"); press("ok"); secret(must=True); until("Zehn Minuten angeboten", lambda: find("Spielzeit für Mia") and find("Abbrechen")); focus_on("Heute noch 10 Minuten"); shot("10-zeit-2-eltern"); press("ok")
     until("Der Hafen ist wieder wach", lambda: not find("Für Eltern") and not find("schläft", False) and find("Klotzhafen")); assert not find("Einstellungen"), "Nach der PIN steht das Kind im Profil der Eltern"; shot("10-zeit-3-wach")
     peer.call("Die zehn Minuten gelten auch drüben", lambda: "ZEHN true" in peer.last("SPIELBUCH Mia"))
-    until("Der Fokus ist noch da", lambda: focus()); until("Auf dem Klotzhafen", lambda: "Klotzhafen" in focus() or press("hoch")); press("ok"); until("Mia kann spielen", lambda: front("KlotzhafenActivity") and find("Los")); shot("10-zeit-4-spielt")
+    until("Der Fokus ist noch da", lambda: focus()); move("hoch", "Klotzhafen"); press("ok"); until("Mia kann spielen", lambda: front("KlotzhafenActivity") and find("Los")); shot("10-zeit-4-spielt")
 if coupled: step("„Für Eltern“: zehn Minuten, wenn die Zeit um ist", ten_more)
 
 peer.close(); all_good()

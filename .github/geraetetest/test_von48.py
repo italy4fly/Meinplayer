@@ -130,7 +130,7 @@ def television():
     update(); T.start_tv(); until("Nach dem Update fragt er, wer schaut, und nicht nach dem Zugang", lambda: find("Wer schaut?"), 60); time.sleep(4); shot("von48-2-neu")
     step("Alles Gespeicherte ist noch da und unverändert", lambda: compare(old))
     def parents():
-        T.press("links", "links", "links"); until("Stefan ist gewählt", lambda: "Stefan" in T.focus() or T.press("rechts")); T.press("ok"); T.secret(must=True)
+        T.press("links", "links", "links"); T.move("rechts", "Stefan"); T.press("ok"); T.secret(must=True)
         until("Weiterschauen mit dem angefangenen Film", lambda: find("Weiterschauen") and find("Lola rennt", False), 60); shot("von48-3-start")
     step("Die alte PIN öffnet das Profil der Eltern, und der angefangene Film steht da", parents)
     step("Noch gekoppelt", lambda: still_paired(peer))

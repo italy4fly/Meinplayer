@@ -200,7 +200,7 @@ def wuerfelwelt():
 
 def radio():
     """Die Sender stehen über den Karten. Jedes OK auf der Wolke hört man."""
-    cards(); press("hoch"); until("In der Zeile mit dem Radio", lambda: "Radio an" in focus() or press("hoch")); move("rechts", "Wolkenradio"); picture("Klotzhafen", "40-radio")
+    cards(); press("hoch"); move("hoch", "Radio an"); move("rechts", "Wolkenradio"); picture("Klotzhafen", "40-radio")
     def heard(secs):
         end = time.time() + secs
         while time.time() < end and not (sounding() and tracks()): time.sleep(1)

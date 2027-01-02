@@ -2,6 +2,7 @@ package app.meinplayer.car
 
 import app.meinplayer.core.Device
 import app.meinplayer.data.Ask
+import app.meinplayer.downloads.Downloads
 import app.meinplayer.draht.Draht
 import app.meinplayer.draht.Form
 import app.meinplayer.draht.Hitch
@@ -139,7 +140,9 @@ internal class CarConnectionTest : CarRobot() {
     }
 
     @Test fun castingLeavesOnlyFiles() {
-        begin(true); answer = { null }; add("Das Boot"); done("Das Boot"); main { cast.device.value = "Wohnzimmer" }
+        begin(true); answer = { null }; add("Das Boot"); done("Das Boot")
+        // Das Auto fragt nach der Liste des Profils. Die entsteht auf einem anderen Faden und weiss erst einen Augenblick später davon.
+        until("in der Liste") { d.list.value.any { it.state == Downloads.State.DONE } }; main { cast.device.value = "Wohnzimmer" }
         refused("live:zdf").let { assertEquals(Why.CASTING, it.why); assertTrue(it.phone); assertTrue(it.text.endsWith("Was auf dem Handy liegt, geht trotzdem.")) }
         assertTrue(play(movie("Das Boot")).phone); val id = kid(); assertNotNull(ask { child(id) }.stuck); assertFalse(graph.user.active.child)
     }

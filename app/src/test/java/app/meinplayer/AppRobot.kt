@@ -47,7 +47,7 @@ abstract class AppRobot {
     @get:Rule(order = 0) val fakes = object : ExternalResource() {
         override fun before() { app.meinplayer.ui.Intro.enabled = intro; Graph.castFactory = { _, _, _ -> cast }; Graph.asRemote = remote; Graph.guideSources = guides; Graph.linksFactory = { _, _ -> links } }
     }
-    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<MainActivity>(UiThread())
     protected val graph get() = ui.activity.graph
 
     @After fun tearDown() {

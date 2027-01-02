@@ -41,7 +41,7 @@ abstract class TvRobot {
     @get:Rule(order = 0) val noNetwork = object : org.junit.rules.ExternalResource() {
         override fun before() { app.meinplayer.ui.Intro.enabled = intro; app.meinplayer.ui.seen = false; app.meinplayer.Graph.guideSources = guides }
     }
-    @get:Rule(order = 1) val ui = createAndroidComposeRule<TvActivity>()
+    @get:Rule(order = 1) val ui = createAndroidComposeRule<TvActivity>(app.meinplayer.UiThread())
     protected val graph get() = ui.activity.graph
 
     @After fun tearDown() { ui.runOnUiThread { graph.player.stop() }; server.http.close() }

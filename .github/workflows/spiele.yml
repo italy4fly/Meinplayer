@@ -11,7 +11,7 @@ on:
         description: Nur diesen Gerätetest
         type: choice
         default: alle
-        options: [alle, handy-1, handy-2, fold-1, fold-2, tablet-1, tablet-2, tv-1, tv-2, sternenreise-handy, sternenreise-fold, sternenreise-tablet, abend-handy, abend-fold, abend-tablet, abend-tv, abend-sternenreise, sternenreise-alt, messung]
+        options: [alle, handy-1, handy-2, fold-1, fold-2, tablet-1, tablet-2, tv-1, tv-2, sternenreise-handy, sternenreise-fold, sternenreise-tablet, abend-handy, abend-fold, abend-tablet, abend-tv, abend-sternenreise, sternenreise-alt, messung, messung-kurz]
       zahl:
         description: Anfang der Zufallszahlen, leer = Nummer des Laufs
         default: ""
@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   bau:
-    if: ${{ inputs.job != 'messung' }}
+    if: ${{ !startsWith(inputs.job || '', 'messung') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -144,7 +144,7 @@ jobs:
 
   # Vorübergehend: 4.8 gegen 4.9, abwechselnd auf demselben Emulator
   messbau:
-    if: inputs.job == 'messung'
+    if: startsWith(inputs.job || '', 'messung')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -182,7 +182,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        env: { ORT: "${{ matrix.g.ort }}", FOLGE: "${{ matrix.g.folge }}", MINUTEN: "90" }
+        env: { ORT: "${{ matrix.g.ort }}", FOLGE: "${{ inputs.job == 'messung-kurz' && 'A B' || matrix.g.folge }}", RUNDEN: "${{ inputs.job == 'messung-kurz' && '1' || '3' }}", MINUTEN: "90" }
         with:
           api-level: ${{ matrix.g.api }}
           target: ${{ matrix.g.target || 'google_apis' }}

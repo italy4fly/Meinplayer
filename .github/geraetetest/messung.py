@@ -8,7 +8,7 @@ else:
     from laden import *
     import laden
     PKG = "app.meinplayer"
-END = time.time() + 60 * float(os.environ.get("MINUTEN", "85")); ALL = []; SESSION = dict(stand="?", nr=0); RATE = os.sysconf("SC_CLK_TCK")
+TURNS = int(os.environ.get("RUNDEN", "3")); END = time.time() + 60 * float(os.environ.get("MINUTEN", "85")); ALL = []; SESSION = dict(stand="?", nr=0); RATE = os.sysconf("SC_CLK_TCK")
 
 def qemu():
     """Rechenzeit des ganzen Emulators samt seiner Grafik, in ms."""
@@ -73,7 +73,7 @@ def phone():
     # Während der Einrichtung ohne Animationen, gemessen wird mit.
     prepare(); open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("Angemeldet"); time.sleep(8)
     shell("settings put global animator_duration_scale 1"); cold("MainActivity", lambda: find("Profil wechseln")); tabs = {n: tab_at(n) for n in ("Start", "Live-TV", "Filme", "Serien", "Suche")}; print(tabs, flush=True)
-    for turn in range(3):
+    for turn in range(TURNS):
         def start():
             tapper(tabs["Start"])(); calm("Startseite ruht"); 
             if turn == 0 and SESSION["nr"] < 2: shot(f"{SESSION['stand']}-start")
@@ -101,7 +101,7 @@ def phone():
     attempt("Player", player); shell(f"am force-stop {PKG}"); time.sleep(1); open_app(); time.sleep(8)
     def kid():
         shell("settings put global animator_duration_scale 0"); child(); shell("settings put global animator_duration_scale 1"); time.sleep(3); tabs = {n: tab_at(n) for n in ("Start", "Spielen")}
-        for turn in range(3):
+        for turn in range(TURNS):
             measure("Kind: Reiter Start", tapper(tabs["Start"]), 2); measure("Kind: Reiter Spielen", tapper(tabs["Spielen"]), 2); calm("Kind: Spielen ruht", 5)
             if turn == 0 and SESSION["nr"] < 2: shot(f"{SESSION['stand']}-spielen")
             measure("Kind: Spielen hinunter", swipe(70, 30)); measure("Kind: Spielen hinauf", swipe(35, 75))
@@ -111,7 +111,7 @@ def keys(name, gap=0.15, longpress=False): return lambda: shell("; ".join(f"inpu
 def tv():
     shell("settings put global hide_error_dialogs 1; settings put global animator_duration_scale 0"); start_tv(); sign_in_by_phone(); until("Startseite", lambda: find("Jetzt im Fernsehen"), 60); time.sleep(10)
     shell("settings put global animator_duration_scale 1"); cold("tv.TvActivity", lambda: find("Jetzt im Fernsehen"))
-    for turn in range(3):
+    for turn in range(TURNS):
         def start():
             calm("Startseite ruht")
             if turn == 0 and SESSION["nr"] < 2: shot(f"{SESSION['stand']}-start")

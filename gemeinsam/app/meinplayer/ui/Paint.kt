@@ -26,7 +26,11 @@ import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.layer.CompositingStrategy
+import androidx.compose.ui.graphics.layer.drawLayer
 import app.meinplayer.ADDS_LIGHT
+import app.meinplayer.KEEPS_LAYERS
+import app.meinplayer.onGpu
 import kotlin.math.roundToInt
 
 // Gemalt wird einmal je Grösse. Ein Verlauf, den sich verschieden grosse Flächen teilen, entstünde bei jeder Fläche neu, und drawWithCache vergisst alles, sobald die Seite neu zusammengestellt wird.
@@ -45,6 +49,16 @@ private class Painted<K>(private val key: K, private val paint: CacheDrawScope.(
 private class PaintedNode<K>(private var key: K, private var paint: CacheDrawScope.(K) -> DrawResult) : DelegatingNode() {
     private val cache = delegate(CacheDrawModifierNode { paint(key) })
     fun set(key: K, paint: CacheDrawScope.(K) -> DrawResult) { this.key = key; this.paint = paint; cache.invalidateDrawCache() }
+}
+
+/**
+ * Für ruhige Flächen so gross wie der Bildschirm: Die Grafik malt sie einmal in eine eigene Ebene und kopiert danach nur noch. Beim Blättern entsteht sonst jeder Verlauf in jedem Bild für jeden Bildpunkt neu.
+ * Kostet einmal den Speicher der Fläche, darum nur für den Grund.
+ */
+internal fun CacheDrawScope.kept(paint: DrawScope.() -> Unit): DrawScope.() -> Unit {
+    if (!KEEPS_LAYERS || size.width < 1f || size.height < 1f) return paint
+    val layer = obtainGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen; record { paint() } }
+    return { if (drawContext.canvas.onGpu()) drawLayer(layer) else paint() }
 }
 
 // ---- Licht auf den Kanten, in drei Stufen ----

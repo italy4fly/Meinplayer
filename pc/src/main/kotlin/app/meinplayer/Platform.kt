@@ -65,6 +65,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 const val ON_PC = true
 internal const val ADDS_LIGHT = true
+internal const val KEEPS_LAYERS = false
+internal fun androidx.compose.ui.graphics.Canvas.onGpu() = false
 const val V4 = false
 const val TAP = "Klicke"
 const val THIS_DEVICE = "dein PC"

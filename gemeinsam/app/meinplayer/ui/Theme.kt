@@ -133,7 +133,8 @@ private fun Modifier.ground(warm: Boolean): Modifier = painted(warm) {
     val r = far * 0.5f; val y = size.height * 0.86f
     val low = Brush.radialGradient(0f to dim.copy(alpha = 0.9f), 0.5f to dim.copy(alpha = 0.36f), 1f to dim.copy(alpha = 0f), center = Offset(0f, y), radius = r)
     val top = (y - r).coerceAtLeast(0f); val area = Size(minOf(r, size.width), size.height - top)
-    onDrawBehind { drawRect(near); drawRect(low, Offset(0f, top), area) }
+    val picture = kept { drawRect(near); drawRect(low, Offset(0f, top), area) }
+    onDrawBehind { picture() }
 }
 
 /**

@@ -32,6 +32,7 @@ import app.meinplayer.ui.DownloadSettings
 import app.meinplayer.ui.HomeRoleButton
 import app.meinplayer.ui.RemoteSettings
 import app.meinplayer.ui.ReportSettings
+import androidx.compose.ui.graphics.nativeCanvas
 import coil3.Image
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -42,6 +43,10 @@ import coil3.toBitmap
 const val ON_PC = false
 /** Zwei Verläufe zusammenzählen kann Android erst ab 9. Davor malt es jeden Verlauf über ein kleines Bild und kennt den Index nicht, um den es in Paint.kt geht. */
 internal val ADDS_LIGHT = android.os.Build.VERSION.SDK_INT >= 28
+/** Behält die Grafik ein fertiges Bild? Siehe kept in Paint.kt. Davor baut Compose solche Ebenen mit Umwegen; dort wird lieber jedes Mal gemalt. */
+internal val KEEPS_LAYERS = android.os.Build.VERSION.SDK_INT >= 29
+/** Malt gerade die Grafik des Geräts und nicht ein Foto oder ein Test? */
+internal fun androidx.compose.ui.graphics.Canvas.onGpu() = nativeCanvas.isHardwareAccelerated
 /** Die Oberfläche der Version 4.0. Der Fernseher und der PC behalten ihre eigene. */
 val V4 = BuildConfig.V4
 /** Was nur Sinn hat, wo das Bild selbst läuft: kleines Bild, Bild im Bild, Erinnerungen, „Wer schaut gerade?“. Auf der Fernbedienung läuft nie eines, und sie schläft die meiste Zeit. */

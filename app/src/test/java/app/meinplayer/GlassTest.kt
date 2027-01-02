@@ -40,6 +40,7 @@ import app.meinplayer.ui.Warm
 import app.meinplayer.ui.coverLight
 import app.meinplayer.ui.ground
 import app.meinplayer.ui.Fade
+import app.meinplayer.ui.kept
 import app.meinplayer.ui.painted
 import app.meinplayer.ui.pane
 import app.meinplayer.ui.pieces
@@ -122,6 +123,18 @@ class GlassTest {
             val a = Color(image.getPixel(x, y - 1)); val b = Color(image.getPixel(x, y))
             assertTrue("$x $y", abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) < 0.03f)
         }
+    }
+
+    /** So malt auch das Gerät: Der Grund entsteht einmal, danach wird er nur noch kopiert. Ein Foto ohne Grafik malt ihn selbst und sieht gleich aus. */
+    @Test fun groundIsPaintedOnce() {
+        var painted = 0; var moved by mutableIntStateOf(0); var wide by mutableStateOf(300.dp)
+        ui.setContent { Box(Modifier.size(wide, 400.dp).painted(Unit) { val picture = kept { painted++; drawRect(Color.Red) }; onDrawBehind { moved; picture() } }) }
+        val view = (ui.onRoot().fetchSemanticsNode().root as androidx.compose.ui.node.RootForTest).let { it as android.view.View }
+        fun frames(n: Int): Int { painted = 0; repeat(n) { ui.runOnIdle { moved++ }; ui.runOnIdle { val node = android.graphics.RenderNode("Bild"); node.setPosition(0, 0, view.width, view.height); view.draw(node.beginRecording()); node.endRecording() } }; return painted }
+        frames(1); assertEquals("In jedem Bild neu gemalt", 0, frames(5))
+        // In neuer Grösse einmal neu, und dann bleibt es wieder liegen.
+        wide = 200.dp; ui.waitForIdle(); frames(1); assertEquals(0, frames(5))
+        val photo = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888); ui.runOnIdle { painted = 0; view.draw(android.graphics.Canvas(photo)) }; assertEquals(1, painted); assertEquals(Color.Red, Color(photo.getPixel(5, 5)))
     }
 
     /** Die Kante des Glases gehört zur Form, auch wenn jemand sie mit anderem Grund verwendet. */

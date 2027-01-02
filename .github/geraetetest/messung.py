@@ -1,7 +1,7 @@
 """Messplatz: zwei Stände der App (A = alt, B = neu) abwechselnd auf demselben Emulator, mit denselben Handgriffen und denselben Daten. Aufruf wie test.py, daneben liegen A.apk und B.apk mit gleicher Unterschrift und Nummer.
-ORT ist handy, tablet oder tv; FOLGE nennt die Stände der Reihe nach; TEIL ist alles, kurz oder sternenreise; MINUTEN: Danach beginnt kein Durchgang mehr, der nicht hineinpasst. Ausgewertet wird in messtabelle.py."""
+ORT ist handy, tablet oder tv; FOLGE nennt die Stände der Reihe nach; TEIL ist seiten (Kaltstart, Seiten, Film), spiele (Anmeldeseite, Kinderseite, Spiele) oder sternenreise; MINUTEN: Danach beginnt kein Durchgang mehr, der nicht hineinpasst. Ausgewertet wird in messtabelle.py."""
 import gzip, json, os
-ORT = os.environ["ORT"]; TV = ORT == "tv"; TEIL = os.environ.get("TEIL") or "alles"
+ORT = os.environ["ORT"]; TV = ORT == "tv"; TEIL = os.environ["TEIL"]
 if TV: from fernsehen import *
 else:
     from laden import *
@@ -114,10 +114,11 @@ def games(go):
 
 def typing():
     """Im Feld auf der Anmeldeseite tippen und wieder löschen, jeder Stand zweimal, bevor jemand angemeldet ist."""
+    time.sleep(20)  # Ein frisch gestarteter Emulator hat noch mit sich selbst zu tun.
     for nr, stand in enumerate("ABAB" if os.environ["FOLGE"][0] == "A" else "BABA"):
         SESSION.update(stand=stand, nr=nr); put_on(f"{stand}.apk"); shell(f"pm clear {PKG}"); shell(f"cmd package compile -m speed -f {PKG}"); moving(False); open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); time.sleep(3)
         tap_node(next(n for n in screen() if n.get("class") == "android.widget.EditText")); time.sleep(3); moving(True)
-        for turn in range(5):
+        for turn in range(6):
             a, b = len(ALL), lambda: shell("input text abcdefgh") and None
             measure("Anmeldung tippen", b, 1); measure("Anmeldung löschen", lambda: shell("input keyevent 67 67 67 67 67 67 67 67") and None, 1)
             if not turn: del ALL[a:]  # Beim ersten Mal geht noch die Tastatur auf.
@@ -125,17 +126,12 @@ def typing():
     SESSION.update(stand="?", nr=-1)
 def phone_ready():
     prepare()
-    if TEIL == "alles": attempt("Anmeldeseite", typing)
-    moving(False); put_on("A.apk"); shell(f"pm clear {PKG}"); open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("Angemeldet"); child()
-def person(name):
-    moving(False); shell(f"am force-stop {PKG}"); open_app(); tap("Profil wechseln"); until("Wer schaut?", lambda: find("Wer schaut?")); time.sleep(1); tap(name)
-    if name == "Ich":
-        time.sleep(1)
-        if any("Vier Ziffern" in (n.get("text") or "") for n in legible()): pin("2580")
-    until(f"{name} schaut", lambda: find("Live-TV" if name == "Ich" else "Spielen") and not find("Wer schaut?")); time.sleep(2); moving(True)
+    if TEIL == "spiele": attempt("Anmeldeseite", typing)
+    moving(False); put_on("A.apk"); shell(f"pm clear {PKG}"); open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); enter_link(); sign_in(); signed_in("Angemeldet")
+    if TEIL != "seiten": child()
 def phone():
-    if TEIL != "sternenreise":
-        person("Ich"); attempt("Kaltstart", starts); shell(f"am force-stop {PKG}"); open_app(); until("Startseite", lambda: find("Profil wechseln"), 60); time.sleep(4); tabs = {n: tab_at(n) for n in ("Start", "Live-TV", "Filme", "Serien", "Suche")}
+    if TEIL == "seiten":
+        moving(True); attempt("Kaltstart", starts); shell(f"am force-stop {PKG}"); open_app(); until("Startseite", lambda: find("Profil wechseln"), 60); time.sleep(4); tabs = {n: tab_at(n) for n in ("Start", "Live-TV", "Filme", "Serien", "Suche")}
         def start():
             rest("Startseite ruht"); once("start")
             for _ in range(3): measure("Startseite hinunter", swipe(75, 30))
@@ -161,8 +157,9 @@ def phone():
             for _ in range(2): measure("Bedienung ein", tapper(middle), 1.5); measure("Bedienung aus", tapper(middle), 1.5); time.sleep(1)
             memory("Speicher beim Film"); shell("input keyevent 127"); time.sleep(1)
         for what, work in (("Start", start), ("Filme", films), ("Reiter", switch), ("Player", player)): attempt(what, work)
-    person("Mia"); tab = tab_at("Spielen")
-    if TEIL != "sternenreise":
+        return
+    moving(True); shell(f"cmd package compile -m speed -f {PKG}"); shell(f"am force-stop {PKG}"); open_app(); until("Mia schaut", lambda: find("Spielen"), 60); time.sleep(4); tab = tab_at("Spielen")
+    if TEIL == "spiele":
         def page():
             first = tab_at("Start")
             for _ in range(2): measure("Kind: Spielen öffnen", tapper(tab), 2); measure("Kind: Start öffnen", tapper(first), 2)
@@ -177,17 +174,26 @@ def phone():
 
 def tv_ready():
     shell("settings put global hide_error_dialogs 1; settings put secure immersive_mode_confirmations confirmed; settings put global window_animation_scale 0; settings put global transition_animation_scale 0"); moving(False)
-    put_on("A.apk"); start_tv(); sign_in_by_phone(); until("Startseite", lambda: find("Jetzt im Fernsehen"), 60); add_child()
+    put_on("A.apk"); start_tv(); sign_in_by_phone(); until("Startseite", lambda: find("Jetzt im Fernsehen"), 60)
+    if TEIL != "seiten": add_child()
 def to(name):
-    """In der Leiste auf [name], von oben oder von unten."""
-    on_rail(PARENTS)
+    """In der Leiste auf [name]. Die Tasten kommen am Stück, geschaut wird nur davor und danach: Ein Blick dauert auf dem Emulator Sekunden."""
     def probe():
         f = focus()
         if f.startswith(name): return True
-        if f: press("hoch" if next((i for i, r in enumerate(RAIL) if f.startswith(r)), -1) > RAIL.index(name) else "runter")
-    until(f"Leiste auf „{name}“", probe, 90)
+        here = next((i for i, r in enumerate(RAIL) if f.startswith(r)), -1 if f.startswith(PARENTS) else None); there = RAIL.index(name)
+        if f: press(*["links"] * 3 if here is None else ["hoch" if here > there else "runter"] * (1 if "Spielen" in RAIL[min(here, there):max(here, there)] else abs(here - there)))
+    press("links", "links", "links"); until(f"Leiste auf „{name}“", probe, 90)
 def tv():
-    moving(False); watch(*PARENTS); moving(True); attempt("Kaltstart", starts); moving(False); watch(*PARENTS); until("Startseite", lambda: find("Jetzt im Fernsehen") or find("Weiterschauen"), 60); moving(True); time.sleep(3)
+    if TEIL == "seiten": tv_pages(); return
+    shell(f"cmd package compile -m speed -f {PKG}"); moving(False); watch("Mia"); moving(True); cards(); rest("Kind: Spielen ruht", 4); once("spielen")
+    for _ in range(3): measure("Kind: Karten nach rechts", keys("rechts rechts"), 1); measure("Kind: Karten nach links", keys("links links"), 1)
+    def card(title):
+        if title not in focus(): move("rechts", title)
+        return keys("ok")
+    games(card)
+def tv_pages():
+    moving(True); attempt("Kaltstart", starts); shell(f"am force-stop {PKG}"); start_tv(); until("Startseite", lambda: find("Jetzt im Fernsehen") or find("Weiterschauen"), 60); time.sleep(5)
     def start():
         # Von der Leiste hinein auf die erste Kachel, immer derselbe Anfang
         to("Start"); press("rechts"); time.sleep(2); rest("Startseite ruht"); once("start")
@@ -202,22 +208,15 @@ def tv():
             if not turn: once("film"); memory("Speicher auf der Filmseite"); measure("Filmseite Tasten", keys("rechts rechts links links"), 1)
             measure("Filmseite zu", keys("zurueck"), 2)
     def rail():
-        on_rail(PARENTS); time.sleep(1)
+        to("Start"); time.sleep(1)
         for _ in range(3): measure("Leiste", keys("runter hoch runter hoch"), 1)
         for name in ("Live-TV", "Serien", "Suche", "Start"): to(name); time.sleep(.5); measure(f"Seite {name}", keys("ok"), 2)
     def player():
-        to("Filme"); press("ok"); until("Filme", lambda: find("Alle Filme")); time.sleep(3); press("rechts", "ok"); until("Knopf", lambda: "bspielen" in focus() or "eiter" in focus()); press("ok"); time.sleep(14)
+        to("Filme"); press("ok"); until("Filme", lambda: find("Alle Filme")); time.sleep(3); press("rechts", "ok"); until("Knopf", lambda: "bspielen" in focus() or "eiter" in focus()); press("ok"); time.sleep(10)
         measure("Film läuft", lambda: time.sleep(5), 0)
         for _ in range(2): measure("Bedienung ein", keys("ok"), 1.5); measure("Bedienung Tasten", keys("runter rechts rechts links"), 1); measure("Bedienung aus", keys("zurueck"), 1.5); time.sleep(1)
         memory("Speicher beim Film")
     for what, work in (("Start", start), ("Filme", films), ("Leiste", rail), ("Player", player)): attempt(what, work)
-    moving(False); watch("Mia"); moving(True); cards(); rest("Kind: Spielen ruht", 4); once("spielen")
-    for _ in range(3): measure("Kind: Karten nach rechts", keys("rechts rechts"), 1); measure("Kind: Karten nach links", keys("links links"), 1)
-    def card(title):
-        f = focus()
-        if title not in f: move("rechts", title)
-        return keys("ok")
-    games(card)
 
 def main():
     # Masse wie beim Tablet im Kinderzimmer, siehe test_spiele.py
@@ -232,7 +231,7 @@ def main():
             GONE.append(f"Durchgang {nr} {stand}: {type(e).__name__} {str(e)[:200]}"); print("!!", GONE[-1], flush=True)
             if "antwortet nicht mehr" in str(e): break
         last = max(last, time.time() - began); print(f"== Durchgang {nr} {stand}: {time.time() - began:.0f} s", flush=True)
-    data = dict(ort="sternenreise" if TEIL == "sternenreise" else ORT, folge=os.environ["FOLGE"], rows=ALL, gone=GONE + [f"Absturz: {l[:200]}" for l in crashes()])
+    data = dict(ort="sternenreise" if TEIL == "sternenreise" else ORT, teil=TEIL, folge=os.environ["FOLGE"], rows=ALL, gone=GONE + [f"Absturz: {l[:200]}" for l in crashes()])
     json.dump(data, open(f"{OUT}/messung.json", "w"))
     try: messtabelle.report([data])
     finally:

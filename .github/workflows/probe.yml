@@ -1,6 +1,6 @@
 name: Probe
 
-# Messplatz: zwei Stände der App abwechselnd auf demselben Emulator, je zwei Emulatoren für Handy, Tablet und Fernseher, einer beginnt mit „alt“, der andere mit „neu“. Die Tabelle steht im letzten Job „tabelle“, die Rohdaten hinter „==DATEN“ in den Protokollen der Geräte (messtabelle.py liest sie wieder).
+# Messplatz: zwei Stände der App abwechselnd auf demselben Emulator, für Handy, Tablet und Fernseher je zwei Emulatoren mit Kaltstart und Seiten (einer beginnt mit „alt“, der andere mit „neu“) und einer mit Anmeldung und Spielen, dazu einer für die Sternenreise. Die Tabelle steht im letzten Job „tabelle“, die Rohdaten hinter „==DATEN“ in den Protokollen der Geräte (messtabelle.py liest sie wieder).
 # gh workflow run probe.yml --ref <Zweig> -f alt=<Stand> -f neu=<Stand> [-f eigenschaft="-Pname=wert"] [-f geraete=tv] [-f umfang=kurz]
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
       neu: { description: "Git-Stand „neu“", required: true }
       eigenschaft: { description: "Zusätzliche Gradle-Eigenschaft nur für „neu“, zum Beispiel -Pr8=true", default: "" }
       geraete: { description: "Welche Geräte", type: choice, default: alle, options: [alle, handy, tablet, tv, sternenreise] }
-      umfang: { description: "kurz: ein Emulator je Gerät und ein Paar, zum Ausprobieren der Handgriffe", type: choice, default: ganz, options: [ganz, kurz] }
+      umfang: { description: "kurz: nur ein Paar je Emulator, zum Ausprobieren der Handgriffe", type: choice, default: ganz, options: [ganz, kurz] }
 
 permissions:
   contents: read
@@ -21,7 +21,18 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix: { stand: [A, B] }
+    outputs:
+      plan: ${{ steps.plan.outputs.plan }}
     steps:
+      - id: plan
+        env: { GERAETE: "${{ inputs.geraete }}", UMFANG: "${{ inputs.umfang }}" }
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import json, os
+          alle = [(o, t, b) for o in ("handy", "tablet", "tv") for t, b in (("seiten", "A"), ("seiten", "B"), ("spiele", "A"))] + [("sternenreise", "sternenreise", "A")]
+          kurz, wahl = os.environ["UMFANG"] == "kurz", os.environ["GERAETE"]
+          print("plan=" + json.dumps([dict(ort=o, teil=t, beginnt=b) for o, t, b in alle if wahl in ("alle", o) and not (kurz and b == "B")]))
+          P
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - env: { STAND: "${{ matrix.stand == 'A' && inputs.alt || inputs.neu }}" }
@@ -42,14 +53,13 @@ jobs:
 
   messung:
     needs: bau
-    name: "messung ${{ matrix.g.ort }} ${{ matrix.beginnt }}"
+    name: "messung ${{ matrix.g.ort }} ${{ matrix.g.teil }} ${{ matrix.g.beginnt }}"
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        beginnt: ${{ fromJSON(inputs.umfang == 'kurz' && '["A"]' || '["A","B"]') }}
-        g: ${{ fromJSON(inputs.geraete == 'handy' && '[{"ort":"handy"}]' || inputs.geraete == 'tablet' && '[{"ort":"tablet"}]' || inputs.geraete == 'tv' && '[{"ort":"tv"}]' || inputs.geraete == 'sternenreise' && '[{"ort":"sternenreise"}]' || '[{"ort":"handy"},{"ort":"tablet"},{"ort":"tv"},{"ort":"sternenreise"}]') }}
+        g: ${{ fromJSON(needs.bau.outputs.plan) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -68,10 +78,10 @@ jobs:
       - uses: reactivecircus/android-emulator-runner@v2
         env:
           ORT: ${{ matrix.g.ort == 'sternenreise' && 'handy' || matrix.g.ort }}
-          TEIL: ${{ matrix.g.ort == 'sternenreise' && 'sternenreise' || 'alles' }}
-          FOLGE: ${{ inputs.umfang == 'kurz' && 'A B' || matrix.beginnt == 'A' && 'A B A B A B A B' || 'B A B A B A B A' }}
+          TEIL: ${{ matrix.g.teil }}
+          FOLGE: ${{ inputs.umfang == 'kurz' && 'A B' || matrix.g.beginnt == 'A' && 'A B A B A B A B A B A B' || 'B A B A B A B A B A B A' }}
           # Bau 4, Start des Emulators 3: So bleibt der ganze Lauf bei rund 40 Minuten.
-          MINUTEN: ${{ matrix.g.ort == 'sternenreise' && '12' || '31' }}
+          MINUTEN: '31'
         with:
           api-level: ${{ matrix.g.ort == 'tablet' && '33' || '34' }}
           target: ${{ matrix.g.ort == 'tv' && 'android-tv' || 'google_apis' }}
@@ -84,7 +94,7 @@ jobs:
           script: .github/geraetetest/start.sh ${{ matrix.g.ort == 'tv' && 'tv' || 'handy' }}.apk bilder messung.py
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "Messung-${{ matrix.g.ort }}-${{ matrix.beginnt }}", path: bilder, if-no-files-found: ignore }
+        with: { name: "Messung-${{ matrix.g.ort }}-${{ matrix.g.teil }}-${{ matrix.g.beginnt }}", path: bilder, if-no-files-found: ignore }
 
   tabelle:
     needs: messung
@@ -95,4 +105,5 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { pattern: "Messung-*", path: messung }
+      # Die Zeilen mit der Tabelle beginnen nach „################“.
       - run: python3 .github/geraetetest/messtabelle.py messung/*/messung.json

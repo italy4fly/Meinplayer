@@ -63,7 +63,7 @@ import kotlin.math.abs
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-420dpi")
 class GlassTest {
-    @get:Rule val ui = createComposeRule()
+    @get:Rule val ui = createComposeRule(UiThread())
 
     private var page by mutableStateOf<(@Composable () -> Unit)?>(null)
     private fun render(name: String, child: Boolean = false, content: @Composable () -> Unit): Bitmap {

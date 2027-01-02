@@ -71,7 +71,9 @@ abstract class DownloadRobot : AppRobot() {
             .body(Buffer().write(all, from, all.size - from)).apply { if (slow) throttleBody(4_000, 700, TimeUnit.MILLISECONDS) }.build()
     }
 
-    protected fun begin() { server.filmSecs = 4; server.episodeSecs = 4; server.film = ::serve; login() }
+    protected fun begin() { server.filmSecs = 4; server.episodeSecs = 4; server.film = ::serve; login(); roomy() }
+    /** Sonst zählt der freie Platz des Rechners: Unter 500 MB fragt die App erst nach, statt zu laden, und der Tipp auf den Pfeil bestellt nichts. */
+    private fun roomy() = main { d.space = { 38_000_000_000 } }
     protected fun <T> main(block: () -> T): T { var r: Result<T>? = null; ui.runOnUiThread { r = runCatching(block) }; return r!!.getOrThrow() }
     protected fun film(name: String): Movie = graph.repository.library.value!!.movies.first { it.name == name }
     protected val dark: Series get() = graph.repository.library.value!!.series.first { it.name == "Dark" }
@@ -101,7 +103,7 @@ abstract class DownloadRobot : AppRobot() {
         before()
         val box = graph.box
         ReflectionHelpers.setField(app, "everything", lazy { Graph(app, box) })
-        ui.activityRule.scenario.recreate(); ui.waitForIdle()
+        ui.activityRule.scenario.recreate(); ui.waitForIdle(); roomy()
     }
 
     @After fun rest() { slow = false; main { graph.scope.cancel() } }

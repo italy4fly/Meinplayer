@@ -151,6 +151,8 @@ android {
             // Schreibt die Satzliste für die Erzählerin neu, statt sie nur zu prüfen, siehe werkzeug/stimme/README.md.
             if (providers.gradleProperty("saetze").isPresent) it.systemProperty("saetze", "neu")
             it.inputs.files(rootDir.resolve("werkzeug/stimme/saetze.txt"), rootDir.resolve("spiele/sternenreise/src/main/assets/sternenreise/stimme.txt"))
+            // GradientTest liest auch den Quelltext der Auto-App.
+            it.inputs.dir(rootDir.resolve("auto/src/main"))
             it.systemProperty("robolectric.dependency.repo.id", "mirror")
             it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2")
         }

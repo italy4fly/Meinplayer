@@ -75,6 +75,9 @@ def typing():
     tap_node(next(n for n in screen() if n.get("class") == "android.widget.EditText")); time.sleep(4)
     for _ in range(3): measure("Anmeldung tippen", lambda: shell("input text abcdefgh") and None, 1); measure("Anmeldung löschen", lambda: shell("input keyevent 67 67 67 67 67 67 67 67") and None, 1)
     shell("input keyevent 111"); time.sleep(2)
+    # Quer schob die Tastatur die Seite hoch, und der Anfang mit „Willkommen“ ist weg.
+    w, h = size(); [shell(f"input swipe {w // 2} {h * 30 // 100} {w // 2} {h * 80 // 100} 300") for _ in range(3)]; time.sleep(1)
+def memory(): print("SPEICHER", SESSION, " ".join(re.findall(r"(?m)^\s*(Graphics:\s+\d+|TOTAL PSS:\s+\d+|TOTAL:\s+\d+)", shell(f"dumpsys meminfo {PKG}"))), flush=True)
 def phone():
     # Während der Einrichtung ohne Animationen, gemessen wird mit.
     prepare(); open_app(); until("Vorspann vorbei", lambda: find("Willkommen", False), 60); typing(); enter_link(); sign_in(); signed_in("Angemeldet"); time.sleep(8)
@@ -91,7 +94,7 @@ def phone():
             for _ in range(2): measure("Filme hinauf", swipe(35, 80))
             p = at("Filtern und sortieren", False)
             for _ in range(3): measure("Glasblatt auf", tapper(p), 2); measure("Glasblatt zu", lambda: shell("input keyevent 4") and None, 2)
-            p = at("Das Boot", False); measure("Film öffnen", tapper(p), 2.5); calm("Filmseite ruht", 5)
+            p = at("Das Boot", False); measure("Film öffnen", tapper(p), 2.5); calm("Filmseite ruht", 5); memory()
             if turn == 0 and SESSION["nr"] < 3: shot(f"{SESSION['stand']}-film")
             for _ in range(2): measure("Filmseite hinunter", swipe(75, 30)); measure("Filmseite hinauf", swipe(35, 80))
             measure("Filmseite zu", lambda: shell("input keyevent 4") and None, 2)
@@ -129,7 +132,7 @@ def tv():
             for _ in range(2): measure("Filme hinunter", keys("runter runter runter runter"), 1); measure("Filme hinauf", keys("hoch hoch hoch hoch"), 1)
             for _ in range(2): measure("Filme nach rechts", keys("rechts rechts rechts"), 1); measure("Filme nach links", keys("links links"), 1)
             for _ in range(2): measure("Glasfenster auf", keys("ok", longpress=True), 2); measure("Glasfenster hinunter", keys("runter"), 1); measure("Glasfenster zu", keys("zurueck"), 2)
-            measure("Film öffnen", keys("ok"), 2.5); calm("Filmseite ruht", 5)
+            measure("Film öffnen", keys("ok"), 2.5); calm("Filmseite ruht", 5); memory()
             if turn == 0 and SESSION["nr"] < 3: shot(f"{SESSION['stand']}-film")
             if turn == 0 and SESSION["nr"] < 3: away(f"{SESSION['stand']}-zurueck", "tv.TvActivity")
             measure("Filmseite Tasten", keys("rechts rechts links links"), 1); measure("Filmseite hinunter", keys("runter rechts rechts"), 1); measure("Filmseite hinauf", keys("hoch"), 1); measure("Filmseite zu", keys("zurueck"), 2)
@@ -139,7 +142,7 @@ def tv():
             move("hoch", "Start") if "Start" not in focus() else None; measure("Seite Start", keys("ok"), 2.5)
         for what, work in (("Start", start), ("Filme", films), ("Leiste", rail)): attempt(what, work)
     def player():
-        on_rail(("Ich",)); move("runter", "Filme"); press("ok"); until("Filme", lambda: find("Alle Filme")); time.sleep(5); press("ok"); until("Knopf", lambda: "bspielen" in focus() or "eiter" in focus()); press("ok"); time.sleep(14)
+        on_rail(("Ich",)); move("runter", "Filme"); press("ok"); until("Filme", lambda: find("Alle Filme")); time.sleep(4); press("rechts", "ok"); until("Knopf", lambda: "bspielen" in focus() or "eiter" in focus()); press("ok"); time.sleep(14)
         measure("Film läuft, ohne Bedienung", lambda: time.sleep(6), 0)
         for _ in range(3): measure("Bedienung ein", keys("ok"), 1.5); measure("Bedienung Tasten", keys("runter rechts rechts links"), 1); measure("Bedienung aus", keys("zurueck"), 1.5); time.sleep(1); (press("play") if _ == 0 else None)
     attempt("Player", player)

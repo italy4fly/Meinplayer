@@ -11,7 +11,7 @@ on:
         description: Nur diesen Gerätetest
         type: choice
         default: alle
-        options: [alle, handy-1, handy-2, fold-1, fold-2, tablet-1, tablet-2, tv-1, tv-2, sternenreise-handy, sternenreise-fold, sternenreise-tablet, abend-handy, abend-fold, abend-tablet, abend-tv, abend-sternenreise, sternenreise-alt, messung, messung-kurz]
+        options: [alle, handy-1, handy-2, fold-1, fold-2, tablet-1, tablet-2, tv-1, tv-2, sternenreise-handy, sternenreise-fold, sternenreise-tablet, abend-handy, abend-fold, abend-tablet, abend-tv, abend-sternenreise, sternenreise-alt, messung, messung-kurz, messung-drei]
       zahl:
         description: Anfang der Zufallszahlen, leer = Nummer des Laufs
         default: ""

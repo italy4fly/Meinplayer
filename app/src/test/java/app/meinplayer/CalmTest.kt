@@ -154,7 +154,7 @@ class CalmTest : AppRobot() {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = android.app.Application::class)
 class SpinnerTest {
-    @get:Rule val ui = createComposeRule()
+    @get:Rule val ui = createComposeRule(UiThread())
 
     @Test fun restsWhileCovered() {
         ui.mainClock.autoAdvance = false

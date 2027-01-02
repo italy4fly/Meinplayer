@@ -1,18 +1,27 @@
 package app.meinplayer
 
 import android.os.Looper
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -52,5 +61,20 @@ class UiThreadTest {
         ui.waitUntil(10_000) { ui.onAllNodesWithText("Stand 40").fetchSemanticsNodes().isNotEmpty() }
         worker.join()
         assertEquals(setOf("gezeichnet: Hauptfaden", "gehört: Hauptfaden"), seen.toSet())
+    }
+
+    /** Der echte Fehler darf nicht verschwinden: Was die App selbst auf einem Arbeitsfaden tut, bleibt dort und fällt auf. */
+    @Test fun aRealMistakeStillShows() {
+        var wrong: Throwable? = null; var done = false
+        ui.setContent {
+            val field = remember { FocusRequester() }; Box(Modifier.size(20.dp).focusRequester(field).focusable())
+            LaunchedEffect(Unit) {
+                withContext(Dispatchers.IO) { note("drüben"); wrong = runCatching { field.requestFocus() }.exceptionOrNull() }
+                note("zurück"); done = true
+            }
+        }
+        ui.waitUntil(10_000) { done }
+        assertEquals("CalledFromWrongThreadException", wrong?.javaClass?.simpleName)
+        assertTrue(seen.toString(), seen.first().startsWith("drüben: DefaultDispatcher-worker")); assertEquals("zurück: Hauptfaden", seen.last())
     }
 }

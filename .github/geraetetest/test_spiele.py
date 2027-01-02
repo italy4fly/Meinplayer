@@ -421,7 +421,10 @@ def evening(title, activity, keep, busy_with):
                 last = time.time()
                 try: busy_with()
                 except (SystemExit, AssertionError):
-                    if "Tschüss" not in sight(): raise
+                    if "Tschüss" not in sight():
+                        # Wird es mitten im Tippen Nacht, kann der nächste Tipp schon „Tschüss“ treffen. Dann muss das Spiel beim Hineinschauen schlafen; am Tag wäre es von selbst zugegangen.
+                        if not (said and outside()): raise
+                        enter(title, False); assert "Tschüss" in sight(), f"{title} ging zu, obwohl es noch nicht Nacht war"; print("ok   Der letzte Tipp traf schon „Tschüss“, das Spiel schläft", flush=True)
             if said and not dusk and running: picture(title, "21-daemmerung"); dusk = True
             time.sleep(1.5 if said else .2)
         assert said, "Es wurde Nacht, ohne dass der Satz vom Feierabend zu sehen war"

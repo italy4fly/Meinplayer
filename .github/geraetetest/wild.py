@@ -284,14 +284,15 @@ def script(title, block):
     return "; ".join(f"{look}; {c}" for _, c in block)
 
 def wild(title, minutes, reopen, salt=0):
-    """Tippt [minutes] Minuten lang herum. Geht das Kind dabei aus dem Spiel hinaus, öffnet [reopen] es wieder. Dieselbe Zahl ergibt dieselben Ereignisse."""
+    """Tippt [minutes] Minuten lang herum. Geht das Kind dabei aus dem Spiel hinaus, öffnet [reopen] es wieder. Dieselbe Zahl ergibt dieselben Ereignisse.
+    Hinaus führen die Zurück-Taste und die Knöpfe zum Schliessen, auf einem schnellen Tablet bis zu dreimal in der Minute. Deutlich öfter hiesse, dass das Spiel von selbst zugeht."""
     rng = random.Random(f"{SEED}/{title}/{salt}"); end = time.time() + minutes * 60; me, blocks, out, last = pid(), 0, 0, []
     print(f"Wild in {title}: Zahl {SEED}/{title}/{salt}, {minutes:.1f} Minuten", flush=True); shell(f"dumpsys gfxinfo {PKG} reset"); began = time.time()
     old = troubles(); assert not old, f"{title} ist schon vor dem wilden Tippen abgestürzt:\n" + "\n".join(old[:12])
     with open(f"{OUT}/wild-{GAMES[title]}-{salt}.txt", "a") as log:
         while time.time() < end:
             if not front(title):
-                healthy(me); out += 1; assert out <= 30, f"{title} geht ständig zu"
+                healthy(me); out += 1; assert out <= max(30, 4 * minutes), f"{title} geht ständig zu: {out}-mal in {(time.time() - began) / 60:.0f} Minuten, nach {blocks} Blöcken"
                 if not outside(): print("Weder Spiel noch App vorn:", *resumed()); open_front()
                 # Zum Öffnen beginnt die App manchmal neu: Ab jetzt zählt der neue Prozess.
                 reopen(); me = pid(); continue

@@ -109,7 +109,7 @@ internal fun pieces(stops: List<Pair<Float, Color>>, start: Float, end: Float): 
  * Ein Verlauf mit beliebig vielen Farben, von [start] bis [end], von oben nach unten oder quer ([across]). Gemalt wird nur zwischen der ersten und der letzten Farbe.
  *
  * Ein Brush mit mehr als drei Farben ist für Android erlaubt, doch ab vier sucht Skia die Stufe mit einem Index, und das tut es auch bei dreien, wenn sie nicht bei 0 beginnen und bei 1 enden.
- * Daran stürzt der Emulator ab. Vermutlich liest sein Grafikteil den Index auch für Bildpunkte neben der Fläche, wo er nie gesetzt wurde; auf echten Geräten ist nichts davon bekannt.
+ * Daran kann der Emulator abstürzen: mit fünf Farben auf ihm bewiesen, mit vier nur beim Nachspielen seiner Shader. Vermutlich liest sein Grafikteil den Index auch für Bildpunkte neben der Fläche, wo er nie gesetzt wurde; auf echten Geräten ist nichts davon bekannt.
  * Ohne Kantenglättung gehört jeder Bildpunkt zu genau einem Stück. So bleibt die Naht auch dann unsichtbar, wenn die Seite gerade wächst oder gleitet. Nur der Lichtstreif braucht sie ([smooth]), denn ein dp ist selten eine ganze Zahl von Pixeln.
  */
 internal class Fade(stops: List<Pair<Float, Color>>, start: Float, end: Float, private val across: Boolean = false, smooth: Boolean = false) {

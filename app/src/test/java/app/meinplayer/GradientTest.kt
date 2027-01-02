@@ -5,7 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Kein Verlauf auf dem Bildschirm braucht mehr als drei Farben, denn sonst malt Skia mit einem Index, an dem der Emulator abstürzt. Mehr Farben malt Fade in Paint.kt, das Licht auf der Kante ist eine Summe. */
+/** Kein Verlauf auf dem Bildschirm braucht mehr als drei Farben, denn sonst malt Skia mit einem Index, an dem der Emulator abstürzen kann. Mehr Farben malt Fade in Paint.kt, das Licht auf der Kante ist eine Summe. */
 class GradientTest {
     /** Wo es anders sein darf, und warum. Beim PC spielt der Emulator keine Rolle, seine Ordner werden nicht gelesen. */
     private val allowed = mapOf(
@@ -37,6 +37,7 @@ class GradientTest {
             "Brush.verticalGradient(listOf(a, b.copy(alpha = f(1, 2))), 0f, h)" to 2, "verticalGradient(0f to a, 1f to b)" to 2, "verticalGradient(0f to a, .5f to b, 1f to c, endY = x)" to 3, "verticalGradient(0f to a, 0.6f to b)" to 3,
             "verticalGradient(0.35f to a, 0.7f to b, 1f to c)" to 4, "horizontalGradient(.2f to a, .5f to b, .8f to c)" to 5, "linearGradient(0f to a, .3f to b, .7f to c, 1f to d)" to 4, "verticalGradient(0f to a, at to b, 1f to c)" to 3, "verticalGradient(at to a, 1f to c)" to 3,
             "LinearGradient(0f, 0f, 0f, h, intArrayOf(a, mix(b, c, .5f), d, e), null, CLAMP)" to 4, "RadialGradient(x, y, r, a, b, CLAMP)" to 2, "RadialGradient(x, y, r, intArrayOf(a, b, c), floatArrayOf(0f, .5f, .8f), CLAMP)" to 4,
+            "RadialGradient(x, y, r, intArrayOf(a, b, c), places, CLAMP)" to null, "LinearGradientShader(a, b, listOf(c, d, e), listOf(.1f, .5f, .9f))" to 5, "LinearGradientShader(a, b, listOf(c, d, e), listOf(0f, .5f, 1f))" to 3,
             "sweepGradient(colors)" to null, "LinearGradient(0f, 0f, 0f, h, colors, null, CLAMP)" to null, "verticalGradient(*stops)" to null, "LinearGradientShader(a, b, colors, stops)" to null,
         )) assertEquals(code, n, colors(gradients(code).single()))
         assertEquals(emptyList<String>(), gradients("import android.graphics.LinearGradient\n// linearGradient(0f to a)"))
@@ -54,7 +55,11 @@ class GradientTest {
         val stops = parts.filter { split(it, " to ").size == 2 }.map { split(it, " to ")[0] }; if (stops.isNotEmpty()) return padded(stops)
         fun inside(name: String) = parts.firstOrNull { it.startsWith("$name(") && it.endsWith(")") }?.let { split(it.substring(name.length + 1, it.length - 1)) }
         val list = inside("listOf") ?: inside("intArrayOf")
-        if (list != null) return if (list.any { it.startsWith("*") }) null else if (split(list[0], " to ").size == 2) padded(list.map { split(it, " to ")[0] }) else inside("floatArrayOf")?.let { padded(it) } ?: list.size
+        if (list != null) return if (list.any { it.startsWith("*") }) null else if (split(list[0], " to ").size == 2) padded(list.map { split(it, " to ")[0] }) else {
+            // Wo die Farben stehen: als zweite Liste, oder bei android.graphics als Feld und nur mit null gleichmässig verteilt. Aus einer Variablen ist es nicht zu sehen.
+            val at = inside("floatArrayOf") ?: parts.filter { it.startsWith("listOf(") }.getOrNull(1)?.let { split(it.removePrefix("listOf(").dropLast(1)) }
+            if (at != null) padded(at) else if (inside("intArrayOf") != null && "null" !in parts) null else list.size
+        }
         // android.graphics mit zwei einzelnen Farben: vier oder drei Masse, zwei Farben, die Art der Fortsetzung.
         return if (parts.size in 6..7 && parts.last().endsWith("CLAMP") && parts.none { it == "null" || it.startsWith("floatArrayOf(") }) 2 else null
     }

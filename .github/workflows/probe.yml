@@ -1,0 +1,98 @@
+name: Probe
+
+# Messplatz: zwei Stände der App abwechselnd auf demselben Emulator, je zwei Emulatoren für Handy, Tablet und Fernseher, einer beginnt mit „alt“, der andere mit „neu“. Die Tabelle steht im letzten Job „tabelle“, die Rohdaten hinter „==DATEN“ in den Protokollen der Geräte (messtabelle.py liest sie wieder).
+# gh workflow run probe.yml --ref <Zweig> -f alt=<Stand> -f neu=<Stand> [-f eigenschaft="-Pname=wert"] [-f geraete=tv] [-f umfang=kurz]
+on:
+  workflow_dispatch:
+    inputs:
+      alt: { description: "Git-Stand „alt“", required: true }
+      neu: { description: "Git-Stand „neu“", required: true }
+      eigenschaft: { description: "Zusätzliche Gradle-Eigenschaft nur für „neu“, zum Beispiel -Pr8=true", default: "" }
+      geraete: { description: "Welche Geräte", type: choice, default: alle, options: [alle, handy, tablet, tv, sternenreise] }
+      umfang: { description: "kurz: ein Emulator je Gerät und ein Paar, zum Ausprobieren der Handgriffe", type: choice, default: ganz, options: [ganz, kurz] }
+
+permissions:
+  contents: read
+
+jobs:
+  bau:
+    name: "bau ${{ matrix.stand }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix: { stand: [A, B] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - env: { STAND: "${{ matrix.stand == 'A' && inputs.alt || inputs.neu }}" }
+        run: |
+          git fetch -q origin "$STAND" 2>/dev/null || true
+          commit=$(git rev-parse --verify --quiet "$STAND^{commit}" || git rev-parse --verify "origin/$STAND^{commit}")
+          git checkout -q "$commit"; git log -1 --format='${{ matrix.stand }} = %H %s'
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+      - env: { EIGENSCHAFT: "${{ matrix.stand == 'B' && inputs.eigenschaft || '' }}" }
+        run: |
+          if [ -n "$EIGENSCHAFT" ] && ! [[ "$EIGENSCHAFT" =~ ^(-P[A-Za-z0-9_.]+(=[A-Za-z0-9_.-]*)?\ ?)+$ ]]; then echo "Nur -Pname=wert ist erlaubt"; exit 1; fi
+          ./gradlew $EIGENSCHAFT :app:assembleHandyRelease :app:assembleTvRelease
+          mkdir apk; for a in handy tv; do mv app/build/outputs/apk/$a/release/app-$a-release.apk apk/$a-${{ matrix.stand }}.apk; done; ls -l apk
+      - uses: actions/upload-artifact@v4
+        with: { name: "Mess-APK-${{ matrix.stand }}", path: apk }
+
+  messung:
+    needs: bau
+    name: "messung ${{ matrix.g.ort }} ${{ matrix.beginnt }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        beginnt: ${{ fromJSON(inputs.umfang == 'kurz' && '["A"]' || '["A","B"]') }}
+        g: ${{ fromJSON(inputs.geraete == 'handy' && '[{"ort":"handy"}]' || inputs.geraete == 'tablet' && '[{"ort":"tablet"}]' || inputs.geraete == 'tv' && '[{"ort":"tv"}]' || inputs.geraete == 'sternenreise' && '[{"ort":"sternenreise"}]' || '[{"ort":"handy"},{"ort":"tablet"},{"ort":"tv"},{"ort":"sternenreise"}]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "Mess-APK-*", merge-multiple: true }
+      # Zwei Rechner haben gebaut, jeder mit seinem eigenen Debug-Schlüssel. Ein Wegwerfschlüssel für beide, sonst liessen sie sich nicht übereinander installieren.
+      - run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          keytool -genkeypair -keystore k.p12 -storepass testtest -alias t -keyalg RSA -dname CN=Test 2> /dev/null
+          for s in A B; do "$tools/apksigner" sign --ks k.p12 --ks-pass pass:testtest --out $s.apk ${{ matrix.g.ort == 'tv' && 'tv' || 'handy' }}-$s.apk; done
+          cp A.apk ${{ matrix.g.ort == 'tv' && 'tv' || 'handy' }}.apk; ls -l *.apk; nproc; grep -m1 "model name" /proc/cpuinfo
+          sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg > /dev/null
+      - name: Hardware-Beschleunigung erlauben
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ORT: ${{ matrix.g.ort == 'sternenreise' && 'handy' || matrix.g.ort }}
+          TEIL: ${{ matrix.g.ort == 'sternenreise' && 'sternenreise' || 'alles' }}
+          FOLGE: ${{ inputs.umfang == 'kurz' && 'A B' || matrix.beginnt == 'A' && 'A B A B A B A B' || 'B A B A B A B A' }}
+          # Bau 4, Start des Emulators 3: So bleibt der ganze Lauf bei rund 40 Minuten.
+          MINUTEN: ${{ matrix.g.ort == 'sternenreise' && '12' || '31' }}
+        with:
+          api-level: ${{ matrix.g.ort == 'tablet' && '33' || '34' }}
+          target: ${{ matrix.g.ort == 'tv' && 'android-tv' || 'google_apis' }}
+          arch: ${{ matrix.g.ort == 'tv' && 'x86' || 'x86_64' }}
+          profile: ${{ matrix.g.ort == 'tv' && 'tv_1080p' || matrix.g.ort == 'tablet' && 'Nexus 7' || 'pixel_5' }}
+          cores: 4
+          ram-size: 4096M
+          # Die übliche Grafik stürzt mit der Webansicht der Sternenreise ab, guest nicht.
+          emulator-options: -no-window -gpu ${{ matrix.g.ort == 'sternenreise' && 'guest' || 'swiftshader_indirect' }} -no-snapshot -noaudio -no-boot-anim
+          script: .github/geraetetest/start.sh ${{ matrix.g.ort == 'tv' && 'tv' || 'handy' }}.apk bilder messung.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "Messung-${{ matrix.g.ort }}-${{ matrix.beginnt }}", path: bilder, if-no-files-found: ignore }
+
+  tabelle:
+    needs: messung
+    if: always() && needs.messung.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "Messung-*", path: messung }
+      - run: python3 .github/geraetetest/messtabelle.py messung/*/messung.json
